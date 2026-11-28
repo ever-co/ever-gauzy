@@ -4,6 +4,7 @@ import {
 	PluginPermissionRegistry,
 	PluginSettingRegistry
 } from './plugin-contribution.registry';
+import { PluginReportRegistry } from './plugin-report.registry';
 
 /**
  * Exposes the registries of what the loaded plugins contribute.
@@ -15,7 +16,7 @@ import {
  */
 @Global()
 @Module({
-	providers: [PluginPermissionRegistry, PluginFeatureRegistry, PluginSettingRegistry],
-	exports: [PluginPermissionRegistry, PluginFeatureRegistry, PluginSettingRegistry]
+	providers: [PluginPermissionRegistry, PluginFeatureRegistry, PluginSettingRegistry, PluginReportRegistry],
+	exports: [PluginPermissionRegistry, PluginFeatureRegistry, PluginSettingRegistry, PluginReportRegistry]
 })
 export class PluginContributionModule {}
