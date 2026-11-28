@@ -4,6 +4,7 @@
 export * from './lib/account-deletion.model';
 export * from './lib/accounting-template.model';
 export * from './lib/activepieces-integration-config.model';
+export * from './lib/ai-agents.model';
 export * from './lib/ai-chat.model';
 /** App Setting Model */
 export * from './lib/activity-log.model';
