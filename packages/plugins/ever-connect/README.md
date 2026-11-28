@@ -17,6 +17,7 @@ The web part is [`@gauzy/plugin-ever-connect-ui`](../ever-connect-ui/README.md):
 | Connected                                            | Only the requests listed below, each on its own trigger.                                                                          |
 | `EVER_APP_LAUNCHER_ENABLED` unset, or anything but `true` | The App Launcher's routes are not registered (404) and none of its reads is ever made, connected or not.                     |
 | `EVER_CONNECT_MEMBERSHIP_SYNC_ENABLED` unset, or anything but `true` | The membership sync's handler is not registered: membership events are acknowledged and nothing changes, and the members of linked organizations are never read. |
+| `EVER_CONNECT_USAGE_REPORTING_ENABLED` unset, or anything but `true` | The usage report's handler is not registered: usage reporting (`usage_reporting`) reads "coming soon", and no employee is counted or reported, whatever Ever Platform says. |
 
 ## Anonymous usage statistics
 
@@ -68,6 +69,8 @@ One more request, only with `EVER_CONNECT_PROVISION_ENABLED=true` (off by defaul
 
 One more, only with `EVER_CONNECT_MEMBERSHIP_SYNC_ENABLED=true` (not part of the table: the SDK this release pins has no method for it yet, so the plugin adds the operation, as the published contract describes it, to the SDK's operation table, and the call goes through the SDK's client like the others): `GET /v1/instances/me/tenant-links/{link}/memberships`. When: once after each start and after the feed answered `410 resync_required`, for each linked organization, every page of 100. What it carries: the link, the page size and the cursor of the previous page; it answers the members as the membership events name them (Ever ID issuer and subject, the Gauzy user when Ever Platform has a person link, the Ever role).
 
+One more, only with `EVER_CONNECT_USAGE_REPORTING_ENABLED=true` (off by default, and not part of the table: the contract this release pins lists it for a later version of the API): `POST /v1/instances/me/usage` (row 27 of the contract), for an organization whose link has usage reporting enabled. When: once when it is enabled, then once a day (with the heartbeat). What it carries: the meter `employees.reported`, the number of active employees of the linked organization and the day, with the organization's link (`Ever-Link-Id`); never a name, an e-mail address or an id of a person. See "Usage reporting" below.
+
 Two more, only for an organization whose owner or administrator enabled them in app.ever.co (not part of the table either: the contract this release pins lists them for a later version of the API; see "Checking a contact on Ever Platform" and "Being found by your partners" below):
 
 - `GET /v1/lookup/salt` and `POST /v1/lookup` (row 13 of the contract), while the counterparty check is enabled. When: a person clicks **Check on Ever Platform** on a contact (or opens a contact, with the automatic check on); the salts at most once a day. What it carries: the salt version and at most 100 salted hashes, with the organization's link (`Ever-Link-Id`); never a value.
@@ -84,11 +87,12 @@ No request is made on sign-in or when a record changes, except the removal of th
 | Sign in with Ever ID (`ever_id_login`) | consent in app.ever.co, then the operator's accept; "coming soon" while Ever Platform says so    |
 | Check contacts on Ever Platform (`counterparty_lookup`) | consent in app.ever.co, for the organization; needs `features.lookup` in its entitlement |
 | Let your partners find you (`counterparty_discoverable`) | consent in app.ever.co only, for the organization; needs `features.discoverability` in its entitlement |
+| Usage reporting (`usage_reporting`)   | only with `EVER_CONNECT_USAGE_REPORTING_ENABLED=true` ("coming soon" otherwise): consent in app.ever.co (on Ever Cloud, the cloud terms), for the organization; needs `features.usage_reporting` in its entitlement |
 | Every other integration               | "coming soon": nothing of it moves, whatever Ever Platform says                                     |
 
 The definitions (what each one moves, why, how often, what Ever Platform keeps) are the Ever Platform SDK's, the same data app.ever.co shows on its consent screen; **Show scope** shows them read-only.
 
-An integration runs here only when this release has code for it: the three of the connection itself, and those a handler is registered for (the counterparty check and discoverability). Without one an integration reads "coming soon", whatever Ever Platform says: in this release, among others, granting a provider access (`provider_access`) and installs from apps.ever.co (`marketplace_installs`). Registering a handler is all it takes to make one available.
+An integration runs here only when this release has code for it: the three of the connection itself, and those a handler is registered for (the counterparty check and discoverability, and usage reporting with its switch on). Without one an integration reads "coming soon", whatever Ever Platform says: in this release, among others, granting a provider access (`provider_access`) and installs from apps.ever.co (`marketplace_installs`). Registering a handler is all it takes to make one available.
 
 ### Checking a contact on Ever Platform
 
@@ -110,6 +114,16 @@ An organization that wants partners who already know its tax id to find its Ever
 - The tax id and its hashes are never logged; the audit records the upload and its removal with ids and counts only. What is kept here is the salt versions of the last upload and whether a removal is pending (sealed, on the integration's row).
 
 `EVER_CONNECT_INTEGRATIONS_DENY=counterparty_lookup,counterparty_discoverable` (or the instance policy) switches both off for every organization of the installation at once: the button disappears and nothing more is sent.
+
+### Usage reporting
+
+Off unless `EVER_CONNECT_USAGE_REPORTING_ENABLED=true` (exactly), on an installation with `EVER_CONNECT_ENABLED=true`. Then, for each linked organization whose link has **Usage reporting** enabled on Ever Platform (an owner or administrator of the Ever organization consents in app.ever.co; on Ever Cloud it is part of the cloud terms) and whose entitlement includes `features.usage_reporting`:
+
+- **What is counted.** The organization's active employees: people (an agent employee is not one), active, not archived and not deleted. The count is made here; nothing else of the organization is read.
+- **What is sent.** `POST /v1/instances/me/usage` with one item, `{ "meter_key": "employees.reported", "quantity": <the count>, "period": "<YYYY-MM-DD>" }` (the day in UTC, five minutes back so a clock slightly ahead never names a day that has not started), and the organization's link in `Ever-Link-Id`. Ever Platform keeps the latest count of each month. The idempotency key names the link, the day and the count, so a report sent again (after a restart) is taken once.
+- **When.** Once when it is enabled, then once a day with the heartbeat, by the API process that holds the connection's lease. A report Ever Platform refuses (`422`) is not sent again that day; one it could not take (no answer, a server error, the integration not enabled there yet) is sent again at the next heartbeat. When it answers `429`, the day's pass stops there, and the links it left out go first at the next heartbeat.
+- **Switched off** (here, by the instance policy, by `EVER_CONNECT_INTEGRATIONS_DENY=usage_reporting`, or in app.ever.co), unlinked or disconnected: reports stop. What was sent before stays on Ever Platform for the time its consent screen states.
+- The audit records each report (`usage.report`) with the link id, the day, the count and whether it was taken; never a person.
 
 ### Switching off, disconnecting, revocation
 

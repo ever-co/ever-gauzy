@@ -65,13 +65,15 @@ Contract version: `1.0.0-rc.8` (`@ever-co/connect-contracts` and `@ever-co/conne
 
 One more call exists, off by default and outside the table: with `EVER_CONNECT_PROVISION_ENABLED=true` on a connected installation with `EVER_CONNECT_ENABLED=true` and the Ever ID sign-in plugin loaded (`ZITADEL_ENABLED=true`), after a person created a workspace from Ever, `POST /v1/provision-intents/{jti}/complete` tells Ever Platform the ids of the new tenant, organization and owner and the addresses of this installation's web app and API (row 26 of the contract, which this version of it lists for a later version of the API). Without any of those, the routes answer 404 and the call is never made.
 
+One more, off by default and outside the table too: with `EVER_CONNECT_USAGE_REPORTING_ENABLED=true` on a connected installation with `EVER_CONNECT_ENABLED=true`, for an organization whose link has the usage reporting integration (`usage_reporting`) enabled on Ever Platform (a consent in app.ever.co; on Ever Cloud, the cloud terms) and whose entitlement includes `features.usage_reporting`, `POST /v1/instances/me/usage` sends the number of active employees of that organization, once a day (row 27 of the contract, which this version of it lists for a later version of the API). A count only: never a name, an e-mail address or an id of a person. Without any of those, it is never made.
+
 Every request goes to `EVER_PLATFORM_API_URL` (the statistics: `EVER_STATS_API_URL`), both
 `https://api.ever.co` by default. No request carries a person's name or e-mail address. The module
 READMEs say in detail what each request carries and when.
 
 ## Calls of the contract that Gauzy does not make
 
-The contract describes more calls for Gauzy than this release makes. These are never made:
+The contract describes more calls for Gauzy than this release makes. These are never made, unless the table says otherwise:
 
 <!-- generated:not-made (node tools/ever-platform/outbound-calls.mjs --write, from the pinned contract; do not edit by hand) -->
 
@@ -80,7 +82,7 @@ The contract describes more calls for Gauzy than this release makes. These are n
 | 2 | Legal texts | not built in this release |
 | 23 | Signed-in person's context | not built in this release |
 | 25 | Cloud billing link | not served by version 1 of the Ever Platform API |
-| 27 | Usage reports | not served by version 1 of the Ever Platform API |
+| 27 | Usage reports | not served by version 1 of the Ever Platform API; made only with EVER_CONNECT_USAGE_REPORTING_ENABLED=true (off by default, see above) |
 | 30 | Webhook endpoint | not built in this release |
 | 33 | In-product consent | not served by version 1 of the Ever Platform API |
 | 35 | Live event stream | not built in this release |

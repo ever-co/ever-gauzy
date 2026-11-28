@@ -13,6 +13,9 @@
 		},
 		"14": {
 			"cadence": "once per installation (one client serves every linked organization), when ever_id_login is enabled; a request that did not go through (no answer, or an error other than a 422 refusal, which is final) is sent again by the worker 30 s later, the wait doubling up to every hour; then a read at least 5 s later (on the next 15 s pass of the worker), the wait doubling up to every 5 minutes, until the client is ready"
+		},
+		"27": {
+			"not_made": "not served by version 1 of the Ever Platform API; made only with EVER_CONNECT_USAGE_REPORTING_ENABLED=true (off by default, see above)"
 		}
 	},
 	"module_names": {
