@@ -1,5 +1,6 @@
 import { ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DeleteResult, FindOptionsWhere } from 'typeorm';
+import { isUUID } from 'class-validator';
 import { ID } from '@gauzy/contracts';
 import { TenantAwareCrudService } from './../core/crud';
 import { IPartialEntity } from './../core/crud/icrud.service';
@@ -150,11 +151,14 @@ export class OrganizationService extends TenantAwareCrudService<Organization> {
 		if (Object.keys(where).length === 0) {
 			return [];
 		}
-		try {
-			return await this.find({ where, withDeleted: options?.withDeleted === true });
-		} catch {
+		const id = (where as { id?: unknown }).id;
+		const isMalformedId = typeof id === 'string' && !isUUID(id);
+		if (isMalformedId) {
+			// A malformed id names no organization, so there is nothing for a guard to refuse: the delete answers it.
 			return [];
 		}
+		// Soft-deleted organizations included: a delete for good reaches them too.
+		return this.find({ where, withDeleted: true });
 	}
 
 	/**

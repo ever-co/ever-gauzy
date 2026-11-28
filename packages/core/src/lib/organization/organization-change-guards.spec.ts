@@ -33,7 +33,7 @@ jest.mock('./organization-deletion', () => ({
  * before anything is written and their refusals answer 422; with nothing bound, nothing is asked or read.
  */
 const TENANT = 'tenant-acme';
-const PARIS = 'org-acme-paris';
+const PARIS = '6b1e0f2a-0000-4000-8000-00000000a001';
 
 const CURRENCY_LOCKED: IOrganizationChangeRefusal = {
 	code: 'ORG_CURRENCY_LOCKED',
@@ -190,7 +190,7 @@ describe('OrganizationService — deletions under the guards', () => {
 
 		await refusalOf(serviceWith(accounting).delete(PARIS));
 
-		expect(find).toHaveBeenCalledWith({ where: { id: PARIS }, withDeleted: false });
+		expect(find).toHaveBeenCalledWith({ where: { id: PARIS }, withDeleted: true });
 		expect(accounting.beforeDelete).toHaveBeenCalledWith(stored, OrganizationDeletionKind.PERMANENT);
 		expect(base).not.toHaveBeenCalled();
 	});
@@ -203,15 +203,36 @@ describe('OrganizationService — deletions under the guards', () => {
 		expect(find).not.toHaveBeenCalled();
 	});
 
-	it('leaves a delete whose criteria the database cannot read to the delete itself', async () => {
+	it('leaves a delete by a malformed id, which names no organization, to the delete itself', async () => {
 		const result = { affected: 0, raw: [] };
 		const base = jest.spyOn(TenantAwareCrudService.prototype, 'delete').mockResolvedValue(result);
-		find.mockRejectedValue(new Error('invalid input syntax for type uuid'));
 		const accounting = guard({ beforeDelete: refusing(CURRENCY_LOCKED) });
 
 		await expect(serviceWith(accounting).delete('not-a-uuid')).resolves.toBe(result);
+		expect(find).not.toHaveBeenCalled();
 		expect(accounting.beforeDelete).not.toHaveBeenCalled();
 		expect(base).toHaveBeenCalledWith('not-a-uuid', undefined);
+	});
+
+	it('asks the guards about an organization that was soft deleted before it is deleted for good', async () => {
+		const hidden = { ...stored, deletedAt: new Date('2026-11-20T08:00:00.000Z') };
+		find.mockImplementation(async ({ withDeleted }: { withDeleted: boolean }) => (withDeleted ? [hidden] : []));
+		const base = jest.spyOn(TenantAwareCrudService.prototype, 'delete');
+		const accounting = guard({ beforeDelete: refusing(CURRENCY_LOCKED) });
+
+		await refusalOf(serviceWith(accounting).delete(PARIS));
+
+		expect(accounting.beforeDelete).toHaveBeenCalledWith(hidden, OrganizationDeletionKind.PERMANENT);
+		expect(base).not.toHaveBeenCalled();
+	});
+
+	it('deletes nothing when the organization cannot be read for the guards', async () => {
+		const base = jest.spyOn(TenantAwareCrudService.prototype, 'delete');
+		find.mockRejectedValue(new Error('Connection terminated unexpectedly'));
+		const accounting = guard({ beforeDelete: refusing(CURRENCY_LOCKED) });
+
+		await expect(serviceWith(accounting).delete(PARIS)).rejects.toThrow('Connection terminated unexpectedly');
+		expect(base).not.toHaveBeenCalled();
 	});
 });
 
