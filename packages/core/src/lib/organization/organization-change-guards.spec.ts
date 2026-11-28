@@ -1,0 +1,296 @@
+/**
+ * 🛑 This import must stay FIRST, before any import that pulls a core service or controller (see
+ * `user.email-lookup.spec.ts` for the cycle it avoids).
+ */
+import '../core/entities/internal';
+
+import { Logger, UnprocessableEntityException } from '@nestjs/common';
+import { CurrenciesEnum, IOrganization, IOrganizationUpdateInput } from '@gauzy/contracts';
+import { TenantAwareCrudService } from '../core/crud';
+import { asTenantUser, createTenantFixture } from '../core/testing/tenant-isolation/tenant-isolation.fixtures';
+import { OrganizationUpdateHandler } from './commands/handlers/organization.update.handler';
+import { OrganizationUpdateCommand } from './commands/organization.update.command';
+import {
+	IOrganizationChangeGuard,
+	IOrganizationChangeRefusal,
+	notifyOrganizationUpdated,
+	ORGANIZATION_CHANGE_REFUSED,
+	organizationChangeGuardsOf,
+	OrganizationDeletionKind,
+	refuseOrganizationDeletion,
+	refuseOrganizationUpdate
+} from './organization-change-guards';
+import { hideOrganization } from './organization-deletion';
+import { OrganizationService } from './organization.service';
+
+jest.mock('./organization-deletion', () => ({
+	...jest.requireActual('./organization-deletion'),
+	hideOrganization: jest.fn()
+}));
+
+/**
+ * The guard slot of organization updates and deletions: the packages bound to `ORGANIZATION_CHANGE_GUARDS` are asked
+ * before anything is written and their refusals answer 422; with nothing bound, nothing is asked or read.
+ */
+const TENANT = 'tenant-acme';
+const PARIS = 'org-acme-paris';
+
+const CURRENCY_LOCKED: IOrganizationChangeRefusal = {
+	code: 'ORG_CURRENCY_LOCKED',
+	message: 'Acme Paris has 12 journals, so its currency cannot change.',
+	details: { journals: 12 }
+};
+const CHILDREN_REMAIN: IOrganizationChangeRefusal = {
+	code: 'ORG_GROUP_HAS_CHILDREN',
+	message: 'Acme Paris still has 2 organizations under it.',
+	details: { children: 2 }
+};
+
+/** A guard whose every step is a mock answering nothing. */
+const guard = (steps: Partial<Record<keyof IOrganizationChangeGuard, jest.Mock>> = {}) => ({
+	beforeUpdate: jest.fn().mockResolvedValue(undefined),
+	afterUpdate: jest.fn().mockResolvedValue(undefined),
+	beforeDelete: jest.fn().mockResolvedValue(undefined),
+	...steps
+});
+
+const refusing = (refusal: IOrganizationChangeRefusal) => jest.fn().mockResolvedValue(refusal);
+
+/** The 422 a call answered. */
+const refusalOf = async (call: Promise<unknown>) => {
+	const error: unknown = await call.catch((caught: unknown) => caught);
+	expect(error).toBeInstanceOf(UnprocessableEntityException);
+	const refusal = error as UnprocessableEntityException;
+	expect(refusal.getStatus()).toBe(422);
+	return refusal.getResponse();
+};
+
+describe('ORGANIZATION_CHANGE_GUARDS', () => {
+	const paris = { id: PARIS, tenantId: TENANT, name: 'Acme Paris' } as IOrganization;
+
+	afterEach(() => jest.restoreAllMocks());
+
+	it('takes one guard or a list of them, and none when nothing is bound', () => {
+		const first = guard();
+		const second = guard();
+
+		expect(organizationChangeGuardsOf(undefined)).toEqual([]);
+		expect(organizationChangeGuardsOf(first)).toEqual([first]);
+		expect(organizationChangeGuardsOf([first, second])).toEqual([first, second]);
+	});
+
+	it('asks nothing and reads nothing when no guard is bound', async () => {
+		const read = jest.fn();
+
+		await expect(
+			refuseOrganizationUpdate(undefined, paris, { name: 'Acme' } as IOrganizationUpdateInput)
+		).resolves.toBeUndefined();
+		await expect(notifyOrganizationUpdated(undefined, paris, read)).resolves.toBeUndefined();
+		await expect(
+			refuseOrganizationDeletion(undefined, read, OrganizationDeletionKind.SOFT)
+		).resolves.toBeUndefined();
+		expect(read).not.toHaveBeenCalled();
+	});
+
+	it('refuses with 422 and what every refusing guard answered', async () => {
+		const accounting = guard({ beforeUpdate: refusing(CURRENCY_LOCKED) });
+		const indifferent = guard();
+		const tree = guard({ beforeUpdate: refusing(CHILDREN_REMAIN) });
+		const changes = { currency: CurrenciesEnum.USD } as IOrganizationUpdateInput;
+
+		const response = await refusalOf(refuseOrganizationUpdate([accounting, indifferent, tree], paris, changes));
+
+		expect(response).toEqual({
+			message: `${CURRENCY_LOCKED.message} ${CHILDREN_REMAIN.message}`,
+			code: ORGANIZATION_CHANGE_REFUSED,
+			refusals: [CURRENCY_LOCKED, CHILDREN_REMAIN]
+		});
+		expect(indifferent.beforeUpdate).toHaveBeenCalledWith(paris, changes);
+	});
+
+	it('lets a change through that no guard refuses, and skips a guard without the step', async () => {
+		const deletesOnly: IOrganizationChangeGuard = { beforeDelete: jest.fn().mockResolvedValue(undefined) };
+
+		await expect(
+			refuseOrganizationUpdate([deletesOnly, guard()], paris, {} as IOrganizationUpdateInput)
+		).resolves.toBeUndefined();
+	});
+
+	it('tells every listener after an update, and logs a failure instead of answering it', async () => {
+		const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+		const failing = guard({ afterUpdate: jest.fn().mockRejectedValue(new Error('bus down')) });
+		const listening = guard();
+		const after = { ...paris, name: 'Acme Paris Centre' } as IOrganization;
+
+		await notifyOrganizationUpdated([failing, listening], paris, async () => after);
+
+		expect(failing.afterUpdate).toHaveBeenCalledWith(paris, after);
+		expect(listening.afterUpdate).toHaveBeenCalledWith(paris, after);
+		expect(error).toHaveBeenCalledTimes(1);
+	});
+
+	it('asks about each organization a deletion names, with how it is deleted', async () => {
+		const lyon = { id: 'org-acme-lyon', tenantId: TENANT } as IOrganization;
+		const tree = guard({
+			beforeDelete: jest.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(CHILDREN_REMAIN)
+		});
+
+		const response = await refusalOf(
+			refuseOrganizationDeletion(tree, async () => [paris, lyon], OrganizationDeletionKind.PERMANENT)
+		);
+
+		expect(response).toMatchObject({ code: ORGANIZATION_CHANGE_REFUSED, refusals: [CHILDREN_REMAIN] });
+		expect(tree.beforeDelete).toHaveBeenCalledWith(paris, OrganizationDeletionKind.PERMANENT);
+		expect(tree.beforeDelete).toHaveBeenCalledWith(lyon, OrganizationDeletionKind.PERMANENT);
+	});
+});
+
+describe('OrganizationService — deletions under the guards', () => {
+	const stored = { id: PARIS, tenantId: TENANT, deletedAt: null };
+	let transaction: jest.Mock;
+	let find: jest.Mock;
+
+	const serviceWith = (bound?: unknown): OrganizationService => {
+		const service = Object.create(OrganizationService.prototype) as OrganizationService;
+		Object.defineProperty(service, 'typeOrmRepository', { value: { manager: { transaction } } });
+		Object.defineProperty(service, 'findOneByIdString', { value: jest.fn().mockResolvedValue(stored) });
+		Object.defineProperty(service, 'find', { value: find });
+		Object.defineProperty(service, 'changeGuards', { value: bound });
+		return service;
+	};
+
+	beforeEach(() => {
+		transaction = jest.fn((work: (manager: unknown) => Promise<unknown>) => work({}));
+		find = jest.fn().mockResolvedValue([stored]);
+		(hideOrganization as jest.Mock).mockReset().mockResolvedValue({});
+	});
+
+	afterEach(() => jest.restoreAllMocks());
+
+	it('refuses a soft delete a guard refuses, and hides nothing', async () => {
+		const tree = guard({ beforeDelete: refusing(CHILDREN_REMAIN) });
+
+		const response = await refusalOf(serviceWith(tree).softRemove(PARIS));
+
+		expect(response).toMatchObject({ code: ORGANIZATION_CHANGE_REFUSED, refusals: [CHILDREN_REMAIN] });
+		expect(tree.beforeDelete).toHaveBeenCalledWith(stored, OrganizationDeletionKind.SOFT);
+		expect(transaction).not.toHaveBeenCalled();
+		expect(hideOrganization).not.toHaveBeenCalled();
+	});
+
+	it('soft deletes as before when the guards let it through', async () => {
+		await serviceWith([guard(), guard()]).softRemove(PARIS);
+
+		expect(hideOrganization).toHaveBeenCalledTimes(1);
+	});
+
+	it('refuses a delete for good a guard refuses, and deletes nothing', async () => {
+		const base = jest.spyOn(TenantAwareCrudService.prototype, 'delete');
+		const accounting = guard({ beforeDelete: refusing(CURRENCY_LOCKED) });
+
+		await refusalOf(serviceWith(accounting).delete(PARIS));
+
+		expect(find).toHaveBeenCalledWith({ where: { id: PARIS }, withDeleted: false });
+		expect(accounting.beforeDelete).toHaveBeenCalledWith(stored, OrganizationDeletionKind.PERMANENT);
+		expect(base).not.toHaveBeenCalled();
+	});
+
+	it('deletes for good as before, without reading the organization, when no guard is bound', async () => {
+		const result = { affected: 1, raw: [] };
+		jest.spyOn(TenantAwareCrudService.prototype, 'delete').mockResolvedValue(result);
+
+		await expect(serviceWith(undefined).delete(PARIS)).resolves.toBe(result);
+		expect(find).not.toHaveBeenCalled();
+	});
+
+	it('leaves a delete whose criteria the database cannot read to the delete itself', async () => {
+		const result = { affected: 0, raw: [] };
+		const base = jest.spyOn(TenantAwareCrudService.prototype, 'delete').mockResolvedValue(result);
+		find.mockRejectedValue(new Error('invalid input syntax for type uuid'));
+		const accounting = guard({ beforeDelete: refusing(CURRENCY_LOCKED) });
+
+		await expect(serviceWith(accounting).delete('not-a-uuid')).resolves.toBe(result);
+		expect(accounting.beforeDelete).not.toHaveBeenCalled();
+		expect(base).toHaveBeenCalledWith('not-a-uuid', undefined);
+	});
+});
+
+describe('OrganizationUpdateHandler — updates under the guards', () => {
+	const fixture = createTenantFixture();
+	const stored = {
+		id: PARIS,
+		name: 'Acme Paris',
+		tenantId: fixture.tenantId,
+		currency: 'EUR',
+		contactId: 'contact-paris'
+	};
+	const contact = { id: 'contact-paris', country: 'FR' };
+
+	let restore: () => void;
+	let organizationService: { findOneByIdString: jest.Mock; create: jest.Mock; update: jest.Mock };
+	let self: Record<string, unknown>;
+
+	const handlerWith = (bound: unknown) => {
+		self = {
+			organizationService,
+			activityLogService: { create: jest.fn().mockResolvedValue({}) },
+			contactService: {
+				findOneOrFailByIdString: jest.fn().mockResolvedValue({ success: true, record: contact })
+			},
+			moduleRef: { get: jest.fn() },
+			logger: { error: jest.fn() },
+			changeGuards: bound
+		};
+		const prototype = OrganizationUpdateHandler.prototype as unknown as { update: (...args: unknown[]) => unknown };
+		self.update = prototype.update.bind(self);
+	};
+
+	const update = (input: Partial<IOrganizationUpdateInput>) =>
+		OrganizationUpdateHandler.prototype.execute.call(
+			self,
+			new OrganizationUpdateCommand(PARIS, input as IOrganizationUpdateInput)
+		);
+
+	beforeEach(() => {
+		({ restore } = asTenantUser(fixture));
+		organizationService = {
+			findOneByIdString: jest.fn().mockResolvedValue(stored),
+			create: jest.fn(async (entity) => entity),
+			update: jest.fn()
+		};
+	});
+
+	afterEach(() => {
+		restore();
+		jest.restoreAllMocks();
+	});
+
+	it('refuses an update a guard refuses, with 422, and writes nothing', async () => {
+		const accounting = guard({ beforeUpdate: refusing(CURRENCY_LOCKED) });
+		handlerWith(accounting);
+
+		const response = await refusalOf(update({ currency: CurrenciesEnum.USD, isDefault: true }));
+
+		expect(response).toMatchObject({ code: ORGANIZATION_CHANGE_REFUSED, refusals: [CURRENCY_LOCKED] });
+		expect(accounting.beforeUpdate).toHaveBeenCalledWith(
+			{ ...stored, contact },
+			expect.objectContaining({ currency: CurrenciesEnum.USD, isDefault: true })
+		);
+		expect(organizationService.update).not.toHaveBeenCalled();
+		expect(organizationService.create).not.toHaveBeenCalled();
+		expect(accounting.afterUpdate).not.toHaveBeenCalled();
+	});
+
+	it('tells the guards what the organization was and is, each with the contact it links', async () => {
+		const profile = guard();
+		handlerWith([profile]);
+		const saved = { ...stored, name: 'Acme Paris Centre' };
+		organizationService.findOneByIdString.mockResolvedValueOnce(stored).mockResolvedValue(saved);
+
+		const answered = await update({ name: 'Acme Paris Centre' });
+
+		expect(organizationService.create).toHaveBeenCalledTimes(1);
+		expect(profile.afterUpdate).toHaveBeenCalledWith({ ...stored, contact }, { ...saved, contact });
+		expect(answered).toBe(saved);
+	});
+});
