@@ -54,6 +54,7 @@ export * from './lib/screenshot-capture-acknowledgement.util';
 export * from './lib/currency.model';
 export * from './lib/custom-smtp.model';
 export * from './lib/daily-plan.model';
+export * from './lib/data-exchange.model';
 export * from './lib/dashboard-widget.model';
 export * from './lib/dashboard.model';
 export * from './lib/date-picker.model';
