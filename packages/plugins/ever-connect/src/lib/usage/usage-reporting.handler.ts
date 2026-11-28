@@ -65,6 +65,8 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	private readonly reported = new Map<string, string>();
 	/** How many times the integration went off for each link in this process: a report started before stays unsent. */
 	private readonly offs = new Map<string, number>();
+	/** The links a pass stopped by a `429` left out: the next pass tries them first. */
+	private readonly deferred = new Set<string>();
 
 	constructor(
 		private readonly platform: EverConnectPlatformService,
@@ -96,6 +98,7 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	async onDisable(row: IntegrationRecord): Promise<void> {
 		this.offs.set(row.scope, (this.offs.get(row.scope) ?? 0) + 1);
 		this.reported.delete(row.scope);
+		this.deferred.delete(row.scope);
 	}
 
 	/** The day (`YYYY-MM-DD`, UTC) of the last report of a link this process sent, or `null`. */
@@ -106,14 +109,19 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	/**
 	 * At each heartbeat: each link with the integration enabled whose report of today was not taken yet, the links
 	 * reported longest ago first. When Ever Platform answers `429` (or revokes the installation) the pass stops there:
-	 * the links left are reported at the next heartbeat, first.
+	 * the links it did not try are tried first at the next heartbeat (before the one that answered `429`).
 	 */
 	async retry(): Promise<void> {
 		const rows = (await this.store.integrations({ name: USAGE_REPORTING })).filter((row) => row.enabled);
+		const left = (row: IntegrationRecord) => (this.deferred.has(row.scope) ? 0 : 1);
 		const last = (row: IntegrationRecord) => this.reported.get(row.scope) ?? '';
-		rows.sort((a, b) => last(a).localeCompare(last(b)));
-		for (const row of rows) {
-			if ((await this.report(row)) === 'stop') return;
+		rows.sort((a, b) => left(a) - left(b) || last(a).localeCompare(last(b)));
+		for (const [i, row] of rows.entries()) {
+			this.deferred.delete(row.scope);
+			if ((await this.report(row)) === 'stop') {
+				for (const untried of rows.slice(i + 1)) this.deferred.add(untried.scope);
+				return;
+			}
 		}
 	}
 
@@ -143,7 +151,7 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 			const client = await this.platform.getClient();
 			// Switched off meanwhile (here, by the policy, in another process, or by Ever Platform): not sent. Nothing is
 			// awaited between the last check (this process's off) and the request.
-			if (!(await this.stillOn(row)) || (this.offs.get(given.scope) ?? 0) !== offs) {
+			if (!(await this.stillOn(row)) || !this.unchanged(given.scope, offs)) {
 				return 'skipped';
 			}
 			await client.instances.usage(
@@ -158,8 +166,8 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 			}
 			if (error instanceof ProblemError && error.status === 422) {
 				// Refused for good (a meter this link may not report, a period Ever Platform does not take): not sent
-				// again today.
-				this.reported.set(link.linkId, day);
+				// again today, unless it was switched off meanwhile (a switch-on today tries again).
+				if (this.unchanged(given.scope, offs)) this.reported.set(link.linkId, day);
 				await this.record(link, day, quantity, 'refused');
 				this.logger.warn(`A usage report was refused by Ever Platform (${errorCode(error)}).`);
 				return 'skipped';
@@ -173,9 +181,15 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 				error instanceof RateLimitedError || (error instanceof ProblemError && error.status === 429);
 			return limited ? 'stop' : 'skipped';
 		}
-		this.reported.set(link.linkId, day);
+		// Switched off while the request was on its way: the day is not kept, so a switch-on today reports again.
+		if (this.unchanged(given.scope, offs)) this.reported.set(link.linkId, day);
 		await this.record(link, day, quantity, 'accepted');
 		return 'sent';
+	}
+
+	/** Whether the integration of the link did not go off in this process since `offs` was read. */
+	private unchanged(scope: string, offs: number): boolean {
+		return (this.offs.get(scope) ?? 0) === offs;
 	}
 
 	/**

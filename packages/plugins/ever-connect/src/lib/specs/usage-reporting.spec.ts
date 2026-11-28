@@ -339,6 +339,51 @@ describe('usage reporting', () => {
 			expect(day2).toEqual([day1[1], day1[0]]);
 		});
 
+		it('429 again from the same link: the links it held back are tried first the next day', async () => {
+			await linkAnotherOrganization();
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			let blocked: string | undefined;
+			h.platform.on(USAGE, (call) => {
+				blocked ??= call.headers['ever-link-id'];
+				return call.headers['ever-link-id'] === blocked
+					? problem(429, 'rate_limited')
+					: { status: 202, body: {} };
+			});
+			await h.states.retryPending();
+			expect(h.platform.callsTo(USAGE)).toHaveLength(1);
+
+			h.clock.t += 24 * 3600 * 1000;
+			await h.states.retryPending();
+			const day2 = h.platform
+				.callsTo(USAGE)
+				.slice(1)
+				.map((call) => call.headers['ever-link-id']);
+			// The one held back goes first and is taken; then the one that answered 429 is tried again.
+			expect(day2).toHaveLength(2);
+			expect(day2[0]).not.toBe(blocked);
+			expect(day2[1]).toBe(blocked);
+		});
+
+		it('switched off while the request is in flight: the day is not kept, so a switch-on today reports again', async () => {
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			h.platform.on(USAGE, async () => {
+				await h.setIntegration(USAGE_REPORTING, false);
+				await handler.onDisable((await h.store.integration(LINK_ID, USAGE_REPORTING)) as never);
+				return { status: 202, body: {} };
+			});
+			await handler.retry();
+			expect(h.platform.callsTo(USAGE)).toHaveLength(1);
+			expect(handler.lastReported(LINK_ID)).toBeNull();
+
+			h.platform.on(USAGE, { status: 202, body: {} });
+			await h.setIntegration(USAGE_REPORTING, true);
+			await handler.retry();
+			expect(h.platform.callsTo(USAGE)).toHaveLength(2);
+			expect(handler.lastReported(LINK_ID)).toBe('2026-11-07');
+		});
+
 		it('credentials revoked: the installation is told once, and the pass stops', async () => {
 			await linkAnotherOrganization();
 			await addEmployee();
