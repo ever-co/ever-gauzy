@@ -3,8 +3,10 @@ import {
 	ForbiddenException,
 	HttpException,
 	HttpStatus,
+	Inject,
 	Injectable,
-	NotFoundException
+	NotFoundException,
+	Optional
 } from '@nestjs/common';
 import { DeleteResult, FindManyOptions, FindOptionsWhere, In, IsNull, SaveOptions, UpdateResult } from 'typeorm';
 import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
@@ -18,8 +20,32 @@ import { refusalForStorageEndpoint, tenantStorageHttpsAgent } from '../../core/f
 import { LegacyFindOneOptions, MultiORMEnum, parseTypeORMFindToMikroOrm } from '../../core/utils';
 import { RequestContext } from '../../core/context';
 import { Tenant } from '../../core/entities/internal';
+import { SettingScope } from '../../core/enums/kernel-extension.enums';
+import { PluginSettingRegistry } from '../../plugin-contributions/plugin-contribution.registry';
 import { mayWriteGlobalSettings, OPERATOR_USER_IDS_ENV } from './global-setting-writer';
 import { assertMayWriteTenantSettings } from './operator-only-tenant-settings';
+import {
+	assertNotEnforced,
+	IInheritedSetting,
+	ISettingInheritance,
+	ISettingOrganization,
+	SETTING_INHERITANCE
+} from './setting-inheritance';
+import {
+	ancestorSettingLevels,
+	channelSettingLevel,
+	emptySettingLevels,
+	globalSettingLevel,
+	IResolvedSetting,
+	ISettingResolveOptions,
+	ISettingLevelValue,
+	organizationSettingLevel,
+	pickSettingLevel,
+	SettingLevels,
+	settingLevelValues,
+	SettingSource,
+	tenantSettingLevel
+} from './setting-resolution';
 import { TenantSetting } from './tenant-setting.entity';
 import { TypeOrmTenantSettingRepository } from './repository/type-orm-tenant-setting.repository';
 import { MikroOrmTenantSettingRepository } from './repository/mikro-orm-tenant-setting.repository';
@@ -28,7 +54,9 @@ import { MikroOrmTenantSettingRepository } from './repository/mikro-orm-tenant-s
 export class TenantSettingService extends TenantAwareCrudService<TenantSetting> {
 	constructor(
 		typeOrmTenantSettingRepository: TypeOrmTenantSettingRepository,
-		mikroOrmTenantSettingRepository: MikroOrmTenantSettingRepository
+		mikroOrmTenantSettingRepository: MikroOrmTenantSettingRepository,
+		@Optional() private readonly pluginSettingRegistry?: PluginSettingRegistry,
+		@Optional() @Inject(SETTING_INHERITANCE) private readonly settingInheritance?: ISettingInheritance
 	) {
 		super(typeOrmTenantSettingRepository, mikroOrmTenantSettingRepository);
 	}
@@ -205,6 +233,170 @@ export class TenantSettingService extends TenantAwareCrudService<TenantSetting> 
 		}
 
 		return resolvedSettings;
+	}
+
+	/**
+	 * Resolves settings for a tenant, and for one of its organizations and channels when the call names them. Per
+	 * setting, the most binding level that holds a value wins: the value an ancestor of the organization enforces, the
+	 * channel's, the organization's own, the value the nearest ancestor sets for its descendants, the tenant's, the
+	 * installation's, the environment's, and last the default the plugin that declares the setting states. The two
+	 * ancestor levels answer only when a package binds {@link SETTING_INHERITANCE}.
+	 *
+	 * A setting declared at a scope is never read at a narrower level: one declared `TENANT` ignores the organization
+	 * and channel values, one declared `ORGANIZATION` the channel values. Unlike {@link getResolvedSettings}, the tenant
+	 * level reads only the tenant-wide rows, so an organization's own value never stands for the tenant's.
+	 *
+	 * @param names The settings.
+	 * @param options The tenant, the organization and the channel, and the environment's values.
+	 * @returns Each setting some level gives a value, with that level.
+	 */
+	async resolve(names: string[], options: ISettingResolveOptions): Promise<Record<string, IResolvedSetting>> {
+		const levels = await this.readSettingLevels(names, options);
+		const resolved: Record<string, IResolvedSetting> = {};
+		for (const name of names) {
+			const setting = this.resolveSetting(name, levels);
+			if (setting) {
+				resolved[name] = setting;
+			}
+		}
+		return resolved;
+	}
+
+	/**
+	 * Saves an organization's own values (rows of scope `ORGANIZATION`), which {@link resolve} reads above the
+	 * tenant's. A setting an ancestor of the organization enforces is refused, and so is an operator-only setting
+	 * unless the caller operates the installation.
+	 *
+	 * @param organizationId The organization.
+	 * @param values The values, by setting name, as stored.
+	 * @param tenantId The tenant, where no request names one.
+	 * @returns The saved values, by setting name.
+	 * @throws BadRequestException when the tenant or the organization is missing.
+	 * @throws UnprocessableEntityException (`ORG_DEFAULT_ENFORCED`) when an ancestor enforces one of the settings.
+	 */
+	async saveOrganizationSettings(
+		organizationId: ID,
+		values: Record<string, string>,
+		tenantId?: ID
+	): Promise<Record<string, string>> {
+		const organization: ISettingOrganization = {
+			tenantId: RequestContext.currentTenantId() ?? tenantId,
+			organizationId
+		};
+		const isAddressed = Boolean(organization.tenantId) && Boolean(organization.organizationId);
+		if (!isAddressed) {
+			throw new BadRequestException('A tenant and an organization are required to save organization settings.');
+		}
+		const names = keys(values ?? {});
+		if (names.length === 0) {
+			return {};
+		}
+		assertMayWriteTenantSettings(names);
+		assertNotEnforced(await this.inheritedSettings(names, organization));
+		return await this.upsertSettingRows(values, organizationSettingLevel(organization), {
+			...organization,
+			scope: SettingScope.ORGANIZATION
+		});
+	}
+
+	/**
+	 * One setting at the most binding level that holds a value for it, decoded to the type its declaration states;
+	 * otherwise its declared default.
+	 *
+	 * @param name The setting.
+	 * @param levels The values of each level.
+	 * @returns The setting, or `undefined` when nothing gives it a value.
+	 */
+	private resolveSetting(name: string, levels: SettingLevels): IResolvedSetting | undefined {
+		const declaration = this.pluginSettingRegistry?.find(name);
+		const stored = pickSettingLevel(name, levels, declaration?.scope);
+		if (stored && declaration) {
+			return { ...stored, value: this.pluginSettingRegistry.decode(name, stored.value) };
+		}
+		if (stored) {
+			return stored;
+		}
+		if (declaration?.default !== undefined) {
+			return { value: declaration.default, source: SettingSource.DEFAULT };
+		}
+		return undefined;
+	}
+
+	/**
+	 * The values each level the call names holds for the settings.
+	 *
+	 * @param names The settings.
+	 * @param options The tenant, the organization and the channel, and the environment's values.
+	 * @returns The values, per level.
+	 */
+	private async readSettingLevels(names: string[], options: ISettingResolveOptions): Promise<SettingLevels> {
+		const levels = emptySettingLevels();
+		if (names.length === 0) {
+			return levels;
+		}
+		levels[SettingSource.ENVIRONMENT] = settingLevelValues(options?.envDefaults ?? {});
+		levels[SettingSource.GLOBAL] = await this.storedSettingValues(names, globalSettingLevel());
+		// Without a tenant, no criteria below may be built: a missing member would select every tenant's rows.
+		if (!options?.tenantId) {
+			return levels;
+		}
+		const { tenantId, organizationId, channelId } = options;
+		levels[SettingSource.TENANT] = await this.storedSettingValues(names, tenantSettingLevel(tenantId));
+		if (organizationId) {
+			Object.assign(levels, await this.readOrganizationLevels(names, { tenantId, organizationId }));
+		}
+		if (channelId) {
+			levels[SettingSource.CHANNEL] = await this.storedSettingValues(
+				names,
+				channelSettingLevel(tenantId, channelId)
+			);
+		}
+		return levels;
+	}
+
+	/**
+	 * The organization's own values and what its ancestors give it.
+	 *
+	 * @param names The settings.
+	 * @param organization The organization.
+	 * @returns The organization, enforced and inherited levels.
+	 */
+	private async readOrganizationLevels(
+		names: string[],
+		organization: ISettingOrganization
+	): Promise<Pick<SettingLevels, SettingSource.ORGANIZATION | SettingSource.ENFORCED | SettingSource.INHERITED>> {
+		const own = await this.storedSettingValues(names, organizationSettingLevel(organization));
+		const inherited = await this.inheritedSettings(names, organization);
+		return { [SettingSource.ORGANIZATION]: own, ...ancestorSettingLevels(inherited) };
+	}
+
+	/**
+	 * The values one level stores for the settings, through the ORM in use.
+	 *
+	 * @param names The settings.
+	 * @param level The rows of the level, as a criteria.
+	 * @returns The values the level holds.
+	 */
+	private async storedSettingValues(
+		names: string[],
+		level: FindOptionsWhere<TenantSetting>
+	): Promise<Map<string, ISettingLevelValue>> {
+		const stored = await this.getSettings({ where: { ...level, name: In(names) } });
+		return settingLevelValues(stored);
+	}
+
+	/**
+	 * What the ancestors of an organization give the settings: nothing when no inheritance is bound.
+	 *
+	 * @param names The settings.
+	 * @param organization The organization.
+	 * @returns What the ancestors give.
+	 */
+	private async inheritedSettings(names: string[], organization: ISettingOrganization): Promise<IInheritedSetting[]> {
+		if (!this.settingInheritance) {
+			return [];
+		}
+		return await this.settingInheritance.inheritedSettings(names, organization);
 	}
 
 	/**
