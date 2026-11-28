@@ -1,0 +1,84 @@
+/**
+ * Where something was found in a formula's text: character offsets, `end` exclusive.
+ */
+export interface IFormulaPosition {
+	start: number;
+	end: number;
+}
+
+/**
+ * Why a formula was refused or could not be computed.
+ *
+ * The code is what a screen translates; the message is a plain English sentence for logs and for a caller with no
+ * translation of its own.
+ */
+export enum FormulaErrorCode {
+	/** The formula is longer than the platform accepts. */
+	FORMULA_TOO_LONG = 'FORMULA_TOO_LONG',
+	/** A character that is not part of the language. */
+	UNEXPECTED_CHARACTER = 'UNEXPECTED_CHARACTER',
+	/** A text that is opened with a double quote and never closed. */
+	UNTERMINATED_TEXT = 'UNTERMINATED_TEXT',
+	/** A backslash followed by a character that has no meaning after it. */
+	INVALID_ESCAPE = 'INVALID_ESCAPE'
+}
+
+/**
+ * One reason a formula was refused or could not be computed.
+ */
+export interface IFormulaError {
+	code: FormulaErrorCode;
+
+	/** A plain sentence saying what is wrong. */
+	message: string;
+
+	/** The part of the formula the error is about. */
+	position: IFormulaPosition;
+
+	/** The field path the error names, when it is about a field. */
+	path?: string;
+}
+
+/** A step of the formula language that succeeded. */
+export interface IFormulaSuccess<T> {
+	ok: true;
+	value: T;
+}
+
+/** A step of the formula language that failed, with every reason it found. */
+export interface IFormulaFailure {
+	ok: false;
+	errors: IFormulaError[];
+}
+
+/**
+ * What every step of the formula language returns: a value, or the errors that stopped it. Nothing in the language
+ * throws for a mistake in a formula or in the values it reads.
+ */
+export type FormulaOutcome<T> = IFormulaSuccess<T> | IFormulaFailure;
+
+/**
+ * @param value The value the step produced.
+ * @returns The successful outcome.
+ */
+export function formulaSuccess<T>(value: T): IFormulaSuccess<T> {
+	return { ok: true, value };
+}
+
+/**
+ * @param error The reason the step stopped.
+ * @returns The failed outcome carrying that one reason.
+ */
+export function formulaFailure(error: IFormulaError): IFormulaFailure {
+	return { ok: false, errors: [error] };
+}
+
+/**
+ * @param code Why the step stopped.
+ * @param message A plain sentence saying what is wrong.
+ * @param position The part of the formula the error is about.
+ * @returns The error.
+ */
+export function formulaError(code: FormulaErrorCode, message: string, position: IFormulaPosition): IFormulaError {
+	return { code, message, position };
+}

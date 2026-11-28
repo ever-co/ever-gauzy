@@ -15,6 +15,7 @@ export * from './lib/deep-merge';
 export * from './lib/ensure-http-prefix';
 export * from './lib/env-parser';
 export * from './lib/extract-name-from-email';
+export * from './lib/formula';
 export * from './lib/generate-encryption-key';
 export * from './lib/generate-sha256-hash';
 export * from './lib/is-array';
