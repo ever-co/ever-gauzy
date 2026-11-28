@@ -38,6 +38,9 @@ const ALLOCATION_SCOPE = 'sequence.allocate';
  */
 type SeriesManager = EntityManager | MikroOrmEntityManager;
 
+/** The transaction manager a caller of {@link SequenceService.allocateWithin} hands over, of the configured ORM. */
+export type SequenceTransactionManager = SeriesManager;
+
 /** A number one allocation attempt took, and the series it was taken from. */
 interface TakenNumber {
 	readonly allocated: IAllocatedNumber;
@@ -271,6 +274,57 @@ export class SequenceService extends CrudService<Sequence> {
 		}
 
 		return allocated;
+	}
+
+	/**
+	 * Allocates the next number of a series inside the caller's own transaction.
+	 *
+	 * This is the allocation a gap-free series needs: the number is taken on the transaction that writes
+	 * the document, so when that transaction rolls back the counter rolls back with it and the value is
+	 * handed to the next document instead of being lost. The series is read under the same row lock
+	 * `allocate` takes where the dialect has one, and moved with the same compare-and-swap elsewhere.
+	 *
+	 * There is no idempotency key here: the caller's transaction is the unit that is retried, and a
+	 * retried transaction allocates again only because the first one left nothing behind.
+	 *
+	 * @param manager The caller's transaction manager, of the configured ORM.
+	 * @param key The series key.
+	 * @param options.channelId The channel the document belongs to.
+	 * @param options.at The moment the number is allocated at; defaults to now.
+	 * @returns The allocated number, formatted and raw.
+	 * @throws Error when the manager is not in a transaction: a number taken outside one cannot be given back.
+	 */
+	async allocateWithin(
+		manager: SequenceTransactionManager,
+		key: string,
+		options: { channelId?: ID; at?: Date } = {}
+	): Promise<IAllocatedNumber> {
+		if (!this.isInTransaction(manager)) {
+			throw new Error(
+				`allocateWithin("${key}") needs the caller's transaction, so that a rollback gives the number back.`
+			);
+		}
+
+		const at = options.at ?? new Date();
+		const { allocated } = await this.allocateWithRetries(key, () =>
+			this.takeNextNumber(manager, key, options.channelId, at)
+		);
+
+		return allocated;
+	}
+
+	/**
+	 * Whether a manager of the configured ORM is inside an active transaction.
+	 *
+	 * @param manager The manager the caller handed over.
+	 * @returns True when a write through it commits or rolls back with its transaction.
+	 */
+	private isInTransaction(manager: SeriesManager): boolean {
+		if (this.ormType === MultiORMEnum.MikroORM) {
+			return (manager as MikroOrmEntityManager).isInTransaction();
+		}
+
+		return (manager as EntityManager).queryRunner?.isTransactionActive === true;
 	}
 
 	/**

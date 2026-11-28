@@ -201,6 +201,8 @@ interface ISeriesStore {
 	overtakeNextRead(): { reads(): number };
 	/** The lock mode of every series read the configured ORM was asked for, in order. */
 	locks(): Array<string | undefined>;
+	/** Runs work in a transaction of the store's ORM, handing it that transaction's manager. */
+	transaction<R>(work: (manager: any) => Promise<R>): Promise<R>;
 	close(): Promise<void>;
 }
 
@@ -261,6 +263,7 @@ async function typeOrmSeriesStore(): Promise<ISeriesStore> {
 			return { reads: () => reads.mock.calls.length - before };
 		},
 		locks: () => locks,
+		transaction: (work) => dataSource.transaction((manager) => work(manager)),
 		close: () => dataSource.destroy()
 	};
 }
@@ -337,6 +340,7 @@ async function mikroOrmSeriesStore(): Promise<ISeriesStore> {
 			return { reads: () => (reads.mock.calls.length - before) / 2 };
 		},
 		locks: () => locks,
+		transaction: (work) => orm.em.fork().transactional((em) => work(em)),
 		close: () => orm.close(true)
 	};
 }
@@ -459,6 +463,66 @@ describe.each([
 			expect(outside).toBeGreaterThan(0);
 			expect(store.locks().slice(0, outside).every((lock) => lock === undefined)).toBe(true);
 			expect(store.locks().slice(outside)).toEqual(['pessimistic_write']);
+		});
+	});
+
+	describe('allocating inside the caller’s transaction', () => {
+		it('numbers the document the caller’s transaction writes, and the counter commits with it', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+
+			const allocated = await store.transaction((manager) => store.service.allocateWithin(manager, 'INVOICE'));
+
+			expect(allocated).toEqual({ formatted: 'INV-000001', value: 1, key: 'INVOICE' });
+			expect((await store.rows())[0].nextValue).toBe(2);
+		});
+
+		it('gives the number back when the caller’s transaction rolls back, so the next document takes it', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+			await store.service.allocate('INVOICE');
+
+			const refused = store.transaction(async (manager) => {
+				await store.service.allocateWithin(manager, 'INVOICE');
+				throw new Error('The invoice failed its totals check.');
+			});
+
+			await expect(refused).rejects.toThrow('The invoice failed its totals check.');
+			expect((await store.rows())[0].nextValue).toBe(2);
+
+			const next = await store.transaction((manager) => store.service.allocateWithin(manager, 'INVOICE'));
+
+			expect(next.value).toBe(2);
+		});
+
+		it('reads again and takes the next number when the series moved under it', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+			await store.service.allocate('INVOICE');
+
+			const overtaken = store.overtakeNextRead();
+			const allocated = await store.transaction((manager) => store.service.allocateWithin(manager, 'INVOICE'));
+
+			expect(allocated.value).toBe(2);
+			expect(overtaken.reads()).toBe(2);
+			expect((await store.rows())[0].nextValue).toBe(3);
+		});
+
+		it('reads the series FOR UPDATE on Postgres, on the caller’s transaction', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+			isPostgresMock.mockReturnValue(true);
+			const before = store.locks().length;
+
+			await store.transaction((manager) => store.service.allocateWithin(manager, 'INVOICE'));
+
+			expect(store.locks().slice(before)).toEqual(['pessimistic_write']);
+		});
+
+		it('refuses a manager outside a transaction and moves no counter', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+			const outsideTransaction = (store.service as any).seriesManager;
+
+			await expect(store.service.allocateWithin(outsideTransaction, 'INVOICE')).rejects.toThrow(
+				/needs the caller's transaction/
+			);
+			expect((await store.rows())[0].nextValue).toBe(1);
 		});
 	});
 
