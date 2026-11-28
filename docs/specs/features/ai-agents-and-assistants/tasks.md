@@ -31,12 +31,12 @@
   from `packages/contracts/src/index.ts`; `EmployeeAgentSourceEnum.GAUZY` in
   `packages/contracts/src/lib/employee-agent-profile.model.ts`. Test: agent document schema validation spec
   (`packages/contracts/src/lib/ai-agents.model.spec.ts`).
-- [ ] **T2**. `PluginContributions.ai` (`purposes`, `agentTemplates`, `skills`) in `packages/plugin/src/lib/plugin-contributions.ts`
+- [x] **T2**. `PluginContributions.ai` (`purposes`, `agentTemplates`, `skills`) in `packages/plugin/src/lib/plugin-contributions.ts`
   and `PluginAiRegistry` in `packages/core/src/lib/plugin-contributions/plugin-ai.registry.ts` beside the permission,
   feature and setting registries of `plugin-contribution.registry.ts`; helpers `registerAssistantPurposes`,
   `registerAgentTemplates`, `registerAgentSkills` in `packages/plugin/src/lib/ai-contributions.ts`; duplicates refused
   and listed in the contributions report. Test: registry spec (`plugin-ai.registry.spec.ts`); a plugin's declared
-  purpose is listed without this plugin imported.
+  purpose is listed without this plugin imported. (PR #12224, a9333eb943)
 - [ ] **T3**. Plugin scaffold `packages/plugins/ai-agents` (`package.json`, `project.json`, `tsconfig.json`,
   `tsconfig.lib.json`, `tsconfig.spec.json`, `jest.config.ts`, `src/index.ts`, `aa/ai-agents.plugin.ts`,
   `aa/ai-agents.module.ts`), `aa/ai-agents-enabled.ts` (exact `true`); `PluginContributions` on `@GauzyCorePlugin`:
