@@ -38,6 +38,12 @@ const ALLOCATION_SCOPE = 'sequence.allocate';
  */
 type SeriesManager = EntityManager | MikroOrmEntityManager;
 
+/** A number one allocation attempt took, and the series it was taken from. */
+interface TakenNumber {
+	readonly allocated: IAllocatedNumber;
+	readonly seriesId: ID;
+}
+
 /**
  * The `relationId` mirrors of the series table, and the relation MikroORM writes each one through.
  *
@@ -249,95 +255,9 @@ export class SequenceService extends CrudService<Sequence> {
 			);
 		}
 
-		let seriesId: ID | undefined;
-		let allocated: IAllocatedNumber | undefined;
-
-		// 🛑 **The allocation is a compare-and-swap, and the retry around it is what makes the
-		// guarantee hold on four dialects rather than on two.** Postgres and MySQL serialise two
-		// allocators with `FOR UPDATE`, so the swap there never loses. The embedded dialects have no row
-		// lock, and their transactions do not serialise either: TypeORM's better-sqlite3 driver nests a
-		// second transaction inside the first as a savepoint on the one connection it holds, so two
-		// allocations can both read `nextValue` before either writes it — and the unconditional `save`
-		// this replaced then handed the same number to both while the series advanced only once.
-		//
-		// Predicating the update on the state that was read turns that into one rule that holds
-		// everywhere: the counter moves only from the value this allocator saw, so a second allocator
-		// that saw the same value changes nothing and reads again. Nobody is handed a number that was
-		// handed out already, on any dialect, with or without a lock.
-		for (let attempt = 1; attempt <= SequenceService.ALLOCATION_ATTEMPTS && !allocated; attempt += 1) {
-			if (attempt > 1) {
-				await this.pauseBeforeRetry(attempt - 1);
-			}
-
-			allocated = await this.seriesTransaction(async (manager) => {
-				const tenantId = RequestContext.currentTenantId();
-				const organizationId = RequestContext.currentOrganizationId();
-
-				const scope = { key, tenantId, organizationId } as any;
-
-				// Prefer the channel series; fall back to the organization series.
-				let series = options.channelId
-					? await this.lockSeries(manager, { ...scope, channelId: options.channelId })
-					: null;
-
-				series = series ?? (await this.lockSeries(manager, { ...scope, channelId: null }));
-
-				if (!series) {
-					throw new NotFoundException(
-						`No numbering series is configured for "${key}". Create one before requesting a number.`
-					);
-				}
-
-				if (series.isActive === false) {
-					throw new BadRequestException(`The numbering series "${key}" is not active.`);
-				}
-
-				// What the row held when it was read: the swap is predicated on it, so it has to be taken
-				// before the restart rewinds the counter or the first contact records a period.
-				const observedValue = series.nextValue;
-				const observedPeriod = series.lastResetAt;
-
-				const restarted = this.applyResetIfDue(series, at);
-
-				if (restarted) {
-					// Stamped before the write rather than after it, so the rewind and the record of when the
-					// period started are one statement: a row carrying one without the other would restart
-					// twice inside one period. At the whole second: see {@link restartStamp}.
-					series.lastResetAt = this.restartStamp(at);
-				}
-
-				const allocatedValue = series.nextValue;
-
-				series.nextValue = allocatedValue + (series.step ?? 1);
-
-				const swapped = await this.swapCounter(manager, series, {
-					nextValue: observedValue,
-					restartedInto: restarted ? this.currentPeriodStart(series.resetPolicy, at) : undefined,
-					periodChanged: series.lastResetAt !== observedPeriod
-				});
-
-				if (!swapped) {
-					// Another allocator moved the series between the read and this statement. Nothing was
-					// written, so nothing has to be undone; the loop reads the series again.
-					return undefined;
-				}
-
-				seriesId = series.id;
-
-				return {
-					formatted: this.format(series, allocatedValue),
-					value: allocatedValue,
-					key: series.key
-				};
-			});
-		}
-
-		if (!allocated) {
-			throw new ConflictException(
-				`${ApiErrorCode.CONCURRENT_MODIFICATION}: the numbering series "${key}" was moved by another allocation ` +
-					`${SequenceService.ALLOCATION_ATTEMPTS} times in a row, so no number was handed out. Retry the request.`
-			);
-		}
+		const { allocated, seriesId } = await this.allocateWithRetries(key, () =>
+			this.seriesTransaction((manager) => this.takeNextNumber(manager, key, options.channelId, at))
+		);
 
 		if (claim) {
 			// Recorded once the number is committed, so an allocation that failed leaves the key
@@ -351,6 +271,127 @@ export class SequenceService extends CrudService<Sequence> {
 		}
 
 		return allocated;
+	}
+
+	/**
+	 * Runs one allocation attempt until it hands out a number, or gives up on a contended counter.
+	 *
+	 * @param key The series key, for the refusal.
+	 * @param attemptOnce One attempt: the number it took, or `undefined` when another allocator moved the
+	 * series between its read and its write.
+	 * @returns The number the first successful attempt took.
+	 * @throws ConflictException when every attempt lost its swap.
+	 */
+	private async allocateWithRetries(
+		key: string,
+		attemptOnce: () => Promise<TakenNumber | undefined>
+	): Promise<TakenNumber> {
+		let taken: TakenNumber | undefined;
+
+		// 🛑 **The allocation is a compare-and-swap, and the retry around it is what makes the
+		// guarantee hold on four dialects rather than on two.** Postgres and MySQL serialise two
+		// allocators with `FOR UPDATE`, so the swap there never loses. The embedded dialects have no row
+		// lock, and their transactions do not serialise either: TypeORM's better-sqlite3 driver nests a
+		// second transaction inside the first as a savepoint on the one connection it holds, so two
+		// allocations can both read `nextValue` before either writes it — and the unconditional `save`
+		// this replaced then handed the same number to both while the series advanced only once.
+		//
+		// Predicating the update on the state that was read turns that into one rule that holds
+		// everywhere: the counter moves only from the value this allocator saw, so a second allocator
+		// that saw the same value changes nothing and reads again. Nobody is handed a number that was
+		// handed out already, on any dialect, with or without a lock.
+		for (let attempt = 1; attempt <= SequenceService.ALLOCATION_ATTEMPTS && !taken; attempt += 1) {
+			if (attempt > 1) {
+				await this.pauseBeforeRetry(attempt - 1);
+			}
+
+			taken = await attemptOnce();
+		}
+
+		if (!taken) {
+			throw new ConflictException(
+				`${ApiErrorCode.CONCURRENT_MODIFICATION}: the numbering series "${key}" was moved by another allocation ` +
+					`${SequenceService.ALLOCATION_ATTEMPTS} times in a row, so no number was handed out. Retry the request.`
+			);
+		}
+
+		return taken;
+	}
+
+	/**
+	 * One allocation attempt on the manager it is handed: read the series, restart it when due, and move
+	 * its counter from the value that was read.
+	 *
+	 * @param manager The transaction's manager.
+	 * @param key The series key.
+	 * @param channelId The channel the document belongs to, when the caller stated one.
+	 * @param at The moment of allocation.
+	 * @returns The number taken, or `undefined` when another allocator moved the series first.
+	 */
+	private async takeNextNumber(
+		manager: SeriesManager,
+		key: string,
+		channelId: ID | undefined,
+		at: Date
+	): Promise<TakenNumber | undefined> {
+		const tenantId = RequestContext.currentTenantId();
+		const organizationId = RequestContext.currentOrganizationId();
+
+		const scope = { key, tenantId, organizationId } as any;
+
+		// Prefer the channel series; fall back to the organization series.
+		let series = channelId ? await this.lockSeries(manager, { ...scope, channelId }) : null;
+
+		series = series ?? (await this.lockSeries(manager, { ...scope, channelId: null }));
+
+		if (!series) {
+			throw new NotFoundException(
+				`No numbering series is configured for "${key}". Create one before requesting a number.`
+			);
+		}
+
+		if (series.isActive === false) {
+			throw new BadRequestException(`The numbering series "${key}" is not active.`);
+		}
+
+		// What the row held when it was read: the swap is predicated on it, so it has to be taken
+		// before the restart rewinds the counter or the first contact records a period.
+		const observedValue = series.nextValue;
+		const observedPeriod = series.lastResetAt;
+
+		const restarted = this.applyResetIfDue(series, at);
+
+		if (restarted) {
+			// Stamped before the write rather than after it, so the rewind and the record of when the
+			// period started are one statement: a row carrying one without the other would restart
+			// twice inside one period. At the whole second: see {@link restartStamp}.
+			series.lastResetAt = this.restartStamp(at);
+		}
+
+		const allocatedValue = series.nextValue;
+
+		series.nextValue = allocatedValue + (series.step ?? 1);
+
+		const swapped = await this.swapCounter(manager, series, {
+			nextValue: observedValue,
+			restartedInto: restarted ? this.currentPeriodStart(series.resetPolicy, at) : undefined,
+			periodChanged: series.lastResetAt !== observedPeriod
+		});
+
+		if (!swapped) {
+			// Another allocator moved the series between the read and this statement. Nothing was
+			// written, so nothing has to be undone; the loop reads the series again.
+			return undefined;
+		}
+
+		return {
+			allocated: {
+				formatted: this.format(series, allocatedValue),
+				value: allocatedValue,
+				key: series.key
+			},
+			seriesId: series.id
+		};
 	}
 
 	/**
