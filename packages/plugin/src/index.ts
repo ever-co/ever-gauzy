@@ -7,3 +7,4 @@ export * from './lib/plugin.module';
 export * from './lib/plugin-metadata';
 export * from './lib/plugin.interface';
 export * from './lib/plugin-contributions';
+export * from './lib/report-contributions';

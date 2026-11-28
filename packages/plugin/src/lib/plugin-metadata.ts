@@ -43,6 +43,11 @@ export const PLUGIN_METADATA = {
 	SETTINGS: 'settings',
 
 	/**
+	 * Key representing the datasets, report definitions and dashboard templates the plugin declares.
+	 */
+	REPORTS: 'reports',
+
+	/**
 	 * Key representing the plugins this plugin requires to be loaded first.
 	 */
 	DEPENDS_ON: 'dependsOn',

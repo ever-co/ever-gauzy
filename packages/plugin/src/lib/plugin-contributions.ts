@@ -1,3 +1,9 @@
+import type {
+	IDashboardTemplateDeclaration,
+	IReportDatasetDeclaration,
+	IReportDefinitionDeclaration
+} from '@gauzy/contracts';
+
 /**
  * Contribution contracts a plugin declares through the `@GauzyCorePlugin` decorator.
  *
@@ -150,6 +156,20 @@ export interface PluginMigrationContribution {
 }
 
 /**
+ * What a plugin declares to the report builder: the datasets it serves and the definitions and
+ * dashboard templates it ships.
+ *
+ * The declarations are data. The platform unions them at boot whether or not the report builder is
+ * loaded, so a plugin declares its reports without importing the report builder, and an
+ * installation without it lists them and does nothing else with them.
+ */
+export interface PluginReportContributions {
+	readonly datasets?: IReportDatasetDeclaration[];
+	readonly definitions?: IReportDefinitionDeclaration[];
+	readonly dashboardTemplates?: IDashboardTemplateDeclaration[];
+}
+
+/**
  * Everything a plugin may contribute beyond its entities, subscribers and resolvers.
  */
 export interface PluginContributions {
@@ -157,6 +177,23 @@ export interface PluginContributions {
 	readonly permissions?: PluginPermissionContribution[];
 	readonly features?: PluginFeatureContribution[];
 	readonly settings?: PluginSettingContribution[];
+	readonly reports?: PluginReportContributions;
+}
+
+/**
+ * A contribution member as one plugin declared it.
+ */
+export interface PluginDeclaredContribution<T> {
+	/**
+	 * Class name of the declaring plugin. A registry that refuses a key two plugins declare names
+	 * both of them with it.
+	 */
+	readonly plugin: string;
+
+	/**
+	 * The member as the plugin declared it.
+	 */
+	readonly contribution: T;
 }
 
 /**

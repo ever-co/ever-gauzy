@@ -5,8 +5,10 @@ import { isNotEmpty } from '@gauzy/utils';
 import { PLUGIN_METADATA } from './plugin-metadata';
 import { PluginLifecycleMethods } from './plugin.interface';
 import {
+	PluginDeclaredContribution,
 	PluginFeatureContribution,
 	PluginPermissionContribution,
+	PluginReportContributions,
 	PluginSettingContribution,
 	RegisteredMigration,
 	readMigrationTimestamp
@@ -199,6 +201,77 @@ export function getSettingsFromPlugins(
 	plugins?: Array<Type<any> | DynamicModule>
 ): Array<PluginSettingContribution> {
 	return getContributionsFromPlugins<PluginSettingContribution>(plugins ?? [], PLUGIN_METADATA.SETTINGS);
+}
+
+/**
+ * Resolves a contribution member that may be declared either as an object or as a function
+ * returning one.
+ *
+ * @param value The declared metadata value.
+ * @returns The member, or `undefined` when nothing usable is declared.
+ */
+function resolveContributionMember<T extends object>(value: T | (() => T) | undefined): T | undefined {
+	let resolved: unknown = value;
+
+	if (typeof value === 'function') {
+		resolved = (value as () => T)();
+	}
+
+	if (typeof resolved === 'object' && resolved !== null) {
+		return resolved as T;
+	}
+
+	return undefined;
+}
+
+/**
+ * The class name a configured plugin is reported under.
+ *
+ * @param plugin A configured plugin.
+ * @returns Its class name, or `unknown` when it has none.
+ */
+function pluginClassName(plugin: Type<unknown> | DynamicModule): string {
+	if (isDynamicModule(plugin)) {
+		return plugin.module.name;
+	}
+
+	return plugin?.name ?? 'unknown';
+}
+
+/**
+ * Collects a contribution member from every plugin that declares one, with the plugin's name.
+ *
+ * @param plugins The plugin list.
+ * @param metadataKey One of the contribution member metadata keys.
+ * @returns One entry per declaring plugin, in plugin order.
+ */
+function getContributionMembersFromPlugins<T extends object>(
+	plugins: Array<Type<unknown> | DynamicModule>,
+	metadataKey: string
+): Array<PluginDeclaredContribution<T>> {
+	const declared: Array<PluginDeclaredContribution<T>> = [];
+
+	for (const plugin of plugins) {
+		const contribution = resolveContributionMember<T>(reflectMetadata(plugin, metadataKey));
+
+		if (contribution) {
+			declared.push({ plugin: pluginClassName(plugin), contribution });
+		}
+	}
+
+	return declared;
+}
+
+/**
+ * Get the report declarations of a set of plugins.
+ *
+ * @param plugins An array of plugins that may declare reports.
+ * @returns One entry per declaring plugin, in plugin order.
+ */
+export function getReportContributionsFromPlugins(
+	plugins?: Array<Type<unknown> | DynamicModule>
+): Array<PluginDeclaredContribution<PluginReportContributions>> {
+	return getContributionMembersFromPlugins<PluginReportContributions>(plugins ?? [], PLUGIN_METADATA.REPORTS);
 }
 
 /**

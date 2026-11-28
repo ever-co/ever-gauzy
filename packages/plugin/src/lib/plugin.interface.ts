@@ -3,6 +3,7 @@ import { ExtensionConfigurationOptions, ApplicationPluginConfigurationFn } from 
 import {
 	PluginFeatureContribution,
 	PluginPermissionContribution,
+	PluginReportContributions,
 	PluginSettingContribution
 } from './plugin-contributions';
 
@@ -53,6 +54,11 @@ export interface PluginMetadata extends ModuleMetadata {
 	 * Settings the plugin reads.
 	 */
 	settings?: Array<PluginSettingContribution> | (() => Array<PluginSettingContribution>);
+
+	/**
+	 * Datasets, report definitions and dashboard templates the plugin declares to the report builder.
+	 */
+	reports?: PluginReportContributions | (() => PluginReportContributions);
 
 	/**
 	 * Plugins that must be loaded before this one.
