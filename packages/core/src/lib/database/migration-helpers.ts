@@ -1,4 +1,4 @@
-// cspell:ignore sqljs schemaname tablename conrelid relnamespace nspname relname conname
+// cspell:ignore sqljs schemaname tablename conrelid relnamespace nspname relname conname xinfo
 import { QueryRunner } from 'typeorm';
 import { DatabaseTypeEnum } from '@gauzy/config';
 
@@ -61,6 +61,12 @@ export function quoteIdentifierFor(dialect: MigrationDialect, name: string): str
 	return `"${name.replace(/"/g, '""')}"`;
 }
 
+/** SQLite compares identifiers without case, for ASCII letters only. */
+function sameSqliteIdentifier(left: string, right: string): boolean {
+	const foldAscii = (name: string) => name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+	return foldAscii(left) === foldAscii(right);
+}
+
 /**
  * Serialises the migrations that share `key` on PostgreSQL, where several API and worker processes may start at
  * once. The lock is transaction-scoped and is released with the migration's transaction. Elsewhere it does
@@ -92,10 +98,11 @@ export async function hasColumn(queryRunner: QueryRunner, table: string, column:
 		);
 		return rows.length > 0;
 	}
+	// `table_xinfo`, not `table_info`: the latter leaves generated columns out.
 	const columns: Array<{ name: string }> = await queryRunner.query(
-		`PRAGMA table_info(${quoteIdentifierFor(dialect, table)})`
+		`PRAGMA table_xinfo(${quoteIdentifierFor(dialect, table)})`
 	);
-	return columns.some((row) => row.name === column);
+	return columns.some((row) => sameSqliteIdentifier(row.name, column));
 }
 
 /** Whether the table has an index of that name. */
@@ -116,7 +123,7 @@ export async function hasIndex(queryRunner: QueryRunner, table: string, name: st
 		return rows.length > 0;
 	}
 	const rows = await queryRunner.query(
-		`SELECT 1 FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND name = ?`,
+		`SELECT 1 FROM sqlite_master WHERE type = 'index' AND tbl_name = ? COLLATE NOCASE AND name = ? COLLATE NOCASE`,
 		[table, name]
 	);
 	return rows.length > 0;

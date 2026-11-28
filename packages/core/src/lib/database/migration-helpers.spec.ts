@@ -185,6 +185,17 @@ describe('migration helpers', () => {
 			expect(await hasColumn(queryRunner, 'missing_table', 'text')).toBe(false);
 		});
 
+		it('finds a generated column, and a column or index spelled in another ASCII case, as SQLite does', async () => {
+			await dataSource.query(
+				`CREATE TABLE "vendor_total" ("id" varchar PRIMARY KEY NOT NULL, "net" integer, "gross" integer GENERATED ALWAYS AS ("net" * 2) VIRTUAL)`
+			);
+			await dataSource.query('CREATE INDEX "IDX_vendor_note_text" ON "vendor_note" ("text")');
+
+			expect(await hasColumn(queryRunner, 'vendor_total', 'gross')).toBe(true);
+			expect(await hasColumn(queryRunner, 'vendor_note', 'TEXT')).toBe(true);
+			expect(await hasIndex(queryRunner, 'VENDOR_NOTE', 'idx_vendor_note_text')).toBe(true);
+		});
+
 		it('adds a column once, then leaves it alone', async () => {
 			const type = { postgres: 'varchar', mysql: 'varchar(255) NULL', sqlite: 'varchar' };
 
