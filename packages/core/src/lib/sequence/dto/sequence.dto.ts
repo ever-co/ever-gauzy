@@ -249,3 +249,18 @@ export class SequenceQueryDTO extends SequenceFilterDTO {
 	@Type(() => SequenceFilterDTO)
 	readonly filter?: SequenceFilterDTO;
 }
+
+/**
+ * The body of `POST /sequences/:id/advance`: the value the next document is numbered with.
+ */
+export class AdvanceSequenceDTO {
+	/**
+	 * Above the series' current next value: a counter only moves forward, because a value at or below it may
+	 * already be printed on a document.
+	 */
+	@ApiProperty({ type: () => Number, minimum: 1 })
+	@Type(() => Number)
+	@IsInt()
+	@Min(1)
+	readonly nextValue: number;
+}

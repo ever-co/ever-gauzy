@@ -16,7 +16,7 @@ import { Permissions } from '../shared/decorators';
 import { PermissionGuard, TenantPermissionGuard } from '../shared/guards';
 import { UUIDValidationPipe, UseValidationPipe } from '../shared/pipes';
 import { SequenceService } from './sequence.service';
-import { CreateSequenceDTO, SequenceQueryDTO, UpdateSequenceDTO } from './dto';
+import { AdvanceSequenceDTO, CreateSequenceDTO, SequenceQueryDTO, UpdateSequenceDTO } from './dto';
 
 /**
  * The numbering series of the organization, over REST.
@@ -48,6 +48,7 @@ import { CreateSequenceDTO, SequenceQueryDTO, UpdateSequenceDTO } from './dto';
  * later allocation for its key "no series is configured", and creating the series again starts at one
  * and issues numbers the removed row had already issued. Retiring a series is `isActive: false`
  * through the edit, which allocation already refuses with a reason and which an operator can undo.
+ * A sixth route came later: `POST /sequences/:id/advance`, the forward move of a counter.
  *
  * **Every route speaks through `SequenceService`**, which owns the domain's rules: which series a key
  * resolves to, what a scope is, what a create stamps, which members an edit may write, and what a
@@ -174,6 +175,33 @@ export class SequenceController {
 	@Post('/:id/reset')
 	async reset(@Param('id', UUIDValidationPipe) id: ID): Promise<ISequence> {
 		return this.sequenceService.resetSeries(id);
+	}
+
+	/**
+	 * Moves a series forward, so the next document is numbered from the stated value.
+	 *
+	 * The forward twin of the restart, and a move of the same kind: the service refuses a value at or below
+	 * the current next value, and a series whose feature numbers it on its own terms through the optional
+	 * counter guard.
+	 *
+	 * @param id The series to move.
+	 * @param body The value the next allocation hands out.
+	 * @returns The stored series.
+	 */
+	@ApiOperation({ summary: 'Move a numbering series forward' })
+	@ApiResponse({ status: HttpStatus.OK, description: 'Numbering series moved forward' })
+	@ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'VALIDATION_FAILED, PRECONDITION_REQUIRED' })
+	@ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'RESOURCE_NOT_FOUND' })
+	@ApiResponse({
+		status: HttpStatus.CONFLICT,
+		description: 'CONCURRENT_MODIFICATION: an allocation moved the series first; nothing was moved'
+	})
+	@Permissions(PermissionsEnum.SEQUENCES_EDIT)
+	@HttpCode(HttpStatus.OK)
+	@Post('/:id/advance')
+	@UseValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })
+	async advance(@Param('id', UUIDValidationPipe) id: ID, @Body() body: AdvanceSequenceDTO): Promise<ISequence> {
+		return this.sequenceService.advanceSeries(id, body.nextValue);
 	}
 
 	/**

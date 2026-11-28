@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+	BadRequestException,
+	ConflictException,
+	Inject,
+	Injectable,
+	NotFoundException,
+	Optional
+} from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { EntityManager, LessThan } from 'typeorm';
 import {
@@ -20,6 +27,7 @@ import { stableStringify } from '../idempotency/idempotency.policy';
 import { Sequence } from './sequence.entity';
 import { TypeOrmSequenceRepository } from './repository/type-orm-sequence.repository';
 import { MikroOrmSequenceRepository } from './repository/mikro-orm-sequence.repository';
+import { ISequenceCounterGuard, SEQUENCE_COUNTER_GUARD, SequenceCounterMove } from './sequence-counter-guard';
 
 /**
  * The idempotency namespace an allocation claims the caller's key under.
@@ -154,7 +162,8 @@ export class SequenceService extends CrudService<Sequence> {
 	constructor(
 		readonly typeOrmSequenceRepository: TypeOrmSequenceRepository,
 		readonly mikroOrmSequenceRepository: MikroOrmSequenceRepository,
-		readonly idempotencyService: IdempotencyService
+		readonly idempotencyService: IdempotencyService,
+		@Optional() @Inject(SEQUENCE_COUNTER_GUARD) private readonly counterGuard?: ISequenceCounterGuard
 	) {
 		super(typeOrmSequenceRepository, mikroOrmSequenceRepository);
 	}
@@ -732,6 +741,8 @@ export class SequenceService extends CrudService<Sequence> {
 		return this.seriesTransaction(async (manager) => {
 			const series = await this.lockScopedSeriesOrFail(manager, id, tenantId, organizationId);
 
+			await this.refuseGuardedMove(series, 'reset');
+
 			// Whether a period was recorded has to be read before the decision, because the kernel's
 			// first-contact path records one as it declines to restart. The counter is read for the
 			// same reason: the conditional write below is predicated on the value this transaction saw.
@@ -778,6 +789,92 @@ export class SequenceService extends CrudService<Sequence> {
 			// — its `updatedAt` included — which is what the `save` this replaced returned.
 			return (await this.rereadSeries(manager, series.id)) ?? series;
 		});
+	}
+
+	/**
+	 * Moves a series' counter forward, so the next document is numbered from `nextValue`.
+	 *
+	 * Used when numbers were issued outside the series, for example by a system an installation moved from: the
+	 * counter skips past them. It only moves forward, because a value at or below the current one may already be
+	 * printed on a document. The move is written with the same compare-and-swap an allocation uses, so an
+	 * allocation running beside it is never handed a value twice.
+	 *
+	 * @param id The series to move.
+	 * @param nextValue The value the next allocation hands out, above the current one.
+	 * @returns The stored series.
+	 * @throws BadRequestException when `nextValue` is not a whole number above the current one, or when the
+	 * feature that owns the series refuses the move through `SEQUENCE_COUNTER_GUARD`.
+	 * @throws ConflictException when an allocation moved the series between the read and the write.
+	 * @throws NotFoundException when the series is not in the caller's scope.
+	 */
+	async advanceSeries(id: ID, nextValue: number): Promise<Sequence> {
+		const isPositiveWholeNumber = Number.isSafeInteger(nextValue) && nextValue > 0;
+
+		if (!isPositiveWholeNumber) {
+			throw new BadRequestException(
+				`${ApiErrorCode.VALIDATION_FAILED}: a series moves forward to a whole number above zero, and ${String(nextValue)} is not one.`
+			);
+		}
+
+		const tenantId = RequestContext.currentTenantId();
+		const organizationId = RequestContext.currentOrganizationId();
+
+		return this.seriesTransaction(async (manager) => {
+			const series = await this.lockScopedSeriesOrFail(manager, id, tenantId, organizationId);
+
+			await this.refuseGuardedMove(series, 'advance');
+
+			const observedValue = series.nextValue;
+
+			if (nextValue <= observedValue) {
+				throw new BadRequestException(
+					`${ApiErrorCode.PRECONDITION_REQUIRED}: the series '${series.key}' already continues from ${observedValue}; a counter only moves forward, so state a next value above it.`
+				);
+			}
+
+			series.nextValue = nextValue;
+
+			const swapped = await this.swapCounter(manager, series, {
+				nextValue: observedValue,
+				periodChanged: false
+			});
+
+			if (!swapped) {
+				throw new ConflictException(
+					`${ApiErrorCode.CONCURRENT_MODIFICATION}: the series '${series.key}' was allocated from while this move was being applied, so it was not moved. Read it again and decide again.`
+				);
+			}
+
+			return (await this.rereadSeries(manager, series.id)) ?? series;
+		});
+	}
+
+	/**
+	 * Asks the bound counter guard whether a move made by hand may go ahead. With no guard bound, every move may.
+	 *
+	 * @param series The series about to move.
+	 * @param move The move.
+	 * @throws BadRequestException with the guard's reason when it refuses.
+	 */
+	private async refuseGuardedMove(series: Sequence, move: SequenceCounterMove): Promise<void> {
+		if (!this.counterGuard) {
+			return;
+		}
+
+		const refusal = await this.counterGuard.refusalFor(
+			{
+				id: series.id,
+				key: series.key,
+				channelId: series.channelId,
+				tenantId: series.tenantId,
+				organizationId: series.organizationId
+			},
+			move
+		);
+
+		if (refusal) {
+			throw new BadRequestException(`${ApiErrorCode.PRECONDITION_REQUIRED}: ${refusal}`);
+		}
 	}
 
 	/**

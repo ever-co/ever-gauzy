@@ -526,6 +526,92 @@ describe.each([
 		});
 	});
 
+	describe('moving a counter forward', () => {
+		/** Binds a counter guard that refuses every move of one key, as a gap-free feature would. */
+		const guardKey = (key: string) => {
+			const guard = {
+				refusalFor: jest.fn(async (series: { key: string }, _move: string) => {
+					if (series.key !== key) {
+						return null;
+					}
+					return `the series '${key}' is numbered without gaps.`;
+				})
+			};
+			(store.service as any).counterGuard = guard;
+			return guard;
+		};
+
+		it('moves the counter forward, so the next document takes the stated value', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', prefix: 'SO-' });
+
+			const moved = await store.service.advanceSeries(series.id as ID, 500);
+
+			expect(moved.nextValue).toBe(500);
+			expect((await store.service.allocate('ORDER')).formatted).toBe('SO-000500');
+		});
+
+		it.each([[1], [0], [-4], [2.5]])('refuses %p, which is not above the current next value of 1', async (nextValue) => {
+			const series = await store.service.ensure({ key: 'ORDER', prefix: 'SO-' });
+
+			await expect(store.service.advanceSeries(series.id as ID, nextValue)).rejects.toBeInstanceOf(
+				BadRequestException
+			);
+			expect((await store.rows())[0].nextValue).toBe(1);
+		});
+
+		it('refuses a value below the current next value, so a number already handed out is never repeated', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', nextValue: 40 });
+
+			await expect(store.service.advanceSeries(series.id as ID, 12)).rejects.toThrow(
+				/already continues from 40/
+			);
+			expect((await store.rows())[0].nextValue).toBe(40);
+		});
+
+		it('moves nothing when an allocation moved the series between its read and its write', async () => {
+			const series = await store.service.ensure({ key: 'ORDER' });
+			await store.service.allocate('ORDER');
+
+			store.overtakeNextRead();
+
+			await expect(store.service.advanceSeries(series.id as ID, 90)).rejects.toBeInstanceOf(ConflictException);
+			expect((await store.rows())[0].nextValue).toBe(2);
+		});
+
+		it('refuses a series of another organization as a miss', async () => {
+			const series = await store.service.ensure({ key: 'ORDER' });
+			actAs('tenant-a', 'org-b');
+
+			await expect(store.service.advanceSeries(series.id as ID, 90)).rejects.toBeInstanceOf(NotFoundException);
+		});
+
+		it('refuses moving or restarting a series its feature guards, with the feature’s reason, and moves no counter', async () => {
+			const guarded = await store.service.ensure({ key: 'INVOICE', resetPolicy: SequenceResetPolicy.MONTHLY });
+			const guard = guardKey('INVOICE');
+
+			await expect(store.service.advanceSeries(guarded.id as ID, 90)).rejects.toThrow(
+				"PRECONDITION_REQUIRED: the series 'INVOICE' is numbered without gaps."
+			);
+			await expect(store.service.resetSeries(guarded.id as ID)).rejects.toThrow(/numbered without gaps/);
+
+			expect(guard.refusalFor.mock.calls.map(([, move]) => move)).toEqual(['advance', 'reset']);
+			expect(guard.refusalFor.mock.calls[0][0]).toMatchObject({
+				id: guarded.id,
+				key: 'INVOICE',
+				tenantId: 'tenant-a',
+				organizationId: 'org-a'
+			});
+			expect((await store.rows())[0]).toMatchObject({ nextValue: 1, lastResetAt: null });
+		});
+
+		it('lets a guard allow the series it does not own', async () => {
+			const series = await store.service.ensure({ key: 'ORDER' });
+			guardKey('INVOICE');
+
+			expect((await store.service.advanceSeries(series.id as ID, 7)).nextValue).toBe(7);
+		});
+	});
+
 	describe('the scope of a series', () => {
 		it('prefers the channel’s own series, falls back to the organization’s, and never reads another scope', async () => {
 			await store.service.ensure({ key: 'ORDER', prefix: 'SO-' });
