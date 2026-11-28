@@ -20,7 +20,17 @@ export enum FormulaErrorCode {
 	/** A text that is opened with a double quote and never closed. */
 	UNTERMINATED_TEXT = 'UNTERMINATED_TEXT',
 	/** A backslash followed by a character that has no meaning after it. */
-	INVALID_ESCAPE = 'INVALID_ESCAPE'
+	INVALID_ESCAPE = 'INVALID_ESCAPE',
+	/** The formula holds nothing but white space. */
+	EMPTY_FORMULA = 'EMPTY_FORMULA',
+	/** A token in a place the grammar does not allow, or a missing one. */
+	UNEXPECTED_TOKEN = 'UNEXPECTED_TOKEN',
+	/** Parentheses, calls or prefix operators nest deeper than the platform accepts. */
+	FORMULA_TOO_DEEP = 'FORMULA_TOO_DEEP',
+	/** Two comparisons in a row, such as `a < b < c`. */
+	CHAINED_COMPARISON = 'CHAINED_COMPARISON',
+	/** A number with more digits than a formula carries. */
+	NUMBER_OUT_OF_RANGE = 'NUMBER_OUT_OF_RANGE'
 }
 
 /**
