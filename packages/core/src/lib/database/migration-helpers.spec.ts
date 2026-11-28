@@ -1,0 +1,278 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { DataSource, QueryRunner } from 'typeorm';
+import {
+	addColumnIfMissing,
+	addForeignKeyIfMissing,
+	createIndexIfMissing,
+	dropTableIfExists,
+	hasColumn,
+	hasConstraint,
+	hasIndex,
+	lockMigrations,
+	migrationDialect,
+	quoteIdentifierFor,
+	sqliteTenantOrganizationForeignKeys,
+	tenantOrganizationBaseColumns,
+	tenantOrganizationBaseIndexes
+} from './migration-helpers';
+
+/** A runner for a dialect this machine has no server for: it records each statement and answers every probe "absent". */
+function recordingRunner(type: string): { queryRunner: QueryRunner; statements: string[] } {
+	const statements: string[] = [];
+	const queryRunner = {
+		connection: { options: { type } },
+		query: async (sql: string) => {
+			statements.push(sql);
+			return [];
+		}
+	} as unknown as QueryRunner;
+	return { queryRunner, statements };
+}
+
+describe('migration helpers', () => {
+	describe('migrationDialect', () => {
+		it.each([
+			['postgres', 'postgres'],
+			['sqlite', 'sqlite'],
+			['better-sqlite3', 'sqlite'],
+			['sqljs', 'sqlite'],
+			['mysql', 'mysql'],
+			['mariadb', 'mysql']
+		])('reads the %s driver as %s', (type, dialect) => {
+			expect(migrationDialect(recordingRunner(type).queryRunner)).toBe(dialect);
+		});
+
+		it('refuses a driver Gauzy does not support', () => {
+			expect(() => migrationDialect(recordingRunner('mongodb').queryRunner)).toThrow(
+				'Unsupported database: mongodb'
+			);
+		});
+	});
+
+	describe('quoteIdentifierFor', () => {
+		it('uses backticks on MySQL and double quotes on PostgreSQL and SQLite', () => {
+			expect(quoteIdentifierFor('mysql', 'purchase_order')).toBe('`purchase_order`');
+			expect(quoteIdentifierFor('postgres', 'purchase_order')).toBe('"purchase_order"');
+			expect(quoteIdentifierFor('sqlite', 'purchase_order')).toBe('"purchase_order"');
+		});
+	});
+
+	describe('on PostgreSQL and MySQL', () => {
+		it('takes the advisory lock of the named set on PostgreSQL', async () => {
+			const { queryRunner } = recordingRunner('postgres');
+			const query = jest.spyOn(queryRunner, 'query');
+
+			await lockMigrations(queryRunner, 'gauzy-procurement:migrations');
+
+			expect(query).toHaveBeenCalledWith('SELECT pg_advisory_xact_lock(hashtext($1))', [
+				'gauzy-procurement:migrations'
+			]);
+		});
+
+		it('takes no lock on MySQL', async () => {
+			const { queryRunner, statements } = recordingRunner('mysql');
+
+			await lockMigrations(queryRunner, 'gauzy-procurement:migrations');
+
+			expect(statements).toEqual([]);
+		});
+
+		it('creates a partial unique index as a plain index on MySQL, which has no partial indexes', async () => {
+			const { queryRunner, statements } = recordingRunner('mysql');
+
+			await createIndexIfMissing(queryRunner, 'purchase_order', {
+				name: 'UQ_purchase_order_number',
+				columns: ['organizationId', 'number'],
+				unique: true,
+				where: { postgres: '"deletedAt" IS NULL', sqlite: '"deletedAt" IS NULL' }
+			});
+
+			expect(statements[statements.length - 1]).toBe(
+				'CREATE INDEX `UQ_purchase_order_number` ON `purchase_order` (`organizationId`, `number`)'
+			);
+		});
+
+		it('keeps the predicate of a partial unique index on PostgreSQL', async () => {
+			const { queryRunner, statements } = recordingRunner('postgres');
+
+			await createIndexIfMissing(queryRunner, 'purchase_order', {
+				name: 'UQ_purchase_order_number',
+				columns: ['organizationId', 'number'],
+				unique: true,
+				where: { postgres: '"deletedAt" IS NULL', sqlite: '"deletedAt" IS NULL' }
+			});
+
+			expect(statements[statements.length - 1]).toBe(
+				'CREATE UNIQUE INDEX "UQ_purchase_order_number" ON "purchase_order" ("organizationId", "number") WHERE "deletedAt" IS NULL'
+			);
+		});
+
+		it('adds a missing foreign key on PostgreSQL', async () => {
+			const { queryRunner, statements } = recordingRunner('postgres');
+
+			await addForeignKeyIfMissing(queryRunner, 'purchase_order', {
+				name: 'FK_purchase_order_tenant',
+				column: 'tenantId',
+				references: 'tenant',
+				onDelete: 'CASCADE'
+			});
+
+			expect(statements[statements.length - 1]).toBe(
+				'ALTER TABLE "purchase_order" ADD CONSTRAINT "FK_purchase_order_tenant" FOREIGN KEY ("tenantId") REFERENCES "tenant"("id") ON DELETE CASCADE ON UPDATE NO ACTION'
+			);
+		});
+	});
+
+	describe('on SQLite', () => {
+		let dataSource: DataSource;
+		let queryRunner: QueryRunner;
+		let dbPath: string;
+
+		const tableNames = async (): Promise<string[]> =>
+			(await dataSource.query(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)).map(
+				(row: { name: string }) => row.name
+			);
+
+		beforeEach(async () => {
+			dbPath = path.join(
+				os.tmpdir(),
+				`gauzy-migration-helpers-${process.pid}-${Date.now()}-${Math.random()}.sqlite3`
+			);
+			dataSource = new DataSource({
+				type: 'better-sqlite3',
+				database: dbPath,
+				synchronize: false,
+				logging: false
+			});
+			await dataSource.initialize();
+			await dataSource.query('PRAGMA foreign_keys = ON');
+			await dataSource.query('CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL)');
+			await dataSource.query('CREATE TABLE "organization" ("id" varchar PRIMARY KEY NOT NULL)');
+			await dataSource.query('CREATE TABLE "vendor_note" ("id" varchar PRIMARY KEY NOT NULL, "text" varchar)');
+			queryRunner = dataSource.createQueryRunner();
+		});
+
+		afterEach(async () => {
+			await queryRunner?.release();
+			if (dataSource?.isInitialized) {
+				await dataSource.destroy();
+			}
+			fs.rmSync(dbPath, { force: true });
+		});
+
+		it('reads the connection as SQLite', () => {
+			expect(migrationDialect(queryRunner)).toBe('sqlite');
+		});
+
+		it('takes no lock', async () => {
+			const query = jest.spyOn(queryRunner, 'query');
+
+			await lockMigrations(queryRunner, 'gauzy-procurement:migrations');
+
+			expect(query).not.toHaveBeenCalled();
+		});
+
+		it('finds the columns a table has and no other', async () => {
+			expect(await hasColumn(queryRunner, 'vendor_note', 'text')).toBe(true);
+			expect(await hasColumn(queryRunner, 'vendor_note', 'author')).toBe(false);
+			expect(await hasColumn(queryRunner, 'missing_table', 'text')).toBe(false);
+		});
+
+		it('adds a column once, then leaves it alone', async () => {
+			const type = { postgres: 'varchar', mysql: 'varchar(255) NULL', sqlite: 'varchar' };
+
+			await addColumnIfMissing(queryRunner, 'vendor_note', 'author', type);
+			await addColumnIfMissing(queryRunner, 'vendor_note', 'author', type);
+
+			expect(await hasColumn(queryRunner, 'vendor_note', 'author')).toBe(true);
+			const columns = await dataSource.query(`PRAGMA table_info("vendor_note")`);
+			expect(columns.filter((column: { name: string }) => column.name === 'author')).toHaveLength(1);
+		});
+
+		it('finds an index by table and name', async () => {
+			await dataSource.query('CREATE INDEX "IDX_vendor_note_text" ON "vendor_note" ("text")');
+
+			expect(await hasIndex(queryRunner, 'vendor_note', 'IDX_vendor_note_text')).toBe(true);
+			expect(await hasIndex(queryRunner, 'vendor_note', 'IDX_vendor_note_author')).toBe(false);
+			expect(await hasIndex(queryRunner, 'tenant', 'IDX_vendor_note_text')).toBe(false);
+		});
+
+		it('creates an index once, so a second run issues no DDL', async () => {
+			const spec = { name: 'IDX_vendor_note_text', columns: ['text'] };
+
+			await createIndexIfMissing(queryRunner, 'vendor_note', spec);
+			const query = jest.spyOn(queryRunner, 'query');
+			await createIndexIfMissing(queryRunner, 'vendor_note', spec);
+
+			expect(await hasIndex(queryRunner, 'vendor_note', 'IDX_vendor_note_text')).toBe(true);
+			const ddl = query.mock.calls.filter(([sql]) => String(sql).startsWith('CREATE'));
+			expect(ddl).toEqual([]);
+		});
+
+		it('enforces a partial unique index only on the rows its predicate selects', async () => {
+			await addColumnIfMissing(queryRunner, 'vendor_note', 'deletedAt', {
+				postgres: 'TIMESTAMP',
+				mysql: 'datetime NULL',
+				sqlite: 'datetime'
+			});
+			await createIndexIfMissing(queryRunner, 'vendor_note', {
+				name: 'UQ_vendor_note_text',
+				columns: ['text'],
+				unique: true,
+				where: { postgres: '"deletedAt" IS NULL', sqlite: '"deletedAt" IS NULL' }
+			});
+
+			await dataSource.query(`INSERT INTO "vendor_note" VALUES ('n1', 'net 30', '2026-01-01')`);
+			await dataSource.query(`INSERT INTO "vendor_note" VALUES ('n2', 'net 30', NULL)`);
+
+			await expect(dataSource.query(`INSERT INTO "vendor_note" VALUES ('n3', 'net 30', NULL)`)).rejects.toThrow(
+				/UNIQUE/
+			);
+		});
+
+		it('builds a tenant-scoped table whose rows go when their organization is deleted', async () => {
+			const columns = tenantOrganizationBaseColumns('sqlite');
+			const foreignKeys = sqliteTenantOrganizationForeignKeys('vendor_term');
+			await queryRunner.query(`CREATE TABLE "vendor_term" (${columns}, "days" integer, ${foreignKeys})`);
+			for (const index of tenantOrganizationBaseIndexes('vendor_term')) {
+				await createIndexIfMissing(queryRunner, 'vendor_term', index);
+			}
+
+			await dataSource.query(`INSERT INTO "tenant" VALUES ('acme')`);
+			await dataSource.query(`INSERT INTO "organization" VALUES ('acme-west'), ('acme-east')`);
+			await dataSource.query(
+				`INSERT INTO "vendor_term" ("id", "tenantId", "organizationId", "days") VALUES ('t1', 'acme', 'acme-west', 30), ('t2', 'acme', 'acme-east', 45)`
+			);
+			await dataSource.query(`DELETE FROM "organization" WHERE "id" = 'acme-west'`);
+
+			const remaining = await dataSource.query(`SELECT "id", "isActive", "isArchived" FROM "vendor_term"`);
+			expect(remaining).toEqual([{ id: 't2', isActive: 1, isArchived: 0 }]);
+			for (const index of tenantOrganizationBaseIndexes('vendor_term')) {
+				expect(await hasIndex(queryRunner, 'vendor_term', index.name)).toBe(true);
+			}
+		});
+
+		it('adds no foreign key and reports none, since SQLite declares them in CREATE TABLE only', async () => {
+			const query = jest.spyOn(queryRunner, 'query');
+
+			await addForeignKeyIfMissing(queryRunner, 'vendor_note', {
+				name: 'FK_vendor_note_tenant',
+				column: 'id',
+				references: 'tenant',
+				onDelete: 'CASCADE'
+			});
+
+			expect(query).not.toHaveBeenCalled();
+			expect(await hasConstraint(queryRunner, 'vendor_note', 'FK_vendor_note_tenant')).toBe(false);
+		});
+
+		it('drops a table, and a second drop is harmless', async () => {
+			await dropTableIfExists(queryRunner, 'vendor_note');
+			await dropTableIfExists(queryRunner, 'vendor_note');
+
+			expect(await tableNames()).toEqual(['organization', 'tenant']);
+		});
+	});
+});
