@@ -214,23 +214,37 @@ export class TenantSettingService extends TenantAwareCrudService<TenantSetting> 
 	 * @returns {Promise<ITenantSetting>} - Returns the updated settings as a key-value object.
 	 */
 	async saveGlobalSettings(input: ITenantSetting): Promise<ITenantSetting> {
+		return await this.upsertSettingRows(input, { tenantId: IsNull() }, { tenantId: null });
+	}
+
+	/**
+	 * Writes setting values at one level of the store: the rows the level already holds for the names take the new
+	 * values, and a row is created for every other name.
+	 *
+	 * @param input The values, by setting name.
+	 * @param level The rows of the level, as a criteria.
+	 * @param newRow What a created row carries besides its name and its value.
+	 * @returns The saved values, by setting name.
+	 */
+	private async upsertSettingRows(
+		input: ITenantSetting | Record<string, string>,
+		level: FindOptionsWhere<TenantSetting>,
+		newRow: Partial<TenantSetting>
+	): Promise<Record<string, string>> {
+		const where: FindOptionsWhere<TenantSetting> = { name: In(keys(input)), ...level };
 		let settings: TenantSetting[];
 		switch (this.ormType) {
 			case MultiORMEnum.MikroORM: {
-				const { where, mikroOptions } = parseTypeORMFindToMikroOrm<TenantSetting>({
-					where: { name: In(keys(input)), tenantId: IsNull() }
-				});
+				const { where: mikroWhere, mikroOptions } = parseTypeORMFindToMikroOrm<TenantSetting>({ where });
 				// The managed entities, written back below: a serialized copy is a plain object, which
 				// persistAndFlush rejects (not a discovered entity), so saving an existing setting failed.
 				// Read with the default load hints: with the helper's `any` hints, `find` would return
 				// `Loaded<TenantSetting, any, any, any>[]`, which is not assignable to `TenantSetting[]`.
-				settings = await this.mikroOrmRepository.find(where, mikroOptions as FindOptions<TenantSetting>);
+				settings = await this.mikroOrmRepository.find(mikroWhere, mikroOptions as FindOptions<TenantSetting>);
 				break;
 			}
 			case MultiORMEnum.TypeORM: {
-				settings = await this.typeOrmRepository.find({
-					where: { name: In(keys(input)), tenantId: IsNull() }
-				});
+				settings = await this.typeOrmRepository.find({ where });
 				break;
 			}
 			default:
@@ -251,7 +265,7 @@ export class TenantSettingService extends TenantAwareCrudService<TenantSetting> 
 						new TenantSetting({
 							value: input[key],
 							name: key,
-							tenantId: null
+							...newRow
 						})
 					);
 				}
@@ -374,61 +388,7 @@ export class TenantSettingService extends TenantAwareCrudService<TenantSetting> 
 	 * @throws {Error} - Throws an error if the operation fails.
 	 */
 	async saveSettings(input: ITenantSetting, tenantId: ID): Promise<ITenantSetting> {
-		let settings: TenantSetting[];
-		switch (this.ormType) {
-			case MultiORMEnum.MikroORM: {
-				const { where, mikroOptions } = parseTypeORMFindToMikroOrm<TenantSetting>({
-					where: { name: In(keys(input)), tenantId }
-				});
-				// The managed entities, written back below: a serialized copy is a plain object, which
-				// persistAndFlush rejects (not a discovered entity), so saving an existing setting failed.
-				// Read with the default load hints: with the helper's `any` hints, `find` would return
-				// `Loaded<TenantSetting, any, any, any>[]`, which is not assignable to `TenantSetting[]`.
-				settings = await this.mikroOrmRepository.find(where, mikroOptions as FindOptions<TenantSetting>);
-				break;
-			}
-			case MultiORMEnum.TypeORM: {
-				settings = await this.typeOrmRepository.findBy({ name: In(keys(input)), tenantId });
-				break;
-			}
-			default:
-				throw new Error(`Not implemented for ${this.ormType}`);
-		}
-
-		const settingsByName = indexBy(settings, 'name');
-		const saveInput: TenantSetting[] = [];
-
-		for (const key in input) {
-			if (Object.prototype.hasOwnProperty.call(input, key)) {
-				const setting = settingsByName[key];
-				if (setting !== undefined) {
-					setting.value = input[key];
-					saveInput.push(setting);
-				} else {
-					saveInput.push(
-						new TenantSetting({
-							value: input[key],
-							name: key,
-							tenantId
-						})
-					);
-				}
-			}
-		}
-
-		switch (this.ormType) {
-			case MultiORMEnum.MikroORM: {
-				await this.mikroOrmRepository.getEntityManager().persistAndFlush(saveInput);
-				break;
-			}
-			case MultiORMEnum.TypeORM: {
-				await this.typeOrmRepository.save(saveInput);
-				break;
-			}
-			default:
-				throw new Error(`Not implemented for ${this.ormType}`);
-		}
-		return object(pluck(saveInput, 'name'), pluck(saveInput, 'value'));
+		return await this.upsertSettingRows(input, { tenantId }, { tenantId });
 	}
 
 	/**
