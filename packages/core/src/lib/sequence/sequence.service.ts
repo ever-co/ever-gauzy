@@ -810,13 +810,15 @@ export class SequenceService extends CrudService<Sequence> {
 	 *
 	 * @param id The series to move.
 	 * @param nextValue The value the next allocation hands out, above the current one.
+	 * @param options.at The moment of the move; defaults to now. A restart due at that moment is applied first.
 	 * @returns The stored series.
 	 * @throws BadRequestException when `nextValue` is not a whole number above the current one, or when the
 	 * feature that owns the series refuses the move through `SEQUENCE_COUNTER_GUARD`.
 	 * @throws ConflictException when an allocation moved the series between the read and the write.
 	 * @throws NotFoundException when the series is not in the caller's scope.
 	 */
-	async advanceSeries(id: ID, nextValue: number): Promise<Sequence> {
+	async advanceSeries(id: ID, nextValue: number, options: { at?: Date } = {}): Promise<Sequence> {
+		const at = options.at ?? new Date();
 		const isPositiveWholeNumber = Number.isSafeInteger(nextValue) && nextValue > 0;
 
 		if (!isPositiveWholeNumber) {
@@ -834,10 +836,23 @@ export class SequenceService extends CrudService<Sequence> {
 			await this.refuseGuardedMove(series, 'advance');
 
 			const observedValue = series.nextValue;
+			const observedPeriod = series.lastResetAt;
 
-			if (nextValue <= observedValue) {
+			// A restart that is due is applied first, as the next allocation would apply it: otherwise that allocation
+			// would rewind the counter the advance just moved.
+			const restarted = this.applyResetIfDue(series, at);
+			let restartedInto: Date | undefined;
+
+			if (restarted) {
+				series.lastResetAt = this.restartStamp(at);
+				restartedInto = this.currentPeriodStart(series.resetPolicy, at);
+			}
+
+			const currentNextValue = series.nextValue;
+
+			if (nextValue <= currentNextValue) {
 				throw new BadRequestException(
-					`${ApiErrorCode.PRECONDITION_REQUIRED}: the series '${series.key}' already continues from ${observedValue}; a counter only moves forward, so state a next value above it.`
+					`${ApiErrorCode.PRECONDITION_REQUIRED}: the series '${series.key}' already continues from ${currentNextValue}; a counter only moves forward, so state a next value above it.`
 				);
 			}
 
@@ -845,7 +860,8 @@ export class SequenceService extends CrudService<Sequence> {
 
 			const swapped = await this.swapCounter(manager, series, {
 				nextValue: observedValue,
-				periodChanged: false
+				restartedInto,
+				periodChanged: series.lastResetAt !== observedPeriod
 			});
 
 			if (!swapped) {

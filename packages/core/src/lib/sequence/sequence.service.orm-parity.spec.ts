@@ -604,6 +604,31 @@ describe.each([
 			expect((await store.rows())[0]).toMatchObject({ nextValue: 1, lastResetAt: null });
 		});
 
+		it('keeps an advance made after a restart fell due, so the next allocation does not rewind it', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', resetPolicy: SequenceResetPolicy.MONTHLY });
+			const february = new Date('2026-02-10T09:00:00.000Z');
+			const march = new Date('2026-03-04T09:00:00.000Z');
+			await store.service.allocate('ORDER', { at: february });
+			await store.service.allocate('ORDER', { at: february });
+
+			await store.service.advanceSeries(series.id as ID, 500, { at: march });
+
+			expect((await store.service.allocate('ORDER', { at: march })).value).toBe(500);
+		});
+
+		it('compares an advance with the value the due restart starts from', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', resetPolicy: SequenceResetPolicy.MONTHLY });
+			const february = new Date('2026-02-10T09:00:00.000Z');
+			const march = new Date('2026-03-04T09:00:00.000Z');
+			await store.service.allocate('ORDER', { at: february });
+			await store.service.allocate('ORDER', { at: february });
+
+			// February ended at 3; March restarts from 1, so number 1 issued elsewhere in March is skipped with 2.
+			await store.service.advanceSeries(series.id as ID, 2, { at: march });
+
+			expect((await store.service.allocate('ORDER', { at: march })).value).toBe(2);
+		});
+
 		it('lets a guard allow the series it does not own', async () => {
 			const series = await store.service.ensure({ key: 'ORDER' });
 			guardKey('INVOICE');
