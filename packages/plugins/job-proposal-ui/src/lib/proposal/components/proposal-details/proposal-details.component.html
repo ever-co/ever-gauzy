@@ -101,7 +101,7 @@
 									<dt>{{ 'SM_TABLE.DATE' | translate }}</dt>
 									<dd>
 										@if (proposal.valueDate) {
-											{{ proposal.valueDate | date : 'd MMMM y' }}
+											{{ proposal.valueDate | date : 'shortDate' | dateFormat }}
 										} @else {
 											—
 										}

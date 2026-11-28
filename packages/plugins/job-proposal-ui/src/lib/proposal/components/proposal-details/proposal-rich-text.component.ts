@@ -7,7 +7,7 @@ import { SafeHtml } from '@angular/platform-browser';
  *
  * The text is HTML written in the editor and set as this element's content, so the page's own
  * (emulated) styles cannot reach its paragraphs, lists and headings. Rather than `::ng-deep`, this
- * component's stylesheet is unencapsulated and every rule in it is scoped by this element's own
+ * component's stylesheet is not encapsulated and every rule in it is scoped by this element's own
  * name plus the variant class the page sets on it (`pd-rich-text` for the job post,
  * `pd-sheet-text` for the proposal sheet), so the rules reach nothing else in the app.
  */

@@ -458,5 +458,8 @@ export class ProposalDetailsComponent implements AfterViewInit, OnInit, OnDestro
 		}
 	}
 
-	ngOnDestroy(): void {}
+	ngOnDestroy(): void {
+		// A neighbour lookup still walking the pages sees itself stale at its next await and stops.
+		this.neighboursSequence++;
+	}
 }

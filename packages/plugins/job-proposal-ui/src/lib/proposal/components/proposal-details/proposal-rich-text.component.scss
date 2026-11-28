@@ -1,6 +1,6 @@
 @use './proposal-sheet-tokens' as *;
 
-// Unencapsulated (see the component): every rule below is scoped by the element's own name and
+// Not encapsulated (see the component): every rule below is scoped by the element's own name and
 // the variant class the page sets on it, so it reaches the inserted text and nothing else.
 //
 // The box itself (frame, padding, base size) is styled by the page; these rules style what is
