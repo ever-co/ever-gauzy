@@ -7,5 +7,6 @@ export * from './db-operators';
 export * from './organization-sensitive-relations.config';
 export * from './own-upload.helper';
 export * from './secret-box';
+export * from '../../webhook/webhook-signature';
 export * from './sensitive-relations.helper';
 export * from './ssrf-safe-agent';
