@@ -196,12 +196,15 @@
 					</div>
 
 					@if (expanded) {
-					<!-- Its key results, indented under it; a click opens the key result's details. -->
+					<!-- Its key results, indented under it; a click opens the key result's details. The rows are
+					     siblings of the objective's, so `data-parent-goal-id` names their objective (the e2e hook);
+					     `data-goal-id` stays on the objective row alone, which closeGoalDetails() focuses by it. -->
 					@for (keyResult of goal.keyResults; track keyResult.id) {
 					<div
 						class="goals-row key-result-row"
 						role="row"
 						tabindex="0"
+						[attr.data-parent-goal-id]="goal.id"
 						(click)="openKeyResultDetails(keyResult)"
 						(keydown.enter)="onKeyResultRowEnter($event, keyResult)"
 					>
@@ -278,7 +281,7 @@
 						</span>
 					</div>
 					}
-					<div class="goals-row add-row" role="row">
+					<div class="goals-row add-row" role="row" [attr.data-parent-goal-id]="goal.id">
 						<span role="cell" class="col-toggle"></span>
 						<span role="cell" class="col-add">
 							<button type="button" class="add-link" (click)="addKeyResult(goal)">
