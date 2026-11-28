@@ -117,6 +117,16 @@ describe('SequenceController — the routes (API specification §7.3)', () => {
 		expect(sequenceService.listSeries).toHaveBeenCalledWith({ key: 'ORDER' });
 	});
 
+	it('passes the start of a key through, in either spelling', async () => {
+		const { controller, sequenceService } = surfaces();
+
+		await controller.findAll({ keyPrefix: 'INVOICE@' });
+		await controller.findAll({ filter: { keyPrefix: 'CREDIT@' } });
+
+		expect(sequenceService.listSeries).toHaveBeenNthCalledWith(1, { keyPrefix: 'INVOICE@' });
+		expect(sequenceService.listSeries).toHaveBeenNthCalledWith(2, { keyPrefix: 'CREDIT@' });
+	});
+
 	it('leaves an absent member out of the narrowing rather than stating it as undefined', async () => {
 		const { controller, sequenceService } = surfaces();
 

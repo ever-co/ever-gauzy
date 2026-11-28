@@ -505,10 +505,10 @@ export class SequenceService extends CrudService<Sequence> {
 	 * handed another organization's counters. The order is the series' own — by key — because that is
 	 * the order an operator reads a numbering configuration in.
 	 *
-	 * @param filter Optional narrowing by series key and by channel.
+	 * @param filter Optional narrowing by series key, by the start of the key, and by channel.
 	 * @returns The series of the caller's organization, by key.
 	 */
-	async listSeries(filter: { key?: string; channelId?: ID } = {}): Promise<Sequence[]> {
+	async listSeries(filter: { key?: string; keyPrefix?: string; channelId?: ID } = {}): Promise<Sequence[]> {
 		const tenantId = RequestContext.currentTenantId();
 		const organizationId = RequestContext.currentOrganizationId();
 
@@ -522,7 +522,16 @@ export class SequenceService extends CrudService<Sequence> {
 			order: { key: 'ASC' }
 		} as any);
 
-		return series ?? [];
+		const listed = series ?? [];
+		const keyPrefix = filter.keyPrefix;
+
+		if (!keyPrefix) {
+			return listed;
+		}
+
+		// Matched here rather than with `LIKE`, so `%` and `_` in a prefix stay literal on every dialect. An
+		// organization holds a handful of series, which this read already loads whole.
+		return listed.filter((row) => row.key.startsWith(keyPrefix));
 	}
 
 	/**

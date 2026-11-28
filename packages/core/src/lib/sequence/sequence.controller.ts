@@ -215,10 +215,10 @@ export class SequenceController {
 	 * @param query The query as stated.
 	 * @returns The narrowing to hand the read.
 	 */
-	private narrowing(query?: SequenceQueryDTO): { key?: string; channelId?: ID } {
-		const stated: { key?: string; channelId?: ID } = {};
+	private narrowing(query?: SequenceQueryDTO): { key?: string; keyPrefix?: string; channelId?: ID } {
+		const stated: { key?: string; keyPrefix?: string; channelId?: ID } = {};
 
-		for (const member of ['key', 'channelId'] as const) {
+		for (const member of ['key', 'keyPrefix', 'channelId'] as const) {
 			const value = query?.filter?.[member] ?? query?.[member];
 
 			if (value !== undefined && value !== null) {

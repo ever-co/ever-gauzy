@@ -218,6 +218,16 @@ export class SequenceFilterDTO {
 	readonly key?: string;
 
 	/**
+	 * Restrict to the series whose key starts with this text, for example every per-prefix counter of one
+	 * document series (`INVOICE@`).
+	 */
+	@ApiPropertyOptional({ type: () => String })
+	@IsOptional()
+	@IsString()
+	@MinLength(1)
+	readonly keyPrefix?: string;
+
+	/**
 	 * Restrict to the series that belong to one channel.
 	 */
 	@ApiPropertyOptional({ type: () => String })
