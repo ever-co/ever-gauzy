@@ -1133,6 +1133,13 @@ $row-columns: minmax(0, 1fr) 11rem 2.75rem 1.75rem;
     }
   }
 
+  // The number of comments on the Comments tab, as the dialog's tab badge shows it.
+  .activity-count {
+    margin-inline-start: 0.25rem;
+    color: $muted;
+    font-variant-numeric: tabular-nums;
+  }
+
   // The comment box: one line until it is used, its buttons once it holds text.
   .compose {
     margin-bottom: 0.75rem;

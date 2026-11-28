@@ -2604,7 +2604,7 @@
 		},
 		"LEVELS": {
 			"ORGANIZATION": "Organisation",
-			"TEAM": "The translation for the English word \"Team\" in German is \"Mannschaft\" or \"Team\". Both \"Mannschaft\" and \"Team\" are commonly used in German to refer to a group of individuals working together towards a common goal or objective.",
+			"TEAM": "Team",
 			"EMPLOYEE": "Mitarbeiter"
 		},
 		"TIME_FRAME_STATUS": {

@@ -118,6 +118,22 @@
 							}
 							{{ goal.alignedKeyResult.name }}
 						</button>
+						<!-- The aligned key result's progress, as the dialog's Alignments tab shows it. -->
+						<span class="inline-progress" [nbTooltip]="'GOALS_PAGE.TOOLTIPS.PROGRESS' | translate">
+							<nb-progress-bar
+								class="row-bar"
+								[value]="goal.alignedKeyResult.progress"
+								[status]="
+									goal.alignedKeyResult.progress < 50
+										? 'warning'
+										: goal.alignedKeyResult.progress < 75
+										? 'info'
+										: 'success'
+								"
+								size="tiny"
+							></nb-progress-bar>
+							<span class="inline-percent">{{ goal.alignedKeyResult.progress }}%</span>
+						</span>
 					</dd>
 				</div>
 				}
@@ -196,6 +212,9 @@
 					(click)="activityTab = 'comments'"
 				>
 					{{ 'GOALS_PAGE.COMMENTS' | translate }}
+					@if (comments.length) {
+					<span class="activity-count">{{ comments.length }}</span>
+					}
 				</button>
 				<button
 					type="button"
