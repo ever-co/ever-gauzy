@@ -65,7 +65,11 @@ export function usedRows(rows, config = CONFIG) {
 	return out.sort((a, b) => a.row.row - b.row.row);
 }
 
-/** The rows of the contract for the product (up to its phase) this release does not make, with why. */
+/**
+ * The rows of the contract for the product (up to its phase) this release does not make, with why. A row Gauzy makes
+ * only behind a switch that is off by default, outside the table of calls (the contract this release pins lists it
+ * for a later version of the API), says so in `outbound-calls.config.json` `gauzy_rows.<row>.not_made`.
+ */
 export function notMade(rows, config = CONFIG) {
 	const used = new Set(Object.values(config.modules).flat());
 	return rows
@@ -73,9 +77,10 @@ export function notMade(rows, config = CONFIG) {
 		.map((r) => ({
 			row: r,
 			why:
-				r.availability === 'not_in_v1'
+				config.gauzy_rows?.[String(r.row)]?.not_made ??
+				(r.availability === 'not_in_v1'
 					? 'not served by version 1 of the Ever Platform API'
-					: 'not built in this release'
+					: 'not built in this release')
 		}));
 }
 

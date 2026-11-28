@@ -64,3 +64,14 @@ test('every Gauzy row of the contract is either made or listed as not made', () 
 		{ row: 5, requests: ['POST /a', 'DELETE /b'] }
 	]);
 });
+
+test('a row made only behind a switch that is off by default says so in the list of rows not made', () => {
+	const row27 = notMade(contract.rows).find((n) => n.row.row === 27);
+	assert.ok(row27, 'row 27 is listed as not made');
+	assert.match(row27.why, /EVER_CONNECT_USAGE_REPORTING_ENABLED=true/);
+	const without = { ...CONFIG, gauzy_rows: { ...CONFIG.gauzy_rows, 27: undefined } };
+	assert.equal(
+		notMade(contract.rows, without).find((n) => n.row.row === 27)?.why,
+		'not served by version 1 of the Ever Platform API'
+	);
+});
