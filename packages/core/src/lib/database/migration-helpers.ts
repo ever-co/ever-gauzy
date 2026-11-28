@@ -53,12 +53,12 @@ export function migrationDialect(queryRunner: QueryRunner): MigrationDialect {
 	throw new Error(`Unsupported database: ${type}`);
 }
 
-/** Quotes a table, column, index or constraint name for the dialect. */
+/** Quotes a table, column, index or constraint name for the dialect, doubling a delimiter inside the name. */
 export function quoteIdentifierFor(dialect: MigrationDialect, name: string): string {
 	if (dialect === 'mysql') {
-		return `\`${name}\``;
+		return `\`${name.replace(/`/g, '``')}\``;
 	}
-	return `"${name}"`;
+	return `"${name.replace(/"/g, '""')}"`;
 }
 
 /**
@@ -290,10 +290,12 @@ export function tenantOrganizationForeignKeys(prefix: string): MigrationForeignK
 
 /** The same foreign keys, written inline for a SQLite `CREATE TABLE`. */
 export function sqliteTenantOrganizationForeignKeys(prefix: string): string {
-	return tenantOrganizationForeignKeys(prefix)
-		.map(
-			(foreignKey) =>
-				`CONSTRAINT "${foreignKey.name}" FOREIGN KEY ("${foreignKey.column}") REFERENCES "${foreignKey.references}" ("id") ON DELETE ${foreignKey.onDelete} ON UPDATE NO ACTION`
-		)
-		.join(', ');
+	return tenantOrganizationForeignKeys(prefix).map(sqliteForeignKeyClause).join(', ');
+}
+
+function sqliteForeignKeyClause(foreignKey: MigrationForeignKeySpec): string {
+	const name = quoteIdentifierFor('sqlite', foreignKey.name);
+	const column = quoteIdentifierFor('sqlite', foreignKey.column);
+	const references = quoteIdentifierFor('sqlite', foreignKey.references);
+	return `CONSTRAINT ${name} FOREIGN KEY (${column}) REFERENCES ${references} ("id") ON DELETE ${foreignKey.onDelete} ON UPDATE NO ACTION`;
 }

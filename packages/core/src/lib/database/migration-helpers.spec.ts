@@ -57,6 +57,11 @@ describe('migration helpers', () => {
 			expect(quoteIdentifierFor('postgres', 'purchase_order')).toBe('"purchase_order"');
 			expect(quoteIdentifierFor('sqlite', 'purchase_order')).toBe('"purchase_order"');
 		});
+
+		it('doubles a delimiter that is part of the name', () => {
+			expect(quoteIdentifierFor('postgres', 'order"archive')).toBe('"order""archive"');
+			expect(quoteIdentifierFor('mysql', 'order`archive')).toBe('`order``archive`');
+		});
 	});
 
 	describe('on PostgreSQL and MySQL', () => {
