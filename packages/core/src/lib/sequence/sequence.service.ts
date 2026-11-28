@@ -49,6 +49,9 @@ type SeriesManager = EntityManager | MikroOrmEntityManager;
 /** The transaction manager a caller of {@link SequenceService.allocateWithin} hands over, of the configured ORM. */
 export type SequenceTransactionManager = SeriesManager;
 
+/** The largest counter the `integer` column holds on PostgreSQL and MySQL. */
+const SERIES_COUNTER_MAX = 2_147_483_647;
+
 /** A number one allocation attempt took, and the series it was taken from. */
 interface TakenNumber {
 	readonly allocated: IAllocatedNumber;
@@ -853,6 +856,14 @@ export class SequenceService extends CrudService<Sequence> {
 			if (nextValue <= currentNextValue) {
 				throw new BadRequestException(
 					`${ApiErrorCode.PRECONDITION_REQUIRED}: the series '${series.key}' already continues from ${currentNextValue}; a counter only moves forward, so state a next value above it.`
+				);
+			}
+
+			const nextWrite = nextValue + (series.step ?? 1);
+
+			if (nextWrite > SERIES_COUNTER_MAX) {
+				throw new BadRequestException(
+					`${ApiErrorCode.PRECONDITION_REQUIRED}: the series '${series.key}' cannot continue from ${nextValue}: its next allocation would store ${nextWrite}, above the largest value the counter holds (${SERIES_COUNTER_MAX}).`
 				);
 			}
 

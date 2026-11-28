@@ -604,6 +604,15 @@ describe.each([
 			expect((await store.rows())[0]).toMatchObject({ nextValue: 1, lastResetAt: null });
 		});
 
+		it('refuses a value whose next allocation the counter column could not store', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', step: 10 });
+
+			await expect(store.service.advanceSeries(series.id as ID, 2_147_483_640)).rejects.toThrow(
+				/above the largest value the counter holds/
+			);
+			expect((await store.service.advanceSeries(series.id as ID, 2_147_483_637)).nextValue).toBe(2_147_483_637);
+		});
+
 		it('keeps an advance made after a restart fell due, so the next allocation does not rewind it', async () => {
 			const series = await store.service.ensure({ key: 'ORDER', resetPolicy: SequenceResetPolicy.MONTHLY });
 			const february = new Date('2026-02-10T09:00:00.000Z');
