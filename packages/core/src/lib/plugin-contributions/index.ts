@@ -3,3 +3,4 @@ export * from './plugin-contribution.module';
 export * from './plugin-declarations';
 export * from './plugin-declaration-list';
 export * from './plugin-report.registry';
+export * from './plugin-ai.registry';
