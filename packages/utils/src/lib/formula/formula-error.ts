@@ -30,7 +30,15 @@ export enum FormulaErrorCode {
 	/** Two comparisons in a row, such as `a < b < c`. */
 	CHAINED_COMPARISON = 'CHAINED_COMPARISON',
 	/** A number with more digits than a formula carries. */
-	NUMBER_OUT_OF_RANGE = 'NUMBER_OUT_OF_RANGE'
+	NUMBER_OUT_OF_RANGE = 'NUMBER_OUT_OF_RANGE',
+	/** A path that names no field of the record, of a referenced record or of a row. */
+	UNKNOWN_FIELD = 'UNKNOWN_FIELD',
+	/** A call of a function the catalogue does not hold. */
+	UNKNOWN_FUNCTION = 'UNKNOWN_FUNCTION',
+	/** A call with fewer or more values than its function takes. */
+	ARGUMENT_COUNT = 'ARGUMENT_COUNT',
+	/** A value of a kind its operator or function cannot use. */
+	TYPE_MISMATCH = 'TYPE_MISMATCH'
 }
 
 /**
