@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, isActive } from '@angular/router';
 import { NbDialogService } from '@nebular/theme';
 import { TranslateService } from '@ngx-translate/core';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
@@ -221,12 +221,13 @@ export class InitiativeDetailComponent extends TranslationBaseComponent implemen
 
 	/** Whether the current page is still the detail page of initiative `id`. */
 	private isOnDetailOf(id: ID): boolean {
-		return this.router.isActive(this.router.createUrlTree(['/pages/goals/initiatives', id]), {
+		// The isActive function (Router.isActive is deprecated since Angular 21.1); read once, here.
+		return isActive(this.router.createUrlTree(['/pages/goals/initiatives', id]), this.router, {
 			paths: 'exact',
 			queryParams: 'ignored',
 			fragment: 'ignored',
 			matrixParams: 'ignored'
-		});
+		})();
 	}
 
 	back(): void {

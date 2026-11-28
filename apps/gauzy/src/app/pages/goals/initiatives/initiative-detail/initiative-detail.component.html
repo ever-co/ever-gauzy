@@ -84,7 +84,11 @@
 							<ul class="risk-list">
 								@for (risk of signals.knownRisks; track $index) {
 									<li class="risk">
-										<nb-icon class="risk-icon" icon="alert-triangle-outline" aria-hidden="true"></nb-icon>
+										<nb-icon
+											class="risk-icon"
+											icon="alert-triangle-outline"
+											aria-hidden="true"
+										></nb-icon>
 										<span class="risk-text">{{ risk }}</span>
 									</li>
 								}
@@ -102,72 +106,89 @@
 					<!-- Teams, goals and projects side by side, as columns that wrap under each other when the column
 					     is too narrow for three. -->
 					<div class="aligned">
-					<section class="section">
-						<h6 class="section-title">{{ 'STRATEGIC_INITIATIVES.TEAMS' | translate }}</h6>
-						@if (teams.length) {
-							<ul class="items">
-								@for (team of teams; track team.id) {
-									<li class="item">
-										<span class="avatar square" aria-hidden="true">{{ initials(team.name) }}</span>
-										<span class="item-name">{{ team.name }}</span>
-									</li>
-								}
-							</ul>
-						} @else {
-							<p class="empty-text">{{ 'STRATEGIC_INITIATIVES.NO_TEAMS' | translate }}</p>
-						}
-					</section>
+						<section class="section">
+							<h6 class="section-title">{{ 'STRATEGIC_INITIATIVES.TEAMS' | translate }}</h6>
+							@if (teams.length) {
+								<ul class="items">
+									@for (team of teams; track team.id) {
+										<li class="item">
+											<span class="avatar square" aria-hidden="true">{{
+												initials(team.name)
+											}}</span>
+											<span class="item-name">{{ team.name }}</span>
+										</li>
+									}
+								</ul>
+							} @else {
+								<p class="empty-text">{{ 'STRATEGIC_INITIATIVES.NO_TEAMS' | translate }}</p>
+							}
+						</section>
 
-					<section class="section">
-						<h6 class="section-title">{{ 'STRATEGIC_INITIATIVES.GOALS' | translate }}</h6>
-						@if (goals.length) {
-							<ul class="items">
-								@for (goal of goals; track goal.id) {
-									<li class="item">
-										<nb-icon class="item-icon" icon="flag-outline" aria-hidden="true"></nb-icon>
-										<span class="item-name">{{ goal.name }}</span>
-										<span class="goal-progress">
-											<nb-progress-bar
-												class="goal-progress-bar"
-												[value]="goal.progress || 0"
-												[status]="progressStatus(goal.progress)"
-												size="tiny"
-											></nb-progress-bar>
-											<span class="goal-progress-percent">{{ goal.progress || 0 }}%</span>
-										</span>
-									</li>
-								}
-							</ul>
-						} @else {
-							<p class="empty-text">{{ 'STRATEGIC_INITIATIVES.NO_GOALS' | translate }}</p>
-						}
-					</section>
+						<section class="section">
+							<h6 class="section-title">{{ 'STRATEGIC_INITIATIVES.GOALS' | translate }}</h6>
+							@if (goals.length) {
+								<ul class="items">
+									@for (goal of goals; track goal.id) {
+										<li class="item">
+											<nb-icon class="item-icon" icon="flag-outline" aria-hidden="true"></nb-icon>
+											<span class="item-name">{{ goal.name }}</span>
+											<span class="goal-progress">
+												<nb-progress-bar
+													class="goal-progress-bar"
+													[value]="goal.progress || 0"
+													[status]="progressStatus(goal.progress)"
+													size="tiny"
+												></nb-progress-bar>
+												<span class="goal-progress-percent">{{ goal.progress || 0 }}%</span>
+											</span>
+										</li>
+									}
+								</ul>
+							} @else {
+								<p class="empty-text">{{ 'STRATEGIC_INITIATIVES.NO_GOALS' | translate }}</p>
+							}
+						</section>
 
-					<section class="section">
-						<h6 class="section-title">{{ 'STRATEGIC_INITIATIVES.PROJECTS' | translate }}</h6>
-						@if (initiative.projects?.length) {
-							<ul class="items">
-								@for (project of initiative.projects; track project.id) {
-									<li class="item">
-										<!-- Opens the project's own page when it would open (see `canOpenProjects`);
+						<section class="section">
+							<h6 class="section-title">{{ 'STRATEGIC_INITIATIVES.PROJECTS' | translate }}</h6>
+							@if (initiative.projects?.length) {
+								<ul class="items">
+									@for (project of initiative.projects; track project.id) {
+										<li class="item">
+											<!-- Opens the project's own page when it would open (see `canOpenProjects`);
 										     the name alone otherwise. -->
-										@if (canOpenProjects) {
-											<a class="item-link" [routerLink]="['/pages/organization/projects/view', project.id]">
-												<nb-icon class="item-icon" icon="briefcase-outline" aria-hidden="true"></nb-icon>
+											@if (canOpenProjects) {
+												<a
+													class="item-link"
+													[routerLink]="['/pages/organization/projects/view', project.id]"
+												>
+													<nb-icon
+														class="item-icon"
+														icon="briefcase-outline"
+														aria-hidden="true"
+													></nb-icon>
+													<span class="item-name">{{ project.name }}</span>
+													<nb-icon
+														class="item-go"
+														icon="chevron-right-outline"
+														aria-hidden="true"
+													></nb-icon>
+												</a>
+											} @else {
+												<nb-icon
+													class="item-icon"
+													icon="briefcase-outline"
+													aria-hidden="true"
+												></nb-icon>
 												<span class="item-name">{{ project.name }}</span>
-												<nb-icon class="item-go" icon="chevron-right-outline" aria-hidden="true"></nb-icon>
-											</a>
-										} @else {
-											<nb-icon class="item-icon" icon="briefcase-outline" aria-hidden="true"></nb-icon>
-											<span class="item-name">{{ project.name }}</span>
-										}
-									</li>
-								}
-							</ul>
-						} @else {
-							<p class="empty-text">{{ 'STRATEGIC_INITIATIVES.NO_PROJECTS' | translate }}</p>
-						}
-					</section>
+											}
+										</li>
+									}
+								</ul>
+							} @else {
+								<p class="empty-text">{{ 'STRATEGIC_INITIATIVES.NO_PROJECTS' | translate }}</p>
+							}
+						</section>
 					</div>
 				</div>
 
@@ -216,14 +237,14 @@
 											initiative.visibilityScope === 'leadership'
 												? 'lock-outline'
 												: initiative.visibilityScope === 'team'
-												? 'people-outline'
-												: 'globe-2-outline'
+													? 'people-outline'
+													: 'globe-2-outline'
 										"
 										aria-hidden="true"
 									></nb-icon>
 									{{
-										'STRATEGIC_INITIATIVES.VISIBILITY_SCOPES.' + (initiative.visibilityScope | uppercase)
-											| translate
+										'STRATEGIC_INITIATIVES.VISIBILITY_SCOPES.' +
+											(initiative.visibilityScope | uppercase) | translate
 									}}
 								</span>
 							</dd>
@@ -236,12 +257,15 @@
 										<!-- Three pips, lit up to the level: one for low, three for high. -->
 										<span class="pips" aria-hidden="true">
 											@for (pip of [1, 2, 3]; track pip) {
-												<span class="pip" [class.on]="pip <= confidenceRank(signals.confidenceLevel)"></span>
+												<span
+													class="pip"
+													[class.on]="pip <= confidenceRank(signals.confidenceLevel)"
+												></span>
 											}
 										</span>
 										{{
-											'STRATEGIC_INITIATIVES.CONFIDENCE_LEVELS.' + (signals.confidenceLevel | uppercase)
-												| translate
+											'STRATEGIC_INITIATIVES.CONFIDENCE_LEVELS.' +
+												(signals.confidenceLevel | uppercase) | translate
 										}}
 									</span>
 								} @else {

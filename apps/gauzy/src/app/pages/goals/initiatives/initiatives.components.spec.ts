@@ -292,6 +292,30 @@ describe('Strategic initiatives pages', () => {
 		expect(context.organization).toMatchObject({ id: ORGANIZATION.id, tenantId: ORGANIZATION.tenantId });
 	});
 
+	it('deletes the initiative from its detail page once the confirmation answers yes', async () => {
+		dialogService.open.mockReturnValue({ onClose: of('yes') });
+		const fixture = TestBed.createComponent(InitiativeDetailComponent);
+		await settle(fixture);
+
+		await fixture.componentInstance.delete();
+
+		expect(initiatives.delete).toHaveBeenCalledWith(INITIATIVE.id);
+		expect(TestBed.inject(ToastrService).success).toHaveBeenCalledWith('STRATEGIC_INITIATIVES.DELETED', {
+			name: INITIATIVE.title
+		});
+		expect(fixture.componentInstance.deleting).toBe(false);
+	});
+
+	it('deletes nothing when the confirmation is cancelled', async () => {
+		dialogService.open.mockReturnValue({ onClose: of('no') });
+		const fixture = TestBed.createComponent(InitiativeDetailComponent);
+		await settle(fixture);
+
+		await fixture.componentInstance.delete();
+
+		expect(initiatives.delete).not.toHaveBeenCalled();
+	});
+
 	it('reads a malformed signals document as no signals', () => {
 		expect(parseInitiativeSignals('{not json')).toEqual({});
 		expect(parseInitiativeSignals(null)).toEqual({});

@@ -47,7 +47,9 @@
 								<td>
 									<span class="state" [attr.data-state]="initiative.state">
 										<span class="state-dot" aria-hidden="true"></span>
-										{{ 'STRATEGIC_INITIATIVES.STATES.' + (initiative.state | uppercase) | translate }}
+										{{
+											'STRATEGIC_INITIATIVES.STATES.' + (initiative.state | uppercase) | translate
+										}}
 									</span>
 								</td>
 								<td class="muted col-visibility">
@@ -79,7 +81,9 @@
 								</td>
 								<td class="actions">
 									<span class="row-actions">
-										<ng-template [ngxPermissionsOnly]="[PermissionsEnum.ORG_STRATEGIC_INITIATIVE_UPDATE]">
+										<ng-template
+											[ngxPermissionsOnly]="[PermissionsEnum.ORG_STRATEGIC_INITIATIVE_UPDATE]"
+										>
 											<button
 												nbButton
 												ghost
@@ -92,7 +96,9 @@
 												<nb-icon icon="edit-outline"></nb-icon>
 											</button>
 										</ng-template>
-										<ng-template [ngxPermissionsOnly]="[PermissionsEnum.ORG_STRATEGIC_INITIATIVE_DELETE]">
+										<ng-template
+											[ngxPermissionsOnly]="[PermissionsEnum.ORG_STRATEGIC_INITIATIVE_DELETE]"
+										>
 											<button
 												nbButton
 												ghost

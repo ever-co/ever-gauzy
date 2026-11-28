@@ -117,7 +117,9 @@
 		</form>
 	</nb-card-body>
 	<nb-card-footer class="footer">
-		<button nbButton ghost status="basic" size="small" (click)="cancel()">{{ 'BUTTONS.CANCEL' | translate }}</button>
+		<button nbButton ghost status="basic" size="small" (click)="cancel()">
+			{{ 'BUTTONS.CANCEL' | translate }}
+		</button>
 		<button nbButton status="success" size="small" [disabled]="form.invalid || saving" (click)="save()">
 			{{ 'BUTTONS.SAVE' | translate }}
 		</button>
