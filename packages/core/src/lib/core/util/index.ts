@@ -1,6 +1,7 @@
 export * from './caller-restricted-columns.config';
 export * from './caller-restricted-columns.helper';
 export * from './find-by-date-between';
+export * from './hashed-token';
 export * from './path-util';
 export * from './db-operators';
 export * from './organization-sensitive-relations.config';
