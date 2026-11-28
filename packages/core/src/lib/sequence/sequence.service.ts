@@ -730,17 +730,7 @@ export class SequenceService extends CrudService<Sequence> {
 		const organizationId = RequestContext.currentOrganizationId();
 
 		return this.seriesTransaction(async (manager) => {
-			const series = await this.lockSeries(manager, {
-				id,
-				...(tenantId ? { tenantId } : {}),
-				...(organizationId ? { organizationId } : {})
-			});
-
-			if (!series) {
-				throw new NotFoundException(
-					`${ApiErrorCode.RESOURCE_NOT_FOUND}: no numbering series '${String(id)}' exists in this organization.`
-				);
-			}
+			const series = await this.lockScopedSeriesOrFail(manager, id, tenantId, organizationId);
 
 			// Whether a period was recorded has to be read before the decision, because the kernel's
 			// first-contact path records one as it declines to restart. The counter is read for the
@@ -788,6 +778,37 @@ export class SequenceService extends CrudService<Sequence> {
 			// — its `updatedAt` included — which is what the `save` this replaced returned.
 			return (await this.rereadSeries(manager, series.id)) ?? series;
 		});
+	}
+
+	/**
+	 * Reads one series of the caller's scope by id, under the row lock where the dialect has one.
+	 *
+	 * @param manager The transaction's manager.
+	 * @param id The series id.
+	 * @param tenantId The caller's tenant.
+	 * @param organizationId The caller's organization.
+	 * @returns The series.
+	 * @throws NotFoundException when no series of that id is in the caller's scope.
+	 */
+	private async lockScopedSeriesOrFail(
+		manager: SeriesManager,
+		id: ID,
+		tenantId: ID | undefined,
+		organizationId: ID | undefined
+	): Promise<Sequence> {
+		const series = await this.lockSeries(manager, {
+			id,
+			...(tenantId ? { tenantId } : {}),
+			...(organizationId ? { organizationId } : {})
+		});
+
+		if (!series) {
+			throw new NotFoundException(
+				`${ApiErrorCode.RESOURCE_NOT_FOUND}: no numbering series '${String(id)}' exists in this organization.`
+			);
+		}
+
+		return series;
 	}
 
 	/**
