@@ -168,6 +168,7 @@ export * from './lib/recurring-expense.model';
 export * from './lib/region-country.model';
 export * from './lib/region.model';
 export * from './lib/report.model';
+export * from './lib/report-builder.model';
 export * from './lib/request-approval-employee.model';
 export * from './lib/request-approval-team.model';
 export * from './lib/request-approval.model';
