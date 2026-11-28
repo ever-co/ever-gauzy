@@ -63,6 +63,8 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	private readonly inFlight = new Map<string, Promise<ReportOutcome>>();
 	/** The day (`YYYY-MM-DD`, UTC) of the last report Ever Platform took, or refused for good, for each link. */
 	private readonly reported = new Map<string, string>();
+	/** How many times the integration went off for each link in this process: a report started before stays unsent. */
+	private readonly offs = new Map<string, number>();
 
 	constructor(
 		private readonly platform: EverConnectPlatformService,
@@ -86,8 +88,13 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 		await this.report(row);
 	}
 
-	/** Off: reports stop (the gate reads the row again before each one); the day of the last one is forgotten. */
+	/**
+	 * Off: reports stop. A report of the link already on its way here (counting, or waiting for the client) is not sent:
+	 * the row is read again, and this process's off is checked, right before the request. The day of the last one is
+	 * forgotten.
+	 */
 	async onDisable(row: IntegrationRecord): Promise<void> {
+		this.offs.set(row.scope, (this.offs.get(row.scope) ?? 0) + 1);
 		this.reported.delete(row.scope);
 	}
 
@@ -120,6 +127,7 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	}
 
 	private async send(given: IntegrationRecord): Promise<ReportOutcome> {
+		const offs = this.offs.get(given.scope) ?? 0;
 		const row = (await this.store.integration(given.scope, given.name)) ?? given;
 		const link = await this.gate(row);
 		if (!link) {
@@ -132,9 +140,13 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 		}
 		const quantity = await this.store.activeEmployees(link.tenantId, link.organizationId);
 		try {
-			await (
-				await this.platform.getClient()
-			).instances.usage(
+			const client = await this.platform.getClient();
+			// Switched off meanwhile (here, by the policy, in another process, or by Ever Platform): not sent. Nothing is
+			// awaited between the last check (this process's off) and the request.
+			if (!(await this.stillOn(row)) || (this.offs.get(given.scope) ?? 0) !== offs) {
+				return 'skipped';
+			}
+			await client.instances.usage(
 				link.linkId,
 				{ items: [{ meter_key: EMPLOYEES_METER, quantity, period: day }] },
 				`usage:${link.linkId}:${day}:${quantity}`
@@ -164,6 +176,26 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 		this.reported.set(link.linkId, day);
 		await this.record(link, day, quantity, 'accepted');
 		return 'sent';
+	}
+
+	/**
+	 * Whether the integration is still on for the row's link, read again from the database: enabled, not denied here,
+	 * connected and the link live (the feature was checked by the gate). The last check before a request.
+	 */
+	private async stillOn(row: IntegrationRecord): Promise<boolean> {
+		const [current, connection, denied, link] = await Promise.all([
+			this.store.integration(row.scope, row.name),
+			this.store.connection(),
+			this.states.deniedBy(USAGE_REPORTING),
+			this.store.linkById(row.scope)
+		]);
+		return (
+			!!current?.enabled &&
+			current.state === 'enabled' &&
+			connection.status === 'connected' &&
+			!denied &&
+			link?.status === 'linked'
+		);
 	}
 
 	/**

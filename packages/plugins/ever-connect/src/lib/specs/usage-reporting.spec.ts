@@ -274,6 +274,41 @@ describe('usage reporting', () => {
 			expect(h.platform.callsTo(USAGE)).toHaveLength(1);
 		});
 
+		it('switched off here while the report is on its way: it is not sent', async () => {
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const count = h.store.activeEmployees.bind(h.store);
+			jest.spyOn(h.store, 'activeEmployees').mockImplementationOnce(async (tenantId, organizationId) => {
+				// The administrator disables it while the employees are counted: off here first, then the handler.
+				await h.setIntegration(USAGE_REPORTING, false);
+				await handler.onDisable((await h.store.integration(LINK_ID, USAGE_REPORTING)) as never);
+				return count(tenantId, organizationId);
+			});
+			await handler.retry();
+			expect(h.platform.callsTo(USAGE)).toEqual([]);
+		});
+
+		it('switched off in another process while the report is on its way: it is not sent', async () => {
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const count = h.store.activeEmployees.bind(h.store);
+			jest.spyOn(h.store, 'activeEmployees').mockImplementationOnce(async (tenantId, organizationId) => {
+				// Only the database says so: this process's handler was not told.
+				await h.setIntegration(USAGE_REPORTING, false);
+				return count(tenantId, organizationId);
+			});
+			await handler.retry();
+			expect(h.platform.callsTo(USAGE)).toEqual([]);
+			// Denied by the operator's policy meanwhile: the same.
+			await h.setIntegration(USAGE_REPORTING, true);
+			jest.spyOn(h.store, 'activeEmployees').mockImplementationOnce(async (tenantId, organizationId) => {
+				await h.store.setPolicy(USAGE_REPORTING, false, null);
+				return count(tenantId, organizationId);
+			});
+			await handler.retry();
+			expect(h.platform.callsTo(USAGE)).toEqual([]);
+		});
+
 		it('two reports of one link at once send one request', async () => {
 			await addEmployee();
 			await h.setIntegration(USAGE_REPORTING, true);

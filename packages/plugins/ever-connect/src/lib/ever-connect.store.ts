@@ -792,11 +792,11 @@ export class EverConnectStore {
 	 */
 	async activeEmployees(tenantId: string, organizationId: string): Promise<number> {
 		const q = (c: string) => this.sql.q(c);
-		const text = (expr: string) => (this.sql.dialect === 'postgres' ? `${expr}::text` : expr);
 		const yes = this.sql.dialect === 'postgres' ? 'true' : '1';
+		// The id columns are compared as they are (no cast), so their indexes serve the count.
 		const { rows } = await this.sql.run(
 			`SELECT COUNT(*) AS ${q('n')} FROM ${q('employee')} e ` +
-				`WHERE ${text(`e.${q('tenantId')}`)} = ${this.sql.ph(1)} AND ${text(`e.${q('organizationId')}`)} = ${this.sql.ph(2)} ` +
+				`WHERE e.${q('tenantId')} = ${this.sql.ph(1)} AND e.${q('organizationId')} = ${this.sql.ph(2)} ` +
 				`AND e.${q('deletedAt')} IS NULL AND (e.${q('isActive')} IS NULL OR e.${q('isActive')} = ${yes}) ` +
 				`AND (e.${q('isArchived')} IS NULL OR e.${q('isArchived')} <> ${yes}) ` +
 				`AND (e.${q('kind')} IS NULL OR e.${q('kind')} = ${this.sql.ph(3)})`,
