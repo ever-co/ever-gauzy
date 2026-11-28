@@ -8,7 +8,7 @@ import { getReportContributionsFromPlugins } from '@gauzy/plugin';
 import {
 	IPluginDeclarationReporter,
 	PluginDeclarationList,
-	PluginDeclarationRefusal,
+	IPluginDeclarationConflict,
 	PluginDeclarationRegistry,
 	checkDeclarationVersion
 } from './plugin-declaration-list';
@@ -106,22 +106,22 @@ export class PluginReportRegistry extends PluginDeclarationRegistry {
  *
  * @param definition The definition to check.
  * @param accepted The definitions accepted so far.
- * @returns `DUPLICATE_CATALOGUE_SLUG`, or `null` when the slug is free or absent.
+ * @returns `DUPLICATE_CATALOGUE_SLUG` with the definition that opens from the slug, or `null` when it is free or absent.
  */
 function checkCatalogueSlug(
 	definition: IReportDefinitionDeclaration,
 	accepted: readonly IReportDefinitionDeclaration[]
-): PluginDeclarationRefusal | null {
+): IPluginDeclarationConflict | null {
 	const slug = definition.catalogueSlug;
 
 	if (!slug) {
 		return null;
 	}
 
-	const isTaken = accepted.some((other) => other.catalogueSlug === slug);
+	const holder = accepted.find((other) => other.catalogueSlug === slug);
 
-	if (isTaken) {
-		return 'DUPLICATE_CATALOGUE_SLUG';
+	if (holder) {
+		return { reason: 'DUPLICATE_CATALOGUE_SLUG', conflictsWithKey: holder.key };
 	}
 
 	return null;

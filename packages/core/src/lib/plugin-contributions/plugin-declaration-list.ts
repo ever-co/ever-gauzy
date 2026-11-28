@@ -50,11 +50,23 @@ export interface IPluginDeclarationReporter {
 }
 
 /**
+ * A refusal that names the accepted declaration it conflicts with, so the report can name that declaration's plugin.
+ */
+export interface IPluginDeclarationConflict {
+	readonly reason: PluginDeclarationRefusal;
+	/** The key of the accepted declaration the refused one conflicts with. */
+	readonly conflictsWithKey: string;
+}
+
+/**
  * A rule a declaration must pass beyond carrying a key no other declaration holds.
  *
  * @returns The refusal, or `null` when the declaration passes.
  */
-export type PluginDeclarationCheck<T> = (declaration: T, accepted: readonly T[]) => PluginDeclarationRefusal | null;
+export type PluginDeclarationCheck<T> = (
+	declaration: T,
+	accepted: readonly T[]
+) => PluginDeclarationRefusal | IPluginDeclarationConflict | null;
 
 const REFUSAL_EXPLANATIONS: Record<PluginDeclarationRefusal, string> = {
 	MISSING_KEY: 'it declares no key',
@@ -163,14 +175,26 @@ export class PluginDeclarationList<T extends IKeyedPluginDeclaration> implements
 		const refusal = this.firstRefusal(declaration);
 
 		if (refusal) {
-			this.refusals.push({ kind: this.kind, key, plugin, reason: refusal });
+			this.refusals.push(this.refusalEntry(key, plugin, refusal));
 			return;
 		}
 
 		this.accepted.set(key, { plugin, declaration });
 	}
 
-	private firstRefusal(declaration: T): PluginDeclarationRefusal | null {
+	private refusalEntry(
+		key: string,
+		plugin: string,
+		refusal: PluginDeclarationRefusal | IPluginDeclarationConflict
+	): IRefusedPluginDeclaration {
+		if (typeof refusal === 'string') {
+			return { kind: this.kind, key, plugin, reason: refusal };
+		}
+		const heldBy = this.accepted.get(refusal.conflictsWithKey)?.plugin;
+		return { kind: this.kind, key, plugin, reason: refusal.reason, heldBy };
+	}
+
+	private firstRefusal(declaration: T): PluginDeclarationRefusal | IPluginDeclarationConflict | null {
 		const accepted = this.all();
 
 		for (const check of this.checks) {
@@ -252,8 +276,14 @@ export abstract class PluginDeclarationRegistry implements OnModuleInit, IPlugin
 function describeRefusal(refusal: IRefusedPluginDeclaration): string {
 	const subject = `Ignoring the ${refusal.kind} declaration "${refusal.key}" of ${refusal.plugin}`;
 
-	if (refusal.heldBy) {
+	const isDuplicateKey = refusal.reason === 'DUPLICATE_KEY';
+
+	if (isDuplicateKey && refusal.heldBy) {
 		return `${subject}: ${refusal.heldBy} already declares the key, and the first declaration wins.`;
+	}
+
+	if (refusal.heldBy) {
+		return `${subject}: ${REFUSAL_EXPLANATIONS[refusal.reason]}, in ${refusal.heldBy}; the first declaration wins.`;
 	}
 
 	return `${subject}: ${REFUSAL_EXPLANATIONS[refusal.reason]}.`;

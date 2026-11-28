@@ -150,8 +150,14 @@ describe('PluginReportRegistry', () => {
 			kind: 'reports.definitions',
 			key: 'stock.valuation',
 			plugin: 'AcmeStockPlugin',
-			reason: 'DUPLICATE_CATALOGUE_SLUG'
+			reason: 'DUPLICATE_CATALOGUE_SLUG',
+			heldBy: 'AcmeSalesPlugin'
 		});
+		expect(warn).toHaveBeenCalledWith(
+			'Ignoring the reports.definitions declaration "stock.valuation" of AcmeStockPlugin: ' +
+				'another definition already opens from the same catalogue report, in AcmeSalesPlugin; ' +
+				'the first declaration wins.'
+		);
 	});
 
 	it('refuses a declaration without a key', () => {
