@@ -66,14 +66,14 @@
   `bd/database/create-business-document-automation-tables.migration.spec.ts`.
 - [ ] **T9**. Default role grants through the permission contributions' `defaultFor` (no migration); existing tenants
   through the platform permission reload. Files: `bd/business-documents.permissions.ts`. Test: `bd/business-documents.permissions.spec.ts`: grants per role on a new tenant and after a reload.
-- [ ] **T61**. Core: `SequenceService.allocateWithin(manager, key, options)` (lock or compare-and-swap on the caller's
+- [x] **T61**. Core: `SequenceService.allocateWithin(manager, key, options)` (lock or compare-and-swap on the caller's
   transaction) and `advanceSeries(id, nextValue)` (forward only) in `packages/core/src/lib/sequence/sequence.service.ts`;
   `POST /sequences/:id/advance` and the `keyPrefix` filter in `sequence.controller.ts`; optional
   `SEQUENCE_COUNTER_GUARD` token consulted by `advanceSeries` and `resetSeries`. Files:
   `packages/core/src/lib/sequence/{sequence.service.ts,sequence.controller.ts,sequence-counter-guard.ts,dto/}`. Test:
   `packages/core/src/lib/sequence/sequence.service.spec.ts`, `sequence.service.orm-parity.spec.ts`: rollback returns
   the value, advance refused at or below the current value and for a guarded key; existing allocation and
-  administration specs (`sequence.administration.spec.ts`) unchanged.
+  administration specs (`sequence.administration.spec.ts`) unchanged. (PR #12223, 05ad3cd001)
 - [ ] **T62**. Core recurrence module `packages/core/src/lib/recurrence/` lifted from `invoice-schedule.rules.ts`
   (day-key periods, re-exports kept in `invoice-schedule.rules.ts`), extended with daily, quarterly, half-yearly and
   yearly cadences, intervals and last-day rules, plus the run helper (claim before create, author permission re-read,
