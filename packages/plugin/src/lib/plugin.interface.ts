@@ -2,6 +2,7 @@ import { ModuleMetadata, Type } from '@nestjs/common';
 import { ExtensionConfigurationOptions, ApplicationPluginConfigurationFn } from '@gauzy/common';
 import {
 	PluginAiContributions,
+	PluginDataExchangeContributions,
 	PluginFeatureContribution,
 	PluginPermissionContribution,
 	PluginReportContributions,
@@ -65,6 +66,12 @@ export interface PluginMetadata extends ModuleMetadata {
 	 * Assistant purposes, agent templates and skills the plugin declares to the agents layer.
 	 */
 	ai?: PluginAiContributions | (() => PluginAiContributions);
+
+	/**
+	 * Import profiles, migration toolkits and merge participants the plugin declares to the data
+	 * exchange layer.
+	 */
+	dataExchange?: PluginDataExchangeContributions | (() => PluginDataExchangeContributions);
 
 	/**
 	 * Plugins that must be loaded before this one.

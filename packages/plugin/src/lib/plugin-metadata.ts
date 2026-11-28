@@ -53,6 +53,12 @@ export const PLUGIN_METADATA = {
 	AI: 'ai',
 
 	/**
+	 * Key representing the import profiles, migration toolkits and merge participants the plugin
+	 * declares.
+	 */
+	DATA_EXCHANGE: 'dataExchange',
+
+	/**
 	 * Key representing the plugins this plugin requires to be loaded first.
 	 */
 	DEPENDS_ON: 'dependsOn',

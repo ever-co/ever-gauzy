@@ -3,6 +3,9 @@ import type {
 	IAgentTemplateDeclaration,
 	IAssistantPurposeDeclaration,
 	IDashboardTemplateDeclaration,
+	IImportProfileDeclaration,
+	IMergeParticipantDeclaration,
+	IMigrationToolkitDeclaration,
 	IReportDatasetDeclaration,
 	IReportDefinitionDeclaration
 } from '@gauzy/contracts';
@@ -187,6 +190,20 @@ export interface PluginAiContributions {
 }
 
 /**
+ * What a plugin declares to the data exchange layer: the import profiles and migration toolkits it
+ * ships and the merge participants that repoint its own tables.
+ *
+ * The declarations are data. The platform unions them at boot whether or not the data exchange
+ * plugin is loaded, so a plugin declares its profiles without importing the data exchange plugin,
+ * and an installation without it lists them and does nothing else with them.
+ */
+export interface PluginDataExchangeContributions {
+	readonly importProfiles?: IImportProfileDeclaration[];
+	readonly migrationToolkits?: IMigrationToolkitDeclaration[];
+	readonly mergeParticipants?: IMergeParticipantDeclaration[];
+}
+
+/**
  * Everything a plugin may contribute beyond its entities, subscribers and resolvers.
  */
 export interface PluginContributions {
@@ -196,6 +213,7 @@ export interface PluginContributions {
 	readonly settings?: PluginSettingContribution[];
 	readonly reports?: PluginReportContributions;
 	readonly ai?: PluginAiContributions;
+	readonly dataExchange?: PluginDataExchangeContributions;
 }
 
 /**

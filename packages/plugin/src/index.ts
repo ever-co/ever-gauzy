@@ -8,4 +8,5 @@ export * from './lib/plugin-metadata';
 export * from './lib/plugin.interface';
 export * from './lib/plugin-contributions';
 export * from './lib/ai-contributions';
+export * from './lib/data-exchange-contributions';
 export * from './lib/report-contributions';

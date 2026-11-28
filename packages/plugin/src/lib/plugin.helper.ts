@@ -6,6 +6,7 @@ import { PLUGIN_METADATA } from './plugin-metadata';
 import { PluginLifecycleMethods } from './plugin.interface';
 import {
 	PluginAiContributions,
+	PluginDataExchangeContributions,
 	PluginDeclaredContribution,
 	PluginFeatureContribution,
 	PluginPermissionContribution,
@@ -285,6 +286,21 @@ export function getAiContributionsFromPlugins(
 	plugins?: Array<Type<unknown> | DynamicModule>
 ): Array<PluginDeclaredContribution<PluginAiContributions>> {
 	return getContributionMembersFromPlugins<PluginAiContributions>(plugins ?? [], PLUGIN_METADATA.AI);
+}
+
+/**
+ * Get the data exchange declarations of a set of plugins.
+ *
+ * @param plugins An array of plugins that may declare import profiles, toolkits or merge participants.
+ * @returns One entry per declaring plugin, in plugin order.
+ */
+export function getDataExchangeContributionsFromPlugins(
+	plugins?: Array<Type<unknown> | DynamicModule>
+): Array<PluginDeclaredContribution<PluginDataExchangeContributions>> {
+	return getContributionMembersFromPlugins<PluginDataExchangeContributions>(
+		plugins ?? [],
+		PLUGIN_METADATA.DATA_EXCHANGE
+	);
 }
 
 /**
