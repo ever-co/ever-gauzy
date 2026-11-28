@@ -4,13 +4,14 @@
  * (channels only, at most ten, managers only, the secrets shown once, the activity log), over repository doubles.
  *
  * `@gauzy/core` is doubled at the module boundary (its barrel boots the whole application), as in the other specs; its
- * token helper is the real one.
+ * token helper and its secret box are the real ones.
  */
 jest.mock('@gauzy/core', () => {
 	const decorator = () => () => undefined;
 	const explicit: Record<string, unknown> = {
 		__esModule: true,
 		...jest.requireActual('../../../../../core/src/lib/core/util/hashed-token'),
+		...jest.requireActual('../../../../../core/src/lib/core/util/secret-box'),
 		MultiORMColumn: decorator,
 		MultiORMEntity: decorator,
 		ExportRedacted: decorator,
