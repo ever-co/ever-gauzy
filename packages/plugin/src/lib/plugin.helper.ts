@@ -5,6 +5,7 @@ import { isNotEmpty } from '@gauzy/utils';
 import { PLUGIN_METADATA } from './plugin-metadata';
 import { PluginLifecycleMethods } from './plugin.interface';
 import {
+	PluginAiContributions,
 	PluginDeclaredContribution,
 	PluginFeatureContribution,
 	PluginPermissionContribution,
@@ -272,6 +273,18 @@ export function getReportContributionsFromPlugins(
 	plugins?: Array<Type<unknown> | DynamicModule>
 ): Array<PluginDeclaredContribution<PluginReportContributions>> {
 	return getContributionMembersFromPlugins<PluginReportContributions>(plugins ?? [], PLUGIN_METADATA.REPORTS);
+}
+
+/**
+ * Get the agents layer declarations of a set of plugins.
+ *
+ * @param plugins An array of plugins that may declare assistant purposes, agent templates or skills.
+ * @returns One entry per declaring plugin, in plugin order.
+ */
+export function getAiContributionsFromPlugins(
+	plugins?: Array<Type<unknown> | DynamicModule>
+): Array<PluginDeclaredContribution<PluginAiContributions>> {
+	return getContributionMembersFromPlugins<PluginAiContributions>(plugins ?? [], PLUGIN_METADATA.AI);
 }
 
 /**

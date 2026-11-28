@@ -1,4 +1,7 @@
 import type {
+	IAgentSkillDeclaration,
+	IAgentTemplateDeclaration,
+	IAssistantPurposeDeclaration,
 	IDashboardTemplateDeclaration,
 	IReportDatasetDeclaration,
 	IReportDefinitionDeclaration
@@ -170,6 +173,20 @@ export interface PluginReportContributions {
 }
 
 /**
+ * What a plugin declares to the agents layer: the assistant purposes its features call and the
+ * agent templates and skills it ships.
+ *
+ * The declarations are data. The platform unions them at boot whether or not the agents plugin is
+ * loaded, so a domain plugin declares its purposes without importing the agents plugin, and an
+ * installation without it lists them and does nothing else with them.
+ */
+export interface PluginAiContributions {
+	readonly purposes?: IAssistantPurposeDeclaration[];
+	readonly agentTemplates?: IAgentTemplateDeclaration[];
+	readonly skills?: IAgentSkillDeclaration[];
+}
+
+/**
  * Everything a plugin may contribute beyond its entities, subscribers and resolvers.
  */
 export interface PluginContributions {
@@ -178,6 +195,7 @@ export interface PluginContributions {
 	readonly features?: PluginFeatureContribution[];
 	readonly settings?: PluginSettingContribution[];
 	readonly reports?: PluginReportContributions;
+	readonly ai?: PluginAiContributions;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { ModuleMetadata, Type } from '@nestjs/common';
 import { ExtensionConfigurationOptions, ApplicationPluginConfigurationFn } from '@gauzy/common';
 import {
+	PluginAiContributions,
 	PluginFeatureContribution,
 	PluginPermissionContribution,
 	PluginReportContributions,
@@ -59,6 +60,11 @@ export interface PluginMetadata extends ModuleMetadata {
 	 * Datasets, report definitions and dashboard templates the plugin declares to the report builder.
 	 */
 	reports?: PluginReportContributions | (() => PluginReportContributions);
+
+	/**
+	 * Assistant purposes, agent templates and skills the plugin declares to the agents layer.
+	 */
+	ai?: PluginAiContributions | (() => PluginAiContributions);
 
 	/**
 	 * Plugins that must be loaded before this one.
