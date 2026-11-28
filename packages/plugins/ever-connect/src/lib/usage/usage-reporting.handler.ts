@@ -20,8 +20,11 @@ type Env = Record<string, string | undefined>;
  */
 const CLOCK_SKEW_MS = 300_000;
 
-/** What one report of a link came to: sent, nothing to send (or not sent now), or stopped by a `429`. */
-type ReportOutcome = 'sent' | 'skipped' | 'rate_limited';
+/**
+ * What one report of a link came to: sent, nothing to send (or not sent now), or the pass stops (Ever Platform answered
+ * `429`, or revoked the installation's credentials).
+ */
+type ReportOutcome = 'sent' | 'skipped' | 'stop';
 
 /** The day (`YYYY-MM-DD`, UTC) a report sent at `now` names. */
 export function reportDay(now: number): string {
@@ -95,15 +98,15 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 
 	/**
 	 * At each heartbeat: each link with the integration enabled whose report of today was not taken yet, the links
-	 * reported longest ago first. When Ever Platform answers `429` the pass stops there: the links left are reported
-	 * at the next heartbeat, first.
+	 * reported longest ago first. When Ever Platform answers `429` (or revokes the installation) the pass stops there:
+	 * the links left are reported at the next heartbeat, first.
 	 */
 	async retry(): Promise<void> {
 		const rows = (await this.store.integrations({ name: USAGE_REPORTING })).filter((row) => row.enabled);
 		const last = (row: IntegrationRecord) => this.reported.get(row.scope) ?? '';
 		rows.sort((a, b) => last(a).localeCompare(last(b)));
 		for (const row of rows) {
-			if ((await this.report(row)) === 'rate_limited') return;
+			if ((await this.report(row)) === 'stop') return;
 		}
 	}
 
@@ -139,7 +142,7 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 		} catch (error) {
 			if (isCredentialRevoked(error)) {
 				this.signals.revoked$.next();
-				return 'skipped';
+				return 'stop';
 			}
 			if (error instanceof ProblemError && error.status === 422) {
 				// Refused for good (a meter this link may not report, a period Ever Platform does not take): not sent
@@ -156,7 +159,7 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 			);
 			const limited =
 				error instanceof RateLimitedError || (error instanceof ProblemError && error.status === 429);
-			return limited ? 'rate_limited' : 'skipped';
+			return limited ? 'stop' : 'skipped';
 		}
 		this.reported.set(link.linkId, day);
 		await this.record(link, day, quantity, 'accepted');

@@ -8,6 +8,7 @@ import { isUsageReportingEnabled, USAGE_REPORTING, USAGE_REPORTING_SWITCH } from
 import { reportDay, UsageReportingHandler, usageReportingProviders } from '../usage/usage-reporting.handler';
 
 const USAGE = 'POST /v1/instances/me/usage';
+const OTHER_LINK = '01JNE7V9J03J6XQ2WN8H0Z8QTH';
 const ON = { EVER_CONNECT_ENABLED: 'true', [USAGE_REPORTING_SWITCH]: 'true' };
 
 /**
@@ -78,6 +79,41 @@ describe('usage reporting', () => {
 				harness.signals,
 				registry,
 				harness.clock
+			);
+		}
+
+		/** A second organization, linked as `OTHER_LINK`, with usage reporting enabled. */
+		async function linkAnotherOrganization(): Promise<void> {
+			const other = await seedTenant(
+				h.dataSource,
+				'better-sqlite3',
+				'Other',
+				'2026-01-01 00:00:00',
+				'ops@other.example'
+			);
+			const integrationTenantId = await h.store.createLinkRecord(
+				{ tenantId: other.tenantId, organizationId: other.organizationId },
+				{ link_id: OTHER_LINK, ever_org_id: '01JNE7V9J03J6XQ2WN8H0Z8QTQ', handle: 'other' }
+			);
+			await h.store.insertLink({
+				tenantId: other.tenantId,
+				organizationId: other.organizationId,
+				integrationTenantId,
+				linkId: OTHER_LINK,
+				everOrgId: '01JNE7V9J03J6XQ2WN8H0Z8QTQ',
+				everHandle: 'other',
+				status: 'linked',
+				entitlementJwsEncrypted: null,
+				entitlementSeq: null,
+				entitlementIat: null,
+				entitlementExp: null,
+				entitlementFetchedAt: null
+			});
+			await h.store.saveIntegration(
+				OTHER_LINK,
+				USAGE_REPORTING,
+				{ state: 'enabled', enabled: true, consentId: '01JD0000000000000000000CN3' },
+				{ tenantId: other.tenantId, organizationId: other.organizationId, integrationTenantId }
 			);
 		}
 
@@ -246,38 +282,7 @@ describe('usage reporting', () => {
 		});
 
 		it('429: the pass stops there, and the next heartbeat reports the links left first', async () => {
-			const OTHER_LINK = '01JNE7V9J03J6XQ2WN8H0Z8QTH';
-			const other = await seedTenant(
-				h.dataSource,
-				'better-sqlite3',
-				'Other',
-				'2026-01-01 00:00:00',
-				'ops@other.example'
-			);
-			const integrationTenantId = await h.store.createLinkRecord(
-				{ tenantId: other.tenantId, organizationId: other.organizationId },
-				{ link_id: OTHER_LINK, ever_org_id: '01JNE7V9J03J6XQ2WN8H0Z8QTQ', handle: 'other' }
-			);
-			await h.store.insertLink({
-				tenantId: other.tenantId,
-				organizationId: other.organizationId,
-				integrationTenantId,
-				linkId: OTHER_LINK,
-				everOrgId: '01JNE7V9J03J6XQ2WN8H0Z8QTQ',
-				everHandle: 'other',
-				status: 'linked',
-				entitlementJwsEncrypted: null,
-				entitlementSeq: null,
-				entitlementIat: null,
-				entitlementExp: null,
-				entitlementFetchedAt: null
-			});
-			await h.store.saveIntegration(
-				OTHER_LINK,
-				USAGE_REPORTING,
-				{ state: 'enabled', enabled: true, consentId: '01JD0000000000000000000CN3' },
-				{ tenantId: other.tenantId, organizationId: other.organizationId, integrationTenantId }
-			);
+			await linkAnotherOrganization();
 			await addEmployee();
 			await h.setIntegration(USAGE_REPORTING, true);
 
@@ -297,6 +302,19 @@ describe('usage reporting', () => {
 				.map((call) => call.headers['ever-link-id'])
 				.slice(2);
 			expect(day2).toEqual([day1[1], day1[0]]);
+		});
+
+		it('credentials revoked: the installation is told once, and the pass stops', async () => {
+			await linkAnotherOrganization();
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			let revoked = 0;
+			const subscription = h.signals.revoked$.subscribe(() => revoked++);
+			h.platform.on(USAGE, problem(401, 'credential_revoked'));
+			await h.states.retryPending();
+			subscription.unsubscribe();
+			expect(h.platform.callsTo(USAGE)).toHaveLength(1);
+			expect(revoked).toBe(1);
 		});
 	});
 });
