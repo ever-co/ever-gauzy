@@ -67,6 +67,44 @@ function sameSqliteIdentifier(left: string, right: string): boolean {
 	return foldAscii(left) === foldAscii(right);
 }
 
+let savepointCount = 0;
+
+/**
+ * Runs one DDL statement, and accepts its failure when `isPresent` then finds the object it creates: the API and
+ * the worker start together, and the other process may create it between the caller's probe and this statement.
+ *
+ * On PostgreSQL a failed statement aborts the surrounding transaction, so any probe after it would fail too and
+ * hide the original error. Inside a transaction the statement therefore runs under a savepoint, rolled back
+ * before the probe.
+ */
+async function runDdlAcceptingConcurrentCreation(
+	queryRunner: QueryRunner,
+	ddl: string,
+	isPresent: () => Promise<boolean>
+): Promise<void> {
+	const usesSavepoint = migrationDialect(queryRunner) === 'postgres' && queryRunner.isTransactionActive === true;
+	savepointCount += 1;
+	const savepoint = `gauzy_migration_ddl_${savepointCount}`;
+	if (usesSavepoint) {
+		await queryRunner.query(`SAVEPOINT ${savepoint}`);
+	}
+	try {
+		await queryRunner.query(ddl);
+	} catch (error) {
+		if (usesSavepoint) {
+			await queryRunner.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+			await queryRunner.query(`RELEASE SAVEPOINT ${savepoint}`);
+		}
+		if (await isPresent()) {
+			return;
+		}
+		throw error;
+	}
+	if (usesSavepoint) {
+		await queryRunner.query(`RELEASE SAVEPOINT ${savepoint}`);
+	}
+}
+
 /**
  * Serialises the migrations that share `key` on PostgreSQL, where several API and worker processes may start at
  * once. The lock is transaction-scoped and is released with the migration's transaction. Elsewhere it does
@@ -188,15 +226,11 @@ export async function createIndexIfMissing(
 	const partial = partialIndexClause(dialect, spec);
 	const indexName = quoteIdentifierFor(dialect, spec.name);
 	const tableName = quoteIdentifierFor(dialect, table);
-	try {
-		await queryRunner.query(`CREATE ${unique}INDEX ${indexName} ON ${tableName} (${columns})${partial}`);
-	} catch (error) {
-		// The API and the worker start together: the other process may have created it between the probe and here.
-		if (await hasIndex(queryRunner, table, spec.name)) {
-			return;
-		}
-		throw error;
-	}
+	await runDdlAcceptingConcurrentCreation(
+		queryRunner,
+		`CREATE ${unique}INDEX ${indexName} ON ${tableName} (${columns})${partial}`,
+		() => hasIndex(queryRunner, table, spec.name)
+	);
 }
 
 /** Adds a nullable column unless it exists, so running the migration again issues no DDL. */
@@ -212,15 +246,11 @@ export async function addColumnIfMissing(
 	const dialect = migrationDialect(queryRunner);
 	const tableName = quoteIdentifierFor(dialect, table);
 	const columnName = quoteIdentifierFor(dialect, column);
-	try {
-		await queryRunner.query(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${type[dialect]}`);
-	} catch (error) {
-		// The API and the worker start together: the other process may have added it between the probe and here.
-		if (await hasColumn(queryRunner, table, column)) {
-			return;
-		}
-		throw error;
-	}
+	await runDdlAcceptingConcurrentCreation(
+		queryRunner,
+		`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${type[dialect]}`,
+		() => hasColumn(queryRunner, table, column)
+	);
 }
 
 /**
@@ -244,17 +274,11 @@ export async function addForeignKeyIfMissing(
 	const columnName = quoteIdentifierFor(dialect, foreignKey.column);
 	const referencedTable = quoteIdentifierFor(dialect, foreignKey.references);
 	const referencedId = quoteIdentifierFor(dialect, 'id');
-	try {
-		await queryRunner.query(
-			`ALTER TABLE ${tableName} ADD CONSTRAINT ${constraintName} FOREIGN KEY (${columnName}) REFERENCES ${referencedTable}(${referencedId}) ON DELETE ${foreignKey.onDelete} ON UPDATE NO ACTION`
-		);
-	} catch (error) {
-		// Created by another process between the probe and here.
-		if (await hasConstraint(queryRunner, table, foreignKey.name)) {
-			return;
-		}
-		throw error;
-	}
+	await runDdlAcceptingConcurrentCreation(
+		queryRunner,
+		`ALTER TABLE ${tableName} ADD CONSTRAINT ${constraintName} FOREIGN KEY (${columnName}) REFERENCES ${referencedTable}(${referencedId}) ON DELETE ${foreignKey.onDelete} ON UPDATE NO ACTION`,
+		() => hasConstraint(queryRunner, table, foreignKey.name)
+	);
 }
 
 /** Drops the table if it exists; its indexes and constraints go with it. Meant for a migration's `down`. */

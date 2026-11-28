@@ -31,6 +31,40 @@ function recordingRunner(type: string): { queryRunner: QueryRunner; statements: 
 	return { queryRunner, statements };
 }
 
+/**
+ * A PostgreSQL runner inside a transaction, as the server behaves: after a failed statement every statement but
+ * `ROLLBACK TO SAVEPOINT` is refused with 25P02 until the transaction is rolled back to a savepoint.
+ */
+function postgresTransactionRunner(ddlError: Error, presentAfterFailure: boolean) {
+	const statements: string[] = [];
+	let aborted = false;
+	let failed = false;
+	const queryRunner = {
+		connection: { options: { type: 'postgres' } },
+		isTransactionActive: true,
+		query: async (sql: string) => {
+			statements.push(sql);
+			if (sql.startsWith('ROLLBACK TO SAVEPOINT')) {
+				aborted = false;
+				return [];
+			}
+			if (aborted) {
+				throw new Error('current transaction is aborted, commands ignored until end of transaction block');
+			}
+			if (sql.startsWith('CREATE') || sql.startsWith('ALTER')) {
+				aborted = true;
+				failed = true;
+				throw ddlError;
+			}
+			if (sql.startsWith('SELECT 1') && failed && presentAfterFailure) {
+				return [{ '?column?': 1 }];
+			}
+			return [];
+		}
+	} as unknown as QueryRunner;
+	return { queryRunner, statements };
+}
+
 describe('migration helpers', () => {
 	describe('migrationDialect', () => {
 		it.each([
@@ -61,6 +95,70 @@ describe('migration helpers', () => {
 		it('doubles a delimiter that is part of the name', () => {
 			expect(quoteIdentifierFor('postgres', 'order"archive')).toBe('"order""archive"');
 			expect(quoteIdentifierFor('mysql', 'order`archive')).toBe('`order``archive`');
+		});
+	});
+
+	describe('DDL inside a PostgreSQL transaction', () => {
+		const spec = { name: 'IDX_purchase_order_number', columns: ['number'] };
+
+		it('accepts an index another process created, after rolling back to the savepoint', async () => {
+			const { queryRunner, statements } = postgresTransactionRunner(new Error('relation already exists'), true);
+
+			await createIndexIfMissing(queryRunner, 'purchase_order', spec);
+
+			expect(statements.filter((sql) => /SAVEPOINT/.test(sql))).toEqual([
+				expect.stringMatching(/^SAVEPOINT gauzy_migration_ddl_\d+$/),
+				expect.stringMatching(/^ROLLBACK TO SAVEPOINT gauzy_migration_ddl_\d+$/),
+				expect.stringMatching(/^RELEASE SAVEPOINT gauzy_migration_ddl_\d+$/)
+			]);
+		});
+
+		it('reports the statement’s own error when the object is still missing', async () => {
+			const { queryRunner } = postgresTransactionRunner(
+				new Error('permission denied for table purchase_order'),
+				false
+			);
+
+			await expect(
+				addColumnIfMissing(queryRunner, 'purchase_order', 'vendorReference', {
+					postgres: 'varchar',
+					mysql: 'varchar(255) NULL',
+					sqlite: 'varchar'
+				})
+			).rejects.toThrow('permission denied for table purchase_order');
+		});
+
+		it('releases the savepoint when the statement succeeds', async () => {
+			const statements: string[] = [];
+			const queryRunner = {
+				connection: { options: { type: 'postgres' } },
+				isTransactionActive: true,
+				query: async (sql: string) => {
+					statements.push(sql);
+					return [];
+				}
+			} as unknown as QueryRunner;
+
+			await addForeignKeyIfMissing(queryRunner, 'purchase_order', {
+				name: 'FK_purchase_order_tenant',
+				column: 'tenantId',
+				references: 'tenant',
+				onDelete: 'CASCADE'
+			});
+
+			expect(statements.slice(-3)).toEqual([
+				expect.stringMatching(/^SAVEPOINT /),
+				expect.stringMatching(/^ALTER TABLE "purchase_order" ADD CONSTRAINT/),
+				expect.stringMatching(/^RELEASE SAVEPOINT /)
+			]);
+		});
+
+		it('takes no savepoint outside a transaction', async () => {
+			const { queryRunner, statements } = recordingRunner('postgres');
+
+			await createIndexIfMissing(queryRunner, 'purchase_order', spec);
+
+			expect(statements.some((sql) => /SAVEPOINT/.test(sql))).toBe(false);
 		});
 	});
 
