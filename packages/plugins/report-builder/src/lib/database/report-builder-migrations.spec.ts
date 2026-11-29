@@ -70,6 +70,36 @@ const BASE_COLUMNS = [
 /** The platform tables the foreign keys name, as stand-ins with the one column they reference. */
 const PLATFORM_TABLES = ['tenant', 'organization', 'user', 'role', 'dashboard'];
 
+/** The unique keys a tenant's own rows (no organization) share, with the required values of one row. */
+const TENANT_WIDE_KEYS = [
+	{
+		table: 'report_definition',
+		index: 'UQ_report_definition_key',
+		values: { key: 'u:same', name: 'Same', datasetKey: 'sales.deals', document: '{}' }
+	},
+	{
+		table: 'report_measure',
+		index: 'UQ_report_measure_key',
+		values: { datasetKey: 'sales.deals', key: 'weighted_value', expression: 'value * probability' }
+	},
+	{
+		table: 'report_snapshot',
+		index: 'UQ_report_snapshot_name',
+		values: {
+			datasetKey: 'sales.deals',
+			name: 'Pipeline by month',
+			dimensions: '[]',
+			grain: 'MONTH',
+			measures: '[]',
+			refresh: 'DAILY'
+		}
+	},
+	{ table: 'report_home', index: 'UQ_report_home_role', values: { roleId: 'manager', dashboardId: 'sales' } }
+];
+
+/** The nil UUID a missing organization counts as in those keys. */
+const NO_ORGANIZATION = '00000000-0000-0000-0000-000000000000';
+
 function runMigrationsUp(queryRunner: QueryRunner, cases: readonly IMigrationCase[]): Promise<void> {
 	return cases.reduce(async (previous, entry) => {
 		await previous;
@@ -263,6 +293,32 @@ describe('report builder table migrations', () => {
 
 			await expect(insert('d2')).rejects.toThrow(/UNIQUE/);
 		});
+
+		it.each(TENANT_WIDE_KEYS)(
+			"refuses a second tenant-wide row of $table with the same key, and keeps an organization's own",
+			async ({ table, values }) => {
+				await runMigrationsUp(queryRunner, TABLE_MIGRATIONS);
+				await dataSource.query(`INSERT INTO "tenant" ("id") VALUES ('acme')`);
+				await dataSource.query(`INSERT INTO "organization" ("id") VALUES ('acme-hq')`);
+				await dataSource.query(`INSERT INTO "role" ("id") VALUES ('manager')`);
+				await dataSource.query(`INSERT INTO "dashboard" ("id") VALUES ('sales')`);
+				const names = Object.keys(values);
+				const columns = ['id', 'tenantId', 'organizationId', ...names].map((name) => `"${name}"`).join(', ');
+				const placeholders = ['?', '?', '?', ...names.map(() => '?')].join(', ');
+				const insert = (id: string, organizationId: string | null) =>
+					dataSource.query(`INSERT INTO "${table}" (${columns}) VALUES (${placeholders})`, [
+						id,
+						'acme',
+						organizationId,
+						...Object.values(values)
+					]);
+
+				await insert('r1', null);
+				await insert('r2', 'acme-hq');
+
+				await expect(insert('r3', null)).rejects.toThrow(/UNIQUE/);
+			}
+		);
 	});
 
 	describe.each(['postgres', 'mysql'] as const)('on %s', (type) => {
@@ -311,6 +367,41 @@ describe('report builder table migrations', () => {
 			const indexes = statements.filter((sql) => /^CREATE (UNIQUE )?INDEX/.test(sql));
 			const expectedIndexes = ALL_TABLES.reduce((count, spec) => count + spec.indexes.length + 4, 0);
 			expect(indexes).toHaveLength(expectedIndexes);
+		});
+
+		it('counts a missing organization as the nil UUID in the unique keys a tenant shares', async () => {
+			const { queryRunner, statements } = recordingRunner(type);
+
+			await runMigrationsUp(queryRunner, TABLE_MIGRATIONS);
+
+			const organizationKey = {
+				postgres: `COALESCE("organizationId", '${NO_ORGANIZATION}')`,
+				mysql: '`organizationKey`'
+			}[type];
+			for (const { table, index } of TENANT_WIDE_KEYS) {
+				const creation = statements.find((sql) =>
+					sql.startsWith(`CREATE UNIQUE INDEX ${DIALECT.quote(index)}`)
+				);
+				expect(creation).toContain(
+					`ON ${DIALECT.quote(table)} (${DIALECT.quote('tenantId')}, ${organizationKey}, `
+				);
+			}
+		});
+
+		it('stores the organization key of MySQL beside the tables whose unique keys use it', async () => {
+			const { queryRunner, statements } = recordingRunner(type);
+
+			await runMigrationsUp(queryRunner, TABLE_MIGRATIONS);
+
+			const generatedKey = `\`organizationKey\` varchar(36) GENERATED ALWAYS AS (IFNULL(\`organizationId\`, '${NO_ORGANIZATION}')) STORED`;
+			const tablesWithKey = statements
+				.filter((sql) => sql.includes(generatedKey))
+				.map((sql) => /^CREATE TABLE IF NOT EXISTS [`"](\w+)[`"]/.exec(sql)?.[1]);
+			const expected = {
+				postgres: [],
+				mysql: TENANT_WIDE_KEYS.map((key) => key.table)
+			}[type];
+			expect(tablesWithKey).toEqual(expected);
 		});
 	});
 });

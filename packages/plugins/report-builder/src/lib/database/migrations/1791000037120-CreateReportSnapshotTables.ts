@@ -30,7 +30,12 @@ const REPORT_SNAPSHOT: IReportBuilderTable = {
 		{ name: 'rowCount', type: integerColumn(false) }
 	],
 	indexes: [
-		{ name: 'UQ_report_snapshot_name', columns: ['tenantId', 'organizationId', 'datasetKey', 'name'], unique: true }
+		{
+			name: 'UQ_report_snapshot_name',
+			columns: ['tenantId', 'organizationId', 'datasetKey', 'name'],
+			unique: true,
+			sharesMissingOrganization: true
+		}
 	],
 	foreignKeys: []
 };

@@ -3,6 +3,7 @@ import {
 	addForeignKeyIfMissing,
 	createIndexIfMissing,
 	dropTableIfExists,
+	hasIndex,
 	MigrationColumnType,
 	MigrationDialect,
 	MigrationForeignKeySpec,
@@ -20,15 +21,32 @@ export interface IReportBuilderColumn {
 	readonly type: MigrationColumnType;
 }
 
+/** An index of a report builder table. */
+export interface IReportBuilderIndex extends MigrationIndexSpec {
+	/**
+	 * For a unique key over `organizationId`: the tenant's own rows (no organization) share one scope, as the rows
+	 * of one organization do. No dialect compares two NULLs equal, so the raw column would let those rows repeat a
+	 * key; a missing organization counts as the nil UUID instead, in the index expression on PostgreSQL and SQLite
+	 * and through the stored `organizationKey` column on MySQL, which no entity maps.
+	 */
+	readonly sharesMissingOrganization?: boolean;
+}
+
 /** A report builder table: its own columns, indexes and foreign keys, beside those of the base entity. */
 export interface IReportBuilderTable {
 	readonly table: string;
 	/** The prefix of its index and constraint names. */
 	readonly prefix: string;
 	readonly columns: readonly IReportBuilderColumn[];
-	readonly indexes: readonly MigrationIndexSpec[];
+	readonly indexes: readonly IReportBuilderIndex[];
 	readonly foreignKeys: readonly MigrationForeignKeySpec[];
 }
+
+/** What a missing organization counts as in a unique key the tenant's own rows share. */
+const NO_ORGANIZATION = '00000000-0000-0000-0000-000000000000';
+
+/** MySQL's copy of `organizationId` for those keys: an index holds no expression on MariaDB or MySQL 5.7. */
+const MYSQL_ORGANIZATION_KEY = 'organizationKey';
 
 /** A reference to a row (a user, a role, a dashboard, a row of the plugin's own tables). */
 export function idColumn(required: boolean): MigrationColumnType {
@@ -117,9 +135,70 @@ function createTableStatement(dialect: MigrationDialect, spec: IReportBuilderTab
 		return `CREATE TABLE IF NOT EXISTS ${table} (${columns}, CONSTRAINT ${primaryKey} PRIMARY KEY ("id"))`;
 	}
 	if (dialect === 'mysql') {
-		return `CREATE TABLE IF NOT EXISTS ${table} (${columns}, PRIMARY KEY (\`id\`)) ENGINE=InnoDB`;
+		const mysqlColumns = `${columns}${mysqlOrganizationKeyColumn(spec)}`;
+		return `CREATE TABLE IF NOT EXISTS ${table} (${mysqlColumns}, PRIMARY KEY (\`id\`)) ENGINE=InnoDB`;
 	}
 	return `CREATE TABLE IF NOT EXISTS ${table} (${columns}, ${sqliteForeignKeyClauses(spec).join(', ')})`;
+}
+
+function foldsMissingOrganization(index: IReportBuilderIndex): boolean {
+	return index.unique === true && index.sharesMissingOrganization === true;
+}
+
+/** The stored `organizationKey` of a MySQL table with a key the tenant's own rows share; empty otherwise. */
+function mysqlOrganizationKeyColumn(spec: IReportBuilderTable): string {
+	if (!spec.indexes.some(foldsMissingOrganization)) {
+		return '';
+	}
+	const key = quoteIdentifierFor('mysql', MYSQL_ORGANIZATION_KEY);
+	const organizationId = quoteIdentifierFor('mysql', 'organizationId');
+	return `, ${key} varchar(36) GENERATED ALWAYS AS (IFNULL(${organizationId}, '${NO_ORGANIZATION}')) STORED`;
+}
+
+/** `organizationId` as a unique key the tenant's own rows share reads it on PostgreSQL or SQLite. */
+function sharedOrganizationColumn(dialect: MigrationDialect, column: string): string {
+	const quoted = quoteIdentifierFor(dialect, column);
+	if (column !== 'organizationId') {
+		return quoted;
+	}
+	return `COALESCE(${quoted}, '${NO_ORGANIZATION}')`;
+}
+
+/** `organizationId` as a unique key the tenant's own rows share reads it on MySQL. */
+function mysqlSharedOrganizationColumn(column: string): string {
+	if (column !== 'organizationId') {
+		return column;
+	}
+	return MYSQL_ORGANIZATION_KEY;
+}
+
+/**
+ * Creates the index unless it exists. An expression index is written here, on PostgreSQL under the set's lock and
+ * on SQLite with its single writer, so no other process creates it in between; MySQL indexes a stored column and
+ * goes through the shared helper.
+ */
+async function createReportBuilderIndex(
+	queryRunner: QueryRunner,
+	dialect: MigrationDialect,
+	table: string,
+	index: IReportBuilderIndex
+): Promise<void> {
+	if (!foldsMissingOrganization(index)) {
+		await createIndexIfMissing(queryRunner, table, index);
+		return;
+	}
+	if (dialect === 'mysql') {
+		const columns = index.columns.map(mysqlSharedOrganizationColumn);
+		await createIndexIfMissing(queryRunner, table, { name: index.name, columns, unique: true });
+		return;
+	}
+	if (await hasIndex(queryRunner, table, index.name)) {
+		return;
+	}
+	const name = quoteIdentifierFor(dialect, index.name);
+	const tableName = quoteIdentifierFor(dialect, table);
+	const columns = index.columns.map((column) => sharedOrganizationColumn(dialect, column)).join(', ');
+	await queryRunner.query(`CREATE UNIQUE INDEX ${name} ON ${tableName} (${columns})`);
 }
 
 /**
@@ -133,7 +212,7 @@ export async function createReportBuilderTable(
 ): Promise<void> {
 	await queryRunner.query(createTableStatement(dialect, spec));
 	for (const index of [...tenantOrganizationBaseIndexes(spec.prefix), ...spec.indexes]) {
-		await createIndexIfMissing(queryRunner, spec.table, index);
+		await createReportBuilderIndex(queryRunner, dialect, spec.table, index);
 	}
 	for (const foreignKey of [...tenantOrganizationForeignKeys(spec.prefix), ...spec.foreignKeys]) {
 		await addForeignKeyIfMissing(queryRunner, spec.table, foreignKey);

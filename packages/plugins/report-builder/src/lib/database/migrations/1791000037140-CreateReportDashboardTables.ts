@@ -65,7 +65,14 @@ const REPORT_HOME: IReportBuilderTable = {
 		{ name: 'roleId', type: idColumn(true) },
 		{ name: 'dashboardId', type: idColumn(true) }
 	],
-	indexes: [{ name: 'UQ_report_home_role', columns: ['tenantId', 'organizationId', 'roleId'], unique: true }],
+	indexes: [
+		{
+			name: 'UQ_report_home_role',
+			columns: ['tenantId', 'organizationId', 'roleId'],
+			unique: true,
+			sharesMissingOrganization: true
+		}
+	],
 	foreignKeys: [
 		{ name: 'FK_report_home_role', column: 'roleId', references: 'role', onDelete: 'CASCADE' },
 		{ name: 'FK_report_home_dashboard', column: 'dashboardId', references: 'dashboard', onDelete: 'CASCADE' }

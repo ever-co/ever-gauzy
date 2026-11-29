@@ -36,7 +36,12 @@ const REPORT_DEFINITION: IReportBuilderTable = {
 		{ name: 'version', type: countColumn(1) }
 	],
 	indexes: [
-		{ name: 'UQ_report_definition_key', columns: ['tenantId', 'organizationId', 'key'], unique: true },
+		{
+			name: 'UQ_report_definition_key',
+			columns: ['tenantId', 'organizationId', 'key'],
+			unique: true,
+			sharesMissingOrganization: true
+		},
 		{ name: 'IDX_report_definition_category', columns: ['tenantId', 'categoryKey'] },
 		{ name: 'IDX_report_definition_owner', columns: ['tenantId', 'ownerUserId'] },
 		{ name: 'IDX_report_definition_base', columns: ['tenantId', 'baseKey'] }
@@ -91,7 +96,12 @@ const REPORT_MEASURE: IReportBuilderTable = {
 		{ name: 'certifiedAt', type: timestampColumn() }
 	],
 	indexes: [
-		{ name: 'UQ_report_measure_key', columns: ['tenantId', 'organizationId', 'datasetKey', 'key'], unique: true }
+		{
+			name: 'UQ_report_measure_key',
+			columns: ['tenantId', 'organizationId', 'datasetKey', 'key'],
+			unique: true,
+			sharesMissingOrganization: true
+		}
 	],
 	foreignKeys: [
 		{ name: 'FK_report_measure_owner', column: 'ownerUserId', references: 'user', onDelete: 'SET NULL' },
