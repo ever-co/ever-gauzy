@@ -4,5 +4,6 @@
 export * from './lib/business-documents.plugin';
 export * from './lib/business-documents.module';
 export * from './lib/business-documents.features';
+export * from './lib/business-documents.permissions';
 export * from './lib/business-documents.settings';
 export * from './lib/business-documents.types';
