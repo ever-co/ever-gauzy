@@ -1,6 +1,6 @@
 /**
  * The plugin's migration set before its first table: the platform receives it with the plugin, a run on a real
- * SQLite file database adds nothing, and each migration of the set opens on the core migration helpers.
+ * SQLite file database adds no table, and each migration of the set opens on the core migration helpers.
  */
 // The core barrel boots the whole application graph; the set calls only its migration helpers.
 jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
@@ -57,23 +57,33 @@ describe('organization structure migration set', () => {
 			logging: false
 		});
 		await dataSource.initialize();
-		await dataSource.query(`CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL)`);
+		// The platform tables the feature row seed writes to, as the core migrations leave them.
+		await dataSource.query(`CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL, "deletedAt" datetime)`);
 		await dataSource.query(`CREATE TABLE "organization" ("id" varchar PRIMARY KEY NOT NULL, "tenantId" varchar)`);
+		await dataSource.query(
+			`CREATE TABLE "feature" ("id" varchar PRIMARY KEY NOT NULL, "name" varchar NOT NULL, "code" varchar NOT NULL, "description" varchar NOT NULL, "image" varchar, "link" varchar NOT NULL, "status" varchar, "icon" varchar)`
+		);
+		await dataSource.query(
+			`CREATE TABLE "feature_organization" ("id" varchar PRIMARY KEY NOT NULL, "deletedAt" datetime, "tenantId" varchar, "organizationId" varchar, "featureId" varchar NOT NULL, "isEnabled" boolean NOT NULL DEFAULT (1))`
+		);
 	});
 
 	afterEach(async () => {
 		await dataSource.destroy();
 	});
 
-	it('hands its migrations to the platform with the plugin, none before the first table lands', () => {
+	it('hands its migrations to the platform with the plugin: the feature row seed, before the first table lands', () => {
 		expect(getMigrationsFromPlugins([OrganizationStructurePlugin])).toEqual(ORGANIZATION_STRUCTURE_MIGRATIONS);
-		expect(ORGANIZATION_STRUCTURE_MIGRATIONS).toEqual([]);
+		expect(ORGANIZATION_STRUCTURE_MIGRATIONS.map((migration) => migration.name)).toEqual([
+			'SeedOrganizationStructureFeature1791000071190'
+		]);
 	});
 
 	it('runs on SQLite, twice, and leaves every table as it was', async () => {
 		const before = await tableNames();
 
-		expect(await dataSource.runMigrations({ transaction: 'each' })).toEqual([]);
+		const firstRun = await dataSource.runMigrations({ transaction: 'each' });
+		expect(firstRun.map((migration) => migration.name)).toEqual(['SeedOrganizationStructureFeature1791000071190']);
 		expect(await dataSource.runMigrations({ transaction: 'each' })).toEqual([]);
 		expect(await dataSource.showMigrations()).toBe(false);
 

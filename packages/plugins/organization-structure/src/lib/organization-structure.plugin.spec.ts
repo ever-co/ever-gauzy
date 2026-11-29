@@ -2,6 +2,8 @@
  * The plugin's contributions, read the way the platform reads them at boot: the kernel's feature and setting
  * registries, built from a configured plugin list that holds this plugin only.
  */
+// The core barrel boots the whole application graph; the plugin's migrations call only its migration helpers.
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
 jest.mock('@gauzy/config', () => ({
 	...jest.requireActual('@gauzy/config'),
 	getConfig: () => ({ plugins: [jest.requireActual('./organization-structure.plugin').OrganizationStructurePlugin] })
@@ -54,12 +56,19 @@ describe('OrganizationStructurePlugin', () => {
 		}
 	});
 
-	it('changes nothing for a tenant on its own: no table, migration, subscriber, provider or global module', () => {
+	it('changes nothing for a tenant on its own: no table, subscriber, provider or global module', () => {
 		expect(getEntitiesFromPlugins([OrganizationStructurePlugin])).toEqual([]);
-		expect(getMigrationsFromPlugins([OrganizationStructurePlugin])).toEqual([]);
 		expect(getSubscribersFromPlugins([OrganizationStructurePlugin])).toEqual([]);
 		expect(Reflect.getMetadata(GLOBAL_MODULE_METADATA, OrganizationStructureModule)).toBeUndefined();
 		expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, OrganizationStructureModule) ?? []).toEqual([]);
 		expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, OrganizationStructureModule) ?? []).toEqual([]);
+	});
+
+	it('hands the platform the seed of its feature row as its only migration', () => {
+		const migrations = getMigrationsFromPlugins([OrganizationStructurePlugin]);
+
+		expect(migrations.map((migration) => migration.name)).toEqual([
+			'SeedOrganizationStructureFeature1791000071190'
+		]);
 	});
 });
