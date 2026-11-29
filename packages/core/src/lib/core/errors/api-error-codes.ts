@@ -435,6 +435,19 @@ export const ApiErrorCode = {
 	TASK_PARENT_DONE: 'TASK_PARENT_DONE',
 
 	/* ------------------------------------------------------------------ *
+	 * Task templates — a plan of tasks that cannot be turned into tasks
+	 * ------------------------------------------------------------------ */
+
+	/** The template is inactive or archived, so no task is created from it. Returned with `422`. */
+	TASK_TEMPLATE_INACTIVE: 'TASK_TEMPLATE_INACTIVE',
+	/**
+	 * The template's keys do not hold together: two tasks share a key, a parent or a dependency names a key the
+	 * template does not hold, a task depends on itself, or parents or dependencies form a cycle. `details` names the
+	 * keys, and the chain of a dependency cycle. Returned with `422`.
+	 */
+	TASK_TEMPLATE_INVALID: 'TASK_TEMPLATE_INVALID',
+
+	/* ------------------------------------------------------------------ *
 	 * Platform — the floor every route falls back to
 	 * ------------------------------------------------------------------ */
 
