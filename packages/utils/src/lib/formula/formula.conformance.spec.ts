@@ -8,6 +8,8 @@ import {
 	RuleScope,
 	RuleValueType
 } from '@gauzy/contracts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { RULE_MAX_MATCH_INPUT } from '../pattern-safety';
 import {
 	CONDITION_OPERATORS,
@@ -46,7 +48,43 @@ const rule = (overrides: Partial<IRule> = {}): IRule => ({
 	...overrides
 });
 
+/** The rule evaluator's suite, whose cases this file replays. */
+const RULE_EVALUATOR_SUITE = join(
+	__dirname,
+	'..',
+	'..',
+	'..',
+	'..',
+	'core',
+	'src',
+	'lib',
+	'rule',
+	'rule.evaluator.spec.ts'
+);
+
+/** Cases replayed under another title, because the shared evaluator tells a caller rather than a logger. */
+const REPLAYED_AS: ReadonlyMap<string, string> = new Map([
+	['tells an operator once per pattern, naming the reason', 'tells the caller once per pattern, naming the reason']
+]);
+
+/**
+ * @param source The source of a spec file.
+ * @returns The title of every case it declares with `it` or `it.each`.
+ */
+function caseTitles(source: string): string[] {
+	return [...source.matchAll(/(?:\bit|\]\))\(\s*'((?:[^'\\]|\\.)*)'/g)].map((match) => match[1]);
+}
+
 describe('the condition evaluator, against the rule evaluator', () => {
+	it('replays every case of the rule evaluator suite, so a case added there fails here until it is replayed', () => {
+		const ruleCases = caseTitles(readFileSync(RULE_EVALUATOR_SUITE, 'utf8'));
+		const replayed = new Set(caseTitles(readFileSync(__filename, 'utf8')));
+		const missing = ruleCases.filter((title) => !replayed.has(REPLAYED_AS.get(title) ?? title));
+
+		expect(ruleCases.length).toBeGreaterThan(30);
+		expect(missing).toEqual([]);
+	});
+
 	it('knows every operator and value type of the rule contracts, and no other', () => {
 		expect([...CONDITION_OPERATORS].sort()).toEqual(Object.values(RuleOperator).sort());
 		expect([...CONDITION_VALUE_TYPES].sort()).toEqual(Object.values(RuleValueType).sort());
