@@ -5555,6 +5555,7 @@
 		"PURCHASING": "Закупки",
 		"ADMINISTRATION_CONSOLE": "Консоль администрирования",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Лицензионные права, активации и ключи",
+		"REPORT_BUILDER": "Конструктор отчётов",
 		"MARKETPLACE": "Маркетплейс",
 		"INTEGRATION_HUB": "Центр интеграций",
 		"GLOBAL_SEARCH": "Глобальный поиск",
@@ -5729,6 +5730,9 @@
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Лицензионные права, их активации и выданные для них ключи."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "Определения отчётов по любому набору данных, карточки отчётов на дашбордах, расписания и экспорт."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Продавцы, предложения, комиссии, выплаты и взаиморасчёты."

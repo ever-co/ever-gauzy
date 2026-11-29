@@ -5581,6 +5581,7 @@
 		"PURCHASING": "Покупки",
 		"ADMINISTRATION_CONSOLE": "Административна конзола",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Права за ползване, активации и лицензни ключове",
+		"REPORT_BUILDER": "Конструктор на отчети",
 		"MARKETPLACE": "Маркетплейс",
 		"INTEGRATION_HUB": "Център за интеграции",
 		"GLOBAL_SEARCH": "Глобално търсене",
@@ -5755,6 +5756,9 @@
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Права за ползване, техните активации и издадените за тях ключове."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "Дефиниции на отчети върху всеки набор от данни, карти с отчети на таблата, графици и експорти."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Продавачи, оферти, комисиони, изплащания и разплащания."
