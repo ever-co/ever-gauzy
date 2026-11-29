@@ -137,13 +137,7 @@ describe('checkFormula', () => {
 
 	it('lists every field read, once each and in order', () => {
 		const outcome = compileFormula('if(done, amount - discount, amount) & customer.name & amount', {
-			schema: order,
-			functions: new Map([
-				[
-					'if',
-					{ ...first, name: 'if', minArguments: 3, maxArguments: 3, resultType: () => FormulaTypes.number }
-				]
-			])
+			schema: order
 		});
 
 		expect(outcome.ok && outcome.value.references).toEqual(['done', 'amount', 'discount', 'customer.name']);

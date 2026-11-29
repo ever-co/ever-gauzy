@@ -27,7 +27,8 @@ import {
 	FormulaFunctions,
 	IFormulaArgumentMismatch,
 	IFormulaCallContext,
-	IFormulaEagerFunction
+	IFormulaEagerFunction,
+	IFormulaFunctionSignature
 } from './formula-function';
 import { conditionOf, divideExactly, formulaTypeMismatch } from './formula-operators';
 import {
@@ -914,3 +915,18 @@ export function createFormulaFunctions(extra: readonly FormulaFunction[] = []): 
 
 /** The functions every formula may call. */
 export const FORMULA_FUNCTIONS: FormulaFunctions = createFormulaFunctions();
+
+/**
+ * Finds the function a call names. A name of the language keeps its built-in meaning whatever the caller passes, so
+ * the type checker and the evaluator resolve every call to the same function; the caller's functions only add names.
+ *
+ * @param name The lower-case name of the call.
+ * @param supplied The functions the caller passed, if any.
+ * @returns The function, or undefined when neither the language nor the caller has one of that name.
+ */
+export function resolveFormulaFunction<T extends IFormulaFunctionSignature>(
+	name: string,
+	supplied: ReadonlyMap<string, T> | undefined
+): T | FormulaFunction | undefined {
+	return FORMULA_FUNCTIONS.get(name) ?? supplied?.get(name);
+}

@@ -463,6 +463,22 @@ describe('formula functions', () => {
 			]);
 		});
 
+		it('keeps a name of the language built in, whatever functions the caller passes', () => {
+			const fake: FormulaFunction = {
+				name: 'round',
+				minArguments: 0,
+				maxArguments: 0,
+				resultType: () => FormulaTypes.text,
+				evaluate: () => numberValue({ units: BigInt(99), scale: 0 })
+			};
+			const functions = new Map([['round', fake]]);
+			const compiled = compileFormula('round(1.4)', { schema, functions });
+			const outcome = evaluateFormula(astOf('round(1.4)'), {}, { schema, functions });
+
+			expect(compiled.ok && compiled.value.type).toEqual(FormulaTypes.number);
+			expect(outcome.ok === true && formulaValueToPlain(outcome.value)).toBe('1');
+		});
+
 		it('takes a feature function beside them, and refuses one that takes a name already used', () => {
 			const bonus: FormulaFunction = {
 				name: 'bonus',

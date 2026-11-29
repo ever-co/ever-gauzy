@@ -24,7 +24,7 @@ import {
 	formulaFieldType,
 	isFormulaKind
 } from './formula-type';
-import { FORMULA_FUNCTIONS } from './functions';
+import { FORMULA_FUNCTIONS, resolveFormulaFunction } from './functions';
 import { parseFormula } from './parser';
 
 /**
@@ -34,7 +34,10 @@ export interface IFormulaCheckContext {
 	/** The record the formula runs on: its fields, referenced records and lines fields. */
 	schema: IFormulaRecordType;
 
-	/** The functions a formula may call, by lower-case name; {@link FORMULA_FUNCTIONS} when left out. */
+	/**
+	 * Functions a formula may call besides those of the language ({@link FORMULA_FUNCTIONS}), by lower-case name. A
+	 * name of the language keeps its built-in meaning.
+	 */
 	functions?: FormulaFunctionSignatures;
 }
 
@@ -57,7 +60,7 @@ export interface ICompiledFormula extends IFormulaCheck {
 /** What the checker carries while it walks a formula. */
 interface ICheckerState {
 	readonly schema: IFormulaRecordType;
-	readonly functions: FormulaFunctionSignatures;
+	readonly functions: FormulaFunctionSignatures | undefined;
 	readonly errors: IFormulaError[];
 	readonly references: Set<string>;
 	depth: number;
@@ -448,7 +451,7 @@ function mismatchedPart(node: IFormulaCallNode, mismatch: IFormulaArgumentMismat
  */
 function checkCall(node: IFormulaCallNode, state: ICheckerState): CheckedType {
 	const argumentTypes = node.args.map((argument) => checkNode(argument, state));
-	const signature = state.functions.get(node.name);
+	const signature = resolveFormulaFunction(node.name, state.functions);
 
 	if (signature === undefined) {
 		return report(state, FormulaErrorCode.UNKNOWN_FUNCTION, `There is no function "${node.name}".`, node.position);
@@ -545,7 +548,7 @@ function checkNodeOfKind(node: FormulaNode, state: ICheckerState): CheckedType {
 export function checkFormula(ast: FormulaNode, context: IFormulaCheckContext): FormulaOutcome<IFormulaCheck> {
 	const state: ICheckerState = {
 		schema: context.schema,
-		functions: context.functions ?? FORMULA_FUNCTIONS,
+		functions: context.functions,
 		errors: [],
 		references: new Set(),
 		depth: 0

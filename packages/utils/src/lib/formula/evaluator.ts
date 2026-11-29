@@ -24,7 +24,7 @@ import {
 import { FormulaArgument, FormulaFunctions, IFormulaCallContext, formulaArityMismatch } from './formula-function';
 import { calculateValues, compareValues, concatenateValues, conditionOf, negateValue } from './formula-operators';
 import { IFormulaRecordType } from './formula-type';
-import { FORMULA_FUNCTIONS } from './functions';
+import { FORMULA_FUNCTIONS, resolveFormulaFunction } from './functions';
 import { FormulaComputed, FormulaValue, booleanValue, fittedNumber, textValue } from './formula-value';
 import { readStoredPath } from './stored-values';
 
@@ -44,7 +44,10 @@ export interface IFormulaEvaluationOptions {
 	/** The record the formula runs on: what each field holds. */
 	schema: IFormulaRecordType;
 
-	/** The functions a formula may call, by lower-case name; {@link FORMULA_FUNCTIONS} when left out. */
+	/**
+	 * Functions a formula may call besides those of the language ({@link FORMULA_FUNCTIONS}), by lower-case name. A
+	 * name of the language keeps its built-in meaning.
+	 */
 	functions?: FormulaFunctions;
 
 	/**
@@ -63,7 +66,7 @@ type Evaluated = FormulaValue | IFormulaError;
 /** What the evaluator carries while it walks a formula. */
 interface IEvaluationState {
 	readonly schema: IFormulaRecordType;
-	readonly functions: FormulaFunctions;
+	readonly functions: FormulaFunctions | undefined;
 	readonly values: Readonly<Record<string, unknown>>;
 	readonly context: IFormulaCallContext;
 	depth: number;
@@ -302,7 +305,7 @@ function evaluateBinary(node: IFormulaBinaryNode, state: IEvaluationState): Eval
  * @returns The value the function computed, placed at the call when it faulted.
  */
 function evaluateCall(node: IFormulaCallNode, state: IEvaluationState): Evaluated {
-	const definition = state.functions.get(node.name);
+	const definition = resolveFormulaFunction(node.name, state.functions);
 
 	if (definition === undefined) {
 		return formulaError(FormulaErrorCode.UNKNOWN_FUNCTION, `There is no function "${node.name}".`, node.position);
@@ -452,7 +455,7 @@ export function evaluateFormula(
 	const budget = options.budget ?? createFormulaStepBudget();
 	const state: IEvaluationState = {
 		schema: options.schema,
-		functions: options.functions ?? FORMULA_FUNCTIONS,
+		functions: options.functions,
 		values,
 		context: { today, spend: (steps) => spendSteps(budget, steps) },
 		depth: 0
