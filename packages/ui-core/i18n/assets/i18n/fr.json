@@ -6128,7 +6128,16 @@
 			"MODULE_CREATED": "Module créé avec succès !",
 			"MODULE_UPDATED": "Module mis à jour avec succès !",
 			"MODULE_SAVE_ERROR": "Échec de l'enregistrement du module. Veuillez réessayer.",
-			"PASSWORD_REQUIRED": "Le mot de passe est requis."
+			"PASSWORD_REQUIRED": "Le mot de passe est requis.",
+			"GOAL_TEMPLATE_CREATED": "Le modèle d'objectif '{{ name }}' a été ajouté",
+			"GOAL_TEMPLATE_UPDATED": "Le modèle d'objectif '{{ name }}' a été modifié",
+			"GOAL_TEMPLATE_DELETED": "Le modèle d'objectif '{{ name }}' a été supprimé",
+			"KPI_TEMPLATE_CREATED": "Le modèle de KPI '{{ name }}' a été ajouté",
+			"KPI_TEMPLATE_UPDATED": "Le modèle de KPI '{{ name }}' a été modifié",
+			"KPI_TEMPLATE_DELETED": "Le modèle de KPI '{{ name }}' a été supprimé",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' a été archivé",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' a été restauré",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' est mesuré par des résultats clés de : {{ users }}. Modifiez d'abord ces résultats clés."
 		}
 	},
 	"ACCEPT_INVITE": {

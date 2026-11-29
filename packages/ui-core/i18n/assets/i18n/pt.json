@@ -6707,7 +6707,16 @@
 			"GOAL_CREATION_FAILED": "Não foi possível criar o objetivo",
 			"KPI_CREATION_FAILED": "Não foi possível criar o KPI '{{ name }}'",
 			"MODULE_DELETED": "O módulo foi removido",
-			"SETTINGS_UPDATE_ERROR": "Erro ao atualizar as configurações, tente novamente"
+			"SETTINGS_UPDATE_ERROR": "Erro ao atualizar as configurações, tente novamente",
+			"GOAL_TEMPLATE_CREATED": "O modelo de objetivo '{{ name }}' foi adicionado",
+			"GOAL_TEMPLATE_UPDATED": "O modelo de objetivo '{{ name }}' foi alterado",
+			"GOAL_TEMPLATE_DELETED": "O modelo de objetivo '{{ name }}' foi removido",
+			"KPI_TEMPLATE_CREATED": "O modelo de KPI '{{ name }}' foi adicionado",
+			"KPI_TEMPLATE_UPDATED": "O modelo de KPI '{{ name }}' foi alterado",
+			"KPI_TEMPLATE_DELETED": "O modelo de KPI '{{ name }}' foi removido",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' foi arquivado",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' foi restaurado",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' é medido por resultados-chave de: {{ users }}. Altere primeiro esses resultados-chave."
 		}
 	},
 	"ACCEPT_INVITE": {

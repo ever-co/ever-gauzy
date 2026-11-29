@@ -6128,7 +6128,16 @@
 			"MODULE_CREATED": "Modulo creato con successo!",
 			"MODULE_UPDATED": "Modulo aggiornato con successo!",
 			"MODULE_SAVE_ERROR": "Salvataggio del modulo non riuscito. Riprova.",
-			"PASSWORD_REQUIRED": "La password è obbligatoria."
+			"PASSWORD_REQUIRED": "La password è obbligatoria.",
+			"GOAL_TEMPLATE_CREATED": "Il modello di obiettivo '{{ name }}' è stato aggiunto",
+			"GOAL_TEMPLATE_UPDATED": "Il modello di obiettivo '{{ name }}' è stato modificato",
+			"GOAL_TEMPLATE_DELETED": "Il modello di obiettivo '{{ name }}' è stato rimosso",
+			"KPI_TEMPLATE_CREATED": "Il modello di KPI '{{ name }}' è stato aggiunto",
+			"KPI_TEMPLATE_UPDATED": "Il modello di KPI '{{ name }}' è stato modificato",
+			"KPI_TEMPLATE_DELETED": "Il modello di KPI '{{ name }}' è stato rimosso",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' è stato archiviato",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' è stato ripristinato",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' è misurato da risultati chiave di: {{ users }}. Modifica prima quei risultati chiave."
 		}
 	},
 	"ACCEPT_INVITE": {

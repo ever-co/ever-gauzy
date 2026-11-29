@@ -6149,7 +6149,16 @@
 			"MODULE_CREATED": "Модуль успешно создан!",
 			"MODULE_UPDATED": "Модуль успешно обновлен!",
 			"MODULE_SAVE_ERROR": "Не удалось сохранить модуль. Попробуйте еще раз.",
-			"PASSWORD_REQUIRED": "Требуется пароль."
+			"PASSWORD_REQUIRED": "Требуется пароль.",
+			"GOAL_TEMPLATE_CREATED": "Шаблон цели '{{ name }}' добавлен",
+			"GOAL_TEMPLATE_UPDATED": "Шаблон цели '{{ name }}' изменён",
+			"GOAL_TEMPLATE_DELETED": "Шаблон цели '{{ name }}' удалён",
+			"KPI_TEMPLATE_CREATED": "Шаблон KPI '{{ name }}' добавлен",
+			"KPI_TEMPLATE_UPDATED": "Шаблон KPI '{{ name }}' изменён",
+			"KPI_TEMPLATE_DELETED": "Шаблон KPI '{{ name }}' удалён",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' перемещён в архив",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' восстановлен",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' используется ключевыми результатами: {{ users }}. Сначала измените эти ключевые результаты."
 		}
 	},
 	"ACCEPT_INVITE": {

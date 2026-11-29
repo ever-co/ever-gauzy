@@ -6707,7 +6707,16 @@
 			"GOAL_CREATION_FAILED": "Goal could not be created",
 			"KPI_CREATION_FAILED": "KPI '{{ name }}' could not be created",
 			"MODULE_DELETED": "Module was removed",
-			"SETTINGS_UPDATE_ERROR": "Error while updating settings, please try again"
+			"SETTINGS_UPDATE_ERROR": "Error while updating settings, please try again",
+			"GOAL_TEMPLATE_CREATED": "Goal template '{{ name }}' was added",
+			"GOAL_TEMPLATE_UPDATED": "Goal template '{{ name }}' was changed",
+			"GOAL_TEMPLATE_DELETED": "Goal template '{{ name }}' was removed",
+			"KPI_TEMPLATE_CREATED": "KPI template '{{ name }}' was added",
+			"KPI_TEMPLATE_UPDATED": "KPI template '{{ name }}' was changed",
+			"KPI_TEMPLATE_DELETED": "KPI template '{{ name }}' was removed",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' was archived",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' was restored",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' is measured by key results of: {{ users }}. Change those key results first."
 		}
 	},
 	"ACCEPT_INVITE": {

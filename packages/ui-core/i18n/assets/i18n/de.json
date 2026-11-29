@@ -6124,7 +6124,16 @@
 			"MODULE_CREATED": "Modul erfolgreich erstellt!",
 			"MODULE_UPDATED": "Modul erfolgreich aktualisiert!",
 			"MODULE_SAVE_ERROR": "Das Speichern des Moduls ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
-			"PASSWORD_REQUIRED": "Passwort erforderlich."
+			"PASSWORD_REQUIRED": "Passwort erforderlich.",
+			"GOAL_TEMPLATE_CREATED": "Zielvorlage '{{ name }}' wurde hinzugefügt",
+			"GOAL_TEMPLATE_UPDATED": "Zielvorlage '{{ name }}' wurde geändert",
+			"GOAL_TEMPLATE_DELETED": "Zielvorlage '{{ name }}' wurde entfernt",
+			"KPI_TEMPLATE_CREATED": "KPI-Vorlage '{{ name }}' wurde hinzugefügt",
+			"KPI_TEMPLATE_UPDATED": "KPI-Vorlage '{{ name }}' wurde geändert",
+			"KPI_TEMPLATE_DELETED": "KPI-Vorlage '{{ name }}' wurde entfernt",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' wurde archiviert",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' wurde wiederhergestellt",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' wird von Schlüsselergebnissen gemessen in: {{ users }}. Ändern Sie zuerst diese Schlüsselergebnisse."
 		}
 	},
 	"ACCEPT_INVITE": {

@@ -6142,7 +6142,16 @@
 			"MODULE_CREATED": "המודול נוצר בהצלחה!",
 			"MODULE_UPDATED": "המודול עודכן בהצלחה!",
 			"MODULE_SAVE_ERROR": "שמירת המודול נכשלה. אנא נסה שוב.",
-			"PASSWORD_REQUIRED": "נדרשת סיסמה."
+			"PASSWORD_REQUIRED": "נדרשת סיסמה.",
+			"GOAL_TEMPLATE_CREATED": "תבנית המטרה '{{ name }}' נוספה",
+			"GOAL_TEMPLATE_UPDATED": "תבנית המטרה '{{ name }}' שונתה",
+			"GOAL_TEMPLATE_DELETED": "תבנית המטרה '{{ name }}' הוסרה",
+			"KPI_TEMPLATE_CREATED": "תבנית ה-KPI '{{ name }}' נוספה",
+			"KPI_TEMPLATE_UPDATED": "תבנית ה-KPI '{{ name }}' שונתה",
+			"KPI_TEMPLATE_DELETED": "תבנית ה-KPI '{{ name }}' הוסרה",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' הועבר לארכיון",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' שוחזר",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' נמדד על ידי תוצאות מפתח של: {{ users }}. שנו תחילה את תוצאות המפתח האלה."
 		}
 	},
 	"ACCEPT_INVITE": {

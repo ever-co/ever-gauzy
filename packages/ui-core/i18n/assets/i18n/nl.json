@@ -6128,7 +6128,16 @@
 			"MODULE_CREATED": "Module succesvol aangemaakt!",
 			"MODULE_UPDATED": "Module succesvol bijgewerkt!",
 			"MODULE_SAVE_ERROR": "Het opslaan van de module is mislukt. Probeer het opnieuw.",
-			"PASSWORD_REQUIRED": "Wachtwoord is vereist."
+			"PASSWORD_REQUIRED": "Wachtwoord is vereist.",
+			"GOAL_TEMPLATE_CREATED": "Doelsjabloon '{{ name }}' is toegevoegd",
+			"GOAL_TEMPLATE_UPDATED": "Doelsjabloon '{{ name }}' is gewijzigd",
+			"GOAL_TEMPLATE_DELETED": "Doelsjabloon '{{ name }}' is verwijderd",
+			"KPI_TEMPLATE_CREATED": "KPI-sjabloon '{{ name }}' is toegevoegd",
+			"KPI_TEMPLATE_UPDATED": "KPI-sjabloon '{{ name }}' is gewijzigd",
+			"KPI_TEMPLATE_DELETED": "KPI-sjabloon '{{ name }}' is verwijderd",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' is gearchiveerd",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' is hersteld",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' wordt gemeten door kernresultaten van: {{ users }}. Wijzig eerst die kernresultaten."
 		}
 	},
 	"ACCEPT_INVITE": {

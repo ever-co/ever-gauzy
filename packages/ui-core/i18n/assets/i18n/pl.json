@@ -6127,7 +6127,16 @@
 			"MODULE_CREATED": "Moduł został pomyślnie utworzony!",
 			"MODULE_UPDATED": "Moduł został pomyślnie zaktualizowany!",
 			"MODULE_SAVE_ERROR": "Nie udało się zapisać modułu. Spróbuj ponownie.",
-			"PASSWORD_REQUIRED": "Hasło jest wymagane."
+			"PASSWORD_REQUIRED": "Hasło jest wymagane.",
+			"GOAL_TEMPLATE_CREATED": "Dodano szablon celu '{{ name }}'",
+			"GOAL_TEMPLATE_UPDATED": "Zmieniono szablon celu '{{ name }}'",
+			"GOAL_TEMPLATE_DELETED": "Usunięto szablon celu '{{ name }}'",
+			"KPI_TEMPLATE_CREATED": "Dodano szablon KPI '{{ name }}'",
+			"KPI_TEMPLATE_UPDATED": "Zmieniono szablon KPI '{{ name }}'",
+			"KPI_TEMPLATE_DELETED": "Usunięto szablon KPI '{{ name }}'",
+			"GOAL_SETTING_ARCHIVED": "Zarchiwizowano '{{ name }}'",
+			"GOAL_SETTING_RESTORED": "Przywrócono '{{ name }}'",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' jest mierzony przez kluczowe rezultaty: {{ users }}. Najpierw zmień te kluczowe rezultaty."
 		}
 	},
 	"ACCEPT_INVITE": {

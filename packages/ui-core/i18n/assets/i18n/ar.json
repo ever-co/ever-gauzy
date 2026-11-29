@@ -6126,7 +6126,16 @@
 			"MODULE_CREATED": "تم إنشاء الوحدة بنجاح!",
 			"MODULE_UPDATED": "تم تحديث الوحدة بنجاح!",
 			"MODULE_SAVE_ERROR": "فشل في حفظ الوحدة. حاول مرة أخرى.",
-			"PASSWORD_REQUIRED": "كلمة المرور مطلوبة."
+			"PASSWORD_REQUIRED": "كلمة المرور مطلوبة.",
+			"GOAL_TEMPLATE_CREATED": "تمت إضافة قالب الهدف '{{ name }}'",
+			"GOAL_TEMPLATE_UPDATED": "تم تغيير قالب الهدف '{{ name }}'",
+			"GOAL_TEMPLATE_DELETED": "تمت إزالة قالب الهدف '{{ name }}'",
+			"KPI_TEMPLATE_CREATED": "تمت إضافة قالب مؤشر الأداء '{{ name }}'",
+			"KPI_TEMPLATE_UPDATED": "تم تغيير قالب مؤشر الأداء '{{ name }}'",
+			"KPI_TEMPLATE_DELETED": "تمت إزالة قالب مؤشر الأداء '{{ name }}'",
+			"GOAL_SETTING_ARCHIVED": "تمت أرشفة '{{ name }}'",
+			"GOAL_SETTING_RESTORED": "تمت استعادة '{{ name }}'",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' مستخدم في النتائج الرئيسية لـ: {{ users }}. غيّر تلك النتائج الرئيسية أولاً."
 		}
 	},
 	"ACCEPT_INVITE": {

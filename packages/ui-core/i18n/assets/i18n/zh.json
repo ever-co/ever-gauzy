@@ -6710,7 +6710,16 @@
 			"GOAL_CREATION_FAILED": "无法创建目标",
 			"KPI_CREATION_FAILED": "无法创建 KPI“{{ name }}”",
 			"MODULE_DELETED": "模块已移除",
-			"SETTINGS_UPDATE_ERROR": "更新设置时出错，请重试"
+			"SETTINGS_UPDATE_ERROR": "更新设置时出错，请重试",
+			"GOAL_TEMPLATE_CREATED": "目标模板'{{ name }}'已添加",
+			"GOAL_TEMPLATE_UPDATED": "目标模板'{{ name }}'已更改",
+			"GOAL_TEMPLATE_DELETED": "目标模板'{{ name }}'已删除",
+			"KPI_TEMPLATE_CREATED": "KPI模板'{{ name }}'已添加",
+			"KPI_TEMPLATE_UPDATED": "KPI模板'{{ name }}'已更改",
+			"KPI_TEMPLATE_DELETED": "KPI模板'{{ name }}'已删除",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}'已归档",
+			"GOAL_SETTING_RESTORED": "'{{ name }}'已恢复",
+			"GOAL_SETTING_IN_USE": "以下目标的关键结果正在使用'{{ name }}':{{ users }}。请先更改这些关键结果。"
 		}
 	},
 	"ACCEPT_INVITE": {

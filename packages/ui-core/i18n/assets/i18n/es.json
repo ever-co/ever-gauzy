@@ -6130,7 +6130,16 @@
 			"MODULE_CREATED": "¡Módulo creado con éxito!",
 			"MODULE_UPDATED": "¡Módulo actualizado con éxito!",
 			"MODULE_SAVE_ERROR": "Error al guardar el módulo. Por favor, inténtelo de nuevo.",
-			"PASSWORD_REQUIRED": "La contraseña es obligatoria."
+			"PASSWORD_REQUIRED": "La contraseña es obligatoria.",
+			"GOAL_TEMPLATE_CREATED": "Se añadió la plantilla de objetivo '{{ name }}'",
+			"GOAL_TEMPLATE_UPDATED": "Se modificó la plantilla de objetivo '{{ name }}'",
+			"GOAL_TEMPLATE_DELETED": "Se eliminó la plantilla de objetivo '{{ name }}'",
+			"KPI_TEMPLATE_CREATED": "Se añadió la plantilla de KPI '{{ name }}'",
+			"KPI_TEMPLATE_UPDATED": "Se modificó la plantilla de KPI '{{ name }}'",
+			"KPI_TEMPLATE_DELETED": "Se eliminó la plantilla de KPI '{{ name }}'",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' se ha archivado",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' se ha restaurado",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' se mide en resultados clave de: {{ users }}. Cambie primero esos resultados clave."
 		}
 	},
 	"ACCEPT_INVITE": {

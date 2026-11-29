@@ -6176,7 +6176,16 @@
 			"MODULE_CREATED": "Модулът е създаден успешно!",
 			"MODULE_UPDATED": "Модулът е актуализиран успешно!",
 			"MODULE_SAVE_ERROR": "Неуспешно записване на модула. Моля, опитайте отново.",
-			"PASSWORD_REQUIRED": "Изисква се парола."
+			"PASSWORD_REQUIRED": "Изисква се парола.",
+			"GOAL_TEMPLATE_CREATED": "Шаблонът за цел '{{ name }}' беше добавен",
+			"GOAL_TEMPLATE_UPDATED": "Шаблонът за цел '{{ name }}' беше променен",
+			"GOAL_TEMPLATE_DELETED": "Шаблонът за цел '{{ name }}' беше премахнат",
+			"KPI_TEMPLATE_CREATED": "Шаблонът за KPI '{{ name }}' беше добавен",
+			"KPI_TEMPLATE_UPDATED": "Шаблонът за KPI '{{ name }}' беше променен",
+			"KPI_TEMPLATE_DELETED": "Шаблонът за KPI '{{ name }}' беше премахнат",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' беше архивиран",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' беше възстановен",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' се измерва от ключови резултати на: {{ users }}. Първо променете тези ключови резултати."
 		}
 	},
 	"ACCEPT_INVITE": {
