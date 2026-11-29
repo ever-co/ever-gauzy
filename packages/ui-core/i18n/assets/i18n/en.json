@@ -249,7 +249,10 @@
 			"TEAM_DASHBOARD": "You don't have any teams.",
 			"PLUGIN": "There are no plugins available.",
 			"PLUGIN_MARKETPLACE": "No plugins available to display.",
-			"HISTORY": "There's no history"
+			"HISTORY": "There's no history",
+			"GOAL_TEMPLATE": "You have not created any goal templates.",
+			"KPI_TEMPLATE": "You have not created any KPI templates.",
+			"ARCHIVED": "There are no archived records."
 		},
 		"QUEUE": "Queue",
 		"ATTEMPTS": "Attempts",
@@ -3075,7 +3078,20 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Are you sure you want to delete Time Frame?",
 			"DELETE_KPI_TITLE": "Delete KPI",
 			"DELETE_KPI_CONFIRMATION": "Are you sure you want to delete KPI?",
-			"ANNUAL": "Annual"
+			"ANNUAL": "Annual",
+			"TEMPLATE": "Goal Template",
+			"KPI_TEMPLATE": "KPI Template",
+			"KPI_TEMPLATES": "KPI Templates",
+			"ADD_TEMPLATE": "Add Goal Template",
+			"EDIT_TEMPLATE": "Edit Goal Template",
+			"ADD_KPI_TEMPLATE": "Add KPI Template",
+			"EDIT_KPI_TEMPLATE": "Edit KPI Template",
+			"DELETE_TEMPLATE_TITLE": "Delete Goal Template",
+			"DELETE_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this goal template and its key results? This can't be undone.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Delete KPI Template",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this KPI template? This can't be undone.",
+			"NO_KPI_TEMPLATE_HINT": "Add a KPI template first, in the KPI Templates tab.",
+			"ARCHIVED": "Archived"
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No Key Results to display.",

@@ -236,7 +236,10 @@
 			"TEAM_DASHBOARD": "No tienes ningún equipo.",
 			"PLUGIN": "No has instalado ningún complemento.",
 			"PLUGIN_MARKETPLACE": "Este complemento no está disponible en el mercado",
-			"LOADING": "Cargando..."
+			"LOADING": "Cargando...",
+			"GOAL_TEMPLATE": "No ha creado ninguna plantilla de objetivo.",
+			"KPI_TEMPLATE": "No ha creado ninguna plantilla de KPI.",
+			"ARCHIVED": "No hay registros archivados."
 		},
 		"QUEUE": "Cola",
 		"ATTEMPTS": "Intentos",
@@ -2593,7 +2596,20 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "¿Estás seguro/a de que quieres eliminar el Time Frame?",
 			"DELETE_KPI_TITLE": "Borrar KPI",
 			"DELETE_KPI_CONFIRMATION": "¿Estás seguro de que quieres eliminar el KPI?",
-			"ANNUAL": "Anual"
+			"ANNUAL": "Anual",
+			"TEMPLATE": "Plantilla de objetivo",
+			"KPI_TEMPLATE": "Plantilla de KPI",
+			"KPI_TEMPLATES": "Plantillas de KPI",
+			"ADD_TEMPLATE": "Añadir plantilla de objetivo",
+			"EDIT_TEMPLATE": "Editar plantilla de objetivo",
+			"ADD_KPI_TEMPLATE": "Añadir plantilla de KPI",
+			"EDIT_KPI_TEMPLATE": "Editar plantilla de KPI",
+			"DELETE_TEMPLATE_TITLE": "Eliminar plantilla de objetivo",
+			"DELETE_TEMPLATE_CONFIRMATION": "¿Seguro que desea eliminar esta plantilla de objetivo y sus resultados clave? Esta acción no se puede deshacer.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Eliminar plantilla de KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "¿Seguro que desea eliminar esta plantilla de KPI? Esta acción no se puede deshacer.",
+			"NO_KPI_TEMPLATE_HINT": "Añada primero una plantilla de KPI en la pestaña Plantillas de KPI.",
+			"ARCHIVED": "Archivados"
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No hay resultados clave para mostrar.",

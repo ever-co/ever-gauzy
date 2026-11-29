@@ -236,7 +236,10 @@
 			"TEAM_DASHBOARD": "Je hebt geen teams.",
 			"PLUGIN": "Je hebt geen enkele plugin geïnstalleerd.",
 			"PLUGIN_MARKETPLACE": "Deze plugin is niet beschikbaar op de marktplaats",
-			"LOADING": "Laden..."
+			"LOADING": "Laden...",
+			"GOAL_TEMPLATE": "U hebt geen doelsjablonen gemaakt.",
+			"KPI_TEMPLATE": "U hebt geen KPI-sjablonen gemaakt.",
+			"ARCHIVED": "Er zijn geen gearchiveerde items."
 		},
 		"QUEUE": "Wachtrij",
 		"ATTEMPTS": "Pogingen",
@@ -2591,7 +2594,20 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Weet je zeker dat je Tijdskader wilt verwijderen?",
 			"DELETE_KPI_TITLE": "KPI verwijderen",
 			"DELETE_KPI_CONFIRMATION": "Weet u zeker dat u de KPI wilt verwijderen?",
-			"ANNUAL": "Jaarlijks"
+			"ANNUAL": "Jaarlijks",
+			"TEMPLATE": "Doelsjabloon",
+			"KPI_TEMPLATE": "KPI-sjabloon",
+			"KPI_TEMPLATES": "KPI-sjablonen",
+			"ADD_TEMPLATE": "Doelsjabloon toevoegen",
+			"EDIT_TEMPLATE": "Doelsjabloon bewerken",
+			"ADD_KPI_TEMPLATE": "KPI-sjabloon toevoegen",
+			"EDIT_KPI_TEMPLATE": "KPI-sjabloon bewerken",
+			"DELETE_TEMPLATE_TITLE": "Doelsjabloon verwijderen",
+			"DELETE_TEMPLATE_CONFIRMATION": "Weet u zeker dat u dit doelsjabloon en de bijbehorende kernresultaten wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+			"DELETE_KPI_TEMPLATE_TITLE": "KPI-sjabloon verwijderen",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Weet u zeker dat u dit KPI-sjabloon wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+			"NO_KPI_TEMPLATE_HINT": "Voeg eerst een KPI-sjabloon toe op het tabblad KPI-sjablonen.",
+			"ARCHIVED": "Gearchiveerd"
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Geen sleutelresultaten om weer te geven.",

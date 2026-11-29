@@ -236,7 +236,10 @@
 			"TEAM_DASHBOARD": "Vous n'avez aucune équipe.",
 			"PLUGIN": "Vous n'avez installé aucun plugin.",
 			"PLUGIN_MARKETPLACE": "Ce plugin n'est pas disponible sur le marché",
-			"LOADING": "Chargement..."
+			"LOADING": "Chargement...",
+			"GOAL_TEMPLATE": "Vous n'avez créé aucun modèle d'objectif.",
+			"KPI_TEMPLATE": "Vous n'avez créé aucun modèle de KPI.",
+			"ARCHIVED": "Il n'y a aucun élément archivé."
 		},
 		"QUEUE": "File d'attente",
 		"ATTEMPTS": "Tentatives",
@@ -2592,7 +2595,20 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Êtes-vous sûr(e) de vouloir supprimer Time Frame ?",
 			"DELETE_KPI_TITLE": "Supprimer KPI",
 			"DELETE_KPI_CONFIRMATION": "Êtes-vous sûr(e) de vouloir supprimer KPI ?",
-			"ANNUAL": "Annuelle"
+			"ANNUAL": "Annuelle",
+			"TEMPLATE": "Modèle d'objectif",
+			"KPI_TEMPLATE": "Modèle de KPI",
+			"KPI_TEMPLATES": "Modèles de KPI",
+			"ADD_TEMPLATE": "Ajouter un modèle d'objectif",
+			"EDIT_TEMPLATE": "Modifier le modèle d'objectif",
+			"ADD_KPI_TEMPLATE": "Ajouter un modèle de KPI",
+			"EDIT_KPI_TEMPLATE": "Modifier le modèle de KPI",
+			"DELETE_TEMPLATE_TITLE": "Supprimer le modèle d'objectif",
+			"DELETE_TEMPLATE_CONFIRMATION": "Voulez-vous vraiment supprimer ce modèle d'objectif et ses résultats clés ? Cette action est irréversible.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Supprimer le modèle de KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Voulez-vous vraiment supprimer ce modèle de KPI ? Cette action est irréversible.",
+			"NO_KPI_TEMPLATE_HINT": "Ajoutez d'abord un modèle de KPI dans l'onglet Modèles de KPI.",
+			"ARCHIVED": "Archivés"
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Aucun résultat clé à afficher.",

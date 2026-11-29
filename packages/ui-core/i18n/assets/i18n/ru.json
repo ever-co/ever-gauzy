@@ -235,7 +235,10 @@
 			"PRODUCT_TYPE_NO_DATA": "Вы не создали ни одного типа продукта.",
 			"TEAM_DASHBOARD": "У вас нет ни одной команды.",
 			"PLUGIN": "Вы не установили ни одного плагина.",
-			"PLUGIN_MARKETPLACE": "Этот плагин недоступен на рынке"
+			"PLUGIN_MARKETPLACE": "Этот плагин недоступен на рынке",
+			"GOAL_TEMPLATE": "Вы не создали ни одного шаблона цели.",
+			"KPI_TEMPLATE": "Вы не создали ни одного шаблона KPI.",
+			"ARCHIVED": "Архивных записей нет."
 		},
 		"QUEUE": "Очередь",
 		"ATTEMPTS": "Попытки",
@@ -2638,7 +2641,20 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Вы уверены, что хотите удалить рамки времени?",
 			"DELETE_KPI_TITLE": "Удалить KPI",
 			"DELETE_KPI_CONFIRMATION": "Вы уверены, что хотите удалить KPI?",
-			"ANNUAL": "Годовой"
+			"ANNUAL": "Годовой",
+			"TEMPLATE": "Шаблон цели",
+			"KPI_TEMPLATE": "Шаблон KPI",
+			"KPI_TEMPLATES": "Шаблоны KPI",
+			"ADD_TEMPLATE": "Добавить шаблон цели",
+			"EDIT_TEMPLATE": "Изменить шаблон цели",
+			"ADD_KPI_TEMPLATE": "Добавить шаблон KPI",
+			"EDIT_KPI_TEMPLATE": "Изменить шаблон KPI",
+			"DELETE_TEMPLATE_TITLE": "Удалить шаблон цели",
+			"DELETE_TEMPLATE_CONFIRMATION": "Вы уверены, что хотите удалить этот шаблон цели и его ключевые результаты? Это действие нельзя отменить.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Удалить шаблон KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Вы уверены, что хотите удалить этот шаблон KPI? Это действие нельзя отменить.",
+			"NO_KPI_TEMPLATE_HINT": "Сначала добавьте шаблон KPI на вкладке «Шаблоны KPI».",
+			"ARCHIVED": "Архив"
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Нет ключевых результатов для отображения.",

@@ -235,7 +235,10 @@
 			"TEAM_DASHBOARD": "ليس لديك أي فرق",
 			"PLUGIN": "لم تقم بتثبيت أي ملحق.",
 			"PLUGIN_MARKETPLACE": "هذا المكون الإضافي غير متوفر في السوق",
-			"LOADING": "جار التحميل"
+			"LOADING": "جار التحميل",
+			"GOAL_TEMPLATE": "لم تقم بإنشاء أي قالب هدف.",
+			"KPI_TEMPLATE": "لم تقم بإنشاء أي قالب مؤشر أداء (KPI).",
+			"ARCHIVED": "لا توجد سجلات مؤرشفة."
 		},
 		"QUEUE": "قائمة الانتظار",
 		"ATTEMPTS": "المحاولات",
@@ -2590,7 +2593,20 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "هل أنت متأكد من رغبتك في حذف إطار الوقت؟",
 			"DELETE_KPI_TITLE": "حذف المؤشرات الأساسية للأداء (KPI)",
 			"DELETE_KPI_CONFIRMATION": "هل أنت متأكد أنك تريد حذف KPI؟",
-			"ANNUAL": "سنوي"
+			"ANNUAL": "سنوي",
+			"TEMPLATE": "قالب الهدف",
+			"KPI_TEMPLATE": "قالب مؤشر الأداء (KPI)",
+			"KPI_TEMPLATES": "قوالب مؤشرات الأداء (KPI)",
+			"ADD_TEMPLATE": "إضافة قالب هدف",
+			"EDIT_TEMPLATE": "تعديل قالب الهدف",
+			"ADD_KPI_TEMPLATE": "إضافة قالب مؤشر أداء (KPI)",
+			"EDIT_KPI_TEMPLATE": "تعديل قالب مؤشر الأداء (KPI)",
+			"DELETE_TEMPLATE_TITLE": "حذف قالب الهدف",
+			"DELETE_TEMPLATE_CONFIRMATION": "هل أنت متأكد أنك تريد حذف قالب الهدف هذا ونتائجه الرئيسية؟ لا يمكن التراجع عن هذا الإجراء.",
+			"DELETE_KPI_TEMPLATE_TITLE": "حذف قالب مؤشر الأداء (KPI)",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "هل أنت متأكد أنك تريد حذف قالب مؤشر الأداء هذا؟ لا يمكن التراجع عن هذا الإجراء.",
+			"NO_KPI_TEMPLATE_HINT": "أضف أولاً قالب مؤشر أداء في تبويب قوالب مؤشرات الأداء (KPI).",
+			"ARCHIVED": "المؤرشفة"
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "لا توجد نتائج مفتاحية لعرضها.",

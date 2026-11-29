@@ -249,7 +249,10 @@
 			"TEAM_DASHBOARD": "Você não tem nenhuma equipe.",
 			"PLUGIN": "Não há plugins disponíveis.",
 			"PLUGIN_MARKETPLACE": "Nenhum plugin disponível para exibir.",
-			"HISTORY": "Não há histórico"
+			"HISTORY": "Não há histórico",
+			"GOAL_TEMPLATE": "Você não criou nenhum modelo de objetivo.",
+			"KPI_TEMPLATE": "Você não criou nenhum modelo de KPI.",
+			"ARCHIVED": "Não há registros arquivados."
 		},
 		"QUEUE": "Fila",
 		"ATTEMPTS": "Tentativas",
@@ -3075,7 +3078,20 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Tem certeza de que deseja excluir o período?",
 			"DELETE_KPI_TITLE": "Excluir KPI",
 			"DELETE_KPI_CONFIRMATION": "Tem certeza de que deseja excluir o KPI?",
-			"ANNUAL": "Anual"
+			"ANNUAL": "Anual",
+			"TEMPLATE": "Modelo de objetivo",
+			"KPI_TEMPLATE": "Modelo de KPI",
+			"KPI_TEMPLATES": "Modelos de KPI",
+			"ADD_TEMPLATE": "Adicionar modelo de objetivo",
+			"EDIT_TEMPLATE": "Editar modelo de objetivo",
+			"ADD_KPI_TEMPLATE": "Adicionar modelo de KPI",
+			"EDIT_KPI_TEMPLATE": "Editar modelo de KPI",
+			"DELETE_TEMPLATE_TITLE": "Excluir modelo de objetivo",
+			"DELETE_TEMPLATE_CONFIRMATION": "Tem certeza de que deseja excluir este modelo de objetivo e seus resultados-chave? Esta ação não pode ser desfeita.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Excluir modelo de KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Tem certeza de que deseja excluir este modelo de KPI? Esta ação não pode ser desfeita.",
+			"NO_KPI_TEMPLATE_HINT": "Adicione primeiro um modelo de KPI na aba Modelos de KPI.",
+			"ARCHIVED": "Arquivados"
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Não há resultados-chave para exibir.",
