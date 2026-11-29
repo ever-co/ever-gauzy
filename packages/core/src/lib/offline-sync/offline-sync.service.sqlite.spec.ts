@@ -1608,4 +1608,23 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'holds an upload behind a resend another upload is applying only from the place it was stored in',
+		inRequest(async () => {
+			const take = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			const inFlight = holdNextApply();
+			const firstUpload = sync([take]);
+			await inFlight.reached;
+			const earlier = operation('floor.pick', { binId: 'BIN-A1', quantity: 2 }, { sequence: 1 });
+
+			const batch = await sync([{ ...take, sequence: 0 }, earlier]);
+
+			expect(outcomes(batch)).toEqual(['RETRY', 'APPLIED']);
+			inFlight.release();
+			expect(outcomes(await firstUpload)).toEqual(['APPLIED']);
+			expect(stock.get('BIN-A1')).toBe(7);
+		}),
+		TIMEOUT
+	);
 });

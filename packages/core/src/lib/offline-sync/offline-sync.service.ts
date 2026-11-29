@@ -136,6 +136,19 @@ function storedPlaceOf(operation: OfflineOperation): IQueuePlace {
 	};
 }
 
+/** Whether the stored row is this operation of the caller's organization, with the same content. */
+function isStoredAs(
+	stored: OfflineOperation | null,
+	operation: IOfflineOperationInput,
+	scope: IOfflineSyncScope
+): stored is OfflineOperation {
+	if (!stored) {
+		return false;
+	}
+	const isOfThisOrganization = stored.organizationId === scope.organizationId;
+	return isOfThisOrganization && operationHash(stored) === operationHash(operation);
+}
+
 function isHeldAt(hold: IQueueHold | undefined, place: IQueuePlace): hold is IQueueHold {
 	if (!hold) {
 		return false;
@@ -314,9 +327,9 @@ function errorMessageOf(error: unknown): string {
  *
  * An operation that can no longer apply becomes an exception with the choices left, and the rest of the batch goes
  * on. An operation that is not settled holds the later operations of its queue (its owner on the device that queued
- * it), so an owner's operations never apply out of order on a device. A resend that waits behind an earlier operation
- * keeps the place it was stored in: it holds the operations after that place, in the queue of the device that first
- * sent it.
+ * it), so an owner's operations never apply out of order on a device. A resend that waits behind an earlier operation,
+ * or that another upload is applying, keeps the place it was stored in: it holds the operations after that place, in
+ * the queue of the device that first sent it.
  */
 @Injectable()
 export class OfflineSyncService {
@@ -515,8 +528,25 @@ export class OfflineSyncService {
 			case IdempotencyOutcome.REUSED_KEY:
 				return reusedIdOf(operation);
 			default:
-				return retryOf(operation, claim.retryAfterMs ?? 0);
+				return this.retryInFlight(operation, scope, claim.retryAfterMs ?? 0);
 		}
+	}
+
+	/**
+	 * Another upload is applying the operation. Once it is stored, the answer holds the rest of the upload from the place
+	 * it was stored in, as a wait in its queue does; before, from the place the upload names.
+	 */
+	private async retryInFlight(
+		operation: IOfflineOperationInput,
+		scope: IOfflineSyncScope,
+		retryAfterMs: number
+	): Promise<IOfflineOperationResult> {
+		const answer = retryOf(operation, retryAfterMs);
+		const stored = await this.operationService.findByClientOperationId(operation.clientOperationId);
+		if (isStoredAs(stored, operation, scope)) {
+			this.waitingPlaces.set(answer, storedPlaceOf(stored));
+		}
+		return answer;
 	}
 
 	private async answerReplay(
@@ -614,8 +644,7 @@ export class OfflineSyncService {
 		stored: OfflineOperation,
 		key: IIdempotencyKey
 	): Promise<IOfflineOperationResult> {
-		const isOfAnotherOrganization = stored.organizationId !== scope.organizationId;
-		if (isOfAnotherOrganization || operationHash(stored) !== operationHash(operation)) {
+		if (!isStoredAs(stored, operation, scope)) {
 			// The answer is not stored on any operation, so no retry key may keep it either.
 			await this.discardKeyQuietly(key);
 			return reusedIdOf(operation);
