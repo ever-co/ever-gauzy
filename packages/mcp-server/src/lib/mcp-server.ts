@@ -10,6 +10,7 @@ import { sessionManager } from './session/session-manager';
 import { registerAllMcpTools } from './tools/register-all-tools';
 import { collaborationScopesOf, isCollaborationTool } from './tools/collaboration/scopes';
 import { restrictCollaborationTools } from './tools/collaboration';
+import { restrictGrantedTools, sessionToolGroupGrant } from './tools/tool-group-grants';
 
 const logger = new Logger('McpServer');
 
@@ -39,10 +40,12 @@ export class ExtendedMcpServer extends McpServer {
 	/**
 	 * An SDK transport (stdio) lists and calls the tools itself, without the per-request scope checks of the HTTP and
 	 * WebSocket transports: the collaboration tools the deployment's fallback scopes (`GAUZY_MCP_TOOLS_SCOPES`, else
-	 * every scope of the enabled groups) do not allow are removed first, so its client sees no such tool.
+	 * every scope of the enabled groups) do not allow are removed first, so its client sees no such tool. So are the
+	 * tools of the groups added since that those scopes do not grant: the writes of a group granted only for reading.
 	 */
 	override async connect(transport: Transport): Promise<void> {
 		restrictCollaborationTools(this, collaborationScopesOf(undefined));
+		restrictGrantedTools(this, sessionToolGroupGrant());
 		return super.connect(transport);
 	}
 

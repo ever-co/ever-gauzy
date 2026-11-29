@@ -24,7 +24,8 @@
 
 ## Phase 1 — Contracts, entities, migrations
 
-- [ ] **T1**. Contracts `packages/contracts/src/lib/item-catalogue.model.ts` (enums, entity interfaces, resolved
+- [x] **T1**. Contracts `packages/contracts/src/lib/item-catalogue.model.ts`
+  (enums, entity interfaces, resolved
   default, lookup, availability, generation, duplicate evidence, completeness shapes; bulk change, duplicate candidate
   and merge shapes are those of `data-exchange.model.ts`) + additive fields on `IProduct`, `IProductVariantSetting`,
   `IUnit`; export from `index.ts`. Files: `packages/contracts/src/lib/product.model.ts` (`IProduct`,
@@ -36,7 +37,8 @@
   `catalog.permissions.ts` (existing tenants through the permission reload; no seed migration). Files:
   `C/catalog.features.ts`, `C/catalog.permissions.ts`. Test: `C/catalog.permissions.spec.ts` (keys, `defaultFor`,
   `FEATURE_ITEM_MASTER` off by default and depending on `FEATURE_CATALOG`; `/products` keeps its permissions). [1] Migration timestamps: `1791000022100` to `1791000022199` (`packages/plugins/catalog`); `1791000022900` to `1791000022999` (`packages/core`).
-- [ ] **T3**. Kernel migration `packages/core/src/lib/database/migrations/1791000022900-ExtendItemMasterColumns.ts`
+- [x] **T3**. Kernel migration
+  `packages/core/src/lib/database/migrations/1791000022900-ExtendItemMasterColumns.ts`
   (product, variant setting, variant, option group, option, unit columns; `unit_conversion` table) for PostgreSQL,
   MySQL, SQLite; entity columns on `Product`, `ProductVariantSetting`, `ProductVariant`, `ProductOptionGroup`,
   `ProductOption`, `Unit`; new `UnitConversion` entity + both repositories. Files:
@@ -46,7 +48,13 @@
   `packages/core/src/lib/product-option/product-option.entity.ts`, `packages/core/src/lib/measurement/unit.entity.ts`,
   `packages/core/src/lib/measurement/unit-conversion.entity.ts`. Test:
   `packages/core/src/lib/database/extend-item-master-columns-migration.spec.ts` (SQLite; up twice is a no-op). [1]
-- [ ] **T4**. Catalog entities `packages/plugins/catalog/src/lib/{brand,manufacturer,item-barcode,
+  T1 and T3 done in PR #12258 (8eb9e7981e). unit.isActive already exists, so T3
+  adds only commonCode on units; data-exchange.model.ts has no bulk change,
+  duplicate or merge shapes yet, so T1 defines none; MySQL keeps one live
+  conversion through a generated deletedKey column, as the measurement tables
+  do; a new core helper sqliteForeignKeys writes SQLite inline foreign keys.
+- [x] **T4**. Catalog entities
+  `packages/plugins/catalog/src/lib/{brand,manufacturer,item-barcode,
   item-manufacturer-part,item-attribute,item-attribute-value,item-variant-attribute,item-customer-code,
   item-code-alias,item-bundle,item-bundle-component,item-default}/` with MultiORM decorators and repository pairs;
   registered in `catalog.plugin.ts`. Files: one `<folder>/<folder>.entity.ts` per folder above (with
@@ -57,12 +65,18 @@
   change rows and merges are `data-import-export` records; long runs are core operations). Files:
   `C/item-completeness/item-completeness.entity.ts`, `C/item-translation-draft/item-translation-draft.entity.ts`. Test:
   `C/item-master.entities.spec.ts` (entity metadata for both ORMs). [3]
-- [ ] **T6**. Migrations `1791000022110-CreateItemMasterTables`, `1791000022120-ExtendProductRelation`,
+- [x] **T6**. Migrations `1791000022110-CreateItemMasterTables`,
+  `1791000022120-ExtendProductRelation`,
   `1791000022130-BackfillItemBarcodes` in `packages/plugins/catalog/src/lib/database/migrations/` with the shared core
   migration helpers (`@gauzy/core`). Files: `C/database/migrations/1791000022110-CreateItemMasterTables.ts`,
   `C/database/migrations/1791000022120-ExtendProductRelation.ts`, `C/database/migrations/1791000022130-BackfillItemBarcodes.ts`.
   Test: `C/database/item-master-migrations.spec.ts` (SQLite run; a barcode shared by two variants lands in the drift
   list). [2]
+  T4 and T6 done in PR #12273 (7a3f514f53). The unique rules hold among live
+  rows (MySQL through stored key columns). The ALTERNATIVE enum value and the
+  mapping of isBidirectional and ratio wait for T19, so the /product-relations
+  route accepts the same as today. The foreign keys from the core item columns
+  of #12258 to these tables need a migration ordered after 1791000022900.
 - [ ] **T7**. Plugin settings `packages/plugins/catalog/src/lib/catalog.settings.ts` (code series, separator,
   inherited fields (none by default), duplicate threshold, required fields, stock-quantity override per family,
   default kinds, the organization-level item defaults of plan §3, and the stricter rules `uniqueCodes`,

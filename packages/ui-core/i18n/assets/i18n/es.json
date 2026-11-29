@@ -5498,6 +5498,7 @@
 		"PURCHASING": "Compras",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Derechos de uso, activaciones y claves de licencia",
 		"MARKETPLACE": "Marketplace",
+		"INTEGRATION_HUB": "Centro de integraciones",
 		"GLOBAL_SEARCH": "Búsqueda global",
 		"BUSINESS_DOCUMENTS": "Documentos comerciales",
 		"MULTI-CURRENCY_PRICING": "Precios en varias monedas",
@@ -5660,6 +5661,9 @@
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Vendedores, ofertas, comisiones, pagos y liquidaciones."
+		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Pantallas de webhooks, catálogos de eventos y de API, puntos de entrada, cuentas conectadas y el registro de llamadas."
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Los endpoints de búsqueda, sugerencias y facetas y las definiciones de índice que leen."
@@ -7059,6 +7063,7 @@
 			"organization-team-join-request": "Solicitud de unión al equipo de la organización",
 			"payment-receipt": "Recibo de pago",
 			"invoice-reminder": "Recordatorio de factura",
+			"order-confirmation": "Confirmación de pedido",
 			"reject-candidate": "Rechazar Candidato"
 		},
 		"HTML_EDITOR": "Editor HTML",

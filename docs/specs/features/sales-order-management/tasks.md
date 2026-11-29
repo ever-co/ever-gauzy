@@ -85,6 +85,10 @@
   `database/migrations/1791000020190-SeedOrderConfirmationEmailTemplate.ts`,
   `packages/core/src/lib/core/seeds/data/default-email-templates/order-confirmation/en/html.mjml` (and `subject.hbs`,
   every locale). Test: service spec, e2e resend; a checkout order sends no email with the setting off.
+  Template, seed, sender and resend route (with its GraphQL twin) in PR #12257
+  (2ba02e30f1). Still open: the send on `order.confirmed` and the opt-out flags,
+  which need the Sales-app order source, the setting of T2 and the column of T5;
+  the channel variant and the attached PDF (T47).
 - [ ] **T14**. Quotation service (`quotation/order-quotation.service.ts`): create (blank, deal, copy, template), number
   from `SALES_DOCUMENTS` (fallback core sequence key `QUOTATION`), pure `quotation-snapshot.ts` (snapshot and
   fingerprint), send (revision via `ORDER_INVOICING`, supersede, the `shared_entity` link created or renewed), revise,

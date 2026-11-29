@@ -67,19 +67,24 @@
   legacy writing tools used when `preview: true` is passed or `ai.mcp.previewByDefault` is on). Files:
   `mcp/tools/tool-metadata.ts`, `mcp/tools/tool-conventions.ts`. Test: `mcp/tools/tool-conventions.spec.ts`: every new writing tool answers a preview by default; an existing writing tool called without `preview` commits
   as today with the setting off and with the feature off; the assisted mark appears on existing tools only with the
-  feature on.
+  feature on. (Conventions, metadata and the opt-in wrapper: PR #12233; still
+  open: applying the wrapper to the existing writing tools, about 200 inputs, in
+  its own change)
 - [ ] **T50**. Route check against the OpenAPI document; a new tool failing it fails the build, an existing one is
   reported only; the availability it writes to `TOOLS_REGISTRY` hides an existing failing tool from agents only where the
   tenant setting `ai.mcp.hideFailingTools` is on (off by default); CI step. Files:
   `tools/scripts/mcp-tool-route-check.mjs`, `mcp/config/tools-registry.ts`, `.github/workflows/static-checks.yml`. Test:
   `tools/scripts/mcp-tool-route-check.test.mjs`: a seeded dangling new tool fails the check; an existing failing tool is
   reported, still listed to an MCP client and, with the setting off, still offered to agents; with the setting on it is
-  not offered to agents.
-- [ ] **T51**. Group switches generalized from `mcp/tools/collaboration/scopes.ts` to every group
+  not offered to agents. (Script and cases: PR #12233; still open: the two
+  `static-checks.yml` steps, which this server may not add; no OpenAPI document
+  is committed, so the check reads the controllers unless `--openapi` is given)
+- [x] **T51**. Group switches generalized from
+  `mcp/tools/collaboration/scopes.ts` to every group
   (`GAUZY_MCP_TOOLS_<GROUP>`, existing groups on as today), scopes `<group>:read|write`, applied at tool registration.
   Files: `mcp/tools/tool-groups.ts`, `mcp/tools/collaboration/scopes.ts`, `mcp/tools/register-all-tools.ts`. Test:
   `mcp/tools/tool-groups.spec.ts`: existing sessions keep every tool; collaboration groups still
-  default off.
+  default off. (PR #12233, 226da365fa)
 
 ## Phase 2 — Services, endpoints, events
 

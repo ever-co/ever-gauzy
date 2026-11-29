@@ -374,6 +374,26 @@ describe('TaskTemplateService.instantiate', () => {
 		});
 	});
 
+	it('sends only the issue type of the template, and keeps the one taskInput adds to a task without one', async () => {
+		const { service, taskInputs } = serviceFor(
+			template([
+				templateTask('design', { issueTypeId: 'issue-type-1', sortOrder: 1 }),
+				templateTask('build', { sortOrder: 2 })
+			])
+		);
+		const callerType = {
+			taskTypeId: 'issue-type-2',
+			taskType: { id: 'issue-type-2', name: 'Bug' }
+		} as Partial<ITaskCreateInput>;
+
+		await service.instantiate(TEMPLATE, PROJECT, '2026-12-01', { taskInput: () => callerType });
+
+		const [design, build] = taskInputs();
+		expect(design).toMatchObject({ taskTypeId: 'issue-type-1' });
+		expect(design).not.toHaveProperty('taskType');
+		expect(build).toMatchObject(callerType);
+	});
+
 	it('keeps the parent and the project the plan gives over the ones taskInput adds, a root task included', async () => {
 		const { service, taskInputs } = serviceFor(
 			template([

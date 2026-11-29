@@ -647,6 +647,11 @@ export type {
 	IOutboundEmailScope,
 	OutboundEmailAddress
 } from './lib/email-send/email-send.service';
+// The sender of a default template a plugin's feature sends (the order confirmation), and the seeding of that template
+// on an installation set up before it existed, from the plugin's own migration.
+export { EmailService } from './lib/email-send/email.service';
+export type { IOrderConfirmationEmail, IOrderConfirmationEmailLine } from './lib/email-send/email.service';
+export { EmailTemplateUtils } from './lib/email-template/utils';
 export { EmailTransportRegistry, getEmailTransportRegistry } from './lib/email-send/email-transport.registry';
 export type {
 	IEmailTransportRequest,

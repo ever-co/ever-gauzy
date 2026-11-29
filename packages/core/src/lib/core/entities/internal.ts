@@ -224,6 +224,7 @@ export * from '../../webhook/webhook-delivery.entity';
 export * from '../../webhook/webhook-subscription.entity';
 export * from '../../measurement/unit-category.entity';
 export * from '../../measurement/unit.entity';
+export * from '../../measurement/unit-conversion.entity';
 export * from '../../payment-term/payment-term.entity';
 export * from '../../payment-term/payment-term-line.entity';
 export * from '../../address/address.entity';
