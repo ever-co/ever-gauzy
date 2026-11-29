@@ -66,16 +66,7 @@ async function ensureFeatureRow(queryRunner: QueryRunner, sql: SeedStatements): 
 	if (existing) {
 		return existing;
 	}
-	try {
-		await insertFeatureRow(queryRunner, sql);
-	} catch (error) {
-		// The API and the worker start together: the other one may have written the row since the probe.
-		const writtenMeanwhile = await findFeatureId(queryRunner, sql);
-		if (!writtenMeanwhile) {
-			throw error;
-		}
-		return writtenMeanwhile;
-	}
+	await insertFeatureRow(queryRunner, sql);
 	return findFeatureId(queryRunner, sql);
 }
 

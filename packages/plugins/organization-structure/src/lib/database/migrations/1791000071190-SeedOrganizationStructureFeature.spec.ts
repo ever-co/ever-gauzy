@@ -239,20 +239,16 @@ describe('SeedOrganizationStructureFeature1791000071190', () => {
 			expect(tenants.sql).toContain('"fo"."organizationId" IS NULL AND "fo"."deletedAt" IS NULL');
 		});
 
-		it('takes a row another process wrote meanwhile as written, and raises any other failure', async () => {
-			const raced = recordingRunner('postgres', {
+		it('rejects with the error of a failed insert and sends nothing after it into the aborted transaction', async () => {
+			const { queryRunner, statements } = recordingRunner('postgres', {
 				found: [false, true],
-				tenantIds: [],
-				insertError: 'duplicate key'
-			});
-			const failing = recordingRunner('postgres', {
-				found: [false, false],
-				tenantIds: [],
-				insertError: 'disk full'
+				tenantIds: ['acme'],
+				insertError: 'duplicate key value violates unique constraint'
 			});
 
-			await expect(migration().up(raced.queryRunner)).resolves.toBeUndefined();
-			await expect(migration().up(failing.queryRunner)).rejects.toThrow('disk full');
+			await expect(migration().up(queryRunner)).rejects.toThrow('duplicate key value violates unique constraint');
+
+			expect(statements[statements.length - 1].sql).toMatch(/^INSERT INTO "feature" /);
 		});
 	});
 
