@@ -448,18 +448,24 @@ describe('SharedEntityService — public links', () => {
 		);
 	});
 
-	it('answers a code check that fails as a token that was never issued, without its error text', async () => {
-		const acceptsCode = jest.fn().mockRejectedValue(new Error('code store offline at 10.0.0.7'));
-		const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-		const { service, views } = linkService([legacyLink({ requireCode: true })], { acceptsCode });
+	it.each(['code store offline at 10.0.0.7', 'Rejected code 424242'])(
+		'answers a code check that fails (%s) as a token that was never issued, and logs neither its text nor the code',
+		async (failure) => {
+			const acceptsCode = jest.fn().mockRejectedValue(new Error(failure));
+			const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+			const { service, views } = linkService([legacyLink({ requireCode: true })], { acceptsCode });
 
-		const refusal = await refusalOf(service, LEGACY_TOKEN, '424242');
+			const refusal = await refusalOf(service, LEGACY_TOKEN, '424242');
 
-		expect(refusal.message).toBe(MISS);
-		expect(views).not.toHaveBeenCalled();
-		expect(warn).toHaveBeenCalledTimes(1);
-		expect(String(warn.mock.calls[0][0])).not.toContain('424242');
-	});
+			expect(refusal.message).toBe(MISS);
+			expect(views).not.toHaveBeenCalled();
+			expect(warn).toHaveBeenCalledTimes(1);
+			const logged = warn.mock.calls[0].map((argument) => String(argument)).join(' ');
+			expect(logged).toContain(LINK);
+			expect(logged).not.toContain('424242');
+			expect(logged).not.toContain(failure);
+		}
+	);
 
 	it('refuses to create a link that asks for a code while nothing can check one', async () => {
 		const { service, rows } = linkService();
