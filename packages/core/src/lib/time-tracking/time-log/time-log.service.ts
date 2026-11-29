@@ -4,9 +4,11 @@ import {
 	ConflictException,
 	ForbiddenException,
 	HttpException,
+	Inject,
 	Logger,
 	NotAcceptableException,
-	NotFoundException
+	NotFoundException,
+	Optional
 } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import {
@@ -142,6 +144,15 @@ import {
 	isBreak
 } from './break-rules';
 import { assertTimeLogUnchangedSince, timeLogExpectedUpdatedAtOf } from './time-log-precondition';
+import {
+	assertWriteAllowed,
+	ITimeLogCreateCheck,
+	ITimeLogDeleteCheck,
+	ITimeLogUpdateCheck,
+	ITimeLogWriteGuard,
+	TIME_LOG_WRITE_GUARD,
+	TimeLogUpdateKind
+} from '../time-tracking.ports';
 
 /** The code of the refusal of manual time over a timer that is still running (409). */
 export const RUNNING_TIMER_OVERLAP = 'RUNNING_TIMER_OVERLAP';
@@ -201,6 +212,18 @@ function splitPartChanges(input: ITimeLogSplitInput): TimeLogSplitPartChanges {
 	return changes;
 }
 
+/**
+ * Manual time as a write guard is asked about it: the fields it records, without the tag ids the body names (a time
+ * entry carries its tags as records).
+ *
+ * @param input - The body of the manual time route.
+ */
+function guardedFieldsOf(input: IManualTimeInput): Partial<ITimeLog> {
+	const fields: Omit<IManualTimeInput, 'tags'> = { ...input };
+	delete (fields as IManualTimeInput).tags;
+	return fields;
+}
+
 @Injectable()
 export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 	private readonly logger = new Logger(TimeLogService.name);
@@ -212,9 +235,41 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 		readonly typeOrmOrganizationProjectRepository: TypeOrmOrganizationProjectRepository,
 		readonly typeOrmOrganizationContactRepository: TypeOrmOrganizationContactRepository,
 		private readonly commandBus: CommandBus,
-		private readonly _managedEmployeeService: ManagedEmployeeService
+		private readonly _managedEmployeeService: ManagedEmployeeService,
+		// Asked before time is added, changed or deleted, when a feature binds it; unbound, nothing is asked.
+		@Optional() @Inject(TIME_LOG_WRITE_GUARD) private readonly writeGuard?: ITimeLogWriteGuard
 	) {
 		super(typeOrmTimeLogRepository, mikroOrmTimeLogRepository);
+	}
+
+	/**
+	 * Refuses time about to be added when the bound guard refuses it (422 with its code).
+	 *
+	 * @param check - The entry, as it will be written.
+	 */
+	private async assertCreateAllowed(check: ITimeLogCreateCheck): Promise<void> {
+		const verdict = await this.writeGuard?.beforeCreate?.(check);
+		assertWriteAllowed(verdict);
+	}
+
+	/**
+	 * Refuses a change of a stored entry when the bound guard refuses it (422 with its code).
+	 *
+	 * @param check - The entry as stored, and the change.
+	 */
+	private async assertUpdateAllowed(check: ITimeLogUpdateCheck): Promise<void> {
+		const verdict = await this.writeGuard?.beforeUpdate?.(check);
+		assertWriteAllowed(verdict);
+	}
+
+	/**
+	 * Refuses the deletion of stored entries when the bound guard refuses it (422 with its code).
+	 *
+	 * @param check - The entries.
+	 */
+	private async assertDeleteAllowed(check: ITimeLogDeleteCheck): Promise<void> {
+		const verdict = await this.writeGuard?.beforeDelete?.(check);
+		assertWriteAllowed(verdict);
 	}
 
 	/**
@@ -2551,6 +2606,11 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 				organizationId
 			});
 
+			// A feature that rules on time entries may refuse this one, before any overlapped entry is cut
+			const isTrackerUpload = request.uploadedByTracker === true;
+			const guardedEntry = { ...guardedFieldsOf(entry), organizationId, tenantId };
+			await this.assertCreateAllowed({ entry: guardedEntry, uploadedByTracker: isTrackerUpload });
+
 			// Check for conflicts with existing time logs
 			const conflicts = await this.commandBus.execute(
 				new IGetConflictTimeLogCommand({
@@ -2566,7 +2626,6 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 			// A running timer in the range is refused, never cut, including one the range falls over after its last
 			// heartbeat or before its first time slot, which the lookup above misses (#11886). Only a tracker's upload
 			// passes over a tracker's run, left open on the server while it was offline
-			const isTrackerUpload = request.uploadedByTracker === true;
 			this.assertNoRunningTimerIn(
 				conflicts,
 				await this.findRunningTimersStartedBefore(
@@ -2725,6 +2784,13 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 				});
 			}
 
+			// A feature that rules on time entries may refuse the edit, before anything is cut or written
+			await this.assertUpdateAllowed({
+				timeLog,
+				changes: guardedFieldsOf(request),
+				kind: TimeLogUpdateKind.EDIT
+			});
+
 			// Check for conflicts with existing time logs — in the log's own organization, which is the employee's.
 			const conflicts = await this.commandBus.execute(
 				new IGetConflictTimeLogCommand({
@@ -2863,6 +2929,8 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 			const { status, ...body } = refusal;
 			throw new HttpException({ statusCode: status, ...body }, status);
 		}
+		// A feature that rules on time entries may refuse the split, before anything is written
+		await this.assertUpdateAllowed({ timeLog, changes: secondPart, kind: TimeLogUpdateKind.SPLIT, splitAt });
 
 		const reason = (input.reason ?? '').trim();
 		let historyReason: string | null = null;
@@ -2979,6 +3047,8 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 
 		const tagIds = sentTagIds(input.tags) ?? [];
 		const tags = await timeLogTagsOf(manager, tagIds, { tenantId, organizationId: timeLog.organizationId });
+		// A feature that rules on time entries may refuse the change, before the tags are written
+		await this.assertUpdateAllowed({ timeLog, changes: { tags }, kind: TimeLogUpdateKind.TAGS });
 		await replaceTimeLogTags(
 			manager,
 			timeLog.id,
@@ -3068,6 +3138,9 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 				throw new NotAcceptableException('You do not have permission to delete time logs for these employees');
 			}
 		}
+
+		// A feature that rules on time entries may refuse the deletion, before anything is deleted
+		await this.assertDeleteAllowed({ timeLogs });
 
 		// Invoke the command bus to delete the time logs, recording what each one held in its history
 		return await this.commandBus.execute(new TimeLogDeleteCommand(timeLogs, forceDelete, {}));
