@@ -3,3 +3,4 @@
  */
 export * from './lib/inventory-valuation.plugin';
 export * from './lib/inventory-valuation.module';
+export * from './lib/inventory-valuation.features';

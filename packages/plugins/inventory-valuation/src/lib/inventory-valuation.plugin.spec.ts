@@ -2,10 +2,15 @@ import 'reflect-metadata';
 import { GLOBAL_MODULE_METADATA, MODULE_METADATA } from '@nestjs/common/constants';
 import {
 	getEntitiesFromPlugins,
+	getFeaturesFromPlugins,
+	getMigrationsFromPlugins,
+	getPermissionsFromPlugins,
 	getPluginDependencies,
+	getSettingsFromPlugins,
 	getSubscribersFromPlugins,
 	resolvePluginLoadOrder
 } from '@gauzy/plugin';
+import { InventoryValuationFeature } from './inventory-valuation.features';
 import { InventoryValuationModule } from './inventory-valuation.module';
 import { InventoryValuationPlugin } from './inventory-valuation.plugin';
 
@@ -13,6 +18,24 @@ import { InventoryValuationPlugin } from './inventory-valuation.plugin';
 class InventoryPlugin {}
 
 describe('InventoryValuationPlugin', () => {
+	it('contributes FEATURE_INVENTORY_VALUATION, off for every tenant and requiring FEATURE_INVENTORY', () => {
+		expect(getFeaturesFromPlugins([InventoryValuationPlugin])).toEqual([
+			expect.objectContaining({
+				code: 'FEATURE_INVENTORY_VALUATION',
+				name: 'Stock valuation',
+				defaultEnabled: false,
+				dependsOn: ['FEATURE_INVENTORY']
+			})
+		]);
+		expect(InventoryValuationFeature.FEATURE_INVENTORY_VALUATION).toBe('FEATURE_INVENTORY_VALUATION');
+	});
+
+	it('grants nothing and declares no setting or migration, so no role and no organization setting changes', () => {
+		expect(getPermissionsFromPlugins([InventoryValuationPlugin])).toEqual([]);
+		expect(getSettingsFromPlugins([InventoryValuationPlugin])).toEqual([]);
+		expect(getMigrationsFromPlugins([InventoryValuationPlugin])).toEqual([]);
+	});
+
 	it('names the inventory plugin as its prerequisite, by package, without importing it', () => {
 		expect(getPluginDependencies(InventoryValuationPlugin)).toEqual(['@gauzy/plugin-inventory']);
 	});
