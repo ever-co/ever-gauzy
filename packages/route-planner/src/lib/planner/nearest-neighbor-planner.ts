@@ -93,7 +93,8 @@ type Evaluation = { visit: Visit; reason: null } | { visit: null; reason: TripPl
  * `timeBudgetMs`.
  *
  * It holds no time back for the locked stops further down a route: a locked stop that the free stops before it make
- * late is reported as a violation.
+ * late is reported as a violation. A free stop that no route takes is reported with the reason the last route of the
+ * request left it out for, found once that route could take no more stops.
  */
 export class NearestNeighborPlanner implements RoutePlanner {
 	readonly key = NEAREST_NEIGHBOR_PLANNER_KEY;

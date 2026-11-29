@@ -407,6 +407,23 @@ describe('NearestNeighborPlanner', () => {
 		expect(plan.unplaced).toEqual([]);
 	});
 
+	it('reports an unplaced stop with the reason the last route of the request left it out', async () => {
+		const tooSmall = van({ capacity: { weightKg: 10 } });
+		const backTooSoon = van({ id: 'van-2', returnBy: T0 + 100 });
+
+		const plan = await planner.plan(
+			request([tooSmall, backTooSoon], [stop('acme-store', east1, { load: { weightKg: 50 } })]),
+			context()
+		);
+		const reversed = await planner.plan(
+			request([backTooSoon, tooSmall], [stop('acme-store', east1, { load: { weightKg: 50 } })]),
+			context()
+		);
+
+		expect(plan.unplaced).toEqual([{ stopId: 'acme-store', reason: TripPlanReason.ROUTE_HOURS }]);
+		expect(reversed.unplaced).toEqual([{ stopId: 'acme-store', reason: TripPlanReason.CAPACITY }]);
+	});
+
 	it('refuses a request that lists a stop twice or a window that closes before it opens', async () => {
 		await expect(planner.plan(request([van()], [stop('a', east1), stop('a', east2)]), context())).rejects.toThrow(
 			RangeError

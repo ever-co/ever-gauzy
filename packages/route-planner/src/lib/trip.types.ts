@@ -136,6 +136,10 @@ export interface PlannedRoute {
 
 export interface UnplacedStop {
 	stopId: string;
+	/**
+	 * One reason, even when several routes left the stop out: the built-in planner gives the one the last route of the
+	 * request found once it could take no more stops.
+	 */
 	reason: TripPlanReason;
 }
 
