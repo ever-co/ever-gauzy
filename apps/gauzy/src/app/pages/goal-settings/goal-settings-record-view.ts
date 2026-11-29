@@ -13,8 +13,30 @@ import {
 	KpiOperatorEnum
 } from '@gauzy/contracts';
 import { GoalSettingsService, GoalTemplatesService } from '@gauzy/ui-core/core';
-import { IRecordViewRouteData, IRecordViewScope, IRecordViewSection } from '@gauzy/ui-core/shared';
+import {
+	IRecordViewField,
+	IRecordViewRouteData,
+	IRecordViewScope,
+	IRecordViewSection,
+	IRecordViewStatus
+} from '@gauzy/ui-core/shared';
+import { clampPercent, kpiProgress, progressStatus } from '../goals/goal-rows';
 import { inCreationOrder } from './goal-template-key-results';
+
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+const CREATED: IRecordViewField = {
+	label: 'SM_TABLE.CREATED_AT',
+	key: 'createdAt',
+	type: 'datetime',
+	icon: 'plus-circle-outline'
+};
+
+/** A percentage in the colour its bar has in the grid. */
+function progressValue(progress: number): IRecordViewStatus {
+	const percent = clampPercent(progress);
+	return { text: `${percent}%`, tone: progressStatus(percent) };
+}
 
 /** Mirrors ValueWithUnitComponent: the value followed by the KPI's unit. */
 export function kpiValueWithUnit(value: number, unit?: string): string | number | undefined {
@@ -49,7 +71,14 @@ export function timeFrameStatusBadge(
 }
 
 /** A KPI, described for `ngx-record-view`. Shared by the goal settings drawer and the KPI's full page. */
-export function buildKpiViewSections(kpi: IKPI, translate: (key: string) => string): IRecordViewSection[] {
+export function buildKpiViewSections(kpi: IKPI, translate: Translate): IRecordViewSection[] {
+	return kpiSections(kpi, translate, [
+		{ label: 'GOALS_PAGE.PROGRESS', type: 'status', value: progressValue(kpiProgress(kpi)) }
+	]);
+}
+
+/** What a KPI and a KPI template have in common, with the rows only one of them has after the values. */
+function kpiSections(kpi: IKPI, translate: Translate, measured: IRecordViewField[] = []): IRecordViewSection[] {
 	return [
 		{
 			fields: [
@@ -58,6 +87,7 @@ export function buildKpiViewSections(kpi: IKPI, translate: (key: string) => stri
 				// value followed by the KPI's unit — so the View reads the same.
 				{ label: 'SM_TABLE.CURRENT_VALUE', value: kpiValueWithUnit(kpi.currentValue, kpi.unit) },
 				{ label: 'SM_TABLE.TARGET_VALUE', value: kpiValueWithUnit(kpi.targetValue, kpi.unit) },
+				...measured,
 				{ label: 'SM_TABLE.LAST_UPDATED', key: 'updatedAt', type: 'date' }
 			]
 		},
@@ -74,7 +104,8 @@ export function buildKpiViewSections(kpi: IKPI, translate: (key: string) => stri
 				},
 				{ label: 'GOALS_PAGE.FORM.LABELS.LEAD', key: 'lead', type: 'person' }
 			]
-		}
+		},
+		{ variant: 'meta', fields: [CREATED] }
 	];
 }
 
@@ -126,12 +157,12 @@ export function buildGoalTemplateViewSections(
 	];
 }
 
-/** A KPI template, described for `ngx-record-view`: a KPI without a lead. */
+/** A KPI template, described for `ngx-record-view`: a KPI without a lead, and without a progress to state. */
 export function buildKpiTemplateViewSections(
 	kpiTemplate: IGoalKPITemplate,
 	translate: (key: string) => string
 ): IRecordViewSection[] {
-	return buildKpiViewSections(kpiTemplate as IKPI, translate);
+	return kpiSections(kpiTemplate as IKPI, translate);
 }
 
 /** A time frame, described for `ngx-record-view` — the grid columns read vertically. */
