@@ -2,11 +2,16 @@ import { NgModule } from '@angular/core';
 import { Routes, RouterModule } from '@angular/router';
 import { GoalSettingsComponent } from './goal-settings.component';
 import { RecordViewRoutePageComponent } from '@gauzy/ui-core/shared';
-import { KPI_RECORD_VIEW, TIME_FRAME_RECORD_VIEW } from './goal-settings-record-view';
+import {
+	GOAL_TEMPLATE_RECORD_VIEW,
+	KPI_RECORD_VIEW,
+	KPI_TEMPLATE_RECORD_VIEW,
+	TIME_FRAME_RECORD_VIEW
+} from './goal-settings-record-view';
 
 const routes: Routes = [
 	{ path: '', component: GoalSettingsComponent },
-	// One KPI / time frame, full width: where the settings drawer's "expand to full width" icon leads.
+	// One KPI / time frame / template, full width: where the settings drawer's "expand to full width" icon leads.
 	{
 		path: 'kpi/:id',
 		component: RecordViewRoutePageComponent,
@@ -18,6 +23,22 @@ const routes: Routes = [
 		data: {
 			selectors: { project: false, team: false, employee: false, date: false },
 			recordView: TIME_FRAME_RECORD_VIEW
+		}
+	},
+	{
+		path: 'template/:id',
+		component: RecordViewRoutePageComponent,
+		data: {
+			selectors: { project: false, team: false, employee: false, date: false },
+			recordView: GOAL_TEMPLATE_RECORD_VIEW
+		}
+	},
+	{
+		path: 'kpi-template/:id',
+		component: RecordViewRoutePageComponent,
+		data: {
+			selectors: { project: false, team: false, employee: false, date: false },
+			recordView: KPI_TEMPLATE_RECORD_VIEW
 		}
 	}
 ];
