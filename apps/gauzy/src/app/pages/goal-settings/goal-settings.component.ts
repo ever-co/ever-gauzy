@@ -107,6 +107,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	/** The General tab's saves, one after the other: two at once would create the settings twice. */
 	private _generalSettingsSave: Promise<void> = Promise.resolve();
 	private _pendingGeneralSettingsSaves = 0;
+	/** The organization whose settings the General tab's form holds. */
+	private _generalSettingsOrganizationId: ID = null;
 
 	constructor(
 		public readonly translateService: TranslateService,
@@ -132,12 +134,17 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			krTypeKPI: [true],
 			krTypeTask: [true]
 		});
+		// Until the settings it is to change are read.
+		this.generalSettingsForm.disable();
 		this._loadTableSettings(null);
 		this._applyTranslationOnSmartTable();
 		this.store.selectedOrganization$.pipe(untilDestroyed(this)).subscribe(async (organization) => {
 			if (organization) {
 				this.organization = organization;
 				this.selectedOrganizationId = organization.id;
+				if (this._generalSettingsOrganizationId !== organization.id) {
+					this.generalSettingsForm.disable();
+				}
 				if (this.selectedTab) {
 					// The selection and the drawer belong to the organization being left.
 					this.clearItem();
@@ -202,10 +209,12 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	/** Saves the General tab as it is now; an organization's first save creates its settings. */
 	saveGeneralSettings(): Promise<void> {
 		const { organization } = this;
-		if (!organization) {
+		// The form still holds the settings of another organization until those of this one are read.
+		if (!organization || organization.id !== this._generalSettingsOrganizationId) {
 			return Promise.resolve();
 		}
 		const settings = this.generalSettingsForm.value;
+		this.generalSettingsForm.markAsPristine();
 		this._pendingGeneralSettingsSaves++;
 		this._generalSettingsSave = this._generalSettingsSave.then(() =>
 			this._saveGeneralSettings(organization, settings)
@@ -239,13 +248,32 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		}
 	}
 
-	/** The objectives, for what the time frames hold; without them these only miss their count and progress. */
-	private async _findGoals(scope: { organizationId: ID; tenantId: ID }): Promise<IGoal[]> {
+	/** The objectives, for what the time frames hold; null when they cannot be read, which is not to have none. */
+	private async _findGoals(scope: { organizationId: ID; tenantId: ID }): Promise<IGoal[] | null> {
 		try {
 			return (await this.goalService.getAllGoals([], scope)).items;
 		} catch {
-			return [];
+			return null;
 		}
+	}
+
+	/**
+	 * Fills the General tab's form, unless that would undo what the user is changing in it: a change not saved yet is
+	 * kept, and the settings are read again after the last save.
+	 */
+	private _showGeneralSettings(organizationId: ID, settings: IGoalGeneralSetting | undefined): void {
+		const form = this.generalSettingsForm;
+		if (
+			this._generalSettingsOrganizationId === organizationId &&
+			(form.dirty || this._pendingGeneralSettingsSaves > 0)
+		) {
+			return;
+		}
+		this.goalGeneralSettings = settings;
+		form.patchValue({ ...DEFAULT_GENERAL_SETTINGS, ...settings });
+		form.markAsPristine();
+		this._generalSettingsOrganizationId = organizationId;
+		form.enable();
 	}
 
 	private async _findGeneralSettings(organization: IOrganization): Promise<IGoalGeneralSetting | undefined> {
@@ -409,8 +437,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			} else {
 				const generalSettings = await this._findGeneralSettings(this.organization);
 				if (!isStale()) {
-					this.goalGeneralSettings = generalSettings;
-					this.generalSettingsForm.patchValue({ ...DEFAULT_GENERAL_SETTINGS, ...generalSettings });
+					this._showGeneralSettings(organizationId, generalSettings);
 				}
 			}
 			if (isStale()) {
@@ -629,13 +656,15 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		if (!record || !this.hasArchive) {
 			return;
 		}
+		// The record's own tab: another one may be picked while its use is checked.
+		const tab = this.selectedTab;
 		await this._write(async () => {
-			if (!(await this._isFree(record))) {
+			if (!(await this._isFree(record, tab))) {
 				return false;
 			}
-			if (this.selectedTab === 'kpi') {
+			if (tab === 'kpi') {
 				await this.goalSettingService.archiveKPI(record.id);
-			} else if (this.selectedTab === 'template') {
+			} else if (tab === 'template') {
 				await this.goalTemplatesService.archiveGoalTemplate(record.id);
 			} else {
 				await this.goalTemplatesService.archiveGoalKpiTemplate(record.id);
@@ -695,7 +724,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			return;
 		}
 		await this._write(async () => {
-			if (!(await this._isFree(kpiTemplate))) {
+			if (!(await this._isFree(kpiTemplate, 'kpi-template'))) {
 				return false;
 			}
 			await this.goalTemplatesService.deleteGoalKpiTemplate(kpiTemplate.id);
@@ -744,16 +773,16 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	 * Whether no key result measures a KPI or a KPI template: one that does cannot lose it (its screens, and the
 	 * objectives created from its template, read it). Says which when there are any.
 	 */
-	private async _isFree(record: { id?: ID; name: string }): Promise<boolean> {
+	private async _isFree(record: { id?: ID; name: string }, tab: string): Promise<boolean> {
 		const { id: organizationId, tenantId } = this.organization;
 		let users: string[] = [];
 
-		if (this.selectedTab === 'kpi') {
+		if (tab === 'kpi') {
 			const { items } = await this.goalService.getAllGoals(['keyResults'], { organizationId, tenantId });
 			users = items
 				.filter(({ keyResults }) => keyResults?.some(({ kpiId }) => kpiId === record.id))
 				.map(({ name }) => name);
-		} else if (this.selectedTab === 'kpi-template') {
+		} else if (tab === 'kpi-template') {
 			const { items } = await this.goalTemplatesService.getAllKeyResultTemplates(
 				{ organizationId, tenantId, kpiId: record.id },
 				['goal']
@@ -838,6 +867,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				data: selectedItem
 			});
 		}
+		// The one to confirm: another row may be selected by the time it is deleted.
+		const timeFrame = this.selectedTimeFrame;
 		const dialog = this.dialogService.open(AlertModalComponent, {
 			context: {
 				data: {
@@ -852,9 +883,9 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		if (!!response) {
 			if (response === 'yes') {
 				await this._write(async () => {
-					await this.goalSettingService.deleteTimeFrame(this.selectedTimeFrame.id);
+					await this.goalSettingService.deleteTimeFrame(timeFrame.id);
 					this.toastrService.success('TOASTR.MESSAGE.TIME_FRAME_DELETED', {
-						name: this.selectedTimeFrame.name
+													name: timeFrame.name
 					});
 					return true;
 				});
@@ -869,6 +900,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				data: selectedItem
 			});
 		}
+		// The one to confirm: another row may be selected while its use is checked.
+		const kpi = this.selectedKPI;
 		const dialog = this.dialogService.open(AlertModalComponent, {
 			context: {
 				data: {
@@ -883,10 +916,10 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		if (!!response) {
 			if (response === 'yes') {
 				await this._write(async () => {
-					if (!(await this._isFree(this.selectedKPI))) {
+					if (!(await this._isFree(kpi, 'kpi'))) {
 						return false;
 					}
-					await this.goalSettingService.deleteKPI(this.selectedKPI.id);
+					await this.goalSettingService.deleteKPI(kpi.id);
 					this.toastrService.success('TOASTR.MESSAGE.KPI_DELETED');
 					return true;
 				});
@@ -950,14 +983,14 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	}
 
 	/** A time frame as its tab lists it: its objectives, how far along they are, and where a steady pace would be. */
-	private timeFrameMapper(timeFrame: IGoalTimeFrame, goals: IGoal[]) {
+	private timeFrameMapper(timeFrame: IGoalTimeFrame, goals: IGoal[] | null) {
 		const ownGoals = goalsOfTimeFrame(timeFrame, goals);
 		const { count, progress } = summarizeGoals(ownGoals);
 		return {
 			...timeFrame,
 			status: this.statusMapper(timeFrame.status),
 			goals: ownGoals,
-			goalsCount: count,
+			goalsCount: count ?? '—',
 			progressPercent: progress,
 			expectedProgress: progress === 100 ? null : elapsedPercent(timeFrame.startDate, timeFrame.endDate)
 		};

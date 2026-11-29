@@ -1,3 +1,4 @@
+import { UntypedFormControl, UntypedFormGroup } from '@angular/forms';
 import { of } from 'rxjs';
 import { GoalSettingsComponent } from './goal-settings.component';
 
@@ -10,7 +11,8 @@ describe('GoalSettingsComponent', () => {
 			organization: ORGANIZATION,
 			selectedTab,
 			showArchived: false,
-			generalSettingsForm: { value: { maxObjectives: 5 } },
+			generalSettingsForm: new UntypedFormGroup({ maxObjectives: new UntypedFormControl(5) }),
+			_generalSettingsOrganizationId: ORGANIZATION.id,
 			_generalSettingsSave: Promise.resolve(),
 			_pendingGeneralSettingsSaves: 0,
 			_refresh$: { next: jest.fn() },
@@ -50,7 +52,7 @@ describe('GoalSettingsComponent', () => {
 			});
 
 			const first = component.saveGeneralSettings();
-			component.generalSettingsForm = { value: { maxObjectives: 8 } };
+			component.generalSettingsForm.setValue({ maxObjectives: 8 });
 			await Promise.all([first, component.saveGeneralSettings()]);
 
 			expect(component.goalSettingService.createGeneralSettings.mock.calls).toEqual([
@@ -61,6 +63,48 @@ describe('GoalSettingsComponent', () => {
 			]);
 			// Read back once, after the last save: an earlier read would put the first value back in the form.
 			expect(component._loadTableData).toHaveBeenCalledTimes(1);
+		});
+
+		it('saves nothing to an organization whose settings are not the ones in the form', async () => {
+			const component = build('general', { organization: { id: 'org-2', tenantId: 'tenant-1' } });
+
+			await component.saveGeneralSettings();
+			expect(component.goalSettingService.createGeneralSettings).not.toHaveBeenCalled();
+
+			component.generalSettingsForm.disable();
+			component._showGeneralSettings('org-2', { maxObjectives: 7 });
+			expect(component.generalSettingsForm.enabled).toBe(true);
+			await component.saveGeneralSettings();
+			expect(component.goalSettingService.createGeneralSettings).toHaveBeenCalledWith({
+				maxObjectives: 7,
+				organizationId: 'org-2',
+				tenantId: 'tenant-1'
+			});
+		});
+
+		it('keeps a change not saved yet when the settings are read again', async () => {
+			const component = build('general');
+			const { generalSettingsForm: form } = component;
+
+			form.setValue({ maxObjectives: 10 });
+			form.markAsDirty();
+			component._showGeneralSettings('org-1', { maxObjectives: 5 });
+			expect(form.value.maxObjectives).toBe(10);
+
+			const save = component.saveGeneralSettings();
+			component._showGeneralSettings('org-1', { maxObjectives: 5 });
+			expect(form.value.maxObjectives).toBe(10);
+
+			await save;
+			component._showGeneralSettings('org-1', { maxObjectives: 10 });
+			expect(component.goalGeneralSettings).toEqual({ maxObjectives: 10 });
+		});
+
+		it('replaces what is in the form when the organization changes', () => {
+			const component = build('general');
+			component.generalSettingsForm.markAsDirty();
+			component._showGeneralSettings('org-2', { maxObjectives: 7 });
+			expect(component.generalSettingsForm.value.maxObjectives).toBe(7);
 		});
 
 		it('reports a refused save, and saves the next change', async () => {
@@ -95,6 +139,32 @@ describe('GoalSettingsComponent', () => {
 			expect(component._reload).not.toHaveBeenCalled();
 		});
 
+		it('is the one archived, whatever tab is picked while its use is checked', async () => {
+			const component = build('kpi');
+			component.goalService.getAllGoals.mockImplementation(async () => {
+				component.selectedTab = 'template';
+				return { items: [] };
+			});
+			component.goalTemplatesService.archiveGoalTemplate = jest.fn();
+
+			await component.archive(kpi);
+
+			expect(component.goalSettingService.archiveKPI).toHaveBeenCalledWith('kpi-1');
+			expect(component.goalTemplatesService.archiveGoalTemplate).not.toHaveBeenCalled();
+		});
+
+		it('is the one deleted, whatever row is selected while its use is checked', async () => {
+			const component = build('kpi', { selectedKPI: kpi });
+			component.goalService.getAllGoals.mockImplementation(async () => {
+				component.selectedKPI = { id: 'kpi-2', name: 'Another' };
+				return { items: [] };
+			});
+
+			await component.deleteKPI();
+
+			expect(component.goalSettingService.deleteKPI.mock.calls).toEqual([['kpi-1']]);
+		});
+
 		it('is archived once none measures it', async () => {
 			const component = build('kpi');
 			await component.archive(kpi);
@@ -120,6 +190,15 @@ describe('GoalSettingsComponent', () => {
 			name: 'Speed',
 			users: 'Template, KR of an archived template'
 		});
+	});
+
+	it('tells objectives that could not be read from none', async () => {
+		const component = build('timeframe', { statusMapper: () => null });
+		expect(component.timeFrameMapper({ name: 'Q4' }, null)).toMatchObject({ goalsCount: '—', progressPercent: null });
+		expect(component.timeFrameMapper({ name: 'Q4' }, [])).toMatchObject({ goalsCount: 0, progressPercent: null });
+
+		component.goalService.getAllGoals.mockRejectedValue(new Error('no'));
+		expect(await component._findGoals({})).toBeNull();
 	});
 
 	it('reports a refused delete and leaves the list as it is', async () => {

@@ -26,9 +26,9 @@ import { clampPercent, elapsedPercent, kpiProgress, progressStatus, summarizeGoa
 import { dueInWords } from '../projects/components/project-view/project-view.utils';
 import { inCreationOrder } from './goal-template-key-results';
 
-/** A time frame with the objectives that are due in it. */
+/** A time frame with the objectives that are due in it, or null when they could not be read. */
 export interface ITimeFrameWithGoals extends IGoalTimeFrame {
-	goals?: IGoal[];
+	goals: IGoal[] | null;
 }
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -182,8 +182,8 @@ export function buildKpiTemplateViewSections(
 }
 
 /** The objectives due in a time frame: they name it. */
-export function goalsOfTimeFrame(timeFrame: IGoalTimeFrame, goals: IGoal[]): IGoal[] {
-	return goals.filter(({ deadline }) => deadline === timeFrame.name);
+export function goalsOfTimeFrame(timeFrame: IGoalTimeFrame, goals: IGoal[] | null): IGoal[] | null {
+	return goals && goals.filter(({ deadline }) => deadline === timeFrame.name);
 }
 
 /** How far off the end of a time frame is. Nothing once its objectives are complete, or if it ended without any. */
@@ -213,7 +213,7 @@ export function buildTimeFrameViewSections(
 	translate: Translate,
 	status?: { text: string; class: string }
 ): IRecordViewSection[] {
-	const goals = timeFrame.goals ?? [];
+	const { goals } = timeFrame;
 	const { count, progress } = summarizeGoals(goals);
 	const expected =
 		progress === null || progress === 100 ? null : elapsedPercent(timeFrame.startDate, timeFrame.endDate);
@@ -228,7 +228,7 @@ export function buildTimeFrameViewSections(
 				// the badge it builds from the raw status, in the current language.
 				{ label: 'SM_TABLE.STATUS', type: 'badge', ...(status ? { value: status } : { key: 'status' }) },
 				...timeFrameDeadline(timeFrame, progress, translate),
-				{ label: 'GOALS_PAGE.FORM.LABELS.OBJECTIVE', value: count },
+				{ label: 'GOALS_PAGE.FORM.LABELS.OBJECTIVE', value: count ?? '—' },
 				{
 					label: 'GOALS_PAGE.PROGRESS',
 					type: 'status',
@@ -239,7 +239,7 @@ export function buildTimeFrameViewSections(
 		},
 		{
 			title: 'GOALS_PAGE.FORM.LABELS.OBJECTIVE',
-			fields: goals.map((goal) => ({
+			fields: (goals ?? []).map((goal) => ({
 				label: goal.name,
 				type: 'status' as const,
 				value: progressValue(goal.progress),
@@ -283,7 +283,7 @@ export const TIME_FRAME_RECORD_VIEW: IRecordViewRouteData<ITimeFrameWithGoals> =
 				.get(GoalService)
 				.getAllGoals([], { organizationId, tenantId })
 				.then((response) => response.items)
-				.catch((): IGoal[] => [])
+				.catch((): null => null)
 		]);
 		const timeFrame = items?.find((item) => item.id === id);
 		return timeFrame ? { ...timeFrame, goals: goalsOfTimeFrame(timeFrame, goals) } : null;

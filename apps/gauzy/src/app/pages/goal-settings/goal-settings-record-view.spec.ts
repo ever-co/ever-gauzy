@@ -16,7 +16,7 @@ const field = (sections: any[], label: string): any => fieldsOf(sections).find((
 
 const DEADLINE = 'GOALS_PAGE.FORM.LABELS.DEADLINE';
 const OBJECTIVES = 'GOALS_PAGE.FORM.LABELS.OBJECTIVE';
-const timeFrame = (from: Date, to: Date, goals: any[] = []): any => ({
+const timeFrame = (from: Date, to: Date, goals: any[] | null = []): any => ({
 	id: 't1',
 	name: 'Q4-2026',
 	startDate: from,
@@ -62,8 +62,16 @@ describe('goal settings record views', () => {
 			value: 'EMPLOYEES_PAGE.VIEW.DUE.OVERDUE_DAYS:3',
 			tone: 'danger'
 		});
+		expect(ended([{ name: 'One', progress: 100 }, { name: 'Two', progress: 99 }])).toMatchObject({ tone: 'danger' });
 		expect(ended([{ name: 'One', progress: 100 }])).toBeUndefined();
 		expect(ended([])).toBeUndefined();
+	});
+
+	it('tells objectives that could not be read from none', () => {
+		const now = new Date();
+		const sections = buildTimeFrameViewSections(timeFrame(now, addDays(now, 1), null), translate);
+		expect(field(sections, OBJECTIVES).value).toBe('—');
+		expect(goalsOfTimeFrame({ name: 'Q4-2026' } as any, null)).toBeNull();
 	});
 
 	it('takes the objectives whose deadline is the time frame', () => {
@@ -80,7 +88,7 @@ describe('goal settings record views', () => {
 			organizationId: 'o',
 			tenantId: 't'
 		});
-		expect(record).toEqual({ id: 't1', name: 'Q4-2026', goals: [] });
+		expect(record).toEqual({ id: 't1', name: 'Q4-2026', goals: null });
 	});
 
 	it('states the progress of a KPI, and none of a KPI template', () => {
