@@ -1,6 +1,7 @@
 import { ITaskTemplateWorkingCalendar } from '@gauzy/contracts';
 import {
 	calendarDayIn,
+	calendarDaysBetween,
 	MAX_CALENDAR_DAYS_SCANNED,
 	MAX_NON_WORKING_DAYS_IN_A_ROW,
 	OfficialHolidayWorkingCalendar,
@@ -180,6 +181,37 @@ describe('WorkingDayLine', () => {
 		await expect(first).rejects.toThrow('The holidays could not be read');
 		await second;
 		expect([0, 1].map((index) => line.dayAt(index))).toEqual(['2026-12-01', '2026-12-02']);
+	});
+
+	it('keeps the days a failed load read forward, and the next load reads only the days it still lacks', async () => {
+		// Every day works; the second request, the first one back from the anchor, fails.
+		const { calendar } = calendarOff(() => false);
+		const nonWorkingDays = jest
+			.fn(calendar.nonWorkingDays)
+			.mockImplementationOnce(calendar.nonWorkingDays)
+			.mockRejectedValueOnce(new Error('The holidays could not be read'));
+		const line = new WorkingDayLine('2026-12-01', { nonWorkingDays });
+
+		const first = line.load([{ start: -1, end: 1 }]);
+		const second = line.load([{ start: -1, end: 2 }]);
+
+		await expect(first).rejects.toThrow('The holidays could not be read');
+		expect([0, 1].map((index) => line.dayAt(index))).toEqual(['2026-12-01', '2026-12-02']);
+		await second;
+		expect([-1, 0, 1, 2].map((index) => line.dayAt(index))).toEqual([
+			'2026-11-30',
+			'2026-12-01',
+			'2026-12-02',
+			'2026-12-03'
+		]);
+		const [forward, failedBack, ...afterFailure] = nonWorkingDays.mock.calls;
+		expect(forward[0]).toBe('2026-12-01');
+		expect(failedBack[1]).toBe('2026-11-30');
+		const readDays = afterFailure.flatMap(([from, to]) => calendarDaysBetween(from, to));
+		expect(readDays).not.toContain('2026-12-01');
+		expect(readDays).not.toContain('2026-12-02');
+		expect(readDays).toContain('2026-11-30');
+		expect(readDays).toContain('2026-12-03');
 	});
 
 	it('refuses an index no loaded span reaches, rather than answering no day', async () => {
