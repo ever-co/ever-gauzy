@@ -291,7 +291,8 @@ describe('the item master migrations (SQLite)', () => {
 			await expect(insertBundle('BUNDLE', true)).rejects.toThrow(/UNIQUE constraint failed/);
 		});
 
-		it('refuses a bundle component whose quantity is not above zero once stored at scale 6', async () => {
+		/** A kit of Acme with the 1 kg espresso as its component variant; returns a writer of its component lines. */
+		async function kitComponents(): Promise<(quantity: unknown) => Promise<unknown>> {
 			await createItemMasterTables();
 			await insertVariant(ESPRESSO_1KG, null);
 			const bundle = nextId('ff');
@@ -299,21 +300,38 @@ describe('the item master migrations (SQLite)', () => {
 				`INSERT INTO "item_bundle" ("id", "tenantId", "organizationId", "productId", "kind", "name", "isActive") VALUES (?, ?, ?, ?, ?, ?, ?)`,
 				[bundle, TENANT, ACME, PRODUCT, 'KIT', 'Starter kit', 1]
 			);
-			const quantityColumn = new ColumnNumericTransformerPipe(6);
-			const insertComponent = (quantity: number) =>
+			return (quantity: unknown) =>
 				dataSource.query(
 					`INSERT INTO "item_bundle_component" ("id", "tenantId", "organizationId", "bundleId", "variantId", "quantity") VALUES (?, ?, ?, ?, ?, ?)`,
-					[nextId('ff'), TENANT, ACME, bundle, ESPRESSO_1KG, quantityColumn.to(quantity)]
+					[nextId('ff'), TENANT, ACME, bundle, ESPRESSO_1KG, quantity]
 				);
+		}
+
+		async function componentQuantities(): Promise<unknown[]> {
+			return dataSource.query(`SELECT "quantity" FROM "item_bundle_component" ORDER BY "quantity"`);
+		}
+
+		it('refuses a bundle component whose quantity is not above zero once stored at scale 6', async () => {
+			const insertRow = await kitComponents();
+			const quantityColumn = new ColumnNumericTransformerPipe(6);
+			const insertComponent = (quantity: number) => insertRow(quantityColumn.to(quantity));
 
 			await expect(insertComponent(0.0000001)).rejects.toThrow(/CHECK constraint failed/);
 			await expect(insertComponent(0)).rejects.toThrow(/CHECK constraint failed/);
 			await expect(insertComponent(-2.5)).rejects.toThrow(/CHECK constraint failed/);
 			await insertComponent(0.000001);
 			await insertComponent(2.5);
-			await expect(
-				dataSource.query(`SELECT "quantity" FROM "item_bundle_component" ORDER BY "quantity"`)
-			).resolves.toEqual([{ quantity: 0.000001 }, { quantity: 2.5 }]);
+			await expect(componentQuantities()).resolves.toEqual([{ quantity: 0.000001 }, { quantity: 2.5 }]);
+		});
+
+		it('refuses a quantity written without the column rounding that rounds to zero at scale 6', async () => {
+			const insertRow = await kitComponents();
+
+			await expect(insertRow(0.0000001)).rejects.toThrow(/CHECK constraint failed/);
+			await expect(insertRow(0.0000004)).rejects.toThrow(/CHECK constraint failed/);
+			await insertRow(0.000001);
+			await insertRow(2.5);
+			await expect(componentQuantities()).resolves.toEqual([{ quantity: 0.000001 }, { quantity: 2.5 }]);
 		});
 
 		it('drops the tables on the way down', async () => {
