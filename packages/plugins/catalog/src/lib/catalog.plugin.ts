@@ -15,6 +15,7 @@ import { BackfillItemBarcodes1791000022130 } from './database/migrations/1791000
 import { EnableCatalogForActiveTenants1791000022140 } from './database/migrations/1791000022140-EnableCatalogForActiveTenants';
 import { SeedItemMasterFeature1791000022150 } from './database/migrations/1791000022150-SeedItemMasterFeature';
 import { CreateItemCompletenessAndTranslationDraftTables1791000022160 } from './database/migrations/1791000022160-CreateItemCompletenessAndTranslationDraftTables';
+import { AddItemMasterForeignKeys1791000022910 } from './database/migrations/1791000022910-AddItemMasterForeignKeys';
 import { resolvers } from './graphql/resolvers';
 import { schemaExtensions } from './graphql/schema-extensions';
 import { ProductChannel } from './product-channel/product-channel.entity';
@@ -106,7 +107,8 @@ import { ItemTranslationDraft } from './item-translation-draft/item-translation-
 		BackfillItemBarcodes1791000022130,
 		EnableCatalogForActiveTenants1791000022140,
 		SeedItemMasterFeature1791000022150,
-		CreateItemCompletenessAndTranslationDraftTables1791000022160
+		CreateItemCompletenessAndTranslationDraftTables1791000022160,
+		AddItemMasterForeignKeys1791000022910
 	],
 	/**
 	 * The permissions this plugin contributes to the platform role model.
