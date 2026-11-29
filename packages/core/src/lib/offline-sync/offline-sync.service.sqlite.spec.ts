@@ -1581,4 +1581,31 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'keeps the time an exception was resolved at when a later attempt carries the same choice out',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			const resolution = holdNextResolution();
+			const attempt = service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+			await resolution.reached;
+			// Meanwhile an attempt that took this one over resolved the exception with the same choice.
+			await dataSource.query(
+				`UPDATE "offline_exception" SET "status" = 'RESOLVED', "resolvedAt" = '2026-11-20 10:00:00.000' WHERE "id" = ?`,
+				[emptied]
+			);
+			resolution.release();
+
+			const resolved = await attempt;
+
+			expect(resolved.status).toBe(OfflineExceptionStatus.RESOLVED);
+			expect(resolved.resolution).toBe('PICK_ELSEWHERE');
+			expect(await dataSource.query(`SELECT "resolvedAt" FROM "offline_exception"`)).toEqual([
+				{ resolvedAt: '2026-11-20 10:00:00.000' }
+			]);
+		}),
+		TIMEOUT
+	);
 });

@@ -56,15 +56,16 @@ export class OfflineExceptionService extends TenantAwareCrudService<OfflineExcep
 	}
 
 	/**
-	 * Marks the exception resolved while it still holds the choice that was carried out.
+	 * Marks the exception resolved while it is open and still holds the choice that was carried out, so an attempt that
+	 * ends after another one resolved it keeps the time it was resolved at.
 	 *
 	 * @param id The exception.
 	 * @param resolution The choice carried out.
-	 * @returns False when the exception holds another choice or none, and nothing was written.
+	 * @returns False when the exception is resolved already or holds another choice or none, and nothing was written.
 	 */
 	async resolveIfChosen(id: ID, resolution: string): Promise<boolean> {
 		return this.updateIfMatched(
-			{ id, resolution },
+			{ id, status: OfflineExceptionStatus.OPEN, resolution },
 			{ status: OfflineExceptionStatus.RESOLVED, resolvedAt: new Date() }
 		);
 	}
