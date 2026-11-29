@@ -66,10 +66,33 @@ function column(dialect: MigrationDialect, name: string, definition: string): st
 	return `${quoteIdentifierFor(dialect, name)} ${definition}`;
 }
 
-function operationColumns(dialect: MigrationDialect): string {
+/**
+ * The byte-for-byte NO PAD collations, MariaDB's name first: MariaDB 11.4.5 also answers to `utf8mb4_0900_bin`, as an
+ * alias of the padding `utf8mb4_bin` (MDEV-36361). An older server gets `utf8mb4_bin`, which is case-sensitive.
+ */
+const BYTE_EXACT_COLLATIONS = ['utf8mb4_nopad_bin', 'utf8mb4_0900_bin'] as const;
+
+/**
+ * MySQL's default collations ignore letter case and trailing spaces, so two client operation ids that differ only there
+ * would be one operation of the tenant. PostgreSQL and SQLite compare text byte for byte already.
+ */
+async function clientOperationIdType(queryRunner: QueryRunner, dialect: MigrationDialect): Promise<string> {
+	if (dialect !== 'mysql') {
+		return `${varchar(dialect, 64)} NOT NULL`;
+	}
+	const rows: Array<{ collationName?: string }> = await queryRunner.query(
+		'SELECT COLLATION_NAME AS collationName FROM information_schema.COLLATIONS WHERE COLLATION_NAME IN (?, ?)',
+		[...BYTE_EXACT_COLLATIONS]
+	);
+	const available = new Set(rows.map((row) => row.collationName));
+	const collation = BYTE_EXACT_COLLATIONS.find((name) => available.has(name)) ?? 'utf8mb4_bin';
+	return `varchar(64) CHARACTER SET utf8mb4 COLLATE ${collation} NOT NULL`;
+}
+
+function operationColumns(dialect: MigrationDialect, clientOperationId: string): string {
 	const nullable = NULLABLE[dialect];
 	return [
-		column(dialect, 'clientOperationId', `${varchar(dialect, 64)} NOT NULL`),
+		column(dialect, 'clientOperationId', clientOperationId),
 		column(dialect, 'kind', `${varchar(dialect, 48)} NOT NULL`),
 		column(dialect, 'ownerType', `${varchar(dialect, 32)} NOT NULL`),
 		column(dialect, 'ownerId', `${UUID[dialect]} NOT NULL`),
@@ -158,8 +181,9 @@ export class AddOfflineSyncTables1791000085920 implements MigrationInterface {
 	public async up(queryRunner: QueryRunner): Promise<void> {
 		await lockMigrations(queryRunner, LOCK_KEY);
 		const dialect = migrationDialect(queryRunner);
+		const clientOperationId = await clientOperationIdType(queryRunner, dialect);
 
-		await createTableIfMissing(queryRunner, OPERATION_TABLE, operationColumns(dialect), [
+		await createTableIfMissing(queryRunner, OPERATION_TABLE, operationColumns(dialect, clientOperationId), [
 			sqliteTenantOrganizationForeignKeys(OPERATION_TABLE)
 		]);
 		await createIndexes(queryRunner, OPERATION_TABLE, OPERATION_INDEXES);

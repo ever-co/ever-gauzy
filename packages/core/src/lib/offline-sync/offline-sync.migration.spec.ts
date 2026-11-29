@@ -1,3 +1,4 @@
+// cspell:ignore nopad
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -142,13 +143,16 @@ describe('offline sync tables migration on SQLite', () => {
 
 describe('offline sync tables migration on PostgreSQL and MySQL', () => {
 	/** A runner that records each statement; every probe answers that the object is there when `present` says so. */
-	const runner = (type: 'postgres' | 'mysql', present: boolean) => {
+	const runner = (type: 'postgres' | 'mysql', present: boolean, collations: string[] = []) => {
 		const queries: string[] = [];
 		const queryRunner = {
 			connection: { options: { type } },
 			isTransactionActive: true,
 			query: async (sql: string) => {
 				queries.push(sql.replace(/\s+/g, ' ').trim());
+				if (sql.includes('information_schema.COLLATIONS')) {
+					return collations.map((collationName) => ({ collationName }));
+				}
 				const isProbe = sql.trim().startsWith('SELECT 1');
 				if (isProbe && present) {
 					return [{ found: 1 }];
@@ -197,6 +201,27 @@ describe('offline sync tables migration on PostgreSQL and MySQL', () => {
 		expect(exceptionTable).toContain('ENGINE=InnoDB');
 		expect(queries).toContain(
 			'CREATE UNIQUE INDEX `UQ_offline_operation_client_operation` ON `offline_operation` (`tenantId`, `clientOperationId`)'
+		);
+	});
+
+	it.each([
+		['MySQL 8.0.17 and later', ['utf8mb4_0900_bin'], 'utf8mb4_0900_bin'],
+		[
+			'MariaDB, which also answers to the MySQL name',
+			['utf8mb4_nopad_bin', 'utf8mb4_0900_bin'],
+			'utf8mb4_nopad_bin'
+		],
+		['an older server', [], 'utf8mb4_bin']
+	])('compares client operation ids byte for byte on %s', async (_server, collations, collation) => {
+		const { queries, queryRunner } = runner('mysql', false, collations);
+
+		await new AddOfflineSyncTables1791000085920().up(queryRunner);
+
+		const operationTable = queries.find((query) =>
+			query.startsWith('CREATE TABLE IF NOT EXISTS `offline_operation`')
+		);
+		expect(operationTable).toContain(
+			`\`clientOperationId\` varchar(64) CHARACTER SET utf8mb4 COLLATE ${collation} NOT NULL`
 		);
 	});
 
