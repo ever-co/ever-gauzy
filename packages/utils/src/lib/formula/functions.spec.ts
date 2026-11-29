@@ -323,6 +323,66 @@ describe('formula functions', () => {
 			expect(run('starts_with("SKU-1", "sku")')).toBe(false);
 			expect(run('ends_with("report.pdf", ".pdf")')).toBe(true);
 		});
+
+		it('len, left and right count characters as Array.from does, a lone surrogate as one', () => {
+			// Pairs of surrogates (the emoji), a lone high and a lone low surrogate, and a high one before a pair.
+			const title = 'a😀b\uD800c\uDC00\uD800😀';
+			const characters = Array.from(title);
+
+			expect(characters).toHaveLength(8);
+			expect(run('len(title)', { title })).toBe('8');
+			expect(run('right("a😀", 1)')).toBe('😀');
+
+			for (let count = 0; count <= characters.length + 1; count += 1) {
+				const last = characters.slice(Math.max(0, characters.length - count));
+
+				expect(run(`left(title, ${count})`, { title })).toBe(characters.slice(0, count).join(''));
+				expect(run(`right(title, ${count})`, { title })).toBe(last.join(''));
+			}
+		});
+
+		it('upper and lower stop at a change of case that makes the text longer than the limit', () => {
+			expect(failureOf('upper(title)', { title: 'ß'.repeat(40_000) })).toEqual({
+				code: FormulaErrorCode.TEXT_TOO_LONG,
+				message: 'A text has at most 65536 characters.',
+				position: { start: 0, end: 12 }
+			});
+			expect(failureOf('lower(title)', { title: 'İ'.repeat(40_000) }).code).toBe(FormulaErrorCode.TEXT_TOO_LONG);
+			expect(run('upper(title)', { title: 'ß'.repeat(30_000) })).toBe('SS'.repeat(30_000));
+		});
+
+		it('take a step for every thousand characters they read or write', () => {
+			const title = 'x'.repeat(30_000);
+			// The nodes of the call, and a step per thousand characters: read, or read and written for a new text.
+			const costs: Array<[string, number]> = [
+				['len(title)', 2 + 30],
+				['left(title, 1)', 3 + 30],
+				['right(title, 1)', 3 + 30],
+				['upper(title)', 2 + 60],
+				['lower(title)', 2 + 60],
+				['trim(title)', 2 + 60],
+				['contains(title, "y")', 3 + 30],
+				['starts_with(title, "y")', 3 + 30],
+				['ends_with(title, "y")', 3 + 30]
+			];
+
+			for (const [source, steps] of costs) {
+				const ast = astOf(source);
+				const within = evaluateFormula(
+					ast,
+					{ title },
+					{ schema, today, budget: createFormulaStepBudget(steps) }
+				);
+				const spent = evaluateFormula(
+					ast,
+					{ title },
+					{ schema, today, budget: createFormulaStepBudget(steps - 1) }
+				);
+
+				expect(within.ok).toBe(true);
+				expect(spent.ok === false && spent.errors[0].code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
+			}
+		});
 	});
 
 	describe('date functions', () => {

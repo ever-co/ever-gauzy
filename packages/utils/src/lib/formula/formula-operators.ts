@@ -1,4 +1,4 @@
-import { FORMULA_MAX_SCALE } from './formula.constants';
+import { FORMULA_MAX_SCALE, FORMULA_MAX_TEXT_LENGTH, FORMULA_TEXT_CHARACTERS_PER_STEP } from './formula.constants';
 import { instantOfMilliseconds } from './calendar';
 import {
 	IDecimal,
@@ -11,6 +11,7 @@ import {
 	subtractDecimals
 } from './decimal';
 import { FormulaErrorCode, IFormulaFault, formulaFault, isFormulaFault } from './formula-error';
+import { IFormulaCallContext } from './formula-function';
 import {
 	FormulaComputed,
 	FormulaValue,
@@ -21,6 +22,7 @@ import {
 	durationValue,
 	fittedDuration,
 	fittedNumber,
+	formulaTextTooLong,
 	formulaValueText,
 	textValue
 } from './formula-value';
@@ -37,6 +39,9 @@ type PresentValue = NonNullable<FormulaValue>;
 
 /** The arithmetic of one operator: the result, or undefined when it does not combine the two kinds. */
 type Arithmetic = (left: PresentValue, right: PresentValue) => FormulaComputed | undefined;
+
+/** Takes steps from the evaluation's budget. */
+type SpendSteps = IFormulaCallContext['spend'];
 
 /** Milliseconds in a second, as a decimal. */
 const MILLISECONDS_PER_SECOND: IDecimal = { units: BigInt(1000), scale: 0 };
@@ -145,18 +150,46 @@ function isSingleValue(value: FormulaValue): boolean {
 }
 
 /**
+ * Text work costs steps as nodes and rows do: one for every {@link FORMULA_TEXT_CHARACTERS_PER_STEP} characters an
+ * operation reads or writes, so a long text cannot make a formula run longer than its budget allows.
+ *
+ * @param spend Takes steps from the budget.
+ * @param characters The characters the operation reads or writes.
+ * @returns The fault once the budget is spent, otherwise null.
+ */
+export function spendTextSteps(spend: SpendSteps, characters: number): IFormulaFault | null {
+	return spend(Math.floor(characters / FORMULA_TEXT_CHARACTERS_PER_STEP));
+}
+
+/**
  * @param left The left value.
  * @param right The right value.
- * @returns The two as one text; an empty side adds nothing, so a missing middle name leaves the rest of a name.
+ * @param spend Takes steps from the budget for the characters joined.
+ * @returns The two as one text; an empty side adds nothing, so a missing middle name leaves the rest of a name. The
+ * fault for a text longer than {@link FORMULA_MAX_TEXT_LENGTH}, found before the text is built, or a spent budget.
  */
-export function concatenateValues(left: FormulaValue, right: FormulaValue): FormulaComputed {
+export function concatenateValues(left: FormulaValue, right: FormulaValue, spend: SpendSteps): FormulaComputed {
 	for (const side of [left, right]) {
 		if (!isSingleValue(side)) {
 			return formulaTypeMismatch(`"&" joins single values, not ${describeFormulaValue(side)}.`);
 		}
 	}
 
-	return textValue(`${formulaValueText(left)}${formulaValueText(right)}`);
+	const leftText = formulaValueText(left);
+	const rightText = formulaValueText(right);
+	const length = leftText.length + rightText.length;
+
+	if (length > FORMULA_MAX_TEXT_LENGTH) {
+		return formulaTextTooLong();
+	}
+
+	const spent = spendTextSteps(spend, length);
+
+	if (spent !== null) {
+		return spent;
+	}
+
+	return textValue(`${leftText}${rightText}`);
 }
 
 /**

@@ -43,6 +43,8 @@ export enum FormulaErrorCode {
 	DIVISION_BY_ZERO = 'DIVISION_BY_ZERO',
 	/** A result with more digits before its decimal point than a formula carries. */
 	NUMBER_OVERFLOW = 'NUMBER_OVERFLOW',
+	/** A text longer than a formula holds: stored in a field, or the result of an operation. */
+	TEXT_TOO_LONG = 'TEXT_TOO_LONG',
 	/** A field whose value is not of the field's type. */
 	INVALID_FIELD_VALUE = 'INVALID_FIELD_VALUE',
 	/** A date that is not a day of the calendar, or falls outside the years 1 to 9999. */

@@ -24,7 +24,7 @@ import {
 import { FormulaArgument, FormulaFunctions, IFormulaCallContext, formulaArityMismatch } from './formula-function';
 import { calculateValues, compareValues, concatenateValues, conditionOf, negateValue } from './formula-operators';
 import { IFormulaRecordType } from './formula-type';
-import { FORMULA_FUNCTIONS, resolveFormulaFunction } from './functions';
+import { resolveFormulaFunction } from './functions';
 import { FormulaComputed, FormulaValue, booleanValue, fittedNumber, textValue } from './formula-value';
 import { readStoredPath } from './stored-values';
 
@@ -45,8 +45,8 @@ export interface IFormulaEvaluationOptions {
 	schema: IFormulaRecordType;
 
 	/**
-	 * Functions a formula may call besides those of the language ({@link FORMULA_FUNCTIONS}), by lower-case name. A
-	 * name of the language keeps its built-in meaning.
+	 * Functions a formula may call besides those of the language (`FORMULA_FUNCTIONS`), by lower-case name. A name of
+	 * the language keeps its built-in meaning.
 	 */
 	functions?: FormulaFunctions;
 
@@ -75,7 +75,8 @@ interface IEvaluationState {
 /** The fault codes that are about a field, and name it. */
 const FIELD_FAULTS: readonly FormulaErrorCode[] = [
 	FormulaErrorCode.UNKNOWN_FIELD,
-	FormulaErrorCode.INVALID_FIELD_VALUE
+	FormulaErrorCode.INVALID_FIELD_VALUE,
+	FormulaErrorCode.TEXT_TOO_LONG
 ];
 
 /**
@@ -293,7 +294,7 @@ function evaluateBinary(node: IFormulaBinaryNode, state: IEvaluationState): Eval
 		case '>=':
 			return placed(compareValues(node.operator, left, right), node.position);
 		case '&':
-			return placed(concatenateValues(left, right), node.position);
+			return placed(concatenateValues(left, right, state.context.spend), node.position);
 		default:
 			return placed(calculateValues(node.operator, left, right), node.position);
 	}
@@ -451,10 +452,12 @@ function todayOf(today: string | undefined): number | null {
 /**
  * Computes a formula over a record's values.
  *
- * Nothing is read but the values given, and nothing is written. Every node and every row of a list takes a step
- * from the budget, so no formula runs longer than its budget allows. An empty field gives an empty value, which
- * leaves the operations that use it empty; a division by zero, a stored value of the wrong kind or a spent budget
- * stops the evaluation with an error at the part of the formula that caused it.
+ * Nothing is read but the values given, and nothing is written. Every node, every row of a list and every
+ * `FORMULA_TEXT_CHARACTERS_PER_STEP` characters of text work take a step from the budget, so no formula runs longer
+ * than its budget allows, and no text it reads or builds is longer than `FORMULA_MAX_TEXT_LENGTH`. An empty field
+ * gives an empty value, which leaves the operations that use it empty; a division by zero, a stored value of the wrong
+ * kind, a text that is too long or a spent budget stops the evaluation with an error at the part of the formula that
+ * caused it.
  *
  * @param ast The formula, as {@link compileFormula} returns it.
  * @param values The record's values, by field key; referenced records and lines as nested objects and arrays.

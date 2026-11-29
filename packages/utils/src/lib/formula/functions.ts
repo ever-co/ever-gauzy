@@ -30,7 +30,7 @@ import {
 	IFormulaEagerFunction,
 	IFormulaFunctionSignature
 } from './formula-function';
-import { conditionOf, divideExactly, formulaTypeMismatch } from './formula-operators';
+import { conditionOf, divideExactly, formulaTypeMismatch, spendTextSteps } from './formula-operators';
 import {
 	FORMULA_SCALAR_KINDS,
 	FormulaType,
@@ -51,6 +51,7 @@ import {
 	durationValue,
 	fittedDuration,
 	fittedNumber,
+	fittedText,
 	textValue
 } from './formula-value';
 
@@ -65,6 +66,9 @@ import {
  *
  * An empty argument makes the result empty, except where a function says otherwise; a list function skips the
  * empty values it holds.
+ *
+ * A text function takes a step from the budget for every `FORMULA_TEXT_CHARACTERS_PER_STEP` characters it reads or
+ * writes, and stops with a `TEXT_TOO_LONG` error rather than return a text longer than `FORMULA_MAX_TEXT_LENGTH`.
  */
 
 /** Kinds a parameter accepts. */
@@ -102,6 +106,9 @@ const ORDINALS: readonly string[] = ['first', 'second', 'third', 'fourth'];
 /** Seconds in an hour and in a minute. */
 const SECONDS_PER_HOUR: IDecimal = decimalFromInteger(3600);
 const SECONDS_PER_MINUTE: IDecimal = decimalFromInteger(60);
+
+/** The first code point a text holds as a pair of surrogates, two UTF-16 code units. */
+const FIRST_SUPPLEMENTARY_CODE_POINT = 0x10000;
 
 /**
  * @param kinds The kinds a parameter accepts.
@@ -502,16 +509,59 @@ function roundingFunction(name: string, rounding: DecimalRounding): IFormulaEage
 }
 
 /**
+ * @param text A text.
+ * @param index The index of a UTF-16 code unit in it, below its length.
+ * @returns How many code units the character starting there takes: two for a pair of surrogates, one otherwise (a lone
+ * surrogate included), as the string iterator and `Array.from` count characters.
+ */
+function characterWidth(text: string, index: number): number {
+	const codePoint = text.codePointAt(index) ?? 0;
+
+	return codePoint >= FIRST_SUPPLEMENTARY_CODE_POINT ? 2 : 1;
+}
+
+/**
+ * @param text A text.
+ * @returns How many characters it holds, a pair of surrogates counting as one, counted without building an array of
+ * them.
+ */
+function characterCount(text: string): number {
+	let count = 0;
+
+	for (let index = 0; index < text.length; index += characterWidth(text, index)) {
+		count += 1;
+	}
+
+	return count;
+}
+
+/**
+ * @param text A text.
+ * @param count A number of characters, zero or more.
+ * @returns The index of the code unit that follows the first `count` characters; the text's length when it holds
+ * fewer.
+ */
+function indexAfterCharacters(text: string, count: number): number {
+	let index = 0;
+
+	for (let taken = 0; taken < count && index < text.length; taken += 1) {
+		index += characterWidth(text, index);
+	}
+
+	return index;
+}
+
+/**
  * @param name `left` or `right`.
- * @param take Takes the characters from the code points of a text.
+ * @param take Takes a number of characters from a text.
  * @returns The function.
  */
-function sliceFunction(name: string, take: (characters: string[], count: number) => string[]): IFormulaEagerFunction {
+function sliceFunction(name: string, take: (text: string, count: number) => string): IFormulaEagerFunction {
 	return plainFunction({
 		name,
 		parameters: [['text'], ['number']],
 		result: FormulaTypes.text,
-		evaluate: ([text, count]) => {
+		evaluate: ([text, count], context) => {
 			const whole = wholeNumber(name, count, 'count');
 
 			if (isFormulaFault(whole)) {
@@ -522,7 +572,14 @@ function sliceFunction(name: string, take: (characters: string[], count: number)
 				return formulaFault(FormulaErrorCode.INVALID_ARGUMENT, `The count of ${name} must be zero or more.`);
 			}
 
-			return textValue(take(Array.from(textOf(text)), whole).join(''));
+			const read = textOf(text);
+			const spent = spendTextSteps(context.spend, read.length);
+
+			if (spent !== null) {
+				return spent;
+			}
+
+			return textValue(take(read, whole));
 		}
 	});
 }
@@ -530,14 +587,30 @@ function sliceFunction(name: string, take: (characters: string[], count: number)
 /**
  * @param name A function of one text.
  * @param transform What it does to the text.
- * @returns The function.
+ * @returns The function. A change of case can make a text longer (`upper("ß")` is `SS`), so the result is measured
+ * against the longest text a formula holds.
  */
 function textFunction(name: string, transform: (text: string) => string): IFormulaEagerFunction {
 	return plainFunction({
 		name,
 		parameters: [['text']],
 		result: FormulaTypes.text,
-		evaluate: ([text]) => textValue(transform(textOf(text)))
+		evaluate: ([text], context) => {
+			const read = textOf(text);
+			const result = fittedText(transform(read));
+
+			if (isFormulaFault(result)) {
+				return result;
+			}
+
+			const spent = spendTextSteps(context.spend, read.length + result.value.length);
+
+			if (spent !== null) {
+				return spent;
+			}
+
+			return result;
+		}
 	});
 }
 
@@ -551,7 +624,17 @@ function textTestFunction(name: string, test: (text: string, part: string) => bo
 		name,
 		parameters: [['text'], ['text']],
 		result: FormulaTypes.boolean,
-		evaluate: ([text, part]) => booleanValue(test(textOf(text), textOf(part)))
+		evaluate: ([text, part], context) => {
+			const searched = textOf(text);
+			const sought = textOf(part);
+			const spent = spendTextSteps(context.spend, searched.length + sought.length);
+
+			if (spent !== null) {
+				return spent;
+			}
+
+			return booleanValue(test(searched, sought));
+		}
 	});
 }
 
@@ -833,15 +916,22 @@ function listContains(list: IFormulaListValue, part: FormulaValue, context: IFor
 /**
  * @param container The text looked in.
  * @param part The text looked for.
- * @returns Whether the text holds the part as it is, or the fault for a value that is not a text.
+ * @param context The call context, whose budget pays for the characters of both texts.
+ * @returns Whether the text holds the part as it is, or the fault for a value that is not a text or a spent budget.
  */
-function textContains(container: FormulaValue, part: FormulaValue): FormulaComputed {
+function textContains(container: FormulaValue, part: FormulaValue, context: IFormulaCallContext): FormulaComputed {
 	if (container === null || container.type !== 'text') {
 		return valueMismatch('contains', 0, 'a text or a list', container);
 	}
 
 	if (part === null || part.type !== 'text') {
 		return valueMismatch('contains', 1, 'a text', part);
+	}
+
+	const spent = spendTextSteps(context.spend, container.value.length + part.value.length);
+
+	if (spent !== null) {
+		return spent;
 	}
 
 	return booleanValue(container.value.includes(part.value));
@@ -886,7 +976,7 @@ const CONTAINS: FormulaFunction = {
 			return listContains(container, part, context);
 		}
 
-		return textContains(container, part);
+		return textContains(container, part, context);
 	}
 };
 
@@ -933,6 +1023,23 @@ const DATE: FormulaFunction = plainFunction({
 		}
 
 		return dateValue(dayNumberOf(parts));
+	}
+});
+
+/** `len(text)`: how many characters the text holds, a pair of surrogates (an emoji, say) counting as one. */
+const LEN: FormulaFunction = plainFunction({
+	name: 'len',
+	parameters: [['text']],
+	result: FormulaTypes.number,
+	evaluate: ([text], context) => {
+		const read = textOf(text);
+		const spent = spendTextSteps(context.spend, read.length);
+
+		if (spent !== null) {
+			return spent;
+		}
+
+		return wholeNumberValue(characterCount(read));
 	}
 });
 
@@ -994,17 +1101,14 @@ const BUILT_IN_FUNCTIONS: readonly FormulaFunction[] = [
 	roundingFunction('round_down', DecimalRounding.FLOOR),
 	extremeFunction('min', -1),
 	extremeFunction('max', 1),
-	plainFunction({
-		name: 'len',
-		parameters: [['text']],
-		result: FormulaTypes.number,
-		evaluate: ([text]) => wholeNumberValue(Array.from(textOf(text)).length)
-	}),
+	LEN,
 	textFunction('lower', (text) => text.toLowerCase()),
 	textFunction('upper', (text) => text.toUpperCase()),
 	textFunction('trim', (text) => text.trim()),
-	sliceFunction('left', (characters, count) => characters.slice(0, count)),
-	sliceFunction('right', (characters, count) => characters.slice(Math.max(0, characters.length - count))),
+	sliceFunction('left', (text, count) => text.slice(0, indexAfterCharacters(text, count))),
+	sliceFunction('right', (text, count) =>
+		text.slice(indexAfterCharacters(text, Math.max(0, characterCount(text) - count)))
+	),
 	CONTAINS,
 	textTestFunction('starts_with', (text, part) => text.startsWith(part)),
 	textTestFunction('ends_with', (text, part) => text.endsWith(part)),

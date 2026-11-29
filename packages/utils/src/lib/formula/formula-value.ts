@@ -1,4 +1,4 @@
-import { FORMULA_MAX_INTEGER_DIGITS, FORMULA_MAX_SCALE } from './formula.constants';
+import { FORMULA_MAX_INTEGER_DIGITS, FORMULA_MAX_SCALE, FORMULA_MAX_TEXT_LENGTH } from './formula.constants';
 import { formatIsoDate } from './calendar';
 import { IDecimal, compareDecimals, formatDecimal, integerDigitCount, roundDecimal } from './decimal';
 import { FormulaErrorCode, IFormulaFault, formulaFault, isFormulaFault } from './formula-error';
@@ -240,6 +240,25 @@ export function fittedDuration(seconds: IDecimal): IFormulaDurationValue | IForm
 	}
 
 	return durationValue(value);
+}
+
+/**
+ * @returns The fault for a text an operation would make longer than {@link FORMULA_MAX_TEXT_LENGTH}.
+ */
+export function formulaTextTooLong(): IFormulaFault {
+	return formulaFault(FormulaErrorCode.TEXT_TOO_LONG, `A text has at most ${FORMULA_MAX_TEXT_LENGTH} characters.`);
+}
+
+/**
+ * @param text A text an operation built.
+ * @returns The text value, or the fault when it is longer than {@link FORMULA_MAX_TEXT_LENGTH}.
+ */
+export function fittedText(text: string): IFormulaTextValue | IFormulaFault {
+	if (text.length > FORMULA_MAX_TEXT_LENGTH) {
+		return formulaTextTooLong();
+	}
+
+	return textValue(text);
 }
 
 /**

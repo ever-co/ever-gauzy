@@ -1,4 +1,9 @@
-import { FORMULA_DIGIT_LIMITS, FORMULA_MAX_INTEGER_DIGITS, FORMULA_MAX_SCALE } from './formula.constants';
+import {
+	FORMULA_DIGIT_LIMITS,
+	FORMULA_MAX_INTEGER_DIGITS,
+	FORMULA_MAX_SCALE,
+	FORMULA_MAX_TEXT_LENGTH
+} from './formula.constants';
 import { dayNumberOfInstant, isInstantInRange, parseIsoDate, parseIsoDateTime } from './calendar';
 import { parseBoundedDecimal } from './decimal';
 import { FormulaErrorCode, IFormulaFault, formulaFault, isFormulaFault } from './formula-error';
@@ -219,6 +224,28 @@ function storedDecimalFault(
 }
 
 /**
+ * @param raw A stored text.
+ * @param type The text type.
+ * @param path The field path, for the fault.
+ * @returns The value, or the fault for a value that is not a text or is longer than {@link FORMULA_MAX_TEXT_LENGTH}.
+ * The length is read before the text is used, so a stored text of any length costs one reading.
+ */
+function storedText(raw: unknown, type: FormulaType, path: string): FormulaComputed {
+	if (typeof raw !== 'string') {
+		return invalidFieldValue(path, type);
+	}
+
+	if (raw.length > FORMULA_MAX_TEXT_LENGTH) {
+		return formulaFault(
+			FormulaErrorCode.TEXT_TOO_LONG,
+			`The field "${path}" holds more than ${FORMULA_MAX_TEXT_LENGTH} characters.`
+		);
+	}
+
+	return textValue(raw);
+}
+
+/**
  * @param raw A stored list.
  * @param element The type of each value.
  * @param path The field path, for the fault.
@@ -269,11 +296,7 @@ function storedValue(raw: unknown, type: FormulaType, path: string, spend: Spend
 		case 'duration':
 			return storedDecimal(raw, type, path);
 		case 'text':
-			if (typeof raw !== 'string') {
-				return invalidFieldValue(path, type);
-			}
-
-			return textValue(raw);
+			return storedText(raw, type, path);
 		case 'boolean':
 			return storedFromReader(readStoredBoolean(raw), booleanValue, path, type);
 		case 'date':

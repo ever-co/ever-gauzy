@@ -1,6 +1,6 @@
-import { FORMULA_DEFAULT_STEP_BUDGET, FORMULA_MAX_LENGTH } from './formula.constants';
+import { FORMULA_DEFAULT_STEP_BUDGET, FORMULA_MAX_LENGTH, FORMULA_MAX_TEXT_LENGTH } from './formula.constants';
 import { FormulaNode } from './formula-ast';
-import { FormulaErrorCode, IFormulaError, formulaFault } from './formula-error';
+import { FormulaErrorCode, FormulaOutcome, IFormulaError, formulaFault } from './formula-error';
 import { FormulaFunction } from './formula-function';
 import { FormulaTypes } from './formula-type';
 import {
@@ -9,7 +9,8 @@ import {
 	booleanValue,
 	formulaValueToPlain,
 	listValue,
-	numberValue
+	numberValue,
+	textValue
 } from './formula-value';
 import { IFormulaEvaluationOptions, createFormulaStepBudget, evaluateFormula } from './evaluator';
 import { parseFormula } from './parser';
@@ -281,6 +282,123 @@ describe('evaluateFormula', () => {
 			expect(run('due & " " & started_at & " " & tracked & " " & done')).toBe(
 				'2026-11-29 2026-11-29T09:00:00.000Z 3600 true'
 			);
+		});
+	});
+
+	describe('long texts', () => {
+		/** A field with a one-letter name, so that a formula within the length limit can read it hundreds of times. */
+		const textSchema = FormulaTypes.record({ n: FormulaTypes.text, notes: FormulaTypes.list(FormulaTypes.text) });
+
+		/**
+		 * @param source A formula over the text fields.
+		 * @param record Their values.
+		 * @param budget The step budget.
+		 * @returns What the evaluation gave.
+		 */
+		function evaluateText(
+			source: string,
+			record: Record<string, unknown>,
+			budget = createFormulaStepBudget()
+		): FormulaOutcome<FormulaValue> {
+			const outcome = compileFormula(source, { schema: textSchema });
+
+			if (outcome.ok === false) {
+				throw new Error(`Expected a formula, got ${JSON.stringify(outcome.errors)}`);
+			}
+
+			return evaluateFormula(outcome.value.ast, record, { schema: textSchema, budget });
+		}
+
+		it('stops a field joined with itself hundreds of times at the text limit, without building the text', () => {
+			const source = `len(${Array.from({ length: 400 }, () => 'n').join('&')})`;
+
+			expect(source.length).toBeLessThanOrEqual(FORMULA_MAX_LENGTH);
+
+			// A field of 100 KB is refused as it is read.
+			const huge = evaluateText(source, { n: 'x'.repeat(100_000) });
+
+			expect(huge.ok === false && huge.errors[0]).toEqual({
+				code: FormulaErrorCode.TEXT_TOO_LONG,
+				message: 'The field "n" holds more than 65536 characters.',
+				position: { start: 4, end: 5 },
+				path: 'n'
+			});
+
+			// A field at the limit is read, and the first join, which would pass it, stops before the text is built.
+			const full = evaluateText(source, { n: 'x'.repeat(FORMULA_MAX_TEXT_LENGTH) });
+
+			expect(full.ok === false && full.errors[0]).toEqual({
+				code: FormulaErrorCode.TEXT_TOO_LONG,
+				message: 'A text has at most 65536 characters.',
+				position: { start: 4, end: 7 }
+			});
+
+			// A field of a thousand characters is joined 64 times; the join of the 66th copy would pass the limit.
+			const budget = createFormulaStepBudget();
+			const short = evaluateText(source, { n: 'x'.repeat(1000) }, budget);
+
+			expect(short.ok === false && short.errors[0]).toEqual({
+				code: FormulaErrorCode.TEXT_TOO_LONG,
+				message: 'A text has at most 65536 characters.',
+				position: { start: 4, end: 135 }
+			});
+			// 400 nodes on the way down, 66 reads, and 2 + 3 + … + 65 steps for the characters of the joins built.
+			expect(budget.used).toBe(2610);
+		});
+
+		it('joins texts up to the limit, and stops at a join one character longer', () => {
+			const almost = 'x'.repeat(FORMULA_MAX_TEXT_LENGTH - 1);
+			const joined = evaluateText('n & "y"', { n: almost });
+
+			expect(joined.ok === true && joined.value).toEqual(textValue(`${almost}y`));
+
+			const counted = evaluateText('len(n & "y")', { n: almost });
+
+			expect(counted.ok === true && formulaValueToPlain(counted.value)).toBe(String(FORMULA_MAX_TEXT_LENGTH));
+
+			const over = evaluateText('n & "yz"', { n: almost });
+
+			expect(over.ok === false && over.errors[0]).toEqual({
+				code: FormulaErrorCode.TEXT_TOO_LONG,
+				message: 'A text has at most 65536 characters.',
+				position: { start: 0, end: 8 }
+			});
+		});
+
+		it('refuses a stored text longer than the limit, naming the field, and reads one at the limit', () => {
+			const over = 'x'.repeat(FORMULA_MAX_TEXT_LENGTH + 1);
+			const field = evaluateText('n', { n: over });
+
+			expect(field.ok === false && field.errors[0]).toEqual({
+				code: FormulaErrorCode.TEXT_TOO_LONG,
+				message: 'The field "n" holds more than 65536 characters.',
+				position: { start: 0, end: 1 },
+				path: 'n'
+			});
+
+			const list = evaluateText('notes', { notes: ['short', over] });
+
+			expect(list.ok === false && list.errors[0]).toEqual({
+				code: FormulaErrorCode.TEXT_TOO_LONG,
+				message: 'The field "notes" holds more than 65536 characters.',
+				position: { start: 0, end: 5 },
+				path: 'notes'
+			});
+
+			const atLimit = evaluateText('n', { n: 'x'.repeat(FORMULA_MAX_TEXT_LENGTH) });
+
+			expect(atLimit.ok).toBe(true);
+		});
+
+		it('takes a step for every thousand characters a join builds', () => {
+			const n = 'x'.repeat(30_000);
+
+			// Three nodes, and sixty steps for the 60,000 characters joined.
+			expect(evaluateText('n & n', { n }, createFormulaStepBudget(63)).ok).toBe(true);
+
+			const spent = evaluateText('n & n', { n }, createFormulaStepBudget(62));
+
+			expect(spent.ok === false && spent.errors[0].code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
 		});
 	});
 

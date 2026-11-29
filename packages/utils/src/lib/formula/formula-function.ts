@@ -41,8 +41,9 @@ export interface IFormulaCallContext {
 	readonly today: number;
 
 	/**
-	 * Takes steps from the evaluation's budget. A function that walks a list spends one step per row, so a list
-	 * cannot make a formula run longer than its budget.
+	 * Takes steps from the evaluation's budget. A function that walks a list spends one step per row, and one that
+	 * reads or writes text one step per `FORMULA_TEXT_CHARACTERS_PER_STEP` characters (`spendTextSteps`), so neither
+	 * a list nor a text can make a formula run longer than its budget.
 	 *
 	 * @param steps The steps to take.
 	 * @returns The fault once the budget is spent, otherwise null.

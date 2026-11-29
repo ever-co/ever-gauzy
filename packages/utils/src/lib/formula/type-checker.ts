@@ -24,7 +24,7 @@ import {
 	formulaFieldType,
 	isFormulaKind
 } from './formula-type';
-import { FORMULA_FUNCTIONS, resolveFormulaFunction } from './functions';
+import { resolveFormulaFunction } from './functions';
 import { parseFormula } from './parser';
 
 /**
@@ -35,8 +35,8 @@ export interface IFormulaCheckContext {
 	schema: IFormulaRecordType;
 
 	/**
-	 * Functions a formula may call besides those of the language ({@link FORMULA_FUNCTIONS}), by lower-case name. A
-	 * name of the language keeps its built-in meaning.
+	 * Functions a formula may call besides those of the language (`FORMULA_FUNCTIONS`), by lower-case name. A name of
+	 * the language keeps its built-in meaning.
 	 */
 	functions?: FormulaFunctionSignatures;
 }
