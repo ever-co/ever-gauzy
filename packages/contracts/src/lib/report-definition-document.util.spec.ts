@@ -185,6 +185,11 @@ describe('validateReportDefinitionDocument', () => {
 		]);
 	});
 
+	it('accepts an empty description of a measure', () => {
+		const measures = [{ key: 'value_sum', aggregate: ReportAggregate.SUM, field: 'value', description: '' }];
+		expect(problemsOf(withMembers({ measures }))).toEqual([]);
+	});
+
 	it('asks an aggregate that reads a field for its field, and lets a count count rows', () => {
 		const measures = [
 			{ key: 'revenue', aggregate: ReportAggregate.SUM },

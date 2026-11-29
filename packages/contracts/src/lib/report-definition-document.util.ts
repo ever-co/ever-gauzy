@@ -279,7 +279,7 @@ class ReportDocumentChecker {
 		this.checkUniqueKey(path, measure['key'], this.measureKeys);
 		this.checkLabels(path, measure['labels']);
 		this.checkEnum(join(path, 'aggregate'), measure['aggregate'], ReportAggregate, true);
-		this.checkOptionalString(join(path, 'description'), measure['description']);
+		this.checkOptionalText(join(path, 'description'), measure['description']);
 		const readsField = FIELD_AGGREGATES.includes(measure['aggregate']);
 		this.checkStringWhen(join(path, 'field'), measure['field'], readsField);
 		const isRatio = measure['aggregate'] === ReportAggregate.RATIO;
@@ -865,6 +865,14 @@ class ReportDocumentChecker {
 			return;
 		}
 		this.checkRequiredString(path, value);
+	}
+
+	/** Free text, which may be empty, unlike a key, a reference or an expression. */
+	private checkOptionalText(path: string, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		this.checkType(path, typeof value === 'string');
 	}
 
 	/** A text that is required when `required` is true, and a text whenever it is given. */
