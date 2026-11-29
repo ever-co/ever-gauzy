@@ -229,7 +229,7 @@ function tableCases(source: string): string[] {
  * @returns The cases of the rule evaluator's suite, each row of a table counting as a case, that the other suite
  * does not replay.
  */
-function unreplayedCases(ruleSource: string, replaySource: string): string[] {
+function casesNotReplayed(ruleSource: string, replaySource: string): string[] {
 	const replayed = new Set([...caseTitles(replaySource), ...tableCases(replaySource)]);
 	const ruleCases = [...caseTitles(ruleSource), ...tableCases(ruleSource)];
 
@@ -242,7 +242,7 @@ describe('the condition evaluator, against the rule evaluator', () => {
 
 		expect(caseTitles(ruleSource).length).toBeGreaterThan(30);
 		expect(tableCases(ruleSource).length).toBeGreaterThanOrEqual(3);
-		expect(unreplayedCases(ruleSource, readFileSync(__filename, 'utf8'))).toEqual([]);
+		expect(casesNotReplayed(ruleSource, readFileSync(__filename, 'utf8'))).toEqual([]);
 	});
 
 	it('reads the rule evaluator suite as an input of the utils tests, so a change there runs this file again', () => {
@@ -279,10 +279,10 @@ describe('the condition evaluator, against the rule evaluator', () => {
 			"])('refuses %s, as the write path does: %s', () => undefined);"
 		].join('\n');
 
-		expect(unreplayedCases(ruleSource, replaySource)).toEqual([
+		expect(casesNotReplayed(ruleSource, replaySource)).toEqual([
 			"refuses %s, as the write path does: %s ['a new shape','a])(b','NEW']"
 		]);
-		expect(unreplayedCases(replaySource, ruleSource)).toEqual([]);
+		expect(casesNotReplayed(replaySource, ruleSource)).toEqual([]);
 	});
 
 	it('knows every operator and value type of the rule contracts, and no other', () => {
