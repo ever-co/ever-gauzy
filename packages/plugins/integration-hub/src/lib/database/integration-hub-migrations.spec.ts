@@ -42,7 +42,10 @@ describe('integration hub migration set', () => {
 		const names = INTEGRATION_HUB_MIGRATIONS.map((migration) => migration.name);
 
 		expect(getMigrationsFromPlugins([IntegrationHubPlugin])).toEqual(INTEGRATION_HUB_MIGRATIONS);
-		expect(names).toEqual(['SeedIntegrationHubFeature1791000034180']);
+		expect(names).toEqual([
+			'SeedIntegrationHubFeature1791000034180',
+			'KeepOwnerDeactivationOffForExistingTenants1791000034190'
+		]);
 	});
 
 	it('numbers every migration inside the range of the plugin', () => {

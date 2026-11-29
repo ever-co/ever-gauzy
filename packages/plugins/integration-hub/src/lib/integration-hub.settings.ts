@@ -5,6 +5,10 @@ import { PluginSettingContribution } from '@gauzy/plugin';
  * The settings this plugin declares, resolved through the platform settings store. Each default keeps today's
  * behaviour: no webhook delivery is removed, no tenant API limit applies, the older gallery address opens the
  * gallery, and the existing integrations' syncs are never paused.
+ *
+ * `stopOnOwnerDeactivation` is on for a tenant created once the plugin is loaded; the plugin's data step stores it off
+ * for every tenant that existed before, so a connection keeps working after the person who made it is deactivated,
+ * as today, until an administrator turns it on.
  */
 export const INTEGRATION_HUB_SETTING_CONTRIBUTIONS: PluginSettingContribution[] = [
 	{

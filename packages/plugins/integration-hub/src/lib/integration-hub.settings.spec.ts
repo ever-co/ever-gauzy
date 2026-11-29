@@ -9,8 +9,13 @@ jest.mock('@gauzy/config', () => ({
 	getConfig: () => ({ plugins: [jest.requireActual('./integration-hub.plugin').IntegrationHubPlugin] })
 }));
 
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DataSource } from 'typeorm';
 import { INTEGRATION_HUB_SETTING_KEYS } from '@gauzy/contracts';
 import { getSettingsFromPlugins } from '@gauzy/plugin';
+import { KeepOwnerDeactivationOffForExistingTenants1791000034190 } from './database/migrations/1791000034190-KeepOwnerDeactivationOffForExistingTenants';
 import { IntegrationHubPlugin } from './integration-hub.plugin';
 import { INTEGRATION_HUB_SETTING_CONTRIBUTIONS } from './integration-hub.settings';
 
@@ -32,6 +37,7 @@ const { MultiORMEnum } = jest.requireActual<OrmUtilities>('@gauzy/core/src/lib/c
 
 const ACME = '3a6c9e20-0000-4000-8000-000000000201';
 const ACME_EU = '3a6c9e20-0000-4000-8000-000000000202';
+const GLOBEX = '3a6c9e20-0000-4000-8000-000000000203';
 const KEYS = Object.values(INTEGRATION_HUB_SETTING_KEYS);
 
 /** A stored row: tenant-wide when it names no organization. */
@@ -138,5 +144,40 @@ describe('integration hub settings', () => {
 		expect(values[INTEGRATION_HUB_SETTING_KEYS.STOP_ON_OWNER_DEACTIVATION]).toBe(false);
 		expect(values[INTEGRATION_HUB_SETTING_KEYS.PAUSE_FAILING_SYNCS]).toBe(true);
 		expect(values[INTEGRATION_HUB_SETTING_KEYS.GALLERY_OPENS_CATALOGUE]).toBe(true);
+	});
+
+	it('stops a connected account on owner deactivation for a tenant made later, and not for one that existed', async () => {
+		jest.spyOn(console, 'log').mockImplementation(() => undefined);
+		const directory = mkdtempSync(join(tmpdir(), 'integration-hub-settings-'));
+		const dataSource = new DataSource({
+			type: 'better-sqlite3',
+			database: join(directory, 'settings.sqlite3'),
+			logging: false
+		});
+		try {
+			await dataSource.initialize();
+			await dataSource.query(`CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL, "deletedAt" datetime)`);
+			await dataSource.query(
+				`CREATE TABLE "tenant_setting" ("id" varchar PRIMARY KEY NOT NULL, "deletedAt" datetime, "tenantId" varchar, "organizationId" varchar, "channelId" varchar, "scope" varchar(16) NOT NULL DEFAULT ('TENANT'), "name" varchar NOT NULL, "value" varchar)`
+			);
+			await dataSource.query(`INSERT INTO "tenant" ("id") VALUES (?)`, [ACME]);
+			const queryRunner = dataSource.createQueryRunner();
+			await new KeepOwnerDeactivationOffForExistingTenants1791000034190().up(queryRunner);
+			await queryRunner.release();
+			const stored: StoredRow[] = await dataSource.query(
+				`SELECT "tenantId", "name", "value" FROM "tenant_setting"`
+			);
+			const key = INTEGRATION_HUB_SETTING_KEYS.STOP_ON_OWNER_DEACTIVATION;
+
+			const store = settingsStore(stored);
+			const existingTenant = await store.resolve([key], { tenantId: ACME });
+			const tenantMadeLater = await store.resolve([key], { tenantId: GLOBEX });
+
+			expect(existingTenant[key].value).toBe(false);
+			expect(tenantMadeLater[key].value).toBe(true);
+		} finally {
+			await dataSource.destroy();
+			rmSync(directory, { recursive: true, force: true });
+		}
 	});
 });
