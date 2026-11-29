@@ -9,7 +9,7 @@ import {
 	SchedulerRunStart
 } from '../interfaces/scheduler-run-recorder.interface';
 import { ResolvedSchedulerModuleOptions } from '../interfaces/scheduler-module-options.interface';
-import { SchedulerJobRunnerService } from './scheduler-job-runner.service';
+import { JOB_GATE_DECISION_TIMEOUT_MS, SchedulerJobRunnerService } from './scheduler-job-runner.service';
 import { SchedulerService } from './scheduler.service';
 
 /**
@@ -330,6 +330,66 @@ describe('SchedulerJobRunnerService: the job gate seam', () => {
 			expect.stringContaining('as if no gate were attached'),
 			expect.any(String)
 		);
+	});
+
+	describe('the deadline on the gate', () => {
+		beforeEach(() => {
+			jest.useFakeTimers();
+		});
+
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		it('runs the job as if no gate were attached when the gate never answers', async () => {
+			const runs: number[] = [];
+			const recorded = ledger();
+			const runner = new SchedulerJobRunnerService(moduleOptions, queueService);
+
+			runner.setRunRecorder(recorded.port);
+			runner.setJobGate({ beforeRun: () => new Promise(() => undefined) });
+
+			const run = runner.execute(invoiceReminders(async () => runs.push(1)));
+			await jest.advanceTimersByTimeAsync(JOB_GATE_DECISION_TIMEOUT_MS - 1);
+
+			expect(runs).toHaveLength(0);
+
+			await jest.advanceTimersByTimeAsync(1);
+			await run;
+
+			expect(runs).toHaveLength(1);
+			expect(recorded.finished.map((outcome) => outcome.status)).toEqual(['SUCCEEDED']);
+			expect(recorded.skipped).toHaveLength(0);
+			expect(loggedErrors).toHaveBeenCalledWith(
+				expect.stringContaining('as if no gate were attached'),
+				expect.stringContaining('did not answer')
+			);
+			expect(jest.getTimerCount()).toBe(0);
+		});
+
+		it('still lets a gate that answers just before the deadline decide', async () => {
+			const runs: number[] = [];
+			const recorded = ledger();
+			const runner = new SchedulerJobRunnerService(moduleOptions, queueService);
+
+			runner.setRunRecorder(recorded.port);
+			runner.setJobGate({
+				beforeRun: () =>
+					new Promise((resolve) => {
+						setTimeout(() => resolve({ paused: true }), JOB_GATE_DECISION_TIMEOUT_MS - 1);
+					})
+			});
+
+			const run = runner.execute(invoiceReminders(async () => runs.push(1)));
+			await jest.advanceTimersByTimeAsync(JOB_GATE_DECISION_TIMEOUT_MS - 1);
+			await run;
+
+			expect(runs).toHaveLength(0);
+			expect(recorded.skipped.map((skip) => skip.cause)).toEqual(['PAUSED']);
+			expect(loggedErrors).not.toHaveBeenCalled();
+			// The deadline's own timer is cleared once the gate has answered.
+			expect(jest.getTimerCount()).toBe(0);
+		});
 	});
 
 	it("keeps a failing gate from replacing the job's own error", async () => {

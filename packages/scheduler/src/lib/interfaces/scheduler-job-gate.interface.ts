@@ -10,8 +10,9 @@ import { SchedulerRunStartTrigger } from './scheduler-run-options.interface';
  * **It is optional and off by default.** With no gate attached every job runs exactly as it did before the seam
  * existed, on the same ticks and with the same records.
  *
- * **A failing gate never stops a run.** A gate that throws or rejects is logged and the run goes on as if no gate
- * were attached: a control store that cannot be read must not stop every pass of a process.
+ * **A failing gate never stops a run.** A gate that throws, rejects or does not answer within five seconds is logged
+ * and the run goes on as if no gate were attached: a control store that cannot be read must not stop every pass of a
+ * process.
  */
 
 /** One run about to start, as the gate is asked about it. */

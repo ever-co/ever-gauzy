@@ -17,6 +17,13 @@ import { SchedulerQueueService } from './scheduler-queue.service';
 /** The reason a paused job's skipped tick is recorded with, as operators read it in the ledger. */
 const PAUSED_REASON = 'paused';
 
+/**
+ * How long a run waits for the job gate's answer before it goes on as if no gate were attached. Long enough for a
+ * control store read, short enough that a read that hangs cannot hold a tick, or the start-up pass that runs its
+ * jobs one after another, for long.
+ */
+export const JOB_GATE_DECISION_TIMEOUT_MS = 5000;
+
 /** What opening an attempt answered. */
 type BeginRunResult =
 	| { outcome: 'recorded'; handle: SchedulerRunHandle }
@@ -148,25 +155,35 @@ export class SchedulerJobRunnerService {
 	/**
 	 * Asks the gate whether the job is paused.
 	 *
-	 * A gate that throws, rejects or answers nothing usable is logged and read as "not paused", the rule the
-	 * ledger follows too: a control store that cannot be read must not stop every pass of the process.
+	 * A gate that throws, rejects, answers nothing usable or does not answer within
+	 * {@link JOB_GATE_DECISION_TIMEOUT_MS} is logged and read as "not paused", the rule the ledger follows too: a
+	 * control store that cannot be read must not stop every pass of the process.
 	 *
 	 * @param gate The attached gate.
 	 * @param job The job about to run.
 	 * @param run What the caller stated about the run.
-	 * @returns True only when the gate answered that the job is paused.
+	 * @returns True only when the gate answered in time that the job is paused.
 	 */
 	private async isPaused(
 		gate: SchedulerJobGate,
 		job: DiscoveredScheduledJob,
 		run: SchedulerRunOptions
 	): Promise<boolean> {
+		const deadline = new AbortController();
+
 		try {
-			const decision = await gate.beforeRun({
-				jobId: job.id,
-				trigger: startTriggerOf(run),
-				...requesterOf(run)
-			});
+			const decision = await Promise.race([
+				gate.beforeRun({
+					jobId: job.id,
+					trigger: startTriggerOf(run),
+					...requesterOf(run)
+				}),
+				rejectAfter(
+					JOB_GATE_DECISION_TIMEOUT_MS,
+					`The job gate did not answer within ${JOB_GATE_DECISION_TIMEOUT_MS}ms.`,
+					deadline.signal
+				)
+			]);
 
 			return decision.paused === true;
 		} catch (error) {
@@ -176,6 +193,8 @@ export class SchedulerJobRunnerService {
 			);
 
 			return false;
+		} finally {
+			deadline.abort();
 		}
 	}
 
@@ -462,9 +481,13 @@ function sleep(ms: number): Promise<void> {
 }
 
 function timeout(ms: number, jobId: string, signal?: AbortSignal): Promise<never> {
+	return rejectAfter(ms, `Scheduled job "${jobId}" timed out after ${ms}ms.`, signal);
+}
+
+function rejectAfter(ms: number, message: string, signal?: AbortSignal): Promise<never> {
 	return new Promise((_, reject) => {
 		const timer = setTimeout(() => {
-			reject(new Error(`Scheduled job "${jobId}" timed out after ${ms}ms.`));
+			reject(new Error(message));
 		}, ms);
 
 		// If the signal is already aborted, clear immediately
