@@ -100,6 +100,7 @@ export {
 	migrationDialect,
 	MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS,
 	quoteIdentifierFor,
+	sqliteForeignKeys,
 	sqliteTenantOrganizationForeignKeys,
 	tenantOrganizationBaseColumns,
 	tenantOrganizationBaseIndexes,
@@ -219,6 +220,17 @@ export {
 	isSpellingOfRecordType
 } from './lib/comment/parent-access';
 export type { ICommentParent, ICommentParentAccessPolicy } from './lib/comment/parent-access';
+// The poll host contract, for a package whose records carry polls: it declares a provider with
+// `@PollHostAccessPolicy()` implementing the interface, and injects `CORE_POLLS` (`PollModule` is `@Global()`).
+export { PollModule } from './lib/poll/poll.module';
+export { PollService } from './lib/poll/poll.service';
+export { PollHostAccessPolicy } from './lib/poll/poll-host-access.policy';
+export type { IPollHost, IPollHostAccessPolicy, PollHostAction } from './lib/poll/poll-host-access.policy';
+export { PollEvent } from './lib/poll/poll.event';
+export type { IPollEventPoll, PollEventType } from './lib/poll/poll.event';
+// An organization's custom emoji, for a package whose picker or reactions show them (it imports `ReactionModule`).
+export { ReactionModule } from './lib/reaction/reaction.module';
+export { CustomEmojiService } from './lib/reaction/custom-emoji/custom-emoji.service';
 export {
 	OrganizationProjectCreateCommand,
 	OrganizationProjectModule,

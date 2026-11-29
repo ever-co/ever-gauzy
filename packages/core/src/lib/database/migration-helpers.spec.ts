@@ -13,6 +13,7 @@ import {
 	lockMigrations,
 	migrationDialect,
 	quoteIdentifierFor,
+	sqliteForeignKeys,
 	sqliteTenantOrganizationForeignKeys,
 	tenantOrganizationBaseColumns,
 	tenantOrganizationBaseIndexes,
@@ -297,6 +298,22 @@ describe('migration helpers', () => {
 				'ALTER TABLE "purchase_order" ADD CONSTRAINT "FK_purchase_order_tenant" FOREIGN KEY ("tenantId") REFERENCES "tenant"("id") ON DELETE CASCADE ON UPDATE NO ACTION'
 			);
 		});
+
+		it('adds a foreign key with the update rule it states, on MySQL', async () => {
+			const { queryRunner, statements } = recordingRunner('mysql');
+
+			await addForeignKeyIfMissing(queryRunner, 'purchase_order', {
+				name: 'FK_purchase_order_organization',
+				column: 'organizationId',
+				references: 'organization',
+				onDelete: 'CASCADE',
+				onUpdate: 'CASCADE'
+			});
+
+			expect(statements[statements.length - 1]).toBe(
+				'ALTER TABLE `purchase_order` ADD CONSTRAINT `FK_purchase_order_organization` FOREIGN KEY (`organizationId`) REFERENCES `organization`(`id`) ON DELETE CASCADE ON UPDATE CASCADE'
+			);
+		});
 	});
 
 	describe('on SQLite', () => {
@@ -437,6 +454,29 @@ describe('migration helpers', () => {
 			for (const index of tenantOrganizationBaseIndexes('vendor_term')) {
 				expect(await hasIndex(queryRunner, 'vendor_term', index.name)).toBe(true);
 			}
+		});
+
+		it('writes the foreign keys a table names inline, each with its update rule', async () => {
+			const foreignKeys = sqliteForeignKeys([
+				{ name: 'FK_vendor_rate_tenant', column: 'tenantId', references: 'tenant', onDelete: 'CASCADE' },
+				{
+					name: 'FK_vendor_rate_organization',
+					column: 'organizationId',
+					references: 'organization',
+					onDelete: 'CASCADE',
+					onUpdate: 'CASCADE'
+				}
+			]);
+			await queryRunner.query(
+				`CREATE TABLE "vendor_rate" ("id" varchar PRIMARY KEY NOT NULL, "tenantId" varchar, "organizationId" varchar, ${foreignKeys})`
+			);
+
+			const rules: Array<{ table: string; on_update: string; on_delete: string }> = await dataSource.query(
+				`PRAGMA foreign_key_list("vendor_rate")`
+			);
+			const ruleOf = (table: string) => rules.find((rule) => rule.table === table);
+			expect(ruleOf('tenant')).toMatchObject({ on_update: 'NO ACTION', on_delete: 'CASCADE' });
+			expect(ruleOf('organization')).toMatchObject({ on_update: 'CASCADE', on_delete: 'CASCADE' });
 		});
 
 		it('adds no foreign key and reports none, since SQLite declares them in CREATE TABLE only', async () => {
