@@ -112,6 +112,14 @@ export const TOOLS_REGISTRY: ToolRegistry = {
 	chat: ['list_chat_conversations', 'list_chat_messages', 'get_chat_thread', 'search_chat_messages', 'post_chat_message', 'mark_chat_conversation_read'],
 	docs: ['list_pages', 'get_page', 'search_pages', 'create_page', 'update_page_markdown'],
 	inbox: ['list_inbox_items', 'get_inbox_counts', 'set_inbox_item_state'],
+	// The purchasing group: registered only where enabled (GAUZY_MCP_TOOLS_PURCHASING=true).
+	purchasing: [
+		'purchasing_order_status',
+		'purchasing_list_vendor_terms',
+		'purchasing_get_vendor_term',
+		'purchasing_send_order',
+		'purchasing_record_receipt'
+	],
 	test: ['test_api_connection', 'get_server_info', 'test_mcp_capabilities']
 };
 

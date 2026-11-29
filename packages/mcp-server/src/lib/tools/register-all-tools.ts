@@ -28,15 +28,20 @@ import { registerWarehouseTools } from './warehouses';
 import { registerPipelineTools } from './pipelines';
 import { registerSkillTools } from './skills';
 import { registerTaxTools, TAX_TOOL_GROUP } from './tax';
+import { registerPurchasingTools } from './purchasing';
 import { registerCollaborationTools } from './collaboration';
 import { collaborationScopesOf } from './collaboration/scopes';
 import {
 	EXISTING_TOOL_GROUPS,
 	ExistingToolGroupKey,
 	McpToolGroup,
+	McpToolGroupAccess,
+	OPT_IN_TOOL_GROUPS,
+	OptInToolGroupKey,
 	registerToolGroup,
 	toolGroupAccess
 } from './tool-groups';
+import { everyGroupGrant, sessionToolGroupGrant, ToolGroupGrant } from './tool-group-grants';
 
 type RegisterGroup = (server: McpServer, sessionId?: string) => void;
 
@@ -72,6 +77,11 @@ const REGISTER_EXISTING_GROUP: Readonly<Record<ExistingToolGroupKey, RegisterGro
 	skills: registerSkillTools
 };
 
+/** The function that registers each group added since, off unless switched on. */
+const REGISTER_OPT_IN_GROUP: Readonly<Record<OptInToolGroupKey, RegisterGroup>> = {
+	purchasing: registerPurchasingTools
+};
+
 /**
  * The groups the tax group is granted among: a session whose scopes name only groups of today does not get it, and
  * the groups of today are granted as before whatever a tax scope says.
@@ -90,6 +100,33 @@ function sessionScopesOf(sessionId: string | undefined): ReadonlySet<string> | u
 }
 
 /**
+ * What a server registers of the groups added since: a server made for one session what that session's scope list
+ * grants (see {@link sessionToolGroupGrant}); the shared server (no session) every group, its transports checking
+ * each request.
+ */
+function addedGroupGrantOf(sessionId: string | undefined): ToolGroupGrant {
+	if (sessionId === undefined) {
+		return everyGroupGrant;
+	}
+	return sessionToolGroupGrant(sessionId);
+}
+
+/** Registers each group the deployment enables, under what `accessOf` allows the session for it. */
+function registerGroups<K extends string>(
+	server: McpServer,
+	groups: ReadonlyArray<McpToolGroup & { key: K }>,
+	registerOf: Readonly<Record<K, RegisterGroup>>,
+	accessOf: (group: McpToolGroup) => McpToolGroupAccess,
+	sessionId: string | undefined
+): void {
+	for (const group of groups) {
+		const access = accessOf(group);
+		const register = (target: McpServer) => registerOf[group.key](target, sessionId);
+		registerToolGroup(server, group, register, access);
+	}
+}
+
+/**
  * Register every MCP tool module on the given server.
  * Shared by production server bootstrap and schema regression tests.
  */
@@ -97,14 +134,14 @@ export function registerAllMcpTools(server: McpServer, sessionId?: string): void
 	// The groups that exist today: each on unless its switch (GAUZY_MCP_TOOLS_<GROUP>) is exactly `false`, and all of
 	// them for a session whose scopes name none of their `<group>:read|write` scopes.
 	const scopes = sessionScopesOf(sessionId);
-	for (const group of EXISTING_TOOL_GROUPS) {
-		const access = toolGroupAccess(group, scopes, EXISTING_TOOL_GROUPS);
-		const register = (target: McpServer) => REGISTER_EXISTING_GROUP[group.key](target, sessionId);
-		registerToolGroup(server, group, register, access);
-	}
+	const existingAccessOf = (group: McpToolGroup) => toolGroupAccess(group, scopes, EXISTING_TOOL_GROUPS);
+	registerGroups(server, EXISTING_TOOL_GROUPS, REGISTER_EXISTING_GROUP, existingAccessOf, sessionId);
 	// The collaboration groups (chat, docs, inbox): each enabled per deployment, each under the session's scopes.
 	registerCollaborationTools(server, sessionId);
 	// The tax group: off unless its switch (GAUZY_MCP_TOOLS_TAX) is exactly `true`.
 	const taxAccess = toolGroupAccess(TAX_TOOL_GROUP, scopes, GROUPS_GRANTED_WITH_TAX);
 	registerToolGroup(server, TAX_TOOL_GROUP, registerTaxTools, taxAccess);
+	// The groups added since: each registered only once its switch is exactly `true`, for a session as its configured
+	// scope list grants them (a list naming none of their scopes, none). The groups of today are granted as before.
+	registerGroups(server, OPT_IN_TOOL_GROUPS, REGISTER_OPT_IN_GROUP, addedGroupGrantOf(sessionId), sessionId);
 }

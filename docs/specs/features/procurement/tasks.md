@@ -233,9 +233,15 @@
 
 ## Phase 4 — MCP, SDKs, integrations, docs
 
-- [ ] **T45**. MCP tools file `packages/mcp-server/src/lib/tools/purchasing.ts` over the existing routes
+- [x] **T45**. MCP tools file `packages/mcp-server/src/lib/tools/purchasing.ts`
+  over the existing routes
   (`purchasing_order_status`, `purchasing_send_order`, `purchasing_record_receipt` and vendor term reads), registered
   in `register-all-tools.ts`. Test: input-schema spec and preview specs.
+  Done in PR #12277 (487b15c5a4). The vendor term reads are
+  purchasing_list_vendor_terms and purchasing_get_vendor_term;
+  purchasing_order_status also takes an order number; the receipt tool takes one
+  order per call; the group is off until GAUZY_MCP_TOOLS_PURCHASING=true.
+  Sending records the order as sent and emails nobody until T30.
 - [ ] **T46**. Chat entry: requisition drafting from text (`/purchase-requisitions/draft-from-text`) and the chat
   record action registration. Files: `pur/requisition/requisition-draft.service.ts`,
   `pur/requisition/purchasing-chat-actions.ts`. Test: draft spec (no write before confirmation).
