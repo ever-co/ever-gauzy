@@ -27,7 +27,7 @@ import { ManagedEmployeeService } from '../employee/managed-employee.service';
 import { TypeOrmEmployeeRepository } from '../employee/repository/type-orm-employee.repository';
 import { mockRequestContext } from './testing/recording-query-builder';
 import { at, SPAN_EMPLOYEE_ID, SPAN_ORGANIZATION_ID, SPAN_TENANT_ID, TimeSpanStore } from './testing/time-span-store';
-import { TimeLogCreateCommand } from './time-log/commands';
+import { IGetConflictTimeLogCommand, TimeLogCreateCommand } from './time-log/commands';
 import { TypeOrmTimeLogRepository } from './time-log/repository/type-orm-time-log.repository';
 import { TimeLogService } from './time-log/time-log.service';
 import * as references from './time-log/time-log-references';
@@ -183,6 +183,35 @@ describe('time-tracking write guards', () => {
 				stoppedAt: at(to)
 			}) as IManualTimeInput;
 
+		/** The commands run so far but the conflict lookup, which only reads. */
+		const writesRun = () =>
+			store.execute.mock.calls
+				.map(([command]) => command)
+				.filter((command) => !(command instanceof IGetConflictTimeLogCommand));
+
+		it("answers the platform's own overlap refusal of time added by hand before the guard is asked", async () => {
+			store.addTimeLog('lunch', '10:30', '10:45', { logType: TimeLogType.BREAK });
+			guard.beforeCreate.mockResolvedValue(LOCKED);
+
+			const error = await refusalOf(service.addManualTime(manualTime('10:00', '11:00')));
+
+			expect(error?.getStatus()).toBe(HttpStatus.CONFLICT);
+			expect(error?.getResponse()).toMatchObject({ code: 'BREAK_OVERLAP' });
+			expect(guard.beforeCreate).not.toHaveBeenCalled();
+		});
+
+		it("answers the platform's own overlap refusal of an edit before the guard is asked", async () => {
+			store.addTimeLog('edited', '09:00', '10:00');
+			store.addTimeLog('lunch', '10:30', '10:45', { logType: TimeLogType.BREAK });
+			guard.beforeUpdate.mockResolvedValue(LOCKED);
+
+			const error = await refusalOf(service.updateManualTime('edited', manualTime('10:00', '11:00')));
+
+			expect(error?.getStatus()).toBe(HttpStatus.CONFLICT);
+			expect(error?.getResponse()).toMatchObject({ code: 'BREAK_OVERLAP' });
+			expect(guard.beforeUpdate).not.toHaveBeenCalled();
+		});
+
 		it('refuses time added by hand before any overlapped entry is cut or anything is written', async () => {
 			store.addTimeLog('tracked', '10:30', '12:00');
 			const before = store.shapes();
@@ -192,7 +221,7 @@ describe('time-tracking write guards', () => {
 
 			expectLockedRefusal(error);
 			expect(store.shapes()).toEqual(before);
-			expect(store.execute).not.toHaveBeenCalled();
+			expect(writesRun()).toEqual([]);
 			const [check] = guard.beforeCreate.mock.calls[0];
 			expect(check.uploadedByTracker).toBe(false);
 			expect(check.entry).toMatchObject({
@@ -266,7 +295,7 @@ describe('time-tracking write guards', () => {
 
 			expectLockedRefusal(error);
 			expect(store.shapes()).toEqual(before);
-			expect(store.execute).not.toHaveBeenCalled();
+			expect(writesRun()).toEqual([]);
 			const [check] = guard.beforeUpdate.mock.calls[0];
 			expect(check.kind).toBe(TimeLogUpdateKind.EDIT);
 			expect(check.timeLog.id).toBe('edited');

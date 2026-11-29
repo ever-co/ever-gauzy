@@ -2616,10 +2616,6 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 				written.isBillable = false;
 			}
 
-			// A feature that rules on time entries may refuse it as it is written, before any overlapped entry is cut
-			const isTrackerUpload = request.uploadedByTracker === true;
-			await this.assertCreateAllowed({ entry: { ...written, tenantId }, uploadedByTracker: isTrackerUpload });
-
 			// Check for conflicts with existing time logs
 			const conflicts = await this.commandBus.execute(
 				new IGetConflictTimeLogCommand({
@@ -2635,6 +2631,7 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 			// A running timer in the range is refused, never cut, including one the range falls over after its last
 			// heartbeat or before its first time slot, which the lookup above misses (#11886). Only a tracker's upload
 			// passes over a tracker's run, left open on the server while it was offline
+			const isTrackerUpload = request.uploadedByTracker === true;
 			this.assertNoRunningTimerIn(
 				conflicts,
 				await this.findRunningTimersStartedBefore(
@@ -2654,6 +2651,10 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 			} else if (!isTrackerUpload) {
 				assertWorkOverlapsNoBreak(conflicts);
 			}
+
+			// A feature that rules on time entries may refuse it as it is written, once the platform's own overlap rules
+			// let it through and before any overlapped entry is cut
+			await this.assertCreateAllowed({ entry: { ...written, tenantId }, uploadedByTracker: isTrackerUpload });
 
 			const times: IDateRange = {
 				start: new Date(startedAt),
@@ -2787,13 +2788,6 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 				});
 			}
 
-			// A feature that rules on time entries may refuse the edit, before anything is cut or written
-			await this.assertUpdateAllowed({
-				timeLog,
-				changes: guardedFieldsOf(request),
-				kind: TimeLogUpdateKind.EDIT
-			});
-
 			// Check for conflicts with existing time logs — in the log's own organization, which is the employee's.
 			const conflicts = await this.commandBus.execute(
 				new IGetConflictTimeLogCommand({
@@ -2819,6 +2813,14 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 			} else {
 				assertWorkOverlapsNoBreak(conflicts);
 			}
+
+			// A feature that rules on time entries may refuse the edit, once the platform's own overlap rules let it
+			// through and before anything is cut or written
+			await this.assertUpdateAllowed({
+				timeLog,
+				changes: guardedFieldsOf(request),
+				kind: TimeLogUpdateKind.EDIT
+			});
 
 			const times: IDateRange = { start: new Date(startedAt), end: new Date(stoppedAt) };
 			const timeSlotsIds = timeSlotIdsReachedBy(times, conflicts);
