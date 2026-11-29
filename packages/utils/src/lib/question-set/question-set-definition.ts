@@ -16,6 +16,7 @@ import {
 	compileFormula,
 	decimalFromInteger,
 	describeFormulaType,
+	formulaFieldType,
 	isFormulaKeyword
 } from '../formula';
 import {
@@ -956,6 +957,41 @@ function checkBounds(
 }
 
 /**
+ * A highest limit of 0 leaves room only for no answer: an optional question may set it, a required one never could
+ * be answered.
+ *
+ * @param bounds A question's limits, read in its type.
+ * @param required Whether the question is required.
+ * @param path Where the question is.
+ * @param state The checks.
+ * @param questionKey The question.
+ */
+function checkRoomForAnswer(
+	bounds: ICheckedBounds,
+	required: boolean,
+	path: string,
+	state: ICheckState,
+	questionKey: string | undefined
+): void {
+	const noText = bounds.maxLength === 0;
+	const noItems = bounds.maxItems === 0;
+
+	if (!required) {
+		return;
+	}
+
+	if (noText || noItems) {
+		report(
+			state,
+			'INVALID_BOUNDS',
+			'A required question leaves room for an answer: its highest limit is above 0.',
+			`${path}.bounds`,
+			questionKey
+		);
+	}
+}
+
+/**
  * @param rule What a question's type means.
  * @param optionCount How many options it offers.
  * @returns The most values its answer may hold: its options for a multiple choice.
@@ -1022,6 +1058,9 @@ function checkQuestion(raw: unknown, path: string, state: ICheckState): IQuestio
 	const precision = checkPrecision(raw, rule, path, state, questionKey);
 	const declaredBounds = checkBounds(raw, rule, optionKeys.size, precision, path, state, questionKey);
 	const bounds = ratingScale ?? declaredBounds;
+
+	checkRoomForAnswer(declaredBounds, required, path, state, questionKey);
+
 	const clean = state.faults.length === faultsBefore;
 
 	if (!clean || key === null) {
@@ -1083,13 +1122,15 @@ function firstSegment(path: string): string {
 /**
  * @param error Why the formula language refused a condition.
  * @param askedKeys Every question key of the set.
- * @returns The fault's message: a condition that reads a question asked after it is told so.
+ * @param schema The questions asked before the condition.
+ * @returns The fault's message: a condition that reads a question of the set not asked before it is told so.
  */
-function conditionRefusal(error: IFormulaError, askedKeys: ReadonlySet<string>): string {
+function conditionRefusal(error: IFormulaError, askedKeys: ReadonlySet<string>, schema: IFormulaRecordType): string {
 	const unknownField = error.code === FormulaErrorCode.UNKNOWN_FIELD;
 	const fieldPath = error.path ?? '';
 	const question = firstSegment(fieldPath);
-	const askedLater = askedKeys.has(question);
+	const askedBefore = formulaFieldType(schema, question) !== null;
+	const askedLater = askedKeys.has(question) && !askedBefore;
 
 	if (unknownField && askedLater) {
 		return `The condition reads "${question}", which is not asked before it: a condition reads only the questions asked before it.`;
@@ -1143,7 +1184,13 @@ function checkCondition(
 	if (compiled.ok === false) {
 		for (const error of compiled.errors) {
 			state.faults.push(
-				conditionFault('INVALID_CONDITION', conditionRefusal(error, state.askedKeys), path, error, questionKey)
+				conditionFault(
+					'INVALID_CONDITION',
+					conditionRefusal(error, state.askedKeys, schema),
+					path,
+					error,
+					questionKey
+				)
 			);
 		}
 

@@ -374,6 +374,48 @@ describe('checkQuestionSetDefinition', () => {
 		expect(bounded('DATE', { min: '2026-01-01', max: '2026-01-01' })).toEqual([]);
 	});
 
+	it('refuses a highest limit of 0 on a required text or list question, which no answer could meet', () => {
+		const zeroLimit = (
+			type: string,
+			bounds: Record<string, unknown>,
+			required: boolean,
+			extra: Record<string, unknown> = {}
+		) => checkQuestionSetDefinition(definitionOf([question({ type, bounds, required, ...extra })])).faults;
+		const oneOption = { options: [{ key: 'a', labels: { en: 'A' } }] };
+
+		expect(zeroLimit('SHORT_TEXT', { maxLength: 0 }, true)).toEqual([
+			{
+				code: 'INVALID_BOUNDS',
+				message: 'A required question leaves room for an answer: its highest limit is above 0.',
+				path: 'sections.0.questions.0.bounds',
+				questionKey: 'reason'
+			}
+		]);
+		expect(zeroLimit('FILES', { maxItems: 0 }, true)).toEqual([
+			expect.objectContaining({ code: 'INVALID_BOUNDS', path: 'sections.0.questions.0.bounds' })
+		]);
+		expect(zeroLimit('MULTIPLE_CHOICE', { maxItems: 0 }, true, oneOption)).toEqual([
+			expect.objectContaining({ code: 'INVALID_BOUNDS', path: 'sections.0.questions.0.bounds' })
+		]);
+		expect(zeroLimit('SHORT_TEXT', { maxLength: 0 }, false)).toEqual([]);
+		expect(zeroLimit('FILES', { maxItems: 0 }, false)).toEqual([]);
+		expect(zeroLimit('SHORT_TEXT', { maxLength: 1 }, true)).toEqual([]);
+	});
+
+	it('says a question is not asked before a condition only when it is not, whatever path the condition reads', () => {
+		const verdict = checkQuestionSetDefinition(
+			definitionOf([question({ key: 'age', type: 'WHOLE_NUMBER' }), question({ visibleWhen: 'age.missing = 1' })])
+		);
+
+		expect(verdict.faults).toEqual([
+			expect.objectContaining({
+				code: 'INVALID_CONDITION',
+				message: 'The condition is refused: The field "age.missing" does not exist.',
+				conditionError: expect.objectContaining({ code: FormulaErrorCode.UNKNOWN_FIELD, path: 'age.missing' })
+			})
+		]);
+	});
+
 	it('type-checks a condition against the questions asked before it', () => {
 		const age = question({ key: 'age', type: 'WHOLE_NUMBER', labels: { en: 'Age' } });
 		const guardian = question({ key: 'guardian', labels: { en: 'Guardian' }, visibleWhen: 'age < 18' });

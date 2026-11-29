@@ -68,7 +68,7 @@ export interface IQuestionRatingScale {
  * mistake in the definition.
  */
 export interface IQuestionBounds {
-	/** The fewest and most characters of a text answer. */
+	/** The fewest and most characters of a text answer; a required question keeps its highest limit above 0. */
 	readonly minLength?: number;
 	readonly maxLength?: number;
 
@@ -81,7 +81,10 @@ export interface IQuestionBounds {
 	readonly min?: number | string;
 	readonly max?: number | string;
 
-	/** The fewest and most options or files of a multiple choice or files answer. */
+	/**
+	 * The fewest and most options or files of a multiple choice or files answer; a required question keeps its highest
+	 * limit above 0.
+	 */
 	readonly minItems?: number;
 	readonly maxItems?: number;
 }
