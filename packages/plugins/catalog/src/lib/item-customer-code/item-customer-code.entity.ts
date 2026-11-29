@@ -17,8 +17,9 @@ import { MikroOrmItemCustomerCodeRepository } from './repository/mikro-orm-item-
 
 /**
  * A customer's, or a customer group's, own code for an item or one of its variants: exactly one of the two owners.
- * `ownerKey` folds the owner into one value written with it (`contact:<contactId>` or `group:<contactGroupId>`), so
- * an owner holds a code once on every database.
+ * `ownerKey` folds the owner into one value (`contact:<contactId>` or `group:<contactGroupId>`) that
+ * `ItemCustomerCodeSubscriber` derives from the owner on every create and update, so an owner holds a code once on
+ * every database.
  */
 @ColumnIndex('UQ_item_customer_code_owner_code', ['organizationId', 'ownerKey', 'code'], {
 	unique: true,

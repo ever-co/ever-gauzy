@@ -30,6 +30,7 @@ import { ItemAttributeValue } from './item-attribute-value/item-attribute-value.
 import { ItemAttributeValueTranslation } from './item-attribute-value/item-attribute-value-translation.entity';
 import { ItemVariantAttribute } from './item-variant-attribute/item-variant-attribute.entity';
 import { ItemCustomerCode } from './item-customer-code/item-customer-code.entity';
+import { ItemCustomerCodeSubscriber } from './item-customer-code/item-customer-code.subscriber';
 import { ItemCodeAlias } from './item-code-alias/item-code-alias.entity';
 import { ItemBundle } from './item-bundle/item-bundle.entity';
 import { ItemBundleComponent } from './item-bundle-component/item-bundle-component.entity';
@@ -83,6 +84,10 @@ import { ItemDefault } from './item-default/item-default.entity';
 		ItemBundleComponent,
 		ItemDefault
 	],
+	/**
+	 * The entity subscribers of both ORMs: a customer code's owner key follows its owner on every write.
+	 */
+	subscribers: [ItemCustomerCodeSubscriber],
 	/**
 	 * The database migrations this plugin owns.
 	 */
