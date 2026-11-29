@@ -1,8 +1,20 @@
 import { Injector } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { IGoalTimeFrame, IKPI, KpiMetricEnum, KpiOperatorEnum } from '@gauzy/contracts';
-import { GoalSettingsService } from '@gauzy/ui-core/core';
+import {
+	GoalLevelEnum,
+	GoalTemplateCategoriesEnum,
+	IGoalKPITemplate,
+	IGoalTemplate,
+	IGoalTimeFrame,
+	IKeyResultTemplate,
+	IKPI,
+	KeyResultTypeEnum,
+	KpiMetricEnum,
+	KpiOperatorEnum
+} from '@gauzy/contracts';
+import { GoalSettingsService, GoalTemplatesService } from '@gauzy/ui-core/core';
 import { IRecordViewRouteData, IRecordViewScope, IRecordViewSection } from '@gauzy/ui-core/shared';
+import { inCreationOrder } from './goal-template-key-results';
 
 /** Mirrors ValueWithUnitComponent: the value followed by the KPI's unit. */
 export function kpiValueWithUnit(value: number, unit?: string): string | number | undefined {
@@ -66,6 +78,62 @@ export function buildKpiViewSections(kpi: IKPI, translate: (key: string) => stri
 	];
 }
 
+/** How a key result template is measured, on one line: its type, and the values it goes between. */
+function keyResultSummary(keyResult: IKeyResultTemplate, translate: (key: string) => string): string {
+	const type = translateKpiEnum(keyResult.type, KeyResultTypeEnum, 'KEY_RESULT_PAGE.TYPE', translate);
+	if (keyResult.type === KeyResultTypeEnum.TRUE_OR_FALSE || keyResult.type === KeyResultTypeEnum.TASK) {
+		return type;
+	}
+	const unit = keyResult.type === KeyResultTypeEnum.KPI ? keyResult.kpi?.unit : keyResult.unit;
+	const measure = keyResult.type === KeyResultTypeEnum.KPI && keyResult.kpi ? `${type} (${keyResult.kpi.name})` : type;
+	const from = keyResult.initialValue ?? 0;
+	const to = kpiValueWithUnit(keyResult.targetValue, unit);
+	return to === undefined ? measure : `${measure}: ${from} → ${to}`;
+}
+
+/** A goal template and its key results, described for `ngx-record-view`. */
+export function buildGoalTemplateViewSections(
+	template: IGoalTemplate,
+	translate: (key: string) => string
+): IRecordViewSection[] {
+	return [
+		{
+			fields: [
+				{ label: 'SM_TABLE.NAME', key: 'name' },
+				{
+					label: 'GOALS_PAGE.FORM.LABELS.LEVEL',
+					value: translateKpiEnum(template.level, GoalLevelEnum, 'GOALS_PAGE.LEVELS', translate)
+				},
+				{
+					label: 'SM_TABLE.CATEGORY',
+					value: translateKpiEnum(
+						template.category,
+						GoalTemplateCategoriesEnum,
+						'GOALS_PAGE.TEMPLATE_CATEGORIES',
+						translate
+					)
+				}
+			]
+		},
+		{
+			title: 'GOALS_PAGE.KEY_RESULTS',
+			fields: inCreationOrder(template.keyResults).map((keyResult) => ({
+				label: keyResult.name,
+				value: keyResultSummary(keyResult, translate),
+				wide: true
+			}))
+		}
+	];
+}
+
+/** A KPI template, described for `ngx-record-view`: a KPI without a lead. */
+export function buildKpiTemplateViewSections(
+	kpiTemplate: IGoalKPITemplate,
+	translate: (key: string) => string
+): IRecordViewSection[] {
+	return buildKpiViewSections(kpiTemplate as IKPI, translate);
+}
+
 /** A time frame, described for `ngx-record-view` — the grid columns read vertically. */
 export function buildTimeFrameViewSections(status?: { text: string; class: string }): IRecordViewSection[] {
 	return [
@@ -114,4 +182,32 @@ export const TIME_FRAME_RECORD_VIEW: IRecordViewRouteData<IGoalTimeFrame> = {
 	sections: (timeFrame, injector) =>
 		buildTimeFrameViewSections(timeFrameStatusBadge(timeFrame.status, translatorOf(injector))),
 	subtitle: (timeFrame) => timeFrame.name
+};
+
+/** `/pages/goals/settings/template/:id` — one goal template, full width. */
+export const GOAL_TEMPLATE_RECORD_VIEW: IRecordViewRouteData<IGoalTemplate> = {
+	heading: 'GOALS_PAGE.SETTINGS.TEMPLATE',
+	backLink: '/pages/goals/settings',
+	load: async (id: string, injector: Injector, { organizationId, tenantId }: IRecordViewScope) => {
+		const { items } = await injector
+			.get(GoalTemplatesService)
+			.getAllGoalTemplates({ id, organizationId, tenantId });
+		return items?.find((item) => item.id === id) ?? null;
+	},
+	sections: (template, injector) => buildGoalTemplateViewSections(template, translatorOf(injector)),
+	subtitle: (template) => template.name
+};
+
+/** `/pages/goals/settings/kpi-template/:id` — one KPI template, full width. */
+export const KPI_TEMPLATE_RECORD_VIEW: IRecordViewRouteData<IGoalKPITemplate> = {
+	heading: 'GOALS_PAGE.SETTINGS.KPI_TEMPLATE',
+	backLink: '/pages/goals/settings',
+	load: async (id: string, injector: Injector, { organizationId, tenantId }: IRecordViewScope) => {
+		const { items } = await injector
+			.get(GoalTemplatesService)
+			.getAllGoalKpiTemplates({ id, organizationId, tenantId });
+		return items?.find((item) => item.id === id) ?? null;
+	},
+	sections: (kpiTemplate, injector) => buildKpiTemplateViewSections(kpiTemplate, translatorOf(injector)),
+	subtitle: (kpiTemplate) => kpiTemplate.name
 };
