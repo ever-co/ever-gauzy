@@ -40,7 +40,9 @@ export enum RuleOwnerType {
 	/** Conditions for a numbering series to number a document: channel, register, branch or field values. */
 	DOCUMENT_SERIES = 'DOCUMENT_SERIES',
 	/** Conditions that skip one occurrence of a document recurrence, such as a party on hold. */
-	DOCUMENT_RECURRENCE_SKIP = 'DOCUMENT_RECURRENCE_SKIP'
+	DOCUMENT_RECURRENCE_SKIP = 'DOCUMENT_RECURRENCE_SKIP',
+	/** Conditions on an event's payload that a webhook subscription receives the event under. */
+	WEBHOOK_SUBSCRIPTION = 'WEBHOOK_SUBSCRIPTION'
 }
 
 /**
@@ -62,7 +64,9 @@ export enum RuleScope {
 	/** The approval request's own context. */
 	REQUEST = 'REQUEST',
 	/** The request context: channel, region, locale, time of day. */
-	CONTEXT = 'CONTEXT'
+	CONTEXT = 'CONTEXT',
+	/** An event's payload, as a webhook delivery would carry it. */
+	EVENT = 'EVENT'
 }
 
 /**
