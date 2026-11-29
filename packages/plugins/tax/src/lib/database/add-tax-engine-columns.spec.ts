@@ -1,0 +1,526 @@
+// cspell:ignore xinfo
+/**
+ * The kernel barrel boots the whole application graph; the migration reads only the dialect helpers, so the
+ * barrel is the helpers' own module here.
+ */
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
+import { CreateTaxLineTable1791000000070 } from '@gauzy/core/src/lib/database/migrations/1791000000070-CreateTaxLineTable';
+import { CreateTaxTables1791000000140 } from './migrations/1791000000140-CreateTaxTables';
+import { CreateTaxRatePartTable1791000000145 } from './migrations/1791000000145-CreateTaxRatePartTable';
+import { CreateTaxRegimeTables1791000000146 } from './migrations/1791000000146-CreateTaxRegimeTables';
+import { AddTaxEngineColumns1791000078110 } from './migrations/1791000078110-AddTaxEngineColumns';
+
+type Row = Record<string, unknown>;
+
+/** A column as SQLite describes it: its declared type, whether it is `NOT NULL`, and its default. */
+type ColumnShape = [name: string, type: string, notNull: number, defaultValue: string | null];
+
+const UPDATED_AT = '2026-01-01 00:00:00';
+const ORGANIZATION = 'organization-acme';
+
+/** What `PRAGMA table_xinfo` reports for every column the migration adds. */
+const ADDED_COLUMNS: Record<string, ColumnShape[]> = {
+	tax_rate: [
+		['calculationBasis', 'varchar(24)', 1, "'NET'"],
+		['basisRateCodes', 'TEXT', 0, null],
+		['perUnitMeasure', 'varchar(16)', 0, null],
+		['distributionKey', 'varchar(16)', 0, null],
+		['costTreatment', 'varchar(24)', 1, "'PAYABLE'"],
+		['zeroKind', 'varchar(24)', 0, null],
+		['zeroReasonCode', 'varchar(64)', 0, null],
+		['isEnabled', 'boolean', 1, '1'],
+		['supersededById', 'varchar', 0, null],
+		['sourcePackKey', 'varchar(64)', 0, null],
+		['sourcePackVersion', 'varchar(32)', 0, null],
+		['isLocallyModified', 'boolean', 1, '0']
+	],
+	tax_rate_part: [
+		['recoverablePercent', 'numeric(9,6)', 1, '100'],
+		['legKind', 'varchar(24)', 0, null]
+	],
+	tax_regime: [
+		['kind', 'varchar(24)', 1, "'STANDARD'"],
+		['taxPointBasis', 'varchar(16)', 1, "'DOCUMENT_DATE'"],
+		['legalMention', 'TEXT', 0, null],
+		['defaultForDirection', 'varchar(8)', 0, null],
+		['channelIds', 'TEXT', 0, null],
+		['isEnabled', 'boolean', 1, '1'],
+		['sourcePackKey', 'varchar(64)', 0, null],
+		['sourcePackVersion', 'varchar(32)', 0, null],
+		['isLocallyModified', 'boolean', 1, '0']
+	],
+	tax_line: [
+		['documentType', 'varchar(48)', 0, null],
+		['documentId', 'varchar', 0, null],
+		['lineKind', 'varchar(16)', 0, null],
+		['zeroKind', 'varchar(24)', 0, null],
+		['organizationCurrency', 'varchar(3)', 0, null],
+		['organizationBaseAmount', 'numeric(20,6)', 0, null],
+		['organizationAmount', 'numeric(20,6)', 0, null],
+		['nonRecoverableAmount', 'numeric(20,6)', 0, null],
+		['costAmount', 'numeric(20,6)', 0, null],
+		['exchangeRate', 'numeric(20,10)', 0, null],
+		['ledgerAccountId', 'varchar', 0, null],
+		['isManual', 'boolean', 1, '0'],
+		['overriddenById', 'varchar', 0, null],
+		['overrideReason', 'TEXT', 0, null],
+		['trace', 'TEXT', 0, null]
+	]
+};
+
+const TABLES = Object.keys(ADDED_COLUMNS);
+
+/** The rates Acme holds today, by what says how each is applied. */
+const RATES: Array<{ id: string; isCompound: number; amountType: string; deletedAt: string | null }> = [
+	{ id: 'rate-net', isCompound: 0, amountType: 'PERCENT', deletedAt: null },
+	{ id: 'rate-compound', isCompound: 1, amountType: 'PERCENT', deletedAt: null },
+	{ id: 'rate-fixed', isCompound: 0, amountType: 'FIXED', deletedAt: null },
+	{ id: 'rate-compound-fixed', isCompound: 1, amountType: 'FIXED', deletedAt: null },
+	{ id: 'rate-retired', isCompound: 1, amountType: 'PERCENT', deletedAt: UPDATED_AT }
+];
+
+/**
+ * A throwaway SQLite database whose tax tables are the ones the earlier migrations create, holding the rows an
+ * organization has before this migration runs.
+ */
+class TaxEngineDatabase {
+	private constructor(
+		readonly dataSource: DataSource,
+		private readonly file: string
+	) {}
+
+	static async open(): Promise<TaxEngineDatabase> {
+		const file = path.join(os.tmpdir(), `gauzy-tax-engine-${process.pid}-${Date.now()}-${Math.random()}.sqlite3`);
+		const dataSource = new DataSource({
+			type: 'better-sqlite3',
+			database: file,
+			synchronize: false,
+			logging: false
+		});
+		await dataSource.initialize();
+		// The tenant, organization and region tables the earlier migrations point at are not part of this database.
+		await dataSource.query('PRAGMA foreign_keys = OFF');
+		const database = new TaxEngineDatabase(dataSource, file);
+		for (const migration of [
+			new CreateTaxLineTable1791000000070(),
+			new CreateTaxTables1791000000140(),
+			new CreateTaxRatePartTable1791000000145(),
+			new CreateTaxRegimeTables1791000000146()
+		]) {
+			await database.run(migration, 'up');
+		}
+		await database.seed();
+		return database;
+	}
+
+	async close(): Promise<void> {
+		if (this.dataSource.isInitialized) {
+			await this.dataSource.destroy();
+		}
+		fs.rmSync(this.file, { force: true });
+	}
+
+	async run(migration: MigrationInterface, direction: 'up' | 'down'): Promise<void> {
+		const queryRunner = this.dataSource.createQueryRunner();
+		try {
+			await migration[direction](queryRunner);
+		} finally {
+			await queryRunner.release();
+		}
+	}
+
+	async runTaxEngineColumns(direction: 'up' | 'down'): Promise<void> {
+		await this.run(new AddTaxEngineColumns1791000078110(), direction);
+	}
+
+	async query(sql: string, parameters: unknown[] = []): Promise<Row[]> {
+		return await this.dataSource.query(sql, parameters);
+	}
+
+	async rows(table: string): Promise<Row[]> {
+		return await this.query(`SELECT * FROM "${table}" ORDER BY "id"`);
+	}
+
+	async columns(table: string): Promise<ColumnShape[]> {
+		const columns: Array<{ name: string; type: string; notnull: number; dflt_value: string | null }> =
+			await this.dataSource.query(`PRAGMA table_xinfo("${table}")`);
+		return columns.map((column) => [column.name, column.type, column.notnull, column.dflt_value]);
+	}
+
+	async indexNames(table: string): Promise<string[]> {
+		const indexes = await this.query(`SELECT "name" FROM sqlite_master WHERE type = 'index' AND tbl_name = ?`, [
+			table
+		]);
+		return indexes.map((index) => String(index.name));
+	}
+
+	async addRegime(id: string, defaultForDirection: string, deletedAt: string | null = null): Promise<void> {
+		await this.query(
+			`INSERT INTO "tax_regime" ("id", "organizationId", "name", "code", "defaultForDirection", "deletedAt") VALUES (?, ?, ?, ?, ?, ?)`,
+			[id, ORGANIZATION, id, id, defaultForDirection, deletedAt]
+		);
+	}
+
+	private async seed(): Promise<void> {
+		await this.query(
+			`INSERT INTO "tax_category" ("id", "organizationId", "name", "code") VALUES ('category-acme', ?, 'Standard', 'STANDARD')`,
+			[ORGANIZATION]
+		);
+		for (const rate of RATES) {
+			await this.query(
+				`INSERT INTO "tax_rate" ("id", "organizationId", "taxCategoryId", "rate", "name", "isCompound", "amountType", "updatedAt", "deletedAt") VALUES (?, ?, 'category-acme', 0.2, ?, ?, ?, ?, ?)`,
+				[rate.id, ORGANIZATION, rate.id, rate.isCompound, rate.amountType, UPDATED_AT, rate.deletedAt]
+			);
+		}
+		await this.query(
+			`INSERT INTO "tax_rate_part" ("id", "organizationId", "taxRateId", "factorPercent", "amountType", "fixedAmount", "fixedCurrency") VALUES ('part-acme', ?, 'rate-fixed', 100, 'FIXED', 0.5, 'EUR')`,
+			[ORGANIZATION]
+		);
+		await this.query(
+			`INSERT INTO "tax_regime" ("id", "organizationId", "name", "code", "updatedAt") VALUES ('regime-domestic', ?, 'Domestic', 'DOMESTIC', ?)`,
+			[ORGANIZATION, UPDATED_AT]
+		);
+		await this.query(
+			`INSERT INTO "tax_line" ("id", "organizationId", "ownerType", "ownerId", "taxRateId", "name", "rate", "baseAmount", "amount", "currency", "updatedAt") VALUES ('line-order', ?, 'ORDER_LINE', 'order-line-1', 'rate-net', 'VAT', 0.2, 100, 20, 'EUR', ?)`,
+			[ORGANIZATION, UPDATED_AT]
+		);
+	}
+}
+
+/** Every row of the four tables, without the columns the migration adds, as the apps read them today. */
+async function rowsWithoutAddedColumns(database: TaxEngineDatabase): Promise<Record<string, Row[]>> {
+	const snapshot: Record<string, Row[]> = {};
+	for (const table of TABLES) {
+		const added = new Set(ADDED_COLUMNS[table].map(([name]) => name));
+		const rows = await database.rows(table);
+		snapshot[table] = rows.map((row) =>
+			Object.fromEntries(Object.entries(row).filter(([name]) => !added.has(name)))
+		);
+	}
+	return snapshot;
+}
+
+async function addedColumnsOf(database: TaxEngineDatabase, table: string): Promise<ColumnShape[]> {
+	const added = new Set(ADDED_COLUMNS[table].map(([name]) => name));
+	const columns = await database.columns(table);
+	return columns.filter(([name]) => added.has(name));
+}
+
+async function calculationBases(database: TaxEngineDatabase): Promise<Record<string, unknown>> {
+	const rows = await database.query(`SELECT "id", "calculationBasis" FROM "tax_rate"`);
+	return Object.fromEntries(rows.map((row) => [row.id, row.calculationBasis]));
+}
+
+describe('AddTaxEngineColumns1791000078110 on SQLite', () => {
+	let database: TaxEngineDatabase;
+
+	beforeEach(async () => {
+		database = await TaxEngineDatabase.open();
+	});
+
+	afterEach(async () => {
+		await database?.close();
+	});
+
+	it.each(TABLES)('adds the columns of %s, each nullable or with a default', async (table) => {
+		await database.runTaxEngineColumns('up');
+
+		expect(await addedColumnsOf(database, table)).toEqual(ADDED_COLUMNS[table]);
+	});
+
+	it('gives every existing row the values that read as today', async () => {
+		await database.runTaxEngineColumns('up');
+
+		const [rate] = await database.query(
+			`SELECT "costTreatment", "isEnabled", "isLocallyModified", "zeroKind", "supersededById", "basisRateCodes" FROM "tax_rate" WHERE "id" = 'rate-net'`
+		);
+		const [part] = await database.query(`SELECT "recoverablePercent", "legKind" FROM "tax_rate_part"`);
+		const [regime] = await database.query(
+			`SELECT "kind", "taxPointBasis", "isEnabled", "isLocallyModified", "defaultForDirection", "legalMention" FROM "tax_regime"`
+		);
+		const [line] = await database.query(
+			`SELECT "isManual", "documentType", "documentId", "organizationAmount", "trace" FROM "tax_line"`
+		);
+
+		expect(rate).toEqual({
+			costTreatment: 'PAYABLE',
+			isEnabled: 1,
+			isLocallyModified: 0,
+			zeroKind: null,
+			supersededById: null,
+			basisRateCodes: null
+		});
+		expect(part).toEqual({ recoverablePercent: 100, legKind: null });
+		expect(regime).toEqual({
+			kind: 'STANDARD',
+			taxPointBasis: 'DOCUMENT_DATE',
+			isEnabled: 1,
+			isLocallyModified: 0,
+			defaultForDirection: null,
+			legalMention: null
+		});
+		expect(line).toEqual({
+			isManual: 0,
+			documentType: null,
+			documentId: null,
+			organizationAmount: null,
+			trace: null
+		});
+	});
+
+	it('fills the basis of each rate from the columns that state it today, soft-deleted rates included', async () => {
+		await database.runTaxEngineColumns('up');
+
+		expect(await calculationBases(database)).toEqual({
+			'rate-net': 'NET',
+			'rate-compound': 'RUNNING_TOTAL',
+			'rate-fixed': 'PER_UNIT',
+			'rate-compound-fixed': 'PER_UNIT',
+			'rate-retired': 'RUNNING_TOTAL'
+		});
+	});
+
+	it('writes no other column of an existing row, its update time included', async () => {
+		const before = await rowsWithoutAddedColumns(database);
+
+		await database.runTaxEngineColumns('up');
+
+		expect(await rowsWithoutAddedColumns(database)).toEqual(before);
+	});
+
+	it('keeps one default regime per organization and direction among the live regimes', async () => {
+		await database.runTaxEngineColumns('up');
+		await database.addRegime('regime-sale-default', 'SALE');
+		await database.addRegime('regime-sale-retired', 'SALE', UPDATED_AT);
+		await database.addRegime('regime-purchase-default', 'PURCHASE');
+
+		await expect(database.addRegime('regime-sale-second', 'SALE')).rejects.toThrow(/UNIQUE/);
+	});
+
+	it('indexes the tax lines of a document and the default regimes', async () => {
+		await database.runTaxEngineColumns('up');
+
+		expect(await database.indexNames('tax_line')).toContain('IDX_tax_line_document');
+		expect(await database.indexNames('tax_regime')).toContain('UQ_tax_regime_org_default_direction');
+	});
+
+	it('changes nothing on a second run', async () => {
+		await database.runTaxEngineColumns('up');
+		const once: Record<string, Row[]> = {};
+		for (const table of TABLES) {
+			once[table] = await database.rows(table);
+		}
+
+		await database.runTaxEngineColumns('up');
+
+		for (const table of TABLES) {
+			expect(await database.rows(table)).toEqual(once[table]);
+		}
+	});
+
+	it('removes its columns and indexes on the way down, and adds them again on the way up', async () => {
+		await database.runTaxEngineColumns('up');
+		await database.runTaxEngineColumns('down');
+
+		for (const table of TABLES) {
+			expect(await addedColumnsOf(database, table)).toEqual([]);
+		}
+		expect(await database.indexNames('tax_line')).not.toContain('IDX_tax_line_document');
+		expect(await database.indexNames('tax_regime')).not.toContain('UQ_tax_regime_org_default_direction');
+
+		await database.runTaxEngineColumns('up');
+
+		expect(await addedColumnsOf(database, 'tax_rate')).toEqual(ADDED_COLUMNS.tax_rate);
+		expect((await calculationBases(database))['rate-compound']).toBe('RUNNING_TOTAL');
+	});
+});
+
+/** How many parameters a statement binds: distinct `$n` on PostgreSQL, each `?` on MySQL. */
+const placeholderCount = (type: string, sql: string): number => {
+	const code = sql.replace(/'(?:[^']|'')*'/g, "''");
+	if (type === 'postgres') {
+		return new Set(code.match(/\$\d+/g) ?? []).size;
+	}
+	return (code.match(/\?/g) ?? []).length;
+};
+
+/** What the recording runner below is told to answer besides recording. */
+interface IRecordingOptions {
+	/** The declared length of `tax_line.ownerType`, 16 as the kernel created it unless stated; null for none. */
+	ownerTypeLength?: number | null;
+	/** The `acquired` value the MySQL named lock answers with. */
+	lockAcquired?: number;
+	/** Whether every column and index probe finds what it looks for. */
+	present?: boolean;
+	/** A statement prefix that fails, as the database would. */
+	failingStatement?: string;
+}
+
+function declaredOwnerTypeLength(options: IRecordingOptions): number | null {
+	if (options.ownerTypeLength === undefined) {
+		return 16;
+	}
+	return options.ownerTypeLength;
+}
+
+/**
+ * A query runner for one dialect that records every statement and refuses one whose placeholders do not match its
+ * parameters, as node-postgres and mysql2 would.
+ */
+const recordingRunner = (type: string, options: IRecordingOptions = {}) => {
+	const statements: Array<{ sql: string; parameters: unknown[] }> = [];
+	const queryRunner = {
+		connection: { options: { type } },
+		query: async (sql: string, parameters: unknown[] = []) => {
+			statements.push({ sql, parameters });
+			const placeholders = placeholderCount(type, sql);
+			if (placeholders !== parameters.length) {
+				throw new Error(`${placeholders} placeholders for ${parameters.length} parameters in: ${sql}`);
+			}
+			const failingStatement = options.failingStatement;
+			const fails = failingStatement !== undefined && sql.startsWith(failingStatement);
+			if (fails) {
+				throw new Error(`${failingStatement} failed`);
+			}
+			const takesLock = sql.includes('GET_LOCK');
+			const readsLength = /character_maximum_length/i.test(sql);
+			const probes = /information_schema|pg_indexes/i.test(sql);
+			if (takesLock) return [{ acquired: options.lockAcquired ?? 1 }];
+			if (readsLength) return [{ length: declaredOwnerTypeLength(options) }];
+			if (probes && options.present) return [{ found: 1 }];
+			return [];
+		}
+	} as unknown as QueryRunner;
+	return { queryRunner, statements };
+};
+
+const sqlOf = (statements: Array<{ sql: string }>) => statements.map((statement) => statement.sql);
+
+describe('AddTaxEngineColumns1791000078110 on PostgreSQL', () => {
+	it('widens the owner type of a tax line to 24 characters, keeping its values', async () => {
+		const { queryRunner, statements } = recordingRunner('postgres');
+
+		await new AddTaxEngineColumns1791000078110().up(queryRunner);
+
+		expect(sqlOf(statements)).toContain(
+			`ALTER TABLE "tax_line" ALTER COLUMN "ownerType" TYPE character varying(24)`
+		);
+	});
+
+	it.each<[string, number | null]>([
+		['already wide enough', 24],
+		['wider', 64],
+		['with no declared length', null]
+	])('leaves an owner type %s as it is', async (_label, ownerTypeLength) => {
+		const { queryRunner, statements } = recordingRunner('postgres', { ownerTypeLength });
+
+		await new AddTaxEngineColumns1791000078110().up(queryRunner);
+
+		expect(sqlOf(statements).some((sql) => sql.includes('ALTER COLUMN "ownerType"'))).toBe(false);
+	});
+
+	it('adds each column with its PostgreSQL type and fills the basis with bound parameters', async () => {
+		const { queryRunner, statements } = recordingRunner('postgres');
+
+		await new AddTaxEngineColumns1791000078110().up(queryRunner);
+
+		const updates = statements.filter((statement) => statement.sql.startsWith('UPDATE'));
+		expect(sqlOf(statements)).toContain(
+			`ALTER TABLE "tax_rate" ADD COLUMN "calculationBasis" character varying(24) NOT NULL DEFAULT 'NET'`
+		);
+		expect(sqlOf(statements)).toContain(`ALTER TABLE "tax_line" ADD COLUMN "exchangeRate" numeric(20,10)`);
+		expect(updates.map((update) => update.parameters)).toEqual([
+			['PER_UNIT', 'NET', 'FIXED'],
+			['RUNNING_TOTAL', 'NET']
+		]);
+	});
+});
+
+/**
+ * MySQL has no transactional DDL and no transaction-scoped lock, so two processes starting together could both find
+ * a column missing and both add it. The whole MySQL path runs under the package's named lock.
+ */
+describe('AddTaxEngineColumns1791000078110 on MySQL', () => {
+	const LOCK = 'gauzy-tax:migrations';
+	const takesLock = (sql: string) => sql.includes('GET_LOCK');
+	const releasesLock = (sql: string) => sql.includes('RELEASE_LOCK');
+
+	it('restates the owner type as the kernel created it while widening it', async () => {
+		const { queryRunner, statements } = recordingRunner('mysql');
+
+		await new AddTaxEngineColumns1791000078110().up(queryRunner);
+
+		expect(sqlOf(statements)).toContain(
+			"ALTER TABLE `tax_line` MODIFY `ownerType` varchar(24) NOT NULL DEFAULT 'CART_LINE'"
+		);
+	});
+
+	it('assigns each rate its own update time in the backfill, so MySQL does not refresh it', async () => {
+		const { queryRunner, statements } = recordingRunner('mysql');
+
+		await new AddTaxEngineColumns1791000078110().up(queryRunner);
+
+		const updates = sqlOf(statements).filter((sql) => sql.startsWith('UPDATE'));
+		expect(updates).toHaveLength(2);
+		for (const update of updates) {
+			expect(update).toContain('`updatedAt` = `updatedAt`');
+		}
+	});
+
+	it('takes the lock before the first probe and releases it after the backfill', async () => {
+		const { queryRunner, statements } = recordingRunner('mysql');
+
+		await new AddTaxEngineColumns1791000078110().up(queryRunner);
+
+		const first = statements[0];
+		const last = statements[statements.length - 1];
+		const lastUpdate = sqlOf(statements)
+			.map((sql) => sql.split(/\s/)[0])
+			.lastIndexOf('UPDATE');
+
+		expect(takesLock(first.sql)).toBe(true);
+		expect(first.parameters).toEqual([LOCK]);
+		expect(releasesLock(last.sql)).toBe(true);
+		expect(last.parameters).toEqual([LOCK]);
+		expect(lastUpdate).toBe(statements.length - 2);
+		expect(statements.filter((statement) => takesLock(statement.sql))).toHaveLength(1);
+	});
+
+	it('releases the lock when a statement fails, and reports the failure', async () => {
+		const { queryRunner, statements } = recordingRunner('mysql', { failingStatement: 'UPDATE' });
+
+		await expect(new AddTaxEngineColumns1791000078110().up(queryRunner)).rejects.toThrow('UPDATE failed');
+
+		const last = statements[statements.length - 1];
+		expect(releasesLock(last.sql)).toBe(true);
+		expect(last.parameters).toEqual([LOCK]);
+	});
+
+	it('runs nothing when the lock cannot be taken', async () => {
+		const { queryRunner, statements } = recordingRunner('mysql', { lockAcquired: 0 });
+
+		await expect(new AddTaxEngineColumns1791000078110().up(queryRunner)).rejects.toThrow(
+			`Could not acquire the MySQL migration lock ${LOCK}.`
+		);
+
+		expect(statements).toHaveLength(1);
+	});
+
+	it('drops each index on its own table on the way down, under the lock', async () => {
+		const { queryRunner, statements } = recordingRunner('mysql', { present: true });
+
+		await new AddTaxEngineColumns1791000078110().down(queryRunner);
+
+		expect(sqlOf(statements)).toContain('DROP INDEX `UQ_tax_regime_org_default_direction` ON `tax_regime`');
+		expect(sqlOf(statements)).toContain('DROP INDEX `IDX_tax_line_document` ON `tax_line`');
+		expect(sqlOf(statements)).toContain('ALTER TABLE `tax_line` DROP COLUMN `trace`');
+		expect(sqlOf(statements).some((sql) => sql.includes('MODIFY'))).toBe(false);
+		expect(takesLock(statements[0].sql)).toBe(true);
+		expect(releasesLock(statements[statements.length - 1].sql)).toBe(true);
+	});
+});
