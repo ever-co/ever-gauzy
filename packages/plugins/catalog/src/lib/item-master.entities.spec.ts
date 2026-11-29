@@ -8,12 +8,12 @@
  */
 jest.mock('@gauzy/core', () => {
 	class BaseEntity {}
+	const numericPipe = jest.requireActual('@gauzy/core/src/lib/shared/pipes/column-numeric-transformer.pipe');
 
 	return {
 		...jest.requireActual('@gauzy/core/src/lib/core/decorators/entity'),
-		ColumnNumericTransformerPipe: jest.requireActual(
-			'@gauzy/core/src/lib/shared/pipes/column-numeric-transformer.pipe'
-		).ColumnNumericTransformerPipe,
+		ColumnNumericTransformerPipe: numericPipe.ColumnNumericTransformerPipe,
+		roundToScale: numericPipe.roundToScale,
 		MikroOrmBaseEntityRepository: class {},
 		TenantOrganizationBaseEntity: BaseEntity,
 		TranslatableBase: BaseEntity,
@@ -31,6 +31,7 @@ import 'reflect-metadata';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EntityProperty, MetadataStorage, ReferenceKind } from '@mikro-orm/core';
+import { validate } from 'class-validator';
 import { getMetadataArgsStorage } from 'typeorm';
 
 type EntityClass = abstract new (...args: never[]) => object;
@@ -386,6 +387,21 @@ describe('the item master entities', () => {
 		for (const [name, entity, entry] of expected) {
 			expect({ name, unique: typeOrmUniqueRules(entity) }).toEqual({ name, unique: entry.unique });
 		}
+	});
+
+	it('refuses a bundle component quantity that its column would store as zero', async () => {
+		const quantityErrors = async (quantity: number): Promise<string[]> => {
+			const component = Object.assign(new entities.ItemBundleComponent(), { quantity });
+			const errors = await validate(component);
+			const quantityError = errors.find((error) => error.property === 'quantity');
+			const failed = Object.keys(quantityError?.constraints ?? {});
+			return failed.sort();
+		};
+
+		await expect(quantityErrors(0.0000001)).resolves.toEqual(['isPositiveAtScale']);
+		await expect(quantityErrors(0)).resolves.toEqual(['isPositive', 'isPositiveAtScale']);
+		await expect(quantityErrors(0.000001)).resolves.toEqual([]);
+		await expect(quantityErrors(2.5)).resolves.toEqual([]);
 	});
 
 	it('registers every entity with the plugin', () => {

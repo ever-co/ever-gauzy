@@ -13,7 +13,10 @@ import {
 	Unit
 } from '@gauzy/core';
 import { ItemBundle } from '../item-bundle/item-bundle.entity';
+import { IsPositiveAtScale } from '../shared/is-positive-at-scale.validator';
 import { MikroOrmItemBundleComponentRepository } from './repository/mikro-orm-item-bundle-component.repository';
+
+const QUANTITY_SCALE = 6;
 
 /** One component line of a bundle or kit version. */
 @MultiORMEntity('item_bundle_component', { mikroOrmRepository: () => MikroOrmItemBundleComponentRepository })
@@ -46,7 +49,13 @@ export class ItemBundleComponent extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => Number })
 	@IsNumber()
 	@IsPositive()
-	@MultiORMColumn({ type: 'numeric', precision: 20, scale: 6, transformer: new ColumnNumericTransformerPipe(6) })
+	@IsPositiveAtScale(QUANTITY_SCALE)
+	@MultiORMColumn({
+		type: 'numeric',
+		precision: 20,
+		scale: QUANTITY_SCALE,
+		transformer: new ColumnNumericTransformerPipe(QUANTITY_SCALE)
+	})
 	quantity: number;
 
 	/** The unit of `quantity`; none means the component's stock unit. */
