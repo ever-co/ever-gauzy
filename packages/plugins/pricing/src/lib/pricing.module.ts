@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { RolePermissionModule } from '@gauzy/core';
+import { FeatureModule, RolePermissionModule } from '@gauzy/core';
 import { ExchangeRate } from './exchange-rate/exchange-rate.entity';
 import { ExchangeRateController } from './exchange-rate/exchange-rate.controller';
 import { ExchangeRateService } from './exchange-rate/exchange-rate.service';
@@ -45,7 +45,9 @@ import { TypeOrmProductPriceRepository } from './product-price/repository/type-o
 	imports: [
 		TypeOrmModule.forFeature([PriceList, ProductPrice, PricePreference, ExchangeRate]),
 		MikroOrmModule.forFeature([PriceList, ProductPrice, PricePreference, ExchangeRate]),
-		RolePermissionModule
+		RolePermissionModule,
+		// The feature guard on the controllers is a provider of this module and reads the feature service.
+		FeatureModule
 	],
 	providers: [
 		PriceListService,

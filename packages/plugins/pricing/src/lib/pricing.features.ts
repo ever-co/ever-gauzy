@@ -1,4 +1,25 @@
+import { FeatureEnum } from '@gauzy/contracts';
 import { PluginFeatureContribution } from '@gauzy/plugin';
+
+/**
+ * Carries a feature code this plugin reads.
+ *
+ * @param code The feature code.
+ * @returns The code, in the shape the guard and the feature service read it in.
+ */
+function feature(code: string): FeatureEnum {
+	return code as unknown as FeatureEnum;
+}
+
+/**
+ * The codes the pricing routes read.
+ *
+ * `PRICING` is stated on every pricing controller and resolver. Carts, orders and subscriptions price
+ * through the services in process, so it never changes what they are charged.
+ */
+export const PricingFeatures = {
+	PRICING: feature('FEATURE_PRICING')
+} as const;
 
 /**
  * The feature flags this plugin contributes.
