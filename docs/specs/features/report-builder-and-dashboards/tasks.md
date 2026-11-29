@@ -25,7 +25,7 @@
 
 ## Phase 0 — Shared catalogue feature filter (before T5)
 
-- [ ] **T51**. Shared catalogue feature filter, one for every feature that adds rows to the core report catalogue
+- [x] **T51**. Shared catalogue feature filter, one for every feature that adds rows to the core report catalogue
   (safe from any feature): core migration
   `packages/core/src/lib/database/migrations/1791000037900-AddReportCategoryFeatureKey.ts` (nullable `featureKey`
   varchar(64) on `report_category` and on `report`, null for every existing row) and the filter in
@@ -40,7 +40,7 @@
   `packages/core/src/lib/database/report-category-feature-key-migration.spec.ts` on SQLite: up twice, existing rows keep
   a null key.
   Migration timestamps: `1791000037900` to `1791000037989` (`packages/core`; `1791000037990` to `1791000037999` hold
-  the plugin's seed of T5).
+  the plugin's seed of T5). (PR #12229, 5850e56693; changed 2026-11-29: the column checks use TypeORM's own `queryRunner.hasColumn`, as the core migrations of develop do, because the shared helpers of `procurement` T4 are not on develop yet)
 
 ## Phase 1 — Contracts, entities, migrations
 

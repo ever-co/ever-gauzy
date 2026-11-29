@@ -513,6 +513,11 @@ export * from './lib/tax-line';
 export * from './lib/sequence';
 export * from './lib/recurrence';
 export * from './lib/search';
+/**
+ * The knowledge-embedding seam lifted from the documents plugin, which still re-exports it from its old paths, so a
+ * second consumer embeds through the same pipeline instead of binding to that plugin.
+ */
+export * from './lib/knowledge-embedding';
 export * from './lib/event-outbox';
 /**
  * The subscription surface a package streams its events through.
@@ -626,3 +631,7 @@ export { isEmailRetryEnabled } from './lib/email-send/email-retry.policy';
 // The task templates shared by project templates and by employee onboarding and separation. The module declares no
 // route; the features that own a kind of template expose their own.
 export * from './lib/task-template';
+
+// The shared defence of public forms, for the plugins whose public routes take submissions from visitors who are
+// not signed in (`PUBLIC_FORM_DEFENCE`). Nothing uses it unless a route asks it to.
+export * from './lib/public-form-defence';
