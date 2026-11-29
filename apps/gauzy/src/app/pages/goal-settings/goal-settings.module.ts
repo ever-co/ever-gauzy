@@ -31,6 +31,7 @@ import {
 	SharedModule
 } from '@gauzy/ui-core/shared';
 import { EditKpiComponent } from './edit-kpi/edit-kpi.component';
+import { EditGoalTemplateComponent } from './edit-goal-template/edit-goal-template.component';
 import { EditKpiTemplateComponent } from './edit-kpi-template/edit-kpi-template.component';
 
 @NgModule({
@@ -38,6 +39,7 @@ import { EditKpiTemplateComponent } from './edit-kpi-template/edit-kpi-template.
 		GoalSettingsComponent,
 		EditTimeFrameComponent,
 		EditKpiComponent,
+		EditGoalTemplateComponent,
 		EditKpiTemplateComponent
 	],
 	imports: [
