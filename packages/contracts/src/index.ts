@@ -51,6 +51,7 @@ export * from './lib/country.model';
 export * from './lib/eea-uk-region.util';
 export * from './lib/screenshot-capture-acknowledgement.util';
 export * from './lib/currency.model';
+export * from './lib/custom-emoji.model';
 export * from './lib/custom-smtp.model';
 export * from './lib/daily-plan.model';
 export * from './lib/dashboard-widget.model';
