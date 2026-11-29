@@ -9,6 +9,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { registerEmployeeTools } from './employees';
 import { registerAllMcpTools } from './register-all-tools';
+import { registerTaxTools } from './tax';
 import { createMcpServer } from '../mcp-server';
 
 /** Floor based on current production tool surface; bump if modules are removed intentionally. */
@@ -28,6 +29,14 @@ type ForRangeDateFields = {
 				endDate?: { type?: string; format?: string };
 			};
 		};
+	};
+};
+
+type TaxDetermineSchema = {
+	required?: string[];
+	properties?: {
+		amount?: { type?: string; pattern?: string };
+		documentDirection?: { enum?: string[] };
 	};
 };
 
@@ -185,6 +194,23 @@ describe('MCP tool input schemas JSON Schema conversion', () => {
 
 		const listTool = tools.find((t) => t.name === 'get_working_employees');
 		expect(listTool?.inputSchema!.safeParse(offsetRange).success).toBe(true);
+	});
+
+	it('converts the tax_determine schema: decimals as strings, the side of the document as an enum', () => {
+		const { server, tools } = createCapturingServer();
+		registerTaxTools(server);
+
+		const inputSchema = tools[0]?.inputSchema ?? z.never();
+		const schema = z.toJSONSchema(inputSchema, { io: 'input' }) as TaxDetermineSchema;
+
+		expect(tools.map((tool) => tool.name)).toEqual(['tax_determine']);
+		expect(schema.required ?? []).toEqual([]);
+		expect(schema.properties?.amount?.type).toBe('string');
+		expect(schema.properties?.amount?.pattern).toBeDefined();
+		expect(schema.properties?.documentDirection?.enum).toEqual(['SALE', 'PURCHASE']);
+		expect(inputSchema.safeParse({ amount: 100, currency: 'EUR' }).success).toBe(false);
+		expect(inputSchema.safeParse({ countryCode: 'DEU' }).success).toBe(false);
+		expect(inputSchema.safeParse({ amount: '100.00', currency: 'EUR', countryCode: 'DE' }).success).toBe(true);
 	});
 
 	it('lists tools through the production MCP initialize → tools/list protocol path', async () => {
