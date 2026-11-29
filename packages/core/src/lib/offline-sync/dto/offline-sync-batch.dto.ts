@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, TransformFnParams, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
 	ArrayMaxSize,
 	ArrayMinSize,
@@ -64,47 +64,66 @@ function isUnreadObject(value: unknown, read: WeakSet<object>): value is object 
 	return !read.has(value);
 }
 
-/** A key is queued as a text to read, next to its value. */
-function queueEntries(object: object, pending: unknown[]): void {
-	for (const [key, entry] of Object.entries(object)) {
-		pending.push(key, entry);
+/**
+ * The keys the framework strips from every request body to keep them off object prototypes. A payload holding one is
+ * refused rather than stored without it, so the device is told.
+ */
+const PROTOTYPE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+const NUL_FAULT = 'a NUL character in any text or key';
+
+function keyFaultOf(key: string): string | null {
+	if (PROTOTYPE_KEYS.has(key)) {
+		return `the key ${JSON.stringify(key)}`;
 	}
+	if (key.includes(NUL)) {
+		return NUL_FAULT;
+	}
+	return null;
+}
+
+/** Queues each value of the object, and answers the first of its keys a payload may not hold. */
+function queueEntries(object: object, pending: unknown[]): string | null {
+	for (const [key, entry] of Object.entries(object)) {
+		const fault = keyFaultOf(key);
+		if (fault) {
+			return fault;
+		}
+		pending.push(entry);
+	}
+	return null;
 }
 
 /**
- * Whether a NUL character is in a text or a key of the value, at any depth. The walk keeps its own list of what is
- * left to read and reads each object once, so neither a value nested deeper than the call stack nor a cycle stops it.
+ * The first thing found at any depth that a payload may not hold: a NUL character in a text or a key, or a key the
+ * framework strips. The walk keeps its own list of what is left to read and reads each object once, so neither a value
+ * nested deeper than the call stack nor a cycle stops it.
  */
-function holdsNulAnywhere(value: unknown): boolean {
+function payloadFaultOf(value: unknown): string | null {
 	const pending: unknown[] = [value];
 	const read = new WeakSet<object>();
 	while (pending.length > 0) {
 		const current = pending.pop();
 		if (typeof current === 'string' && current.includes(NUL)) {
-			return true;
+			return NUL_FAULT;
 		}
 		if (isUnreadObject(current, read)) {
 			read.add(current);
-			queueEntries(current, pending);
+			const fault = queueEntries(current, pending);
+			if (fault) {
+				return fault;
+			}
 		}
 	}
-	return false;
+	return null;
 }
 
 /** The id is quoted as JSON, so an id holding a space or a NUL reads in the message as it was sent. */
-function payloadNulMessage(args: ValidationArguments): string {
+function payloadFaultMessage(args: ValidationArguments): string {
 	const operation = args.object as Partial<IOfflineOperationInput>;
 	const operationId = JSON.stringify(operation.clientOperationId);
-	return `payload of operation ${operationId} must not contain a NUL character in any text or key`;
-}
-
-/**
- * The payload exactly as the device sent it. Built as an object, it would lose each key every object already has,
- * such as `toString`: that key would be neither checked for a NUL nor stored.
- */
-function payloadAsSent({ obj }: TransformFnParams): unknown {
-	const operation = obj as Partial<IOfflineOperationInput>;
-	return operation.payload;
+	const fault = payloadFaultOf(args.value) ?? NUL_FAULT;
+	return `payload of operation ${operationId} must not contain ${fault}`;
 }
 
 /** One action a device captured offline. */
@@ -141,16 +160,16 @@ export class OfflineOperationDTO implements IOfflineOperationInput {
 
 	@ApiPropertyOptional({
 		type: () => Object,
-		description: 'What was captured; each kind validates its own. No text or key in it may hold a NUL.'
+		description:
+			'What was captured; each kind validates its own. No text or key in it may hold a NUL, and no key may be named __proto__, constructor or prototype.'
 	})
 	@IsOptional()
-	@Transform(payloadAsSent, { toClassOnly: true })
 	@IsObject()
 	@ValidateBy({
-		name: 'payloadHasNoNul',
+		name: 'payloadIsStorable',
 		validator: {
-			validate: (payload: unknown) => !holdsNulAnywhere(payload),
-			defaultMessage: payloadNulMessage
+			validate: (payload: unknown) => payloadFaultOf(payload) === null,
+			defaultMessage: payloadFaultMessage
 		}
 	})
 	readonly payload?: Record<string, unknown>;

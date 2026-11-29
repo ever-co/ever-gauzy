@@ -1,10 +1,11 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards, UsePipes } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ID, IOfflineException, IOfflineSyncBatchResult, IPagination, PermissionsEnum } from '@gauzy/contracts';
 import { Permissions } from '../shared/decorators';
 import { PermissionGuard, TenantPermissionGuard } from '../shared/guards';
 import { UUIDValidationPipe, UseValidationPipe } from '../shared/pipes';
 import { OfflineExceptionQueryDTO, OfflineSyncBatchDTO, ResolveOfflineExceptionDTO } from './dto';
+import { OfflineSyncBatchValidationPipe } from './offline-sync-batch-validation.pipe';
 import { OfflineSyncService } from './offline-sync.service';
 
 /**
@@ -33,7 +34,7 @@ export class OfflineSyncController {
 	@Permissions(PermissionsEnum.OFFLINE_OPERATIONS_SYNC)
 	@HttpCode(HttpStatus.OK)
 	@Post('/batches')
-	@UseValidationPipe({ transform: true, whitelist: true })
+	@UsePipes(new OfflineSyncBatchValidationPipe())
 	async syncBatch(@Body() input: OfflineSyncBatchDTO): Promise<IOfflineSyncBatchResult> {
 		return await this.offlineSyncService.syncBatch(input);
 	}

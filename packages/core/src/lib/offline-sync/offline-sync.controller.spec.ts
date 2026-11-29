@@ -318,13 +318,37 @@ describe('OfflineSyncController', () => {
 	it('hands the service a payload with keys every object already has exactly as it was sent', async () => {
 		const { controller, offlineSyncService } = controllerOver();
 		const payload = JSON.parse(
-			'{ "binId": "BIN-A1", "toString": "BIN-A1", "valueOf": 2, "constructor": { "hasOwnProperty": "SN-1" } }'
+			'{ "binId": "BIN-A1", "toString": "BIN-A1", "valueOf": 2, "lines": [{ "hasOwnProperty": "SN-1" }] }'
 		);
 
 		await postBatch(controller, { deviceId: 'scanner-7', operations: [operationOf({ payload })] });
 
 		expect(offlineSyncService.syncBatch.mock.calls[0][0].operations[0].payload).toEqual(payload);
 	});
+
+	it.each([
+		['__proto__', 'at the top', '{ "binId": "BIN-A1", "__proto__": { "isAdmin": true } }'],
+		['__proto__', 'nested', '{ "lines": [{ "bin": { "__proto__": "BIN-A1" } }] }'],
+		['constructor', 'at the top', '{ "binId": "BIN-A1", "constructor": "BIN-A1" }'],
+		['constructor', 'nested', '{ "lines": [{ "bin": { "constructor": { "prototype": 2 } } }] }'],
+		['constructor', 'with no value', '{ "lines": [{ "constructor": null }] }'],
+		['prototype', 'at the top', '{ "prototype": 0 }'],
+		['prototype', 'nested', '{ "serials": [{ "prototype": "SN-1" }] }']
+	])(
+		'refuses a payload holding the key %s %s before the service claims or stores anything',
+		async (key, _place, sent) => {
+			const { controller, offlineSyncService } = controllerOver();
+			const operations = [operationOf({ payload: JSON.parse(sent) })];
+
+			const refusal = await refusalOf(controller, { deviceId: 'scanner-7', operations });
+
+			expect(refusal.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+			expect(refusal.getResponse()).toMatchObject({
+				message: [`operations.0.payload of operation "scan-000001" must not contain the key "${key}"`]
+			});
+			expect(offlineSyncService.syncBatch).not.toHaveBeenCalled();
+		}
+	);
 
 	it('lets a well-formed upload through the route validation to the service', async () => {
 		const { controller, offlineSyncService } = controllerOver();
