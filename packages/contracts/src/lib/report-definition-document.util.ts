@@ -34,6 +34,15 @@ const OPERATORS_WITHOUT_OPERAND: readonly unknown[] = [
 /** The operators whose literal operand is a list. */
 const LIST_OPERATORS: readonly unknown[] = [ReportFilterOperator.IN, ReportFilterOperator.NOT_IN];
 
+/** The aggregates that read a field; `COUNT` without a field counts rows. */
+const FIELD_AGGREGATES: readonly unknown[] = [
+	ReportAggregate.DISTINCT_COUNT,
+	ReportAggregate.SUM,
+	ReportAggregate.AVERAGE,
+	ReportAggregate.MINIMUM,
+	ReportAggregate.MAXIMUM
+];
+
 /** The operand members of a filter condition; a condition sets exactly one of them. */
 const OPERAND_MEMBERS = ['value', 'prompt', 'reference', 'relative'] as const;
 
@@ -269,7 +278,8 @@ class ReportDocumentChecker {
 		this.checkLabels(path, measure['labels']);
 		this.checkEnum(join(path, 'aggregate'), measure['aggregate'], ReportAggregate, true);
 		this.checkOptionalString(join(path, 'description'), measure['description']);
-		this.checkOptionalString(join(path, 'field'), measure['field']);
+		const readsField = FIELD_AGGREGATES.includes(measure['aggregate']);
+		this.checkStringWhen(join(path, 'field'), measure['field'], readsField);
 		const isRatio = measure['aggregate'] === ReportAggregate.RATIO;
 		this.checkStringWhen(join(path, 'numerator'), measure['numerator'], isRatio);
 		this.checkStringWhen(join(path, 'denominator'), measure['denominator'], isRatio);

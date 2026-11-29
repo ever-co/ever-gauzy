@@ -185,6 +185,24 @@ describe('validateReportDefinitionDocument', () => {
 		]);
 	});
 
+	it('asks an aggregate that reads a field for its field, and lets a count count rows', () => {
+		const measures = [
+			{ key: 'revenue', aggregate: ReportAggregate.SUM },
+			{ key: 'customers', aggregate: ReportAggregate.DISTINCT_COUNT, field: ' ' },
+			{ key: 'average', aggregate: ReportAggregate.AVERAGE },
+			{ key: 'lowest', aggregate: ReportAggregate.MINIMUM },
+			{ key: 'highest', aggregate: ReportAggregate.MAXIMUM },
+			{ key: 'deals', aggregate: ReportAggregate.COUNT }
+		];
+		expect(problemsOf(withMembers({ measures }))).toEqual([
+			'measures.0.field REQUIRED',
+			'measures.1.field REQUIRED',
+			'measures.2.field REQUIRED',
+			'measures.3.field REQUIRED',
+			'measures.4.field REQUIRED'
+		]);
+	});
+
 	it('asks a list prompt for its values and a reference prompt for its record type', () => {
 		const prompts = [
 			{ key: 'period', kind: ReportParameterKind.DATE_RANGE, presets: ['THIS_MONTH', 'NEXT_CENTURY'] },
