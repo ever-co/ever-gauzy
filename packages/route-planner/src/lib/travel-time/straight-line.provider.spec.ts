@@ -1,3 +1,4 @@
+import { RoutePlannerRegistry } from '../route-planner.registry';
 import { GeoPoint } from '../trip.types';
 import {
 	DEFAULT_AVERAGE_SPEED_KMH,
@@ -101,5 +102,22 @@ describe('StraightLineTravelTimeProvider', () => {
 
 	it('refuses an average speed that is not positive', async () => {
 		await expect(provider.matrix([origin], { averageSpeedKmh: 0 })).rejects.toThrow(RangeError);
+	});
+});
+
+describe('straight-line travel times as the fallback', () => {
+	it('serves the plans when no travel-time provider is configured', async () => {
+		const registry = new RoutePlannerRegistry();
+
+		const result = await registry.plan({
+			routes: [{ id: 'van-1', start: origin, departsAt: 1_800_000_000 }],
+			stops: [{ id: 'acme-store', location: oneDegreeEast }],
+			averageSpeedKmh: 36
+		});
+
+		expect(registry.resolveTravelTimeProvider()).toBeInstanceOf(StraightLineTravelTimeProvider);
+		expect(result.travelTimeProviderKey).toBe(STRAIGHT_LINE_TRAVEL_TIME_KEY);
+		expect(result.routes[0].legs.map((leg) => leg.distanceMeters)).toEqual([111_195, 111_195]);
+		expect(result.travelSeconds).toBe(2 * 11_120);
 	});
 });
