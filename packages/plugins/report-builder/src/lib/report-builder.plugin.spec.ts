@@ -1,14 +1,19 @@
+// The core barrel boots the whole application graph; the plugin reaches only its migration helpers.
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+
 import 'reflect-metadata';
 import { GLOBAL_MODULE_METADATA, MODULE_METADATA } from '@nestjs/common/constants';
 import { PermissionsEnum, RolesEnum } from '@gauzy/contracts';
 import {
 	getEntitiesFromPlugins,
 	getFeaturesFromPlugins,
+	getMigrationsFromPlugins,
 	getPermissionsFromPlugins,
 	getReportContributionsFromPlugins,
 	getSettingsFromPlugins,
 	getSubscribersFromPlugins
 } from '@gauzy/plugin';
+import { SeedReportBuilderFeature1791000037150 } from './database/migrations/1791000037150-SeedReportBuilderFeature';
 import { ReportBuilderFeatures } from './report-builder.features';
 import { ReportBuilderModule } from './report-builder.module';
 import { ReportBuilderPermission, reportBuilderPermission } from './report-builder.permissions';
@@ -71,6 +76,10 @@ describe('ReportBuilderPlugin', () => {
 		expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, ReportBuilderModule) ?? []).toEqual([]);
 		expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, ReportBuilderModule) ?? []).toEqual([]);
 		expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, ReportBuilderModule) ?? []).toEqual([]);
+	});
+
+	it('runs the migration that gives an existing installation its catalogue row', () => {
+		expect(getMigrationsFromPlugins([ReportBuilderPlugin])).toEqual([SeedReportBuilderFeature1791000037150]);
 	});
 
 	it('maps no table yet', () => {
