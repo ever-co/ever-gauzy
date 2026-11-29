@@ -5519,6 +5519,7 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "החזרות, תביעות והחלפות",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "מינויים וחיוב חוזר",
 		"PURCHASING": "רכש",
+		"ADMINISTRATION_CONSOLE": "מסוף ניהול",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "זכאויות, הפעלות ומפתחות רישיון",
 		"MARKETPLACE": "מרקטפלייס",
 		"INTEGRATION_HUB": "מרכז אינטגרציות",
@@ -5687,6 +5688,9 @@
 		},
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "הזמנות רכש, תנאי ספקים וקבלות טובין."
+		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "הגדרה, קליטה, תרגומים וגיבויים לדיירים, ומשימות, שגיאות ותקינות המערכת למפעיל."
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "זכאויות, ההפעלות שלהן והמפתחות שהונפקו עבורן."

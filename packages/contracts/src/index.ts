@@ -10,6 +10,7 @@ export * from './lib/ai-chat.model';
 export * from './lib/activity-log.model';
 export * from './lib/activity-watch.model';
 export * from './lib/address.model';
+export * from './lib/admin-console.model';
 export * from './lib/adjustment-reason.model';
 export * from './lib/adjustment.model';
 export * from './lib/advanced-access.model';

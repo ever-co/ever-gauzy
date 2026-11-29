@@ -250,6 +250,17 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		defaultEnabled: false
 	},
 	{
+		name: 'Administration console',
+		code: 'FEATURE_ADMIN_CONSOLE',
+		description:
+			'Setup, onboarding, translations and backups for tenants, and jobs, errors and health for the operator.',
+		image: null,
+		link: 'pages/settings/administration',
+		status: 'info',
+		icon: 'settings-2-outline',
+		defaultEnabled: false
+	},
+	{
 		name: 'Global search',
 		code: 'FEATURE_SEARCH',
 		description: 'The search, suggest and facet endpoints and the index definitions they read.',
@@ -512,7 +523,7 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 	}
 ];
 
-/** The 42 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 43 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */

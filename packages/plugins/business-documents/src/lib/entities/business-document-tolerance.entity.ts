@@ -2,8 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { DecimalString, DocumentRollUp, ID, ITolerance, ToleranceSubjectType } from '@gauzy/contracts';
 import {
+	ColumnDecimalStringTransformerPipe,
 	ColumnIndex,
-	ColumnNumericTransformerPipe,
 	MultiORMColumn,
 	MultiORMEntity,
 	TenantOrganizationBaseEntity
@@ -51,7 +51,7 @@ export class BusinessDocumentTolerance extends TenantOrganizationBaseEntity impl
 		precision: 9,
 		scale: 4,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(9, 4)
 	})
 	overPercent?: DecimalString;
 
@@ -61,7 +61,7 @@ export class BusinessDocumentTolerance extends TenantOrganizationBaseEntity impl
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	overQuantity?: DecimalString;
 
@@ -71,7 +71,7 @@ export class BusinessDocumentTolerance extends TenantOrganizationBaseEntity impl
 		precision: 9,
 		scale: 4,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(9, 4)
 	})
 	underPercent?: DecimalString;
 
@@ -81,7 +81,7 @@ export class BusinessDocumentTolerance extends TenantOrganizationBaseEntity impl
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	underQuantity?: DecimalString;
 }

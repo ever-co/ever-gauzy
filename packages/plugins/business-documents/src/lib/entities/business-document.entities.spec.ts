@@ -1,11 +1,12 @@
 /**
  * The engine's entities as TypeORM and MikroORM read their decorators, held against the tables the plugin's
  * migrations create: the same table, the same columns with the same nullability, the same references with their
- * delete rule, and the same indexes and unique rules.
+ * delete rule, and the same indexes and unique rules. Each decimal column keeps the type of its migration and reads
+ * back on SQLite as the decimal string it saved.
  *
- * `@gauzy/core` is its real entity decorators, numeric transformer and migration helpers here; the base entity and
- * the repository base are plain classes, because the barrel boots the whole application. So each entity reads as
- * its own columns, without the tenant and organization columns of its base.
+ * `@gauzy/core` is its real entity decorators, numeric and decimal string transformers and migration helpers here;
+ * the base entity and the repository base are plain classes, because the barrel boots the whole application. So
+ * each entity reads as its own columns, without the tenant and organization columns of its base.
  */
 jest.mock('@gauzy/core', () => {
 	class BaseEntity {}
@@ -13,6 +14,9 @@ jest.mock('@gauzy/core', () => {
 	return {
 		...jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'),
 		...jest.requireActual('@gauzy/core/src/lib/core/decorators/entity'),
+		ColumnDecimalStringTransformerPipe: jest.requireActual(
+			'@gauzy/core/src/lib/shared/pipes/column-decimal-string-transformer.pipe'
+		).ColumnDecimalStringTransformerPipe,
 		ColumnNumericTransformerPipe: jest.requireActual(
 			'@gauzy/core/src/lib/shared/pipes/column-numeric-transformer.pipe'
 		).ColumnNumericTransformerPipe,
@@ -22,10 +26,19 @@ jest.mock('@gauzy/core', () => {
 });
 
 import 'reflect-metadata';
-import { EntityProperty, MetadataStorage, ReferenceKind } from '@mikro-orm/core';
+import { BetterSqliteDriver } from '@mikro-orm/better-sqlite';
+import {
+	EntityProperty,
+	Entity as MikroOrmEntity,
+	MetadataStorage,
+	MikroORM,
+	PrimaryKey,
+	Property,
+	ReferenceKind
+} from '@mikro-orm/core';
 import { validate } from 'class-validator';
-import { getMetadataArgsStorage } from 'typeorm';
-import { RECURRENCE_LAST_DAY_OF_MONTH } from '@gauzy/contracts';
+import { Column, ColumnOptions, DataSource, Entity, getMetadataArgsStorage, PrimaryColumn } from 'typeorm';
+import { DecimalString, RECURRENCE_LAST_DAY_OF_MONTH } from '@gauzy/contracts';
 import { IBusinessDocumentTableSpec, tableIndexes } from '../database/business-document-tables';
 import {
 	BUSINESS_DOCUMENT_LINE_ROLLUP_TABLE,
@@ -162,6 +175,132 @@ function lowerCaseRules(references: Readonly<Record<string, string>>): Record<st
 	return Object.fromEntries(Object.entries(references).map(([column, rule]) => [column, rule.toLowerCase()]));
 }
 
+/** A decimal column of the engine, with the type its migration gives it on PostgreSQL, `numeric(20,6)` for example. */
+interface IDecimalColumn {
+	readonly table: string;
+	readonly entity: EntityClass;
+	readonly property: string;
+	readonly columnType: string;
+}
+
+/** A scalar as its decorator states it, before discovery turns `columnType` into `columnTypes`. */
+type DecoratedScalar = EntityProperty & { columnType?: string };
+
+type FixtureRow = Record<string, unknown>;
+
+type FixtureClass = new () => FixtureRow;
+
+const DECIMAL_COLUMN_TYPE = /^numeric\(\d+,\d+\)$/;
+
+/** Per column type, a value with every digit the column holds; a JavaScript number keeps about fifteen of them. */
+const WIDEST_DECIMALS: Readonly<Record<string, DecimalString>> = {
+	'numeric(20,6)': '12345678901234.567891',
+	'numeric(20,10)': '1234567890.1234567891',
+	'numeric(9,4)': '12345.6789'
+};
+
+/** A value SQLite's own numeric columns keep exactly: they keep about fifteen significant digits. */
+const SHORT_DECIMAL: DecimalString = '1234.5';
+
+const DECIMAL_FIXTURE_TABLE = 'business_document_decimal_fixture';
+
+function decimalColumnsOf(entity: EntityClass, table: IBusinessDocumentTableSpec): IDecimalColumn[] {
+	const decimals = table.columns.filter((column) => DECIMAL_COLUMN_TYPE.test(column.type.postgres));
+	return decimals.map((column) => ({
+		table: table.name,
+		entity,
+		property: column.name,
+		columnType: column.type.postgres
+	}));
+}
+
+function decimalLabel(column: IDecimalColumn): string {
+	return `${column.table}.${column.property}`;
+}
+
+function typeOrmColumnOptions(column: IDecimalColumn): ColumnOptions {
+	const columns = getMetadataArgsStorage().columns;
+	const mapped = columns.find((entry) => entry.target === column.entity && entry.propertyName === column.property);
+	if (!mapped) {
+		throw new Error(`TypeORM maps no ${decimalLabel(column)} column.`);
+	}
+	return mapped.options;
+}
+
+function mikroOrmScalar(column: IDecimalColumn): DecoratedScalar {
+	const property = mikroOrmProperties(column.entity).find((entry) => entry.name === column.property);
+	if (!property) {
+		throw new Error(`MikroORM maps no ${decimalLabel(column)} column.`);
+	}
+	return property as DecoratedScalar;
+}
+
+function widestDecimal(column: IDecimalColumn): DecimalString {
+	const value = WIDEST_DECIMALS[column.columnType];
+	if (value === undefined) {
+		throw new Error(`No widest decimal is listed for ${column.columnType}.`);
+	}
+	return value;
+}
+
+/** The fixture column on a text column, as PostgreSQL and MySQL hand a numeric column over. */
+function textColumnOf(column: IDecimalColumn): string {
+	return `text_${column.table}_${column.property}`;
+}
+
+/** The fixture column on the entity's own column type. */
+function ownColumnOf(column: IDecimalColumn): string {
+	return `own_${column.table}_${column.property}`;
+}
+
+/** Every digit a column holds on its text column, and a short decimal on its own column type. */
+function decimalFixtureRow(columns: readonly IDecimalColumn[]): FixtureRow {
+	const row: FixtureRow = { id: 'acme' };
+	for (const column of columns) {
+		row[textColumnOf(column)] = widestDecimal(column);
+		row[ownColumnOf(column)] = SHORT_DECIMAL;
+	}
+	return row;
+}
+
+/** One table holding each decimal column twice, mapped with the options of the entity's own TypeORM column. */
+function typeOrmDecimalFixture(columns: readonly IDecimalColumn[]): FixtureClass {
+	class TypeOrmDecimalFixture {
+		[column: string]: unknown;
+	}
+	PrimaryColumn({ type: 'varchar' })(TypeOrmDecimalFixture.prototype, 'id');
+	for (const column of columns) {
+		const options = typeOrmColumnOptions(column);
+		Column({ type: 'text', transformer: options.transformer })(
+			TypeOrmDecimalFixture.prototype,
+			textColumnOf(column)
+		);
+		Column({ ...options })(TypeOrmDecimalFixture.prototype, ownColumnOf(column));
+	}
+	Entity(DECIMAL_FIXTURE_TABLE)(TypeOrmDecimalFixture);
+	return TypeOrmDecimalFixture;
+}
+
+/** The same table, mapped with the type of the entity's own MikroORM property. */
+function mikroOrmDecimalFixture(columns: readonly IDecimalColumn[]): FixtureClass {
+	class MikroOrmDecimalFixture {
+		[column: string]: unknown;
+	}
+	PrimaryKey({ type: 'string' })(MikroOrmDecimalFixture.prototype, 'id');
+	for (const column of columns) {
+		const scalar = mikroOrmScalar(column);
+		Property({ type: scalar.type, columnType: 'text' })(MikroOrmDecimalFixture.prototype, textColumnOf(column));
+		Property({
+			type: scalar.type,
+			columnType: scalar.columnType,
+			nullable: scalar.nullable,
+			default: scalar.default
+		})(MikroOrmDecimalFixture.prototype, ownColumnOf(column));
+	}
+	MikroOrmEntity({ tableName: DECIMAL_FIXTURE_TABLE })(MikroOrmDecimalFixture);
+	return MikroOrmDecimalFixture;
+}
+
 describe('the business document entities', () => {
 	const previousOrm = process.env['DB_ORM'];
 	let entities: Awaited<ReturnType<typeof loadEntities>>;
@@ -255,5 +394,91 @@ describe('the business document entities', () => {
 		expect(await dayOfMonthFailures(31)).toEqual([]);
 		expect(await dayOfMonthFailures(0)).toEqual(['notEquals']);
 		expect(await dayOfMonthFailures(32)).toEqual(['max']);
+	});
+
+	/**
+	 * Amounts, quantities, rates and percents are decimal strings. PostgreSQL and MySQL hand a numeric column over as
+	 * text, which the text columns of the fixture stand for; SQLite's own numeric columns keep about fifteen
+	 * significant digits whatever the ORM does, so they hold a short decimal.
+	 */
+	describe('decimal columns', () => {
+		let decimals: IDecimalColumn[];
+
+		beforeAll(() => {
+			decimals = expected.flatMap(([, entity, table]) => decimalColumnsOf(entity, table));
+		});
+
+		it('keeps the type, precision and scale the migration gives each decimal column, on both ORMs', () => {
+			for (const column of decimals) {
+				const label = decimalLabel(column);
+				const options = typeOrmColumnOptions(column);
+				const typeOrm = `${options.type}(${options.precision},${options.scale})`;
+				expect({ label, typeOrm }).toEqual({ label, typeOrm: column.columnType });
+				const mikroOrm = mikroOrmScalar(column).columnType;
+				expect({ label, mikroOrm }).toEqual({ label, mikroOrm: column.columnType });
+			}
+		});
+
+		describe('saved and read on SQLite through TypeORM', () => {
+			let dataSource: DataSource;
+			let fixture: FixtureClass;
+
+			beforeAll(async () => {
+				fixture = typeOrmDecimalFixture(decimals);
+				dataSource = new DataSource({
+					type: 'better-sqlite3',
+					database: ':memory:',
+					entities: [fixture],
+					synchronize: true,
+					logging: false
+				});
+				await dataSource.initialize();
+			});
+
+			afterAll(async () => {
+				await dataSource?.destroy();
+			});
+
+			it('reads each decimal back as the string it saved, every digit kept', async () => {
+				const repository = dataSource.getRepository(fixture);
+				await repository.save(decimalFixtureRow(decimals));
+
+				const loaded = await repository.findOneByOrFail({ id: 'acme' });
+
+				expect(loaded).toMatchObject(decimalFixtureRow(decimals));
+			});
+		});
+
+		describe('saved and read on SQLite through MikroORM', () => {
+			let orm: MikroORM;
+			let fixture: FixtureClass;
+
+			beforeAll(async () => {
+				fixture = mikroOrmDecimalFixture(decimals);
+				orm = await MikroORM.init({
+					driver: BetterSqliteDriver,
+					dbName: ':memory:',
+					entities: [fixture],
+					allowGlobalContext: true,
+					discovery: { warnWhenNoEntities: false }
+				});
+				await orm.schema.createSchema();
+			});
+
+			afterAll(async () => {
+				await orm?.close(true);
+			});
+
+			it('reads each decimal back as the string it saved, every digit kept', async () => {
+				const em = orm.em.fork();
+				em.persist(em.create(fixture, decimalFixtureRow(decimals)));
+				await em.flush();
+				em.clear();
+
+				const loaded = await em.findOneOrFail(fixture, { id: 'acme' });
+
+				expect(loaded).toMatchObject(decimalFixtureRow(decimals));
+			});
+		});
 	});
 });

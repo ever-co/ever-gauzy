@@ -32,7 +32,8 @@ const STUBBED = Array.from(PLUGINS_SOURCE.matchAll(/from '((?:@gauzy\/plugin-|\.
 		name !== '@gauzy/plugin-email-provider-sendgrid' &&
 		name !== '@gauzy/plugin-email-provider-ses' &&
 		name !== '@gauzy/plugin-business-documents' &&
-		name !== '@gauzy/plugin-inventory-valuation'
+		name !== '@gauzy/plugin-inventory-valuation' &&
+		name !== '@gauzy/plugin-admin-console'
 );
 
 class AuthZitadelPlugin {}
@@ -61,6 +62,7 @@ class InboxDeliveryPlugin {}
 class EmailProviderResendPlugin {}
 class BusinessDocumentsPlugin {}
 class InventoryValuationPlugin {}
+class AdminConsolePlugin {}
 
 /** A stand-in plugin class; `init()` mimics the configurable plugins. */
 function stubPluginClass() {
@@ -187,6 +189,7 @@ function loadPlugins(env: Record<string, string | undefined>, before?: () => voi
 			}));
 			jest.doMock('@gauzy/plugin-business-documents', () => ({ BusinessDocumentsPlugin }));
 			jest.doMock('@gauzy/plugin-inventory-valuation', () => ({ InventoryValuationPlugin }));
+			jest.doMock('@gauzy/plugin-admin-console', () => ({ AdminConsolePlugin }));
 			// eslint-disable-next-line @typescript-eslint/no-var-requires
 			plugins = require('./plugins').plugins;
 		});
@@ -537,6 +540,21 @@ describe('API plugin list: advanced access', () => {
 			expect(off.includes(AdvancedAccessPlugin)).toBe(false);
 			expect(on.filter((plugin) => plugin === AdvancedAccessPlugin)).toHaveLength(1);
 			expect(on).toHaveLength(off.length + 1);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+});
+
+describe('API plugin list: administration console', () => {
+	it.each([
+		['with every switch unset', {}],
+		['with optional plugins switched on', { GAUZY_INBOX_ENABLED: 'true', GAUZY_CHAT_ENABLED: 'true', EVER_STATS_ENABLED: 'false' }]
+	])('is loaded once %s, with no switch of its own', (_name, env) => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		try {
+			const plugins = loadPlugins(env);
+			expect(plugins.filter((plugin) => plugin === AdminConsolePlugin)).toHaveLength(1);
 		} finally {
 			warn.mockRestore();
 		}
