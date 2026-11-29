@@ -32,6 +32,18 @@ describe('isEmailOfBlockedDomain', () => {
 		}
 	);
 
+	it('reads angle brackets inside a quoted local part as part of the address', () => {
+		expect(isEmailOfBlockedDomain('"<alias@acme.test>"@example.com', blockedDomains)).toBe(true);
+		expect(isEmailOfBlockedDomain('"<alias@example.com>"@acme.test', blockedDomains)).toBe(false);
+		expect(isEmailOfBlockedDomain('"a\\"<alias@acme.test>"@example.com', blockedDomains)).toBe(true);
+	});
+
+	it('reads a display-name recipient by its own address when a quoted part holds angle brackets', () => {
+		expect(isEmailOfBlockedDomain('"Marie <marie@acme.test>" <marie@example.com>', blockedDomains)).toBe(true);
+		expect(isEmailOfBlockedDomain('Marie <"a>b"@example.com>', blockedDomains)).toBe(true);
+		expect(isEmailOfBlockedDomain('Marie <"a>b"@acme.test>', blockedDomains)).toBe(false);
+	});
+
 	it('emails an address written with a display name whose domain only contains a blocked one', () => {
 		expect(isEmailOfBlockedDomain('Marie <marie@example.com.au>', blockedDomains)).toBe(false);
 	});
