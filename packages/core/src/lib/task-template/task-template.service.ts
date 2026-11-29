@@ -36,6 +36,9 @@ import { MikroOrmTaskTemplateRepository } from './repository/mikro-orm-task-temp
 
 const SECONDS_PER_HOUR = 3600;
 
+/** The fields of a task's place that only the plan sets: its parent and the records it is created under. */
+const PLAN_PLACED_FIELDS = ['parentId', 'parent', 'project', 'organization', 'tenant'] as const;
+
 /** A template task with its working days, as instantiation dates it. */
 interface IDatedTemplateTask extends IPlannedTemplateTask {
 	readonly startDay: CalendarDay;
@@ -303,7 +306,7 @@ function taskInputOf(
 ): ITaskCreateInput {
 	const { task } = dated;
 	const input: ITaskCreateInput = {
-		...extra,
+		...callerFieldsOf(extra),
 		title: task.title,
 		tenantId: scope.tenantId,
 		organizationId: scope.organizationId,
@@ -325,4 +328,16 @@ function taskInputOf(
 		input.estimate = Math.round(Number(task.estimate) * SECONDS_PER_HOUR);
 	}
 	return input;
+}
+
+/**
+ * What `taskInput` adds, less the parent and the records the plan places the task under: a relation object would be
+ * saved beside the id the plan sets, and a root task would keep a parent the plan does not give it.
+ */
+function callerFieldsOf(extra: Partial<ITaskCreateInput>): Partial<ITaskCreateInput> {
+	const fields = { ...extra };
+	for (const field of PLAN_PLACED_FIELDS) {
+		delete fields[field];
+	}
+	return fields;
 }

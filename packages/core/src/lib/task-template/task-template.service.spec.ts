@@ -371,6 +371,35 @@ describe('TaskTemplateService.instantiate', () => {
 		});
 	});
 
+	it('keeps the parent and the project the plan gives over the ones taskInput adds, a root task included', async () => {
+		const { service, taskInputs } = serviceFor(
+			template([
+				templateTask('phase', { sortOrder: 1 }),
+				templateTask('build', { parentKey: 'phase', sortOrder: 2 })
+			])
+		);
+		const foreign = {
+			parentId: 'foreign-parent',
+			parent: { id: 'foreign-parent', title: 'Foreign' },
+			project: { id: 'another-project', name: 'Another' },
+			organization: { id: 'another-organization' },
+			tenant: { id: 'another-tenant' }
+		} as Partial<ITaskCreateInput>;
+
+		const result = await service.instantiate(TEMPLATE, PROJECT, '2026-12-01', { taskInput: () => foreign });
+
+		const [phase, build] = taskInputs();
+		for (const field of ['parentId', 'parent', 'project', 'organization', 'tenant']) {
+			expect(phase).not.toHaveProperty(field);
+		}
+		expect(build).toMatchObject({ ...SCOPE, projectId: PROJECT, parentId: 'task-Task phase' });
+		expect(build).not.toHaveProperty('parent');
+		expect(result.tasks.map((task) => [task.key, task.parentTaskId])).toEqual([
+			['phase', null],
+			['build', 'task-Task phase']
+		]);
+	});
+
 	it.each([
 		['inactive', { isActive: false }],
 		['archived', { isArchived: true }]
