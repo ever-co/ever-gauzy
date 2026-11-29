@@ -1,0 +1,386 @@
+/**
+ * The item master migrations of the catalogue: the new tables, the alternative columns of `product_relation` and the
+ * copy of each variant's legacy barcode, run on a real better-sqlite3 database with its foreign keys enforced, and on
+ * runners that record what PostgreSQL and MySQL would be sent.
+ *
+ * `@gauzy/core` is replaced by its migration helpers module, which is what the migrations import from it: the barrel
+ * boots the whole application. The kernel tables the new tables reference carry only the columns these cases read.
+ */
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+
+import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
+import { CreateCatalogTables1791000000100 } from './migrations/1791000000100-CreateCatalogTables';
+import { CreateItemMasterTables1791000022110 } from './migrations/1791000022110-CreateItemMasterTables';
+
+const TENANT = 'aa000000-0000-4000-8000-000000000001';
+const ACME = 'bb000000-0000-4000-8000-000000000001';
+const GLOBEX = 'bb000000-0000-4000-8000-000000000002';
+const PRODUCT = 'cc000000-0000-4000-8000-000000000001';
+const OTHER_PRODUCT = 'cc000000-0000-4000-8000-000000000002';
+const ESPRESSO_1KG = 'dd000000-0000-4000-8000-000000000001';
+const ESPRESSO_500G = 'dd000000-0000-4000-8000-000000000002';
+const GLOBEX_BEANS = 'dd000000-0000-4000-8000-000000000004';
+
+const ITEM_MASTER_TABLES = [
+	'brand',
+	'brand_translation',
+	'manufacturer',
+	'item_manufacturer_part',
+	'item_barcode',
+	'item_attribute',
+	'item_attribute_translation',
+	'item_attribute_value',
+	'item_attribute_value_translation',
+	'item_variant_attribute',
+	'item_customer_code',
+	'item_code_alias',
+	'item_bundle',
+	'item_bundle_component',
+	'item_default'
+];
+
+const KERNEL_TABLES = [
+	`CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL)`,
+	`CREATE TABLE "organization" ("id" varchar PRIMARY KEY NOT NULL)`,
+	`CREATE TABLE "product" ("id" varchar PRIMARY KEY NOT NULL)`,
+	`CREATE TABLE "product_variant" ("id" varchar PRIMARY KEY NOT NULL, "tenantId" varchar, "organizationId" varchar, "productId" varchar, "barcode" varchar(64), "createdAt" datetime NOT NULL DEFAULT (datetime('now')), "deletedAt" datetime)`,
+	`CREATE TABLE "unit" ("id" varchar PRIMARY KEY NOT NULL)`,
+	`CREATE TABLE "image_asset" ("id" varchar PRIMARY KEY NOT NULL)`,
+	`CREATE TABLE "organization_contact" ("id" varchar PRIMARY KEY NOT NULL)`,
+	`CREATE TABLE "contact_group" ("id" varchar PRIMARY KEY NOT NULL)`,
+	`CREATE TABLE "channel" ("id" varchar PRIMARY KEY NOT NULL)`,
+	`CREATE TABLE "tag" ("id" varchar PRIMARY KEY NOT NULL)`
+];
+
+interface IBarcodeRow {
+	tenantId: string;
+	organizationId: string;
+	variantId: string;
+	code: string;
+	type: string;
+	unitId: string | null;
+	isPrimary: number;
+}
+
+describe('the item master migrations (SQLite)', () => {
+	let dataSource: DataSource;
+	let sequence = 0;
+
+	async function run(direction: 'up' | 'down', migration: MigrationInterface): Promise<void> {
+		const queryRunner = dataSource.createQueryRunner();
+		try {
+			await migration[direction](queryRunner);
+		} finally {
+			await queryRunner.release();
+		}
+	}
+
+	async function createItemMasterTables(): Promise<void> {
+		await run('up', new CreateItemMasterTables1791000022110());
+	}
+
+	function nextId(prefix: string): string {
+		sequence += 1;
+		return `${prefix}000000-0000-4000-8000-${String(sequence).padStart(12, '0')}`;
+	}
+
+	async function insertVariant(
+		id: string,
+		barcode: string | null,
+		options: { organizationId?: string; createdAt?: string; deletedAt?: string } = {}
+	): Promise<void> {
+		await dataSource.query(
+			`INSERT INTO "product_variant" ("id", "tenantId", "organizationId", "productId", "barcode", "createdAt", "deletedAt") VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			[
+				id,
+				TENANT,
+				options.organizationId ?? ACME,
+				PRODUCT,
+				barcode,
+				options.createdAt ?? '2026-01-01 00:00:00',
+				options.deletedAt ?? null
+			]
+		);
+	}
+
+	async function insertBarcode(
+		variantId: string,
+		code: string,
+		options: { isPrimary?: boolean; organizationId?: string; deletedAt?: string } = {}
+	): Promise<void> {
+		await dataSource.query(
+			`INSERT INTO "item_barcode" ("id", "tenantId", "organizationId", "variantId", "code", "type", "isPrimary", "deletedAt") VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			[
+				nextId('ee'),
+				TENANT,
+				options.organizationId ?? ACME,
+				variantId,
+				code,
+				'EAN_13',
+				Number(options.isPrimary ?? false),
+				options.deletedAt ?? null
+			]
+		);
+	}
+
+	async function barcodeRows(): Promise<IBarcodeRow[]> {
+		return dataSource.query(
+			`SELECT "tenantId", "organizationId", "variantId", "code", "type", "unitId", "isPrimary" FROM "item_barcode" ORDER BY "variantId", "code"`
+		);
+	}
+
+	async function schema(): Promise<unknown[]> {
+		return dataSource.query(`SELECT "type", "name", "sql" FROM sqlite_master ORDER BY "type", "name"`);
+	}
+
+	beforeEach(async () => {
+		jest.spyOn(console, 'log').mockImplementation(() => undefined);
+		dataSource = new DataSource({ type: 'better-sqlite3', database: ':memory:', logging: false });
+		await dataSource.initialize();
+		await dataSource.query(`PRAGMA foreign_keys = ON`);
+		for (const ddl of KERNEL_TABLES) {
+			await dataSource.query(ddl);
+		}
+		await dataSource.query(`INSERT INTO "tenant" ("id") VALUES (?)`, [TENANT]);
+		await dataSource.query(`INSERT INTO "organization" ("id") VALUES (?), (?)`, [ACME, GLOBEX]);
+		await dataSource.query(`INSERT INTO "product" ("id") VALUES (?), (?)`, [PRODUCT, OTHER_PRODUCT]);
+		await run('up', new CreateCatalogTables1791000000100());
+	});
+
+	afterEach(async () => {
+		jest.restoreAllMocks();
+		await dataSource?.destroy();
+	});
+
+	describe('CreateItemMasterTables1791000022110', () => {
+		it('creates every item master table', async () => {
+			await createItemMasterTables();
+
+			for (const table of ITEM_MASTER_TABLES) {
+				await expect(dataSource.createQueryRunner().hasTable(table)).resolves.toBe(true);
+			}
+		});
+
+		it('issues no DDL and changes no schema when it runs again', async () => {
+			await createItemMasterTables();
+			const before = await schema();
+			const queryRunner = dataSource.createQueryRunner();
+			const query = jest.spyOn(queryRunner, 'query');
+
+			await new CreateItemMasterTables1791000022110().up(queryRunner);
+			await queryRunner.release();
+
+			const statements = query.mock.calls.map(([sql]) => sql);
+			const ddl = statements.filter((sql) => /^(CREATE|ALTER|DROP)\b/.test(sql));
+			expect(ddl).toEqual([]);
+			await expect(schema()).resolves.toEqual(before);
+		});
+
+		it('holds a barcode once per organization among the live rows, and lets a deleted one be used again', async () => {
+			await createItemMasterTables();
+			await insertVariant(ESPRESSO_1KG, null);
+			await insertVariant(ESPRESSO_500G, null);
+			await insertVariant(GLOBEX_BEANS, null, { organizationId: GLOBEX });
+			await insertBarcode(ESPRESSO_1KG, '4006381333931', { deletedAt: '2026-02-01 00:00:00' });
+			await insertBarcode(ESPRESSO_1KG, '4006381333931');
+			await insertBarcode(GLOBEX_BEANS, '4006381333931', { organizationId: GLOBEX });
+
+			await expect(insertBarcode(ESPRESSO_500G, '4006381333931')).rejects.toThrow(/UNIQUE constraint failed/);
+		});
+
+		it('gives a variant one live primary barcode and any number of others', async () => {
+			await createItemMasterTables();
+			await insertVariant(ESPRESSO_1KG, null);
+			await insertBarcode(ESPRESSO_1KG, '4006381333931', { isPrimary: true });
+			await insertBarcode(ESPRESSO_1KG, '14006381333938');
+			await insertBarcode(ESPRESSO_1KG, '14006381333945');
+
+			await expect(insertBarcode(ESPRESSO_1KG, '4006381333948', { isPrimary: true })).rejects.toThrow(
+				/UNIQUE constraint failed/
+			);
+		});
+
+		it('removes the barcodes of a deleted variant', async () => {
+			await createItemMasterTables();
+			await insertVariant(ESPRESSO_1KG, null);
+			await insertBarcode(ESPRESSO_1KG, '4006381333931', { isPrimary: true });
+
+			await dataSource.query(`DELETE FROM "product_variant" WHERE "id" = ?`, [ESPRESSO_1KG]);
+
+			await expect(barcodeRows()).resolves.toEqual([]);
+		});
+
+		it('refuses deleting a manufacturer whose part numbers are on record', async () => {
+			await createItemMasterTables();
+			await insertVariant(ESPRESSO_1KG, null);
+			const manufacturer = nextId('ff');
+			await dataSource.query(
+				`INSERT INTO "manufacturer" ("id", "tenantId", "organizationId", "shortName") VALUES (?, ?, ?, ?)`,
+				[manufacturer, TENANT, ACME, 'Acme Roasters']
+			);
+			await dataSource.query(
+				`INSERT INTO "item_manufacturer_part" ("id", "tenantId", "organizationId", "variantId", "manufacturerId", "partNumber") VALUES (?, ?, ?, ?, ?, ?)`,
+				[nextId('ff'), TENANT, ACME, ESPRESSO_1KG, manufacturer, 'AR-1000']
+			);
+
+			await expect(dataSource.query(`DELETE FROM "manufacturer" WHERE "id" = ?`, [manufacturer])).rejects.toThrow(
+				/FOREIGN KEY constraint failed/
+			);
+		});
+
+		it('stores exactly one value per range or text attribute of a variant', async () => {
+			await createItemMasterTables();
+			await insertVariant(ESPRESSO_1KG, null);
+			const attribute = nextId('ff');
+			await dataSource.query(
+				`INSERT INTO "item_attribute" ("id", "tenantId", "organizationId", "code", "name", "kind") VALUES (?, ?, ?, ?, ?, ?)`,
+				[attribute, TENANT, ACME, 'WEIGHT', 'Weight', 'RANGE']
+			);
+			const insertValue = (numericValue: number | null, textValue: string | null) =>
+				dataSource.query(
+					`INSERT INTO "item_variant_attribute" ("id", "tenantId", "organizationId", "variantId", "attributeId", "numericValue", "textValue") VALUES (?, ?, ?, ?, ?, ?, ?)`,
+					[nextId('ff'), TENANT, ACME, ESPRESSO_1KG, attribute, numericValue, textValue]
+				);
+
+			await expect(insertValue(null, null)).rejects.toThrow(/CHECK constraint failed/);
+			await expect(insertValue(1, 'one kilogram')).rejects.toThrow(/CHECK constraint failed/);
+			await expect(insertValue(1, null)).resolves.toBeDefined();
+		});
+
+		it('gives a customer code exactly one owner, a customer or a customer group', async () => {
+			await createItemMasterTables();
+			const contact = nextId('ab');
+			const group = nextId('ac');
+			await dataSource.query(`INSERT INTO "organization_contact" ("id") VALUES (?)`, [contact]);
+			await dataSource.query(`INSERT INTO "contact_group" ("id") VALUES (?)`, [group]);
+			const insertCode = (contactId: string | null, contactGroupId: string | null, ownerKey: string) =>
+				dataSource.query(
+					`INSERT INTO "item_customer_code" ("id", "tenantId", "organizationId", "productId", "contactId", "contactGroupId", "ownerKey", "code") VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+					[nextId('ff'), TENANT, ACME, PRODUCT, contactId, contactGroupId, ownerKey, 'MARIE-001']
+				);
+
+			await expect(insertCode(contact, group, `contact:${contact}`)).rejects.toThrow(/CHECK constraint failed/);
+			await expect(insertCode(null, null, '*')).rejects.toThrow(/CHECK constraint failed/);
+			await insertCode(contact, null, `contact:${contact}`);
+			await insertCode(null, group, `group:${group}`);
+			await expect(insertCode(contact, null, `contact:${contact}`)).rejects.toThrow(/UNIQUE constraint failed/);
+		});
+
+		it('keeps one active version of a bundle kind per item', async () => {
+			await createItemMasterTables();
+			const insertBundle = (kind: string, isActive: boolean) =>
+				dataSource.query(
+					`INSERT INTO "item_bundle" ("id", "tenantId", "organizationId", "productId", "kind", "name", "isActive") VALUES (?, ?, ?, ?, ?, ?, ?)`,
+					[nextId('ff'), TENANT, ACME, PRODUCT, kind, 'Starter kit', Number(isActive)]
+				);
+			await insertBundle('BUNDLE', true);
+			await insertBundle('BUNDLE', false);
+			await insertBundle('KIT', true);
+
+			await expect(insertBundle('BUNDLE', true)).rejects.toThrow(/UNIQUE constraint failed/);
+		});
+
+		it('drops the tables on the way down', async () => {
+			await createItemMasterTables();
+
+			await run('down', new CreateItemMasterTables1791000022110());
+
+			for (const table of ITEM_MASTER_TABLES) {
+				await expect(dataSource.createQueryRunner().hasTable(table)).resolves.toBe(false);
+			}
+		});
+	});
+});
+
+interface IRecordedRunner {
+	readonly queryRunner: QueryRunner;
+	readonly statements: string[];
+}
+
+interface IRecordingOptions {
+	readonly tablesExist?: boolean;
+}
+
+/**
+ * A runner for a database this machine has no server for: it records each statement, answers the table probe as
+ * given, finds no index, constraint or column, and reads no rows.
+ */
+function recordingRunner(type: string, options: IRecordingOptions = {}): IRecordedRunner {
+	const statements: string[] = [];
+	const query = async (sql: string) => {
+		statements.push(sql);
+		return [];
+	};
+	const queryRunner = {
+		connection: { options: { type } },
+		hasTable: async () => options.tablesExist ?? true,
+		query
+	} as unknown as QueryRunner;
+
+	return { queryRunner, statements };
+}
+
+describe('CreateItemMasterTables1791000022110 on PostgreSQL and MySQL', () => {
+	beforeEach(() => {
+		jest.spyOn(console, 'log').mockImplementation(() => undefined);
+	});
+
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
+	async function statementsOf(type: string): Promise<string[]> {
+		const { queryRunner, statements } = recordingRunner(type, { tablesExist: false });
+		await new CreateItemMasterTables1791000022110().up(queryRunner);
+		return statements;
+	}
+
+	it('holds the live rules as partial unique indexes on PostgreSQL', async () => {
+		const statements = await statementsOf('postgres');
+
+		expect(statements).toContain(
+			'CREATE UNIQUE INDEX "UQ_item_barcode_primary" ON "item_barcode" ("variantId") WHERE "isPrimary" = true AND "deletedAt" IS NULL'
+		);
+		expect(statements).toContain(
+			'ALTER TABLE "item_manufacturer_part" ADD CONSTRAINT "FK_item_manufacturer_part_manufacturer" FOREIGN KEY ("manufacturerId") REFERENCES "manufacturer"("id") ON DELETE RESTRICT ON UPDATE NO ACTION'
+		);
+		expect(statements.filter((sql) => sql.startsWith('CREATE TABLE IF NOT EXISTS'))).toHaveLength(
+			ITEM_MASTER_TABLES.length
+		);
+	});
+
+	it('holds the live rules through stored keys on MySQL, which has no partial index', async () => {
+		const statements = await statementsOf('mysql');
+		const barcodeTable = statements.find((sql) => sql.startsWith('CREATE TABLE IF NOT EXISTS `item_barcode`'));
+
+		expect(barcodeTable).toContain(
+			"`deletedKey` varchar(36) GENERATED ALWAYS AS (IF(`deletedAt` IS NULL, '0', `id`)) STORED"
+		);
+		expect(barcodeTable).toContain(
+			'`isPrimaryKey` tinyint GENERATED ALWAYS AS (IF(`isPrimary` = 1 AND `deletedAt` IS NULL, 1, NULL)) STORED'
+		);
+		expect(statements).toContain(
+			'CREATE UNIQUE INDEX `UQ_item_barcode_org_code` ON `item_barcode` (`organizationId`, `code`, `deletedKey`)'
+		);
+		expect(statements).toContain(
+			'CREATE UNIQUE INDEX `UQ_item_barcode_primary` ON `item_barcode` (`variantId`, `isPrimaryKey`)'
+		);
+		const created = statements.filter((sql) => sql.startsWith('CREATE TABLE IF NOT EXISTS'));
+		expect(created).toHaveLength(ITEM_MASTER_TABLES.length);
+		expect(created.every((sql) => sql.endsWith('ENGINE=InnoDB'))).toBe(true);
+	});
+
+	it('creates every column a MySQL unique index names, its stored keys included', async () => {
+		const statements = await statementsOf('mysql');
+		const uniqueIndexes = statements.filter((sql) => sql.startsWith('CREATE UNIQUE INDEX'));
+
+		expect(uniqueIndexes.length).toBeGreaterThan(0);
+		for (const index of uniqueIndexes) {
+			const [, tableName, tuple] = /ON `([a-z_]+)` \((.*)\)$/.exec(index) ?? [];
+			const tableDdl = statements.find((sql) => sql.startsWith(`CREATE TABLE IF NOT EXISTS \`${tableName}\``));
+			const columns = tuple.split(', ');
+			const missing = columns.filter((name) => !tableDdl?.includes(`${name} `));
+			expect({ index, missing }).toEqual({ index, missing: [] });
+		}
+	});
+});
