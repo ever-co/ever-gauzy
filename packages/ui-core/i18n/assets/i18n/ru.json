@@ -5543,6 +5543,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Запуск выставления счетов по подпискам",
 		"MARKETPLACE_PAYOUTS": "Выплаты маркетплейса",
 		"SCHEDULED_SELLER_PAYOUTS": "Плановые выплаты продавцам",
+		"ITEM_MASTER": "Справочник товаров",
 		"DOCUMENTS": "Документы"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5752,6 +5753,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Автоматические выплаты по графику выплат продавцу."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Виды товаров, бренды, наследуемые значения по умолчанию, штрихкоды, атрибуты и комплекты."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Единый центр документов компании: загрузки, вики-страницы, проверка и знания для ИИ"

@@ -5520,6 +5520,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Ciclo de facturación de suscripciones",
 		"MARKETPLACE_PAYOUTS": "Pagos del marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Pagos programados a vendedores",
+		"ITEM_MASTER": "Maestro de artículos",
 		"DOCUMENTS": "Documentos"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5729,6 +5730,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Ejecuciones automáticas de pagos según el calendario de pagos del vendedor."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Tipos de artículo, marcas, valores predeterminados heredados, códigos de barras, atributos y paquetes."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Centro de documentos de la empresa: cargas, páginas wiki, revisión y conocimiento de IA"

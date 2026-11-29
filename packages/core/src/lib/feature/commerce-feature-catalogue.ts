@@ -459,10 +459,20 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 		status: 'info',
 		icon: 'calendar-outline',
 		defaultEnabled: false
+	},
+	{
+		name: 'Item master',
+		code: 'FEATURE_ITEM_MASTER',
+		description: 'Item kinds, brands, inherited defaults, barcodes, attributes and bundles.',
+		image: null,
+		link: 'settings/features',
+		status: 'info',
+		icon: 'grid-outline',
+		defaultEnabled: false
 	}
 ];
 
-/** The 37 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 38 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */
