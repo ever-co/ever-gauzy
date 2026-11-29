@@ -74,11 +74,12 @@ $control-column: 14rem;
     border-radius: 0.75rem;
   }
 
+  // The title of the card beside the settings.
   .settings-title {
-    margin: 0 0 0.25rem;
-    font-size: $control-font-size;
+    margin: 0 0 0.625rem;
+    font-size: 0.875rem;
     font-weight: 600;
-    line-height: 1rem;
+    line-height: 1.25rem;
     color: var(--gauzy-text-color-1, inherit);
   }
 
@@ -109,8 +110,14 @@ $control-column: 14rem;
   .settings-control {
     display: flex;
     align-items: center;
-    min-width: 0;
     justify-content: flex-end;
+    min-width: 0;
+  }
+
+  // The app's margin under every `label` reaches the toggle's own and lifts the
+  // toggle off its row's centre line.
+  ::ng-deep nb-toggle .toggle-label {
+    margin: 0;
   }
 
   input[nbInput] {
@@ -150,6 +157,7 @@ $control-column: 14rem;
     }
 
     .settings-control {
+      justify-content: flex-start;
       max-width: $control-column;
     }
   }
@@ -157,23 +165,25 @@ $control-column: 14rem;
 
 // The settings panel is the General tab's surface, and it is the same surface the
 // other two tabs put their table on — `surface()`, the shared block's own mixin —
-      justify-content: flex-start;
-// so the three tabs present one rectangle in one place instead of the panel's own
-// lighter `--gauzy-card-3` fill inside a card of a different colour.
+// in the frame of the illustrated card beside it.
 :host .card-general {
   @include ga-hub.surface();
-  padding: 1rem;
+  // Less the border, which the card beside it draws as an inset ring.
+  padding: calc(1.25rem - 1px);
   // Named from `:host` to out-rank this file's own `nb-card-body` rule, which
   // rounds the bottom corners only — right for a card body that ends a card, but
   // this one is a free-standing panel.
-  border-radius: var(--border-radius, 0.5rem);
+  border-radius: 0.875rem;
 }
 
-// The panel supplies the surface; the card around it would only paint a second,
-// differently coloured one behind it.
+// The panel supplies the surface; the card around it is the soft outer ring of the
+// illustrated card beside it, so the two are one pair.
 :host .card-general-container nb-card {
+  padding: 0.375rem;
+  border: 0;
+  border-radius: 1.25rem;
   background: transparent;
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--gauzy-border-default-color, var(--border-basic-color-3));
   margin: 0;
 }
 
@@ -202,6 +212,15 @@ $control-column: 14rem;
   }
 }
 
+:host .gauzy-button-container {
+  @include tabset-action-row(1rem);
+}
+
+// ── The canonical list-page block ────────────────────────────────────────────
+// The same block Invoices carries: density tokens, the table surface, row
+// hover/selection, the tag-chip stack, the status pills, the pager and the
+// toolbar scale. One `#tableLayout` template serves all three record tabs (time
+// frames, KPIs, goal general settings), so the block reaches every one of them.
 //
 // `$actions` is the toolbar, not `nb-card-header`: this page's header holds only
 // the title, and the action row rides the tab strip inside the card BODY (see
@@ -212,15 +231,6 @@ $control-column: 14rem;
 // density token, set after its `list-page()` include (same `:host` specificity,
 // so source order decides), which reaches every cell in both tabs' one shared
 // table template.
-:host .gauzy-button-container {
-  @include tabset-action-row(1rem);
-}
-
-// ── The canonical list-page block ────────────────────────────────────────────
-// The same block Invoices carries: density tokens, the table surface, row
-// hover/selection, the tag-chip stack, the status pills, the pager and the
-// toolbar scale. One `#tableLayout` template serves all three record tabs (time
-// frames, KPIs, goal general settings), so the block reaches every one of them.
 // The status pill in the read-only View drawer. `ga-status-badge` is built for a
 // smart-table cell, where `width: 100%` is what keeps a status column even; in a
 // drawer's value cell that stretched a one-word status across the whole column.
