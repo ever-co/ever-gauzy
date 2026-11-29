@@ -17,7 +17,7 @@ export class ReportMeasure extends TenantOrganizationBaseEntity {
 	@MultiORMColumn({ type: 'varchar', length: 96 })
 	datasetKey!: string;
 
-	@MultiORMColumn({ type: 'varchar', length: 64 })
+	@MultiORMColumn({ type: 'varchar', length: 96 })
 	key!: string;
 
 	@MultiORMColumn({ type: 'varchar', length: 16, default: ReportMeasureKind.MEASURE })

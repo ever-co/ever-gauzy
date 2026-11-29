@@ -84,7 +84,7 @@ const REPORT_MEASURE: IReportBuilderTable = {
 	prefix: 'report_measure',
 	columns: [
 		{ name: 'datasetKey', type: varcharColumn(96, true) },
-		{ name: 'key', type: varcharColumn(64, true) },
+		{ name: 'key', type: varcharColumn(96, true) },
 		{ name: 'kind', type: stateColumn(16, 'MEASURE') },
 		{ name: 'labels', type: textColumn(false) },
 		{ name: 'description', type: textColumn(false) },

@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
+import { REPORT_BUILDER_LIMITS } from '@gauzy/contracts';
 import {
 	CreateReportDefinitionTables1791000037100,
 	REPORT_DEFINITION_TABLES
@@ -97,8 +98,17 @@ const TENANT_WIDE_KEYS = [
 	{ table: 'report_home', index: 'UQ_report_home_role', values: { roleId: 'manager', dashboardId: 'sales' } }
 ];
 
+/** The columns holding a key whose length the contract caps (`REPORT_BUILDER_LIMITS.keyLength`). */
+const CONTRACT_KEY_COLUMNS = ['key', 'datasetKey', 'definitionKey', 'baseKey', 'templateKey'];
+
 /** The nil UUID a missing organization counts as in those keys. */
 const NO_ORGANIZATION = '00000000-0000-0000-0000-000000000000';
+
+/** The length of a `varchar(n)` type as SQLite spells it, or nothing for another type. */
+function varcharLength(type: string): string | undefined {
+	const length = /^varchar\((\d+)\)/.exec(type);
+	return length?.[1];
+}
 
 function runMigrationsUp(queryRunner: QueryRunner, cases: readonly IMigrationCase[]): Promise<void> {
 	return cases.reduce(async (previous, entry) => {
@@ -136,6 +146,18 @@ describe('report builder table migrations', () => {
 		expect(registered.filter((name) => tableMigrations.includes(name))).toEqual(tableMigrations);
 		const timestamps = registered.map((name) => name.slice(-13));
 		expect([...timestamps].sort()).toEqual(timestamps);
+	});
+
+	it('stores every dataset, definition, measure or template key at the length a document may use', () => {
+		const keyColumns = ALL_TABLES.flatMap((spec) =>
+			spec.columns
+				.filter((column) => CONTRACT_KEY_COLUMNS.includes(column.name))
+				.map((column) => `${spec.table}.${column.name} ${varcharLength(column.type.sqlite)}`)
+		);
+		const contractLength = String(REPORT_BUILDER_LIMITS.keyLength);
+
+		expect(keyColumns).toContain(`report_measure.key ${contractLength}`);
+		expect(keyColumns.filter((column) => !column.endsWith(` ${contractLength}`))).toEqual([]);
 	});
 
 	describe('on SQLite', () => {
