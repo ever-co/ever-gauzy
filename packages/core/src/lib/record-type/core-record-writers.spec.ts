@@ -145,6 +145,19 @@ describe('TaskRecordWriter', () => {
 		expect(execute).not.toHaveBeenCalled();
 	});
 
+	it.each([['status'], ['title']])(
+		'refuses to clear the task %s, which the task update route refuses too',
+		async (field) => {
+			signInAs([PermissionsEnum.ORG_TASK_EDIT]);
+			const { writer, execute } = writerOver();
+
+			const refusal = await refusalOf(writer.update(REF, { [field]: null }));
+
+			expect(refusal.status).toBe(400);
+			expect(execute).not.toHaveBeenCalled();
+		}
+	);
+
 	it('is the writer the registry answers for tasks once a module binds it', async () => {
 		const moduleRef = await Test.createTestingModule({
 			providers: [
