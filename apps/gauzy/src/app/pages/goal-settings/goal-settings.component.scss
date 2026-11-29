@@ -193,7 +193,25 @@ $control-column: 14rem;
 // The same block Invoices carries: density tokens, the table surface, row
 // hover/selection, the tag-chip stack, the status pills, the pager and the
 // toolbar scale. One `#tableLayout` template serves all three record tabs (time
+  // The illustrated card goes under the settings, and beside them where both fit.
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
 // frames, KPIs, goal general settings), so the block reaches every one of them.
+
+// The two columns answer to the tab's width, which the sidebar narrows as much as
+// the window does.
+:host .general-tab {
+  container-type: inline-size;
+}
+
+@container (min-width: 58rem) {
+  :host .card-general-container {
+    grid-template-columns: minmax(37rem, 1fr) minmax(0, 1fr);
+  }
+}
+
 //
 // `$actions` is the toolbar, not `nb-card-header`: this page's header holds only
 // the title, and the action row rides the tab strip inside the card BODY (see

@@ -22,6 +22,7 @@
     }
     <nb-tabset (changeTab)="tabChange($event)">
       <nb-tab
+        class="general-tab"
         tabId="general"
         tabTitle="{{ 'GOALS_PAGE.SETTINGS.GENERAL' | translate }}"
         >
@@ -147,6 +148,7 @@
         </nb-tab>
         <nb-tab
           [nbSpinner]="loading"
+            <ga-goal-settings-guide></ga-goal-settings-guide>
           nbSpinnerStatus="primary"
           nbSpinnerSize="large"
           tabId="timeframe"
