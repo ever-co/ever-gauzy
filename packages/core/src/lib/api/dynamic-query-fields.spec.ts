@@ -1,4 +1,4 @@
-import { FindOperator, In, InstanceChecker } from 'typeorm';
+import { FindOperator, In, InstanceChecker, LessThan, MoreThan } from 'typeorm';
 import { ApiQuery, ApiQueryError, FilterNode, SortKey } from './query-ast';
 import type { ApiQuerySchema } from './query-schema';
 import { parseFilter } from './filter-parser';
@@ -371,5 +371,95 @@ describe('dynamic query fields, bound: the translator', () => {
 		expect(codeOf(() => toWhereClause(filter))).toBe('QUERY_UNKNOWN_FILTER_FIELD');
 		expect(codeOf(() => toMikroOrmWhere(filter))).toBe('QUERY_UNKNOWN_FILTER_FIELD');
 		expect(codeOf(() => toFindManyOptions(query({ sort })))).toBe('QUERY_SORT_NOT_ALLOWED');
+	});
+});
+
+describe('dynamic query fields, bound: TypeORM fragments that meet on one path', () => {
+	const withCustomer: ApiQuerySchema = { ...contacts, filterable: [...(contacts.filterable ?? []), 'customer.name'] };
+
+	/** Binds a contacts resolver to `cf` whose TypeORM conditions are the fragments `write` gives. */
+	function bindFieldsWriting(write: (condition: DynamicQueryCondition) => Record<string, unknown>): void {
+		const resolver: DynamicQueryFieldResolver = { ...contactFieldResolver(), toTypeOrmWhere: write };
+		releases.push(registerDynamicQueryFields('cf', resolver));
+	}
+
+	/** The operator at a path of a where clause. */
+	function operatorAt(where: unknown, path: string[]): FindOperator<unknown> {
+		const leaf = path.reduce((node, segment) => (node as Record<string, unknown>)[segment], where);
+		return leaf as FindOperator<unknown>;
+	}
+
+	it('keeps both conditions two fragments put on one relation', () => {
+		bindFieldsWriting((condition) => ({ customer: { id: In([spelled(condition)]) } }));
+		const where = toWhereClause(
+			parseFilter({ 'cf.renewal': { gte: '2026-01-01' }, 'cf.region': 'North' }, contacts)
+		);
+		const combined = operatorAt(where, ['customer', 'id']);
+
+		expect(combined.type).toBe('and');
+		expect(JSON.stringify(combined)).toContain('renewal:gte:2026-01-01:false');
+		expect(JSON.stringify(combined)).toContain('region:eq:North:false');
+	});
+
+	it('keeps both bounds of a range two fragments put on one nested column', () => {
+		bindFieldsWriting((condition) => {
+			if (condition.op === 'gte') {
+				return { values: { amount: MoreThan(10) } };
+			}
+			return { values: { amount: LessThan(20) } };
+		});
+		const where = toWhereClause(parseFilter({ 'cf.renewal': { gte: '2026-01-01', lt: '2026-12-01' } }, contacts));
+		const combined = operatorAt(where, ['values', 'amount']);
+
+		expect(combined.type).toBe('and');
+		expect(JSON.stringify(combined)).toContain('"_type":"moreThan"');
+		expect(JSON.stringify(combined)).toContain('"_type":"lessThan"');
+	});
+
+	it('keeps a plain value beside an operator on one column, as equality', () => {
+		bindFieldsWriting((condition) => {
+			if (condition.op === 'eq') {
+				return { id: 'c-17' };
+			}
+			return { id: In([spelled(condition)]) };
+		});
+		const where = toWhereClause(
+			parseFilter({ 'cf.renewal': { lt: '2026-12-01' }, 'cf.region': 'North' }, contacts)
+		);
+		const combined = operatorAt(where, ['id']);
+
+		expect(combined.type).toBe('and');
+		expect(JSON.stringify(combined)).toContain('renewal:lt:2026-12-01:false');
+		expect(JSON.stringify(combined)).toContain('"_type":"equal","_value":"c-17"');
+	});
+
+	it('gives each alternative of a disjunction its own copy of a relation a fragment uses', () => {
+		bindFieldsWriting((condition) => ({ customer: { id: In([spelled(condition)]) } }));
+		const filter = parseFilter(
+			{ 'cf.region': 'North', $or: [{ 'customer.name': 'Acme' }, { 'customer.name': 'Globex' }] },
+			withCustomer
+		);
+		const alternatives = toWhereClause(filter) as unknown[];
+
+		expect(alternatives.map((alternative) => operatorAt(alternative, ['customer', 'name']).value)).toEqual([
+			'Acme',
+			'Globex'
+		]);
+		expect(alternatives.map((alternative) => operatorAt(alternative, ['customer', 'id']).type)).toEqual([
+			'in',
+			'in'
+		]);
+	});
+
+	it('refuses two conditions on one path that cannot both be kept', () => {
+		bindFieldsWriting((condition) => {
+			if (condition.op === 'eq') {
+				return { id: ['c-17', 'c-18'] };
+			}
+			return { id: In([spelled(condition)]) };
+		});
+		const filter = parseFilter({ 'cf.renewal': { lt: '2026-12-01' }, 'cf.region': 'North' }, contacts);
+
+		expect(() => toWhereClause(filter)).toThrow('Two conditions on "id" cannot be combined');
 	});
 });

@@ -186,42 +186,122 @@ function prototypePathRefused(path: readonly string[]): ApiQueryError {
 type FilterCondition = Extract<FilterNode, { kind: 'condition' }>;
 
 /**
- * The TypeORM operators a dynamic-field resolver wrote.
+ * The parts of the TypeORM fragments dynamic-field resolvers wrote: their operators and their relation objects.
  *
- * A resolver keys its conditions on a column of its choosing (a semi-join keys them on the record's id), so two of
- * them can land on one column of one conjunction. Those are combined with `And`; two operators of declared fields on
- * one column keep the merge they always had.
+ * A resolver keys its conditions on paths of its choosing (a semi-join keys them on the record's id), so two of them,
+ * or one of them and a declared field's condition, can meet on one path of one conjunction. Such a meeting keeps both
+ * conditions: operators and plain values are combined with `And`, relation objects are merged key by key into a new
+ * object, so the alternatives that share either one keep their own. Conditions of declared fields alone keep the merge
+ * they always had.
  */
-const dynamicOperators = new WeakSet<object>();
+const dynamicParts = new WeakSet<object>();
 
-/** Notes the operators of a resolver's TypeORM fragment as dynamic. */
-function markDynamicOperators(fragment: Record<string, unknown>): void {
-	for (const value of Object.values(fragment)) {
-		if (InstanceChecker.isFindOperator(value)) {
-			dynamicOperators.add(value);
-		}
+/** The kinds of plain value a where clause compares a column with, which `Equal` carries as they are. */
+const COMPARABLE_KINDS = new Set(['string', 'number', 'boolean', 'bigint']);
+
+/** Whether a value is a relation object of a where clause: a plain object, not an operator, a list or a date. */
+function isRelationObject(value: unknown): value is Record<string, unknown> {
+	if (!value || typeof value !== 'object') {
+		return false;
+	}
+	if (InstanceChecker.isFindOperator(value)) {
+		return false;
+	}
+	if (Array.isArray(value)) {
+		return false;
+	}
+	return !(value instanceof Date);
+}
+
+/** Notes every operator and relation object of a resolver's TypeORM fragment as dynamic. */
+function markDynamicParts(value: unknown): void {
+	if (InstanceChecker.isFindOperator(value)) {
+		dynamicParts.add(value);
+		return;
+	}
+	if (!isRelationObject(value)) {
+		return;
+	}
+	dynamicParts.add(value);
+	for (const child of Object.values(value)) {
+		markDynamicParts(child);
 	}
 }
 
+/** Whether a dynamic-field resolver wrote a value. */
+function isDynamicPart(value: unknown): boolean {
+	if (!value || typeof value !== 'object') {
+		return false;
+	}
+	return dynamicParts.has(value);
+}
+
+/** Whether a value lands on a key that already holds a condition, and a resolver wrote either of the two. */
+function isDynamicCollision(node: Record<string, unknown>, key: string, value: unknown): boolean {
+	if (!Object.prototype.hasOwnProperty.call(node, key)) {
+		return false;
+	}
+	return isDynamicPart(node[key]) || isDynamicPart(value);
+}
+
 /**
- * Two operators on one column, combined, when a dynamic-field resolver wrote either of them.
- *
- * @returns The combined operator, or `undefined` when the pair is not two operators or neither is dynamic.
+ * The error two conditions on one path are refused with when they cannot both be kept: a list, or a relation object
+ * against an operator. Keeping one of them would widen the result, and the shape is the resolver's, not the caller's.
  */
-function combineDynamicOperators(existing: unknown, incoming: unknown): FindOperator<unknown> | undefined {
-	if (!InstanceChecker.isFindOperator(existing)) {
-		return undefined;
+function conflictingConditions(path: readonly string[]): Error {
+	return new Error(
+		`Two conditions on "${path.join('.')}" cannot be combined: a dynamic-field resolver wrote a shape that cannot be kept beside the other condition.`
+	);
+}
+
+/** A condition as an operator: an operator as it is, a plain value as equality with it. */
+function asOperator(value: unknown, path: readonly string[]): FindOperator<unknown> {
+	if (InstanceChecker.isFindOperator(value)) {
+		return value;
 	}
-	if (!InstanceChecker.isFindOperator(incoming)) {
-		return undefined;
+	const isComparable = COMPARABLE_KINDS.has(typeof value) || value instanceof Date;
+	if (!isComparable) {
+		throw conflictingConditions(path);
 	}
-	const eitherIsDynamic = dynamicOperators.has(existing) || dynamicOperators.has(incoming);
-	if (!eitherIsDynamic) {
-		return undefined;
+	return Equal(value);
+}
+
+/**
+ * Two conditions that meet on one path, merged so that both hold.
+ *
+ * @throws Error when one of them is a list or another shape neither `And` nor a relation merge can keep.
+ */
+function mergeDynamicParts(existing: unknown, incoming: unknown, path: readonly string[]): unknown {
+	if (isRelationObject(existing) && isRelationObject(incoming)) {
+		return mergeDynamicRelations(existing, incoming, path);
 	}
-	const combined = And(existing, incoming);
-	dynamicOperators.add(combined);
+	const left = asOperator(existing, path);
+	const right = asOperator(incoming, path);
+	const combined = And(left, right);
+	dynamicParts.add(combined);
 	return combined;
+}
+
+/** Two relation objects merged key by key into a new one, leaving both as they were. */
+function mergeDynamicRelations(
+	existing: Record<string, unknown>,
+	incoming: Record<string, unknown>,
+	path: readonly string[]
+): Record<string, unknown> {
+	const merged: Record<string, unknown> = { ...existing };
+	for (const [key, value] of Object.entries(incoming)) {
+		const keyPath = [...path, key];
+		if (key === '__proto__') {
+			throw prototypePathRefused(keyPath);
+		}
+		if (Object.prototype.hasOwnProperty.call(merged, key)) {
+			merged[key] = mergeDynamicParts(merged[key], value, keyPath);
+			continue;
+		}
+		merged[key] = value;
+	}
+	dynamicParts.add(merged);
+	return merged;
 }
 
 /**
@@ -266,12 +346,11 @@ function setPath(target: Record<string, unknown>, path: readonly string[], value
 	if (last === '__proto__') {
 		throw prototypePathRefused(path);
 	}
-	const existing = node[last];
-	const combined = combineDynamicOperators(existing, value);
-	if (combined) {
-		node[last] = combined;
+	if (isDynamicCollision(node, last, value)) {
+		node[last] = mergeDynamicParts(node[last], value, path);
 		return target;
 	}
+	const existing = node[last];
 	// Two conditions on the same relation share one relation object; two conditions on the same field
 	// cannot, and silently keeping one of them would drop half the filter.
 	if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
@@ -310,7 +389,7 @@ function typeOrmConditionClause(node: FilterCondition, negate: boolean): Record<
 	}
 	const resolver = resolverOf(node.dynamic, 'QUERY_UNKNOWN_FILTER_FIELD');
 	const fragment = resolver.toTypeOrmWhere({ field: node.dynamic, op: node.op, value: node.value, negate });
-	markDynamicOperators(fragment);
+	markDynamicParts(fragment);
 	return fragment;
 }
 
