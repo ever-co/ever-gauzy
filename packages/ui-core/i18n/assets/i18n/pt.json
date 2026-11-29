@@ -6070,6 +6070,7 @@
 		"INTEGRATION_HUB": "Hub de integrações",
 		"GLOBAL_SEARCH": "Pesquisa global",
 		"BUSINESS_DOCUMENTS": "Documentos comerciais",
+		"ORGANIZATION_STRUCTURE": "Estrutura organizacional",
 		"MULTI-CURRENCY_PRICING": "Preços em várias moedas",
 		"MULTI-REGION_PRICING": "Preços em várias regiões",
 		"MULTI-LOCATION_ALLOCATION": "Alocação em vários locais",
@@ -6247,6 +6248,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Séries de numeração, fluxo de documentos, conjuntos de alterações, recorrência e execuções em massa para documentos comerciais."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Perfis de empresa, árvores de grupos, valores padrão herdados e registros compartilhados entre organizações."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Mais de uma moeda por canal: uso de taxas de câmbio, substituições de moeda e conversão cambial."

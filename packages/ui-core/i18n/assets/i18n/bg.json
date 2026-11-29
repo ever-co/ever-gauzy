@@ -5558,6 +5558,7 @@
 		"INTEGRATION_HUB": "Център за интеграции",
 		"GLOBAL_SEARCH": "Глобално търсене",
 		"BUSINESS_DOCUMENTS": "Бизнес документи",
+		"ORGANIZATION_STRUCTURE": "Структура на организацията",
 		"MULTI-CURRENCY_PRICING": "Ценообразуване в няколко валути",
 		"MULTI-REGION_PRICING": "Ценообразуване в няколко региона",
 		"MULTI-LOCATION_ALLOCATION": "Разпределение в няколко локации",
@@ -5735,6 +5736,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Серии за номериране, поток на документите, набори от промени, повторение и масови изпълнения за бизнес документите."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Профили на компании, дървета на групи, наследени стойности по подразбиране и записи, споделени между организациите."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Повече от една валута в канал: използване на валутни курсове, заместване на валути и валутно преобразуване."

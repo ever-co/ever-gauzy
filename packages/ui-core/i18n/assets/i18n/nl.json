@@ -5507,6 +5507,7 @@
 		"INTEGRATION_HUB": "Integratiehub",
 		"GLOBAL_SEARCH": "Globaal zoeken",
 		"BUSINESS_DOCUMENTS": "Zakelijke documenten",
+		"ORGANIZATION_STRUCTURE": "Organisatiestructuur",
 		"MULTI-CURRENCY_PRICING": "Prijzen in meerdere valuta's",
 		"MULTI-REGION_PRICING": "Prijzen in meerdere regio's",
 		"MULTI-LOCATION_ALLOCATION": "Toewijzing over meerdere locaties",
@@ -5684,6 +5685,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Nummerreeksen, documentstroom, wijzigingssets, herhaling en bulkuitvoeringen voor zakelijke documenten."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Bedrijfsprofielen, groepsstructuren, overgenomen standaardwaarden en records die tussen organisaties worden gedeeld."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Meer dan één valuta per kanaal: gebruik van wisselkoersen, valuta-overschrijvingen en valutaomrekening."

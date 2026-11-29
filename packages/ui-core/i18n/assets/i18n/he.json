@@ -5525,6 +5525,7 @@
 		"INTEGRATION_HUB": "מרכז אינטגרציות",
 		"GLOBAL_SEARCH": "חיפוש גלובלי",
 		"BUSINESS_DOCUMENTS": "מסמכים עסקיים",
+		"ORGANIZATION_STRUCTURE": "מבנה הארגון",
 		"MULTI-CURRENCY_PRICING": "תמחור בריבוי מטבעות",
 		"MULTI-REGION_PRICING": "תמחור בריבוי אזורים",
 		"MULTI-LOCATION_ALLOCATION": "הקצאה בריבוי מיקומים",
@@ -5702,6 +5703,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "סדרות מספור, זרימת מסמכים, ערכות שינויים, חזרתיות והרצות מרוכזות למסמכים עסקיים."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "פרופילי חברות, עצי קבוצות, ערכי ברירת מחדל בירושה ורשומות משותפות בין ארגונים."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "יותר ממטבע אחד בערוץ: שימוש בשערי חליפין, עקיפת מטבע והמרת מטבע."
