@@ -98,11 +98,13 @@ export {
 	hasIndex,
 	lockMigrations,
 	migrationDialect,
+	MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS,
 	quoteIdentifierFor,
 	sqliteTenantOrganizationForeignKeys,
 	tenantOrganizationBaseColumns,
 	tenantOrganizationBaseIndexes,
-	tenantOrganizationForeignKeys
+	tenantOrganizationForeignKeys,
+	withMysqlNamedLock
 } from './lib/database/migration-helpers';
 export type {
 	MigrationColumnType,

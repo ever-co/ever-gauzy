@@ -119,6 +119,40 @@ export async function lockMigrations(queryRunner: QueryRunner, key: string): Pro
 	await queryRunner.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
 }
 
+/** How long a MySQL migration waits for a named lock another process holds before it refuses to go on. */
+export const MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS = 120;
+
+/**
+ * Runs `work` under a MySQL named lock, so that two processes running the same migration on one MySQL database run
+ * its check and its write one after the other: MySQL has no transaction-scoped advisory lock, and a probe does not
+ * stop two inserts of a row no unique index protects. The lock belongs to the connection and is released when
+ * `work` ends, failed or not. A lock not obtained within the timeout refuses the migration. Elsewhere `work` runs
+ * at once: PostgreSQL serializes through `lockMigrations`, and SQLite has one writer.
+ *
+ * @param name The lock's name, at most 64 characters, for example `gauzy-procurement:migrations`.
+ */
+export async function withMysqlNamedLock<T>(
+	queryRunner: QueryRunner,
+	name: string,
+	work: () => Promise<T>
+): Promise<T> {
+	if (migrationDialect(queryRunner) !== 'mysql') {
+		return work();
+	}
+	const [row] = await queryRunner.query('SELECT GET_LOCK(?, ?) AS `acquired`', [
+		name,
+		MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS
+	]);
+	if (Number(row?.acquired) !== 1) {
+		throw new Error(`Could not acquire the MySQL migration lock ${name}.`);
+	}
+	try {
+		return await work();
+	} finally {
+		await queryRunner.query('SELECT RELEASE_LOCK(?)', [name]);
+	}
+}
+
 /** Whether the table has a column of that name. */
 export async function hasColumn(queryRunner: QueryRunner, table: string, column: string): Promise<boolean> {
 	const dialect = migrationDialect(queryRunner);
