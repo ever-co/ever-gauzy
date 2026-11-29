@@ -171,14 +171,32 @@ describe('SeedItemMasterFeature1791000022150 (SQLite)', () => {
 		]);
 	});
 
-	it('removes the row and its toggles on the way down', async () => {
+	it('keeps the core seed row and every toggle when it is reverted on a fresh installation', async () => {
+		await dataSource.query(`INSERT INTO "feature" ("id", ${ROW_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [
+			randomUUID(),
+			...Object.values(ITEM_MASTER_FEATURE_ROW)
+		]);
+		await insertToggle(ACME, false);
+		await insertToggle(GLOBEX, true);
+		await insertToggle(ACME, true, ACME_STORE);
+		await run('up');
+		const togglesBefore = await itemMasterToggles();
+
+		await run('down');
+
+		await expect(itemMasterRows()).resolves.toEqual([ITEM_MASTER_FEATURE_ROW]);
+		await expect(itemMasterToggles()).resolves.toEqual(togglesBefore);
+		expect(togglesBefore).toHaveLength(3);
+	});
+
+	it('keeps the row and the toggles it wrote when it is reverted', async () => {
 		await run('up');
 		await insertToggle(ACME, true, ACME_STORE);
 
 		await run('down');
 
-		await expect(itemMasterRows()).resolves.toEqual([]);
-		await expect(dataSource.query(`SELECT * FROM "feature_organization"`)).resolves.toEqual([]);
+		await expect(itemMasterRows()).resolves.toEqual([ITEM_MASTER_FEATURE_ROW]);
+		await expect(itemMasterToggles()).resolves.toHaveLength(3);
 	});
 
 	it('runs both ways on a database without the feature tables', async () => {

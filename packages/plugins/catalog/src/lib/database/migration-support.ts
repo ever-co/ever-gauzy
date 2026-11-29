@@ -1,6 +1,6 @@
 import { QueryRunner } from 'typeorm';
 import { randomUUID } from 'node:crypto';
-import { MigrationDialect, migrationDialect, quoteIdentifierFor } from '@gauzy/core';
+import { quoteIdentifierFor } from '@gauzy/core';
 
 /** How a dialect quotes a name, writes a positional parameter and stores "on" and "off" in a boolean column. */
 export interface IMigrationSql {
@@ -40,17 +40,6 @@ export const SQLITE_SQL: IMigrationSql = {
 	enabled: '1',
 	disabled: '0'
 };
-
-/** The conventions of the dialect the connection runs on. */
-export function migrationSqlOf(queryRunner: QueryRunner): IMigrationSql {
-	const conventions: Record<MigrationDialect, IMigrationSql> = {
-		postgres: POSTGRES_SQL,
-		mysql: MYSQL_SQL,
-		sqlite: SQLITE_SQL
-	};
-
-	return conventions[migrationDialect(queryRunner)];
-}
 
 /**
  * Whether the feature catalogue and toggle tables exist: a database that holds only this plugin's tables has

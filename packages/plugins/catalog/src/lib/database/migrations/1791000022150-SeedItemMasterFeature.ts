@@ -7,7 +7,6 @@ import {
 	hasFeatureTables,
 	IMigrationSql,
 	insertTenantWideToggle,
-	migrationSqlOf,
 	MYSQL_SQL,
 	POSTGRES_SQL,
 	SQLITE_SQL
@@ -57,24 +56,12 @@ export class SeedItemMasterFeature1791000022150 implements MigrationInterface {
 		}
 	}
 
-	public async down(queryRunner: QueryRunner): Promise<void> {
-		console.log(chalk.yellow(this.name + ' reverting changes!'));
-
-		const featureTablesExist = await hasFeatureTables(queryRunner);
-		if (!featureTablesExist) {
-			return;
-		}
-
-		const { quote, parameter } = migrationSqlOf(queryRunner);
-		const featureIdOfCode = `SELECT ${quote('id')} FROM ${quote('feature')} WHERE ${quote('code')} = ${parameter(1)}`;
-
-		await queryRunner.query(
-			`DELETE FROM ${quote('feature_organization')} WHERE ${quote('featureId')} IN (${featureIdOfCode})`,
-			[ITEM_MASTER_FEATURE_ROW.code]
-		);
-		await queryRunner.query(`DELETE FROM ${quote('feature')} WHERE ${quote('code')} = ${parameter(1)}`, [
-			ITEM_MASTER_FEATURE_ROW.code
-		]);
+	/**
+	 * Forward only: on a fresh installation the core seed writes the row and this migration writes nothing, and the
+	 * rows it writes elsewhere cannot be told apart from the core seed's or from toggles an administrator set later.
+	 */
+	public async down(): Promise<void> {
+		console.log(chalk.yellow(this.name + ' has nothing to revert'));
 	}
 
 	public async postgresUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
