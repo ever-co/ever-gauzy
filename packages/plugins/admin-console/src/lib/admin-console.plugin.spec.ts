@@ -113,9 +113,12 @@ describe('AdminConsolePlugin contributions', () => {
 		expect(ADMIN_BACKUP_POLICY_DEFAULTS.copies).toBe(7);
 	});
 
-	it('hands the platform its jobs and errors migration', () => {
+	it('hands the platform its jobs and errors migration and its feature row seed', () => {
 		const migrations = getMigrationsFromPlugins([AdminConsolePlugin]);
 
-		expect(migrations.map((migration) => migration.name)).toEqual(['CreateAdminJobsAndErrorsTables1791000029100']);
+		expect(migrations.map((migration) => migration.name)).toEqual([
+			'CreateAdminJobsAndErrorsTables1791000029100',
+			'SeedAdminConsoleFeature1791000029170'
+		]);
 	});
 });
