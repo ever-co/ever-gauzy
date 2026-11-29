@@ -1,6 +1,6 @@
 /**
- * The plugin's migration set, run on a real SQLite file database: the platform receives the set, running it twice
- * adds no table of the plugin's, and each migration opens on the core helpers.
+ * The plugin's migration set, run on a real SQLite file database: the platform receives the set, oldest first,
+ * running it twice adds the plugin's tables once, and each migration opens on the core helpers.
  */
 // The core barrel boots the whole application graph; the set calls only the migration helpers.
 jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
@@ -18,6 +18,10 @@ import {
 	startBusinessDocumentsMigration
 } from './business-documents-migration-start';
 import { BUSINESS_DOCUMENTS_MIGRATIONS } from './business-documents-migrations';
+import { CreateBusinessDocumentIndexTables1791000070100 } from './migrations/1791000070100-CreateBusinessDocumentIndexTables';
+import { CreateBusinessDocumentNumberingTables1791000070110 } from './migrations/1791000070110-CreateBusinessDocumentNumberingTables';
+import { CreateBusinessDocumentControlTables1791000070120 } from './migrations/1791000070120-CreateBusinessDocumentControlTables';
+import { CreateBusinessDocumentAutomationTables1791000070130 } from './migrations/1791000070130-CreateBusinessDocumentAutomationTables';
 import { SeedBusinessDocumentsFeature1791000070190 } from './migrations/1791000070190-SeedBusinessDocumentsFeature';
 import {
 	CREATE_FEATURE_ORGANIZATION_TABLE,
@@ -26,6 +30,31 @@ import {
 } from './testing/platform-feature-tables';
 
 jest.setTimeout(60_000);
+
+/** The set in run order: the tables first, then the flag row seed. */
+const SET = [
+	CreateBusinessDocumentIndexTables1791000070100,
+	CreateBusinessDocumentNumberingTables1791000070110,
+	CreateBusinessDocumentControlTables1791000070120,
+	CreateBusinessDocumentAutomationTables1791000070130,
+	SeedBusinessDocumentsFeature1791000070190
+];
+
+/** The tables the set creates. */
+const PLUGIN_TABLES = [
+	'business_document',
+	'business_document_bulk_item',
+	'business_document_change_set',
+	'business_document_line',
+	'business_document_line_rollup',
+	'business_document_link',
+	'business_document_number',
+	'business_document_recurrence',
+	'business_document_recurrence_run',
+	'business_document_series',
+	'business_document_tolerance',
+	'business_document_totals'
+];
 
 /** A runner for a dialect this machine has no server for: it records each statement and its parameters. */
 function recordingRunner(type: string): { queryRunner: QueryRunner; statements: unknown[][] } {
@@ -75,22 +104,22 @@ describe('business documents migration set', () => {
 		await dataSource.destroy();
 	});
 
-	it('hands its migrations to the platform: the flag row seed before the first table lands', () => {
+	it('hands its migrations to the platform, oldest first', () => {
 		expect(getMigrationsFromPlugins([BusinessDocumentsPlugin])).toEqual(BUSINESS_DOCUMENTS_MIGRATIONS);
-		expect(BUSINESS_DOCUMENTS_MIGRATIONS).toEqual([SeedBusinessDocumentsFeature1791000070190]);
+		expect(BUSINESS_DOCUMENTS_MIGRATIONS).toEqual(SET);
 	});
 
-	it('runs on SQLite, twice: the second run runs nothing and no table of the plugin is added', async () => {
+	it('runs on SQLite, twice: the second run runs nothing and the plugin tables are added once', async () => {
 		const before = await tableNames();
 
 		const first = await dataSource.runMigrations({ transaction: 'each' });
-		expect(first.map((migration) => migration.name)).toEqual([SeedBusinessDocumentsFeature1791000070190.name]);
+		expect(first.map((migration) => migration.name)).toEqual(SET.map((migration) => migration.name));
 		expect(await dataSource.runMigrations({ transaction: 'each' })).toEqual([]);
 		expect(await dataSource.showMigrations()).toBe(false);
 
 		const created = (await tableNames()).filter((name) => !before.includes(name));
-		// TypeORM's own record of the migrations it ran is the only table a run may add.
-		expect(created).toEqual(['migrations']);
+		// The plugin's tables and TypeORM's own record of the migrations it ran.
+		expect(created).toEqual([...PLUGIN_TABLES, 'migrations'].sort());
 	});
 
 	it('opens a migration on SQLite without a lock: one writer needs none', async () => {
