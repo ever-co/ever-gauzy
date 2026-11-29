@@ -4,7 +4,8 @@ import {
 	AddTaxCategoryForeignKeys1791000000150,
 	CreateTaxRatePartTable1791000000145,
 	CreateTaxRegimeTables1791000000146,
-	CreateTaxTables1791000000140
+	CreateTaxTables1791000000140,
+	EnableTaxFeatureForTenantsWithTaxData1791000078100
 } from './database/migrations';
 import { resolvers } from './graphql/resolvers';
 import { schemaExtensions } from './graphql/schema-extensions';
@@ -41,13 +42,15 @@ import { TAX_SETTINGS } from './tax.settings';
 	entities: [TaxCategory, TaxRate, TaxRatePart, TaxRegime, TaxRegimeRate],
 	/**
 	 * The migrations of the set, in run order: the tables first, then the parts and the columns the
-	 * revision adds to them, then the regimes, and last the foreign keys whose targets the set creates.
+	 * revision adds to them, then the regimes, then the foreign keys whose targets the set creates, and last
+	 * the data step that keeps the tax routes open for every tenant holding tax data once they check the flag.
 	 */
 	migrations: [
 		CreateTaxTables1791000000140,
 		CreateTaxRatePartTable1791000000145,
 		CreateTaxRegimeTables1791000000146,
-		AddTaxCategoryForeignKeys1791000000150
+		AddTaxCategoryForeignKeys1791000000150,
+		EnableTaxFeatureForTenantsWithTaxData1791000078100
 	],
 	/**
 	 * The permissions the package contributes to the platform role model.

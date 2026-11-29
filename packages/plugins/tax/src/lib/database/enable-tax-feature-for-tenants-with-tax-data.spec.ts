@@ -1,0 +1,179 @@
+/**
+ * The kernel barrel boots the whole application graph; the migration reads only the dialect helpers, so the
+ * barrel is the helpers' own module here.
+ */
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+
+import { QueryRunner } from 'typeorm';
+import { EnableTaxFeatureForTenantsWithTaxData1791000078100 } from './migrations/1791000078100-EnableTaxFeatureForTenantsWithTaxData';
+import {
+	ITaxFeatureToggleRow,
+	TAX_FEATURE_ID,
+	TaxFeatureDatabase,
+	WAREHOUSE_FEATURE_ID
+} from './testing/tax-feature-database';
+
+/** Acme holds a rate, with the flag off for the tenant and for one organization. */
+const ACME = 'tenant-acme';
+/** Birch holds a category and no live tenant-wide toggle: only a soft-deleted one. */
+const BIRCH = 'tenant-birch';
+/** Cedar holds a regime it soft-deleted. */
+const CEDAR = 'tenant-cedar';
+/** Maple holds no tax data and switched the flag off. */
+const MAPLE = 'tenant-maple';
+/** Willow holds no tax data and has no toggle at all. */
+const WILLOW = 'tenant-willow';
+
+describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 on SQLite', () => {
+	let database: TaxFeatureDatabase;
+
+	const taxTogglesOf = async (tenantId: string): Promise<ITaxFeatureToggleRow[]> =>
+		(await database.toggles()).filter((row) => row.tenantId === tenantId && row.featureId === TAX_FEATURE_ID);
+
+	const idsAndStates = (rows: ITaxFeatureToggleRow[]) => rows.map((row) => [row.id, row.isEnabled]);
+
+	beforeEach(async () => {
+		database = await TaxFeatureDatabase.open();
+		for (const tenantId of [ACME, BIRCH, CEDAR, MAPLE, WILLOW]) {
+			await database.addTenant(tenantId);
+		}
+
+		await database.addTaxRow('tax_rate', 'rate-acme', ACME);
+		await database.addTaxRow('tax_category', 'category-birch', BIRCH);
+		await database.addTaxRow('tax_regime', 'regime-cedar', CEDAR, '2026-01-01 00:00:00');
+
+		await database.addToggle('acme-tenant', ACME, false);
+		await database.addToggle('acme-org', ACME, false, { organizationId: 'acme-org-a' });
+		await database.addToggle('acme-warehouse', ACME, false, { featureId: WAREHOUSE_FEATURE_ID });
+		await database.addToggle('birch-deleted', BIRCH, false, { deletedAt: '2026-01-01 00:00:00' });
+		await database.addToggle('cedar-tenant', CEDAR, false);
+		await database.addToggle('maple-tenant', MAPLE, false);
+	});
+
+	afterEach(async () => {
+		await database?.close();
+	});
+
+	it('switches on every toggle of a tenant holding tax data, tenant-wide and per organization', async () => {
+		await database.runDataStep('up');
+
+		expect(idsAndStates(await taxTogglesOf(ACME))).toEqual([
+			['acme-tenant', 1],
+			['acme-org', 1]
+		]);
+	});
+
+	it('adds an enabled tenant-wide toggle where a tenant holding tax data has no live one', async () => {
+		await database.runDataStep('up');
+
+		const birch = await taxTogglesOf(BIRCH);
+		const live = birch.filter((row) => row.deletedAt === null);
+		const deleted = birch.filter((row) => row.deletedAt !== null);
+
+		expect(live).toHaveLength(1);
+		expect(live[0]).toEqual(expect.objectContaining({ organizationId: null, isEnabled: 1 }));
+		expect(idsAndStates(deleted)).toEqual([['birch-deleted', 0]]);
+	});
+
+	it('counts soft-deleted tax rows, which the recover routes still restore', async () => {
+		await database.runDataStep('up');
+
+		expect(idsAndStates(await taxTogglesOf(CEDAR))).toEqual([['cedar-tenant', 1]]);
+	});
+
+	it('leaves a tenant without tax data as it is', async () => {
+		await database.runDataStep('up');
+
+		expect(idsAndStates(await taxTogglesOf(MAPLE))).toEqual([['maple-tenant', 0]]);
+		expect(await taxTogglesOf(WILLOW)).toEqual([]);
+	});
+
+	it('leaves the toggles of every other feature as they are', async () => {
+		await database.runDataStep('up');
+
+		const warehouse = (await database.toggles()).filter((row) => row.featureId === WAREHOUSE_FEATURE_ID);
+		expect(idsAndStates(warehouse)).toEqual([['acme-warehouse', 0]]);
+	});
+
+	it('changes nothing on a second run', async () => {
+		await database.runDataStep('up');
+		const once = await database.toggles();
+
+		await database.runDataStep('up');
+
+		expect(await database.toggles()).toEqual(once);
+	});
+
+	it('writes nothing when the catalogue has no tax feature', async () => {
+		await database.dataSource.query(`DELETE FROM "feature" WHERE "id" = ?`, [TAX_FEATURE_ID]);
+		const before = await database.toggles();
+
+		await database.runDataStep('up');
+
+		expect(await database.toggles()).toEqual(before);
+	});
+
+	it('keeps every toggle on the way down', async () => {
+		await database.runDataStep('up');
+		const after = await database.toggles();
+
+		await database.runDataStep('down');
+
+		expect(await database.toggles()).toEqual(after);
+	});
+});
+
+/** How many parameters a statement binds: distinct `$n` on PostgreSQL, each `?` on MySQL. */
+const placeholderCount = (type: string, sql: string): number => {
+	const code = sql.replace(/'(?:[^']|'')*'/g, "''");
+	if (type === 'postgres') {
+		return new Set(code.match(/\$\d+/g) ?? []).size;
+	}
+	return (code.match(/\?/g) ?? []).length;
+};
+
+/**
+ * PostgreSQL and MySQL, statement by statement: the runner answers the catalogue read with one row and the tenant
+ * read with one tenant, and refuses a statement whose placeholders do not match its parameters.
+ */
+describe.each([
+	['postgres', /\$1/, '"'],
+	['mysql', /\?/, '`']
+])('EnableTaxFeatureForTenantsWithTaxData1791000078100 on %s', (type, placeholderPattern, quote) => {
+	const runner = () => {
+		const statements: Array<{ sql: string; parameters: unknown[] }> = [];
+		const queryRunner = {
+			connection: { options: { type } },
+			query: async (sql: string, parameters: unknown[] = []) => {
+				statements.push({ sql, parameters });
+				const placeholders = placeholderCount(type, sql);
+				if (placeholders !== parameters.length) {
+					throw new Error(`${placeholders} placeholders for ${parameters.length} parameters in: ${sql}`);
+				}
+				const readsCatalogue = sql.includes('code');
+				const readsTenants = sql.startsWith('SELECT') && sql.includes('NOT EXISTS');
+				if (readsCatalogue) return [{ id: TAX_FEATURE_ID }];
+				if (readsTenants) return [{ id: ACME }];
+				return [];
+			}
+		} as unknown as QueryRunner;
+		return { queryRunner, statements };
+	};
+
+	it('binds every parameter, quotes for the dialect and inserts the missing tenant-wide toggle enabled', async () => {
+		const { queryRunner, statements } = runner();
+
+		await new EnableTaxFeatureForTenantsWithTaxData1791000078100().up(queryRunner);
+
+		const update = statements.find((statement) => statement.sql.startsWith('UPDATE'));
+		const insert = statements.find((statement) => statement.sql.startsWith('INSERT'));
+
+		expect(update?.sql).toMatch(placeholderPattern);
+		expect(update?.sql).toContain(`${quote}tax_category${quote}`);
+		expect(update?.sql).toContain(`${quote}tax_rate${quote}`);
+		expect(update?.sql).toContain(`${quote}tax_regime${quote}`);
+		expect(update?.parameters).toEqual([TAX_FEATURE_ID]);
+		expect(insert?.sql).toContain('TRUE');
+		expect(insert?.parameters).toEqual([expect.any(String), ACME, TAX_FEATURE_ID]);
+	});
+});
