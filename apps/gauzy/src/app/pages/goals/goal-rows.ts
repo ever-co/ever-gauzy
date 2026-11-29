@@ -49,6 +49,11 @@ export function clampPercent(value: number): number {
 	return Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
 }
 
+/** The colour of a progress. */
+export function progressStatus(percent: number): 'warning' | 'info' | 'success' {
+	return percent < 50 ? 'warning' : percent < 75 ? 'info' : 'success';
+}
+
 function toDate(value: Date | string | null | undefined): Date | null {
 	const date = value ? new Date(value) : null;
 	return date && !Number.isNaN(date.getTime()) ? date : null;

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { NbProgressBarModule, NbTooltipModule } from '@nebular/theme';
 import { TranslatePipe } from '@ngx-translate/core';
-import { clampPercent } from '../goal-rows';
+import { clampPercent, progressStatus } from '../goal-rows';
 
 /**
  * A progress: its percentage, its bar in the status colour, and a mark on the bar where a steady pace would be by
@@ -38,7 +38,7 @@ export class GoalProgressComponent {
 	}
 
 	get status(): 'warning' | 'info' | 'success' {
-		return this.percent < 50 ? 'warning' : this.percent < 75 ? 'info' : 'success';
+		return progressStatus(this.percent);
 	}
 
 	get expectedPercent(): number | null {
