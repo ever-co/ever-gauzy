@@ -51,6 +51,7 @@ import { isRealtimeEnabled, RealtimePlugin } from '@gauzy/plugin-realtime';
 import { ChatPlugin, isChatEnabled } from '@gauzy/plugin-chat';
 import { isTaskAutomationsEnabled, TaskAutomationsPlugin } from '@gauzy/plugin-task-automations';
 import { reportBuilderPlugins } from '@gauzy/plugin-report-builder';
+import { IntegrationHubPlugin, isIntegrationHubEnabled } from '@gauzy/plugin-integration-hub';
 import { EmailProviderPostmarkPlugin, isPostmarkEnabled } from '@gauzy/plugin-email-provider-postmark';
 import { EmailProviderResendPlugin, isResendEnabled } from '@gauzy/plugin-email-provider-resend';
 import { EmailProviderMailgunPlugin, isMailgunEnabled } from '@gauzy/plugin-email-provider-mailgun';
@@ -71,6 +72,7 @@ import { PricingPlugin } from '@gauzy/plugin-pricing';
 import { TaxPlugin } from '@gauzy/plugin-tax';
 import { InventoryPlugin } from '@gauzy/plugin-inventory';
 import { WarehousePlugin } from '@gauzy/plugin-warehouse';
+import { InventoryValuationPlugin } from '@gauzy/plugin-inventory-valuation';
 import { CartPlugin } from '@gauzy/plugin-cart';
 import { OrderPlugin } from '@gauzy/plugin-order';
 import { PaymentPlugin } from '@gauzy/plugin-payment';
@@ -82,6 +84,7 @@ import { PurchasingPlugin } from '@gauzy/plugin-purchasing';
 import { EntitlementPlugin } from '@gauzy/plugin-entitlement';
 import { MarketplacePlugin } from '@gauzy/plugin-marketplace';
 import { SearchPlugin } from '@gauzy/plugin-search';
+import { BusinessDocumentsPlugin } from '@gauzy/plugin-business-documents';
 
 import { SentryTracing as SentryPlugin } from './sentry';
 import { PosthogAnalytics as PosthogPlugin } from './posthog';
@@ -90,6 +93,17 @@ import { SoundshotPlugin } from '@gauzy/plugin-soundshot';
 import { PluginCompositionModule } from './plugin-composition';
 
 const { jitsu, sentry, posthog } = environment;
+
+/**
+ * The integration hub where `GAUZY_INTEGRATION_HUB_ENABLED` is exactly `true`, and nothing otherwise.
+ */
+function integrationHubPlugins(): Array<typeof IntegrationHubPlugin> {
+	const enabled = isIntegrationHubEnabled(process.env, (message) => console.warn(message));
+	if (!enabled) {
+		return [];
+	}
+	return [IntegrationHubPlugin];
+}
 
 /**
  * An array of plugins to be included or used in the codebase.
@@ -169,6 +183,12 @@ export const plugins = [
 	// Off unless GAUZY_REPORT_BUILDER_ENABLED=true; when off it is not loaded at all (no route, no table, no role grant).
 	// Its routes answer only tenants whose FEATURE_REPORT_BUILDER toggle is on. Any other value is logged once.
 	...reportBuilderPlugins(process.env, (message) => console.warn(message)),
+
+	// Integration hub (event and API catalogues, webhook screens, inbound endpoints, connected accounts, shared sync
+	// records, the call log, storage targets and API limits). Off unless GAUZY_INTEGRATION_HUB_ENABLED=true; when off it
+	// is not loaded at all (no route, no table, no role grant). Loaded, its routes answer only tenants whose
+	// FEATURE_INTEGRATION_HUB toggle is on, off by default. Any other value keeps it off and is logged once.
+	...integrationHubPlugins(),
 
 	// Inbox email (mailboxes, the inbound pipeline, email provider accounts and the transport seam's provider
 	// transports; plan 04 §5). Only on top of the Inbox, and off unless GAUZY_INBOX_EMAIL_ENABLED=true as well; when
@@ -305,7 +325,7 @@ export const plugins = [
 	//
 	// The order below is the dependency order for a full installation:
 	//   catalog, pricing, tax        — the sellable thing, what it costs, what it is taxed
-	//   inventory, warehouse         — the stock ledger, then the inside of the building
+	//   inventory, warehouse, value  — the stock ledger, the inside of the building, what it is worth
 	//   cart, order, payment         — the cart, the order it becomes, the money that settles it
 	//   promotion, fulfillment       — what discounts an order, how it reaches the buyer
 	//   returns, subscription        — post-purchase flows, and the recurring ones
@@ -316,6 +336,10 @@ export const plugins = [
 	TaxPlugin,
 	InventoryPlugin,
 	WarehousePlugin,
+	// Stock valuation (a value layer on every movement of the stock ledger). Loaded everywhere and switched per
+	// tenant: with FEATURE_INVENTORY_VALUATION off it writes no layer, and inventory accepts and refuses exactly
+	// what it does without it.
+	InventoryValuationPlugin,
 	CartPlugin,
 	OrderPlugin,
 	PaymentPlugin,
@@ -327,6 +351,11 @@ export const plugins = [
 	EntitlementPlugin,
 	MarketplacePlugin,
 	SearchPlugin,
+
+	// Business documents (one numbering, lifecycle, links and history for every document type a feature
+	// registers). Loaded everywhere and switched per tenant: routes answer only for tenants whose
+	// FEATURE_BUSINESS_DOCUMENTS toggle is on, and owners keep their own numbering and statuses until then.
+	BusinessDocumentsPlugin,
 
 	// Not a plugin: this installation's composition point, and the one entry here that carries no
 	// plugin metadata. It declares no table, migration or route — it is what binds the capabilities
