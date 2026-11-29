@@ -126,6 +126,15 @@ interface IQuestionDraft {
 	readonly checked: ICheckedQuestion | null;
 }
 
+/** A section as the checks first read it: its slot and its questions, each read once. */
+interface IMeasuredSection {
+	readonly raw: unknown;
+	readonly questions: unknown;
+
+	/** How many questions it holds when they are a list, measured before any is read; 0 otherwise. */
+	readonly questionCount: number;
+}
+
 /** A section after its own checks, before its conditions are checked. */
 interface ISectionDraft {
 	readonly path: string;
@@ -503,19 +512,23 @@ function checkOptions(
 		return NO_OPTIONS;
 	}
 
-	if (!Array.isArray(options) || options.length === 0) {
-		report(
-			state,
-			'INVALID_OPTIONS',
-			'A choice question offers a list of at least one option.',
-			optionsPath,
-			questionKey
-		);
+	const atLeastOne = 'A choice question offers a list of at least one option.';
+
+	if (!Array.isArray(options)) {
+		report(state, 'INVALID_OPTIONS', atLeastOne, optionsPath, questionKey);
 
 		return NO_OPTIONS;
 	}
 
-	if (options.length > QUESTION_SET_MAX_OPTIONS) {
+	const count = options.length;
+
+	if (count === 0) {
+		report(state, 'INVALID_OPTIONS', atLeastOne, optionsPath, questionKey);
+
+		return NO_OPTIONS;
+	}
+
+	if (count > QUESTION_SET_MAX_OPTIONS) {
 		report(
 			state,
 			'TOO_MANY_OPTIONS',
@@ -529,11 +542,35 @@ function checkOptions(
 
 	const keys = new Set<string>();
 
-	for (let index = 0; index < options.length; index += 1) {
+	for (let index = 0; index < count; index += 1) {
 		checkOption(ownSlot(options, index), `${optionsPath}.${index}`, keys, state, questionKey);
 	}
 
+	reportChangedList(options, count, optionsPath, state, questionKey);
+
 	return keys;
+}
+
+/**
+ * A list is walked up to the length measured before its first slot was read. A getter of a live value can change the
+ * list during the walk; what the checks read is then not what the caller holds, so the list is refused.
+ *
+ * @param list The list.
+ * @param length Its length when the walk started.
+ * @param path Where it is.
+ * @param state The checks.
+ * @param questionKey The question, when the list belongs to one.
+ */
+function reportChangedList(
+	list: readonly unknown[],
+	length: number,
+	path: string,
+	state: ICheckState,
+	questionKey?: string
+): void {
+	if (list.length !== length) {
+		report(state, 'INVALID_DEFINITION', 'The list changed while it was read.', path, questionKey);
+	}
 }
 
 /**
@@ -997,12 +1034,14 @@ function checkQuestion(raw: unknown, path: string, state: ICheckState): IQuestio
 }
 
 /**
- * @param raw A section.
+ * @param section A section, with its questions as they were read when the definition was measured.
  * @param path Where it is.
  * @param state The checks.
  * @returns The section's draft, with the drafts of its questions.
  */
-function checkSection(raw: unknown, path: string, state: ICheckState): ISectionDraft {
+function checkSection(section: IMeasuredSection, path: string, state: ICheckState): ISectionDraft {
+	const raw = section.raw;
+
 	if (!isFieldHolder(raw)) {
 		report(state, 'INVALID_DEFINITION', 'A section is an object with a key and a list of questions.', path);
 
@@ -1010,7 +1049,7 @@ function checkSection(raw: unknown, path: string, state: ICheckState): ISectionD
 	}
 
 	const key = checkKey(ownField(raw, 'key'), `${path}.key`, state.sectionKeys, state, 'section');
-	const questions = ownField(raw, 'questions');
+	const questions = section.questions;
 	const visibleWhen = ownField(raw, 'visibleWhen');
 
 	checkOptionalTexts(ownField(raw, 'labels'), `${path}.labels`, QUESTION_SET_MAX_LABEL_LENGTH, state);
@@ -1024,9 +1063,11 @@ function checkSection(raw: unknown, path: string, state: ICheckState): ISectionD
 
 	const drafts: IQuestionDraft[] = [];
 
-	for (let index = 0; index < questions.length; index += 1) {
+	for (let index = 0; index < section.questionCount; index += 1) {
 		drafts.push(checkQuestion(ownSlot(questions, index), `${path}.questions.${index}`, state));
 	}
+
+	reportChangedList(questions, section.questionCount, `${path}.questions`, state);
 
 	return { path, key, visibleWhen, questions: drafts };
 }
@@ -1178,25 +1219,36 @@ function checkConditions(drafts: readonly ISectionDraft[], state: ICheckState): 
 }
 
 /**
- * @param sections The sections of a definition, at most {@link QUESTION_SET_MAX_SECTIONS}.
- * @returns How many questions they hold together, counted before any is read.
+ * @param raw A section, as its slot holds it.
+ * @returns The section with its questions, each read once: the checks then walk the list they measured.
  */
-function countQuestions(sections: readonly unknown[]): number {
-	let count = 0;
-
-	for (let index = 0; index < sections.length; index += 1) {
-		const section = ownSlot(sections, index);
-
-		if (isFieldHolder(section)) {
-			const questions = ownField(section, 'questions');
-
-			if (Array.isArray(questions)) {
-				count += questions.length;
-			}
-		}
+function measureSection(raw: unknown): IMeasuredSection {
+	if (!isFieldHolder(raw)) {
+		return { raw, questions: undefined, questionCount: 0 };
 	}
 
-	return count;
+	const questions = ownField(raw, 'questions');
+
+	if (!Array.isArray(questions)) {
+		return { raw, questions, questionCount: 0 };
+	}
+
+	return { raw, questions, questionCount: questions.length };
+}
+
+/**
+ * @param sections The sections of a definition.
+ * @param sectionCount Their number, at most {@link QUESTION_SET_MAX_SECTIONS}.
+ * @returns Each section with its questions, its slot and its questions read once.
+ */
+function measureSections(sections: readonly unknown[], sectionCount: number): IMeasuredSection[] {
+	const measured: IMeasuredSection[] = [];
+
+	for (let index = 0; index < sectionCount; index += 1) {
+		measured.push(measureSection(ownSlot(sections, index)));
+	}
+
+	return measured;
 }
 
 /**
@@ -1225,24 +1277,22 @@ function refused(code: QuestionSetFaultCode, message: string, path: string): Que
 }
 
 /**
- * @param sections A definition's sections.
+ * @param measured A definition's sections, measured.
  * @param state The checks.
- * @returns A refusal when the definition is larger than the checks read, otherwise null. The sizes are measured before
- * any question is read, so a definition of any size costs at most the limits.
+ * @returns A refusal when the definition holds more questions than the checks read, otherwise null. The sizes are
+ * measured before any question is read, so a definition of any size costs at most the limits.
  */
-function sizeRefusal(sections: readonly unknown[], state: ICheckState): QuestionSetCompilation | null {
-	if (sections.length > QUESTION_SET_MAX_SECTIONS) {
-		report(
-			state,
-			'TOO_MANY_SECTIONS',
-			`A question set holds at most ${QUESTION_SET_MAX_SECTIONS} sections.`,
-			'sections'
-		);
+function questionCountRefusal(
+	measured: readonly IMeasuredSection[],
+	state: ICheckState
+): QuestionSetCompilation | null {
+	let questionCount = 0;
 
-		return { ok: false, faults: state.faults };
+	for (const section of measured) {
+		questionCount += section.questionCount;
 	}
 
-	if (countQuestions(sections) > QUESTION_SET_MAX_QUESTIONS) {
+	if (questionCount > QUESTION_SET_MAX_QUESTIONS) {
 		report(
 			state,
 			'TOO_MANY_QUESTIONS',
@@ -1275,17 +1325,29 @@ function compileDefinition(definition: unknown): QuestionSetCompilation {
 		return { ok: false, faults: state.faults };
 	}
 
-	const tooLarge = sizeRefusal(sections, state);
+	const sectionCount = sections.length;
+
+	if (sectionCount > QUESTION_SET_MAX_SECTIONS) {
+		report(
+			state,
+			'TOO_MANY_SECTIONS',
+			`A question set holds at most ${QUESTION_SET_MAX_SECTIONS} sections.`,
+			'sections'
+		);
+
+		return { ok: false, faults: state.faults };
+	}
+
+	const measured = measureSections(sections, sectionCount);
+	const tooLarge = questionCountRefusal(measured, state);
 
 	if (tooLarge !== null) {
 		return tooLarge;
 	}
 
-	const drafts: ISectionDraft[] = [];
+	const drafts = measured.map((section, index) => checkSection(section, `sections.${index}`, state));
 
-	for (let index = 0; index < sections.length; index += 1) {
-		drafts.push(checkSection(ownSlot(sections, index), `sections.${index}`, state));
-	}
+	reportChangedList(sections, sectionCount, 'sections', state);
 
 	const checked = checkConditions(drafts, state);
 

@@ -562,6 +562,117 @@ describe('validateAnswers', () => {
 		});
 	});
 
+	describe('answers read from live objects', () => {
+		/**
+		 * @param list A list answer.
+		 * @param value What its first slot holds.
+		 * @param appended What reading the first slot appends to the list.
+		 */
+		function appendOnRead(list: unknown[], value: string, appended: string): void {
+			Object.defineProperty(list, '0', {
+				enumerable: true,
+				get(): string {
+					list.push(appended);
+
+					return value;
+				}
+			});
+		}
+
+		it('refuses a list answer that grows while it is read, instead of reading past its checked length', () => {
+			const files: unknown[] = ['placeholder'];
+
+			appendOnRead(files, 'a1', 'b2');
+
+			const set = setOf([question({ type: 'FILES', bounds: { maxItems: 1 } })]);
+
+			expect(validateAnswers(set, answersOf({ note: files })).faults).toEqual([
+				{
+					code: 'INVALID_ANSWER',
+					message: 'The answer to "note" changed while it was read.',
+					path: 'values.note',
+					questionKey: 'note'
+				}
+			]);
+		});
+
+		it('refuses a hidden list answer that grows past the size every answer keeps while it is read', () => {
+			const kept: unknown[] = Array.from({ length: QUESTION_MAX_LIST_ITEMS }, () => 'a');
+
+			appendOnRead(kept, 'a', 'b');
+
+			const set = setOf([question({ key: 'shown', type: 'YES_NO' }), question({ visibleWhen: 'shown' })]);
+
+			expect(faultsOf(validateAnswers(set, answersOf({ shown: false, note: kept })))).toEqual([
+				['INVALID_ANSWER', 'values.note']
+			]);
+		});
+
+		it('lets later conditions read the list answer that was validated, whatever changes the list afterwards', () => {
+			const topics = ['team'];
+			const values = {
+				topics,
+				get trigger(): string {
+					topics[0] = 'unchecked';
+
+					return 'Fine';
+				}
+			};
+			const set = setOf([
+				question({
+					key: 'topics',
+					type: 'MULTIPLE_CHOICE',
+					options: [{ key: 'team', labels: { en: 'Team' } }]
+				}),
+				question({ key: 'trigger' }),
+				question({
+					key: 'follow_up',
+					type: 'YES_NO',
+					required: true,
+					visibleWhen: 'contains(topics, "unchecked")'
+				})
+			]);
+
+			expect(validateAnswers(set, answersOf(values))).toMatchObject({
+				valid: true,
+				hiddenQuestionKeys: ['follow_up']
+			});
+		});
+
+		it('reads only the own names of the answers, never those of their prototype', () => {
+			const visited: string[] = [];
+			const prototype = new Proxy(
+				{},
+				{
+					ownKeys(target): ArrayLike<string | symbol> {
+						visited.push('ownKeys');
+
+						return Reflect.ownKeys(target);
+					}
+				}
+			);
+			const values = Object.create(prototype) as Record<string, unknown>;
+
+			values.note = 'Fine';
+
+			expect(validateAnswers(setOf([question()]), answersOf(values)).valid).toBe(true);
+			expect(visited).toEqual([]);
+		});
+
+		it('checks the version before it reads the values', () => {
+			const answers = {
+				questionSetVersion: 1,
+				get values(): Record<string, unknown> {
+					throw new Error('not readable');
+				}
+			};
+
+			expect(faultsOf(validateAnswers(setOf([question()], 2), answers))).toEqual([
+				['VERSION_MISMATCH', 'questionSetVersion']
+			]);
+		});
+	});
+
 	it('reads a number answer written with an exponent exactly, in its checks and in the conditions after it', () => {
 		const set = setOf([
 			question({ key: 'share', type: 'DECIMAL' }),

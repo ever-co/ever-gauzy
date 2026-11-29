@@ -40,25 +40,37 @@ export function ownSlot(list: readonly unknown[], index: number): unknown {
 /**
  * @param holder An object.
  * @param limit The most names to read.
- * @returns Its own enumerable names, in order, or null when it has more than the limit: the walk stops there, so an
- * object of any size costs at most the limit.
+ * @returns Its own enumerable names, in order, or null when it has more than the limit. A prototype's names are never
+ * visited, so the work is bounded by what the object holds itself, and nothing past the limit is read.
  */
 export function boundedOwnNames(holder: object, limit: number): string[] | null {
-	const names: string[] = [];
+	const names = Object.keys(holder);
 
-	for (const name in holder) {
-		if (!Object.prototype.hasOwnProperty.call(holder, name)) {
-			continue;
-		}
-
-		if (names.length === limit) {
-			return null;
-		}
-
-		names.push(name);
+	if (names.length > limit) {
+		return null;
 	}
 
 	return names;
+}
+
+/**
+ * @param list A list.
+ * @param length Its length, measured and checked against a limit before any slot is read.
+ * @returns A copy of its slots, each read once, or null when the list no longer has that length once they are read:
+ * a getter of a live value changed it while it was read.
+ */
+export function copySlots(list: readonly unknown[], length: number): unknown[] | null {
+	const copy: unknown[] = [];
+
+	for (let index = 0; index < length; index += 1) {
+		copy.push(ownSlot(list, index));
+	}
+
+	if (list.length !== length) {
+		return null;
+	}
+
+	return copy;
 }
 
 /**

@@ -488,6 +488,72 @@ describe('checkQuestionSetDefinition', () => {
 		expect(faultCodes(definitionOf(many))).toEqual([]);
 	});
 
+	it('refuses a list of options that grows while it is read, instead of reading past its checked length', () => {
+		const options: unknown[] = [{ key: 'pay', labels: { en: 'Pay' } }];
+		const growing = {
+			get key(): string {
+				options.push({ key: 'extra', labels: { en: 'Extra' } });
+
+				return 'growth';
+			},
+			labels: { en: 'Growth' }
+		};
+
+		options.push(growing);
+
+		const verdict = checkQuestionSetDefinition(definitionOf([question({ type: 'SINGLE_CHOICE', options })]));
+
+		expect(verdict.faults).toEqual([
+			{
+				code: 'INVALID_DEFINITION',
+				message: 'The list changed while it was read.',
+				path: 'sections.0.questions.0.options',
+				questionKey: 'reason'
+			}
+		]);
+	});
+
+	it('reads the questions of a section once, so the question limit bounds what is checked', () => {
+		let reads = 0;
+		const crowded = Array.from({ length: QUESTION_SET_MAX_QUESTIONS + 1 }, (_, index) =>
+			question({ key: `q${index}` })
+		);
+		const section = {
+			key: 'main',
+			get questions(): IQuestionSetQuestion[] {
+				reads += 1;
+
+				if (reads === 1) {
+					return [];
+				}
+
+				return crowded;
+			}
+		};
+		const compiled = compileQuestionSet({ version: 1, sections: [section] });
+
+		expect(reads).toBe(1);
+		expect(compiled).toMatchObject({ ok: true });
+	});
+
+	it('refuses a list of sections that grows while its sections are read', () => {
+		const sections: unknown[] = [];
+		const growing = {
+			get key(): string {
+				sections.push({ key: 'late', questions: [] });
+
+				return 'first';
+			},
+			questions: []
+		};
+
+		sections.push(growing);
+
+		expect(checkQuestionSetDefinition({ version: 1, sections }).faults).toEqual([
+			{ code: 'INVALID_DEFINITION', message: 'The list changed while it was read.', path: 'sections' }
+		]);
+	});
+
 	it('gives the checked questions in order, with their conditions ready to evaluate', () => {
 		const compiled = compileQuestionSet(EXIT_QUESTIONNAIRE);
 

@@ -23,7 +23,14 @@ import {
 } from './question-set.constants';
 import { ICheckedQuestion, ICompiledQuestionSet, compileQuestionSet } from './question-set-definition';
 import { conditionFault, questionSetFault } from './question-set-fault';
-import { boundedOwnNames, isFieldHolder, isWholeNumberWithin, ownField, ownSlot } from './question-set-reading';
+import {
+	boundedOwnNames,
+	copySlots,
+	isFieldHolder,
+	isWholeNumberWithin,
+	ownField,
+	ownSlot
+} from './question-set-reading';
 import { numberAnswerText, readOrderedAnswer } from './question-types';
 
 /** A file id: no white space anywhere. */
@@ -400,21 +407,49 @@ function typedAnswerFault(question: ICheckedQuestion, raw: unknown): IQuestionSe
 	}
 }
 
+/** An answer as it is validated and as later conditions read it, or why it could not be read. */
+type AnswerRead = { ok: true; value: unknown } | { ok: false; fault: IQuestionSetFault };
+
+/**
+ * Reads an answer once. A list is measured, checked against the size every answer keeps, then copied slot by slot:
+ * the copy is what is validated and what later conditions read, so a getter of a live value cannot change a list
+ * after it was validated or grow it past its checked length.
+ *
+ * @param key The question.
+ * @param raw Its answer, as the values hold it.
+ * @returns The answer, or the fault for a list larger than any answer or one that changed while it was read.
+ */
+function readAnswer(key: string, raw: unknown): AnswerRead {
+	if (!Array.isArray(raw)) {
+		return { ok: true, value: raw };
+	}
+
+	const length = raw.length;
+
+	if (length > QUESTION_MAX_LIST_ITEMS) {
+		const message = `The answer to "${key}" holds at most ${QUESTION_MAX_LIST_ITEMS} values.`;
+
+		return { ok: false, fault: questionSetFault('TOO_MANY_ITEMS', message, answerPath(key), key) };
+	}
+
+	const copy = copySlots(raw, length);
+
+	if (copy === null) {
+		const message = `The answer to "${key}" changed while it was read.`;
+
+		return { ok: false, fault: questionSetFault('INVALID_ANSWER', message, answerPath(key), key) };
+	}
+
+	return { ok: true, value: copy };
+}
+
 /**
  * @param key The question.
- * @param raw The answer of a hidden question.
+ * @param raw The answer of a hidden question: a list already read by {@link readAnswer}, within the size every answer
+ * keeps.
  * @returns The fault for a list that is not of texts an answer holds, or null.
  */
 function keptListFault(key: string, raw: readonly unknown[]): IQuestionSetFault | null {
-	if (raw.length > QUESTION_MAX_LIST_ITEMS) {
-		return questionSetFault(
-			'TOO_MANY_ITEMS',
-			`The answer to "${key}" holds at most ${QUESTION_MAX_LIST_ITEMS} values.`,
-			answerPath(key),
-			key
-		);
-	}
-
 	for (let index = 0; index < raw.length; index += 1) {
 		const item = ownSlot(raw, index);
 
@@ -532,9 +567,17 @@ function conditionHolds(
  * @param state The validation.
  */
 function validateVisibleAnswer(question: ICheckedQuestion, state: IAnswersState): void {
-	const raw = ownField(state.values, question.key);
+	const read = readAnswer(question.key, ownField(state.values, question.key));
 
 	state.visibleQuestionKeys.push(question.key);
+
+	if (read.ok === false) {
+		state.faults.push(read.fault);
+
+		return;
+	}
+
+	const raw = read.value;
 
 	if (isEmptyAnswer(raw)) {
 		if (question.required) {
@@ -577,9 +620,17 @@ function conditionValueOf(question: ICheckedQuestion, raw: unknown): unknown {
  * @param state The validation.
  */
 function keepHiddenAnswer(question: ICheckedQuestion, state: IAnswersState): void {
-	const fault = keptAnswerFault(question.key, ownField(state.values, question.key));
+	const read = readAnswer(question.key, ownField(state.values, question.key));
 
 	state.hiddenQuestionKeys.push(question.key);
+
+	if (read.ok === false) {
+		state.faults.push(read.fault);
+
+		return;
+	}
+
+	const fault = keptAnswerFault(question.key, read.value);
 
 	if (fault !== null) {
 		state.faults.push(fault);
@@ -665,7 +716,6 @@ function validateCompiledAnswers(
 	}
 
 	const version = ownField(answers, 'questionSetVersion');
-	const values = ownField(answers, 'values');
 
 	if (!isWholeNumberWithin(version, 1, Number.MAX_SAFE_INTEGER)) {
 		return refusedWith(
@@ -682,6 +732,10 @@ function validateCompiledAnswers(
 			'questionSetVersion'
 		);
 	}
+
+	// The values are read only once the version is known to match: answers to another version are refused as such,
+	// whatever their values hold.
+	const values = ownField(answers, 'values');
 
 	if (!isFieldHolder(values)) {
 		return refusedWith('INVALID_ANSWERS', 'The values of answers are an object, by question key.', 'values');
