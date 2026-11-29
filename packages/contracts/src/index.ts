@@ -228,6 +228,7 @@ export * from './lib/user-organization.model';
 export * from './lib/user.model';
 export * from './lib/wakatime.model';
 export * from './lib/webhook.model';
+export * from './lib/withholding.model';
 export * from './lib/zapier.model';
 
 export {
