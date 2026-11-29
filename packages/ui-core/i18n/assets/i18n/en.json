@@ -6077,6 +6077,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Subscription billing run",
 		"MARKETPLACE_PAYOUTS": "Marketplace payouts",
 		"SCHEDULED_SELLER_PAYOUTS": "Scheduled seller payouts",
+		"PRICING_RULES": "Pricing rules",
 		"DOCUMENTS": "Documents"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -6274,6 +6275,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Automatic payout runs on a seller payout schedule."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Pricing rules, list chains, price guards and the basket quote on selling and buying documents."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Central hub for company documents: uploads, wiki pages, review, and AI knowledge"

@@ -5510,6 +5510,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Abonnement-Abrechnungslauf",
 		"MARKETPLACE_PAYOUTS": "Marktplatz-Auszahlungen",
 		"SCHEDULED_SELLER_PAYOUTS": "Geplante Verkäuferauszahlungen",
+		"PRICING_RULES": "Preisregeln",
 		"DOCUMENTS": "Dokumente"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5707,6 +5708,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Automatische Auszahlungsläufe nach einem Auszahlungsplan für Verkäufer."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Preisregeln, Preislistenketten, Preisprüfungen und das Warenkorbangebot für Verkaufs- und Einkaufsbelege."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Zentrale Anlaufstelle für Unternehmensdokumente: Uploads, Wiki-Seiten, Prüfung und KI-Wissen"

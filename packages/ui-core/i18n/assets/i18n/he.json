@@ -5532,6 +5532,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "הרצת חיוב מינויים",
 		"MARKETPLACE_PAYOUTS": "תשלומי מרקטפלייס",
 		"SCHEDULED_SELLER_PAYOUTS": "תשלומים מתוזמנים למוכרים",
+		"PRICING_RULES": "כללי תמחור",
 		"DOCUMENTS": "מסמכים"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5729,6 +5730,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "הרצות תשלום אוטומטיות לפי לוח התשלומים של המוכר."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "כללי תמחור, שרשראות מחירונים, בקרות מחיר והצעת המחיר לסל במסמכי מכירה ורכש."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "מרכז למסמכי החברה: העלאות, דפי ויקי, סקירה וידע לבינה מלאכותית"

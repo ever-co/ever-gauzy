@@ -5515,6 +5515,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Cycle de facturation des abonnements",
 		"MARKETPLACE_PAYOUTS": "Versements de la place de marché",
 		"SCHEDULED_SELLER_PAYOUTS": "Versements programmés aux vendeurs",
+		"PRICING_RULES": "Règles de tarification",
 		"DOCUMENTS": "Documents"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5712,6 +5713,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Exécutions automatiques des versements selon le calendrier de versement du vendeur."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Règles de tarification, chaînes de listes de prix, contrôles de prix et devis de panier pour les documents de vente et d'achat."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Espace central des documents de l'entreprise : téléversements, pages wiki, relecture et connaissances IA"
