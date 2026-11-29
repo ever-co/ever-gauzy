@@ -12,7 +12,7 @@ export const ORDER_FEATURE_CODE = 'FEATURE_ORDER';
 export const ORDER_MIGRATIONS_LOCK = 'gauzy-order:migrations';
 
 /** The tenants a tenant-wide toggle is written for. */
-export type OrderFeatureToggleTenants = 'tenantsUsingOrders';
+export type OrderFeatureToggleTenants = 'tenantsUsingOrders' | 'everyLiveTenant';
 
 const CODE_PARAMETER: Record<MigrationDialect, string> = { postgres: '$1', mysql: '?', sqlite: '?' };
 
@@ -74,7 +74,7 @@ export async function enableStoredOrderFeatureToggles(
  * state, which is off for this code, rather than to the catalogue default a new tenant is given. A toggle already
  * stored, at either scope and in either state, is never changed here.
  *
- * @param tenants The tenants that get the row.
+ * @param tenants Whether the tenants that use orders, or every tenant that is not soft-deleted, get the row.
  */
 export async function addTenantOrderFeatureToggles(
 	queryRunner: QueryRunner,
@@ -84,7 +84,8 @@ export async function addTenantOrderFeatureToggles(
 	const q = (name: string) => quoteIdentifierFor(dialect, name);
 	const tenantId = `${q('tenant')}.${q('id')}`;
 	const tenantFilter: Record<OrderFeatureToggleTenants, string> = {
-		tenantsUsingOrders: `AND ${tenantUsesOrders(q, tenantId)} `
+		tenantsUsingOrders: `AND ${tenantUsesOrders(q, tenantId)} `,
+		everyLiveTenant: `AND ${q('tenant')}.${q('deletedAt')} IS NULL `
 	};
 
 	await queryRunner.query(

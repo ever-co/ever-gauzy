@@ -9,12 +9,13 @@ import { ALL_ORDER_MIGRATIONS } from './order-migrations';
 import { ORDER_FEATURE_CODE, ORDER_MIGRATIONS_LOCK } from './order-feature-toggles';
 import { AddOrderTransactionPaymentFactUniqueIndex1791000000793 } from './migrations/1791000000793-AddOrderTransactionPaymentFactUniqueIndex';
 import { EnableOrderFeatureForTenantsWithOrders1791000020180 } from './migrations/1791000020180-EnableOrderFeatureForTenantsWithOrders';
+import { AddMissingOrderFeatureToggles1791000020185 } from './migrations/1791000020185-AddMissingOrderFeatureToggles';
 
 // Required rather than imported (esModuleInterop is off), as the package's other SQLite specs do.
 const Database: typeof import('better-sqlite3') = require('better-sqlite3');
 
 /**
- * The data step that switches `FEATURE_ORDER` on, before the order routes read it, for the tenants that use orders.
+ * The two data steps that switch `FEATURE_ORDER` on before the order routes read it.
  *
  * Run on a real SQLite database (better-sqlite3) holding one tenant per case the task names, plus a tenant that sells
  * through carts and has no order yet, and read through a recording runner for the statements PostgreSQL and MySQL
@@ -132,8 +133,9 @@ function everyToggle(db: BetterSqlite3.Database): unknown[] {
 	return db.prepare(`SELECT * FROM "feature_organization" ORDER BY "tenantId", "featureId", "organizationId"`).all();
 }
 
-async function runFirst(runner: QueryRunner): Promise<void> {
+async function runBoth(runner: QueryRunner): Promise<void> {
 	await new EnableOrderFeatureForTenantsWithOrders1791000020180().up(runner);
+	await new AddMissingOrderFeatureToggles1791000020185().up(runner);
 }
 
 describe('FEATURE_ORDER data steps on a real SQLite database', () => {
@@ -175,7 +177,7 @@ describe('FEATURE_ORDER data steps on a real SQLite database', () => {
 		]);
 	});
 
-	it('leaves the tenants without orders or carts, and every other code, alone', async () => {
+	it('leaves the tenants without orders or carts to the second step, and every other code alone', async () => {
 		await new EnableOrderFeatureForTenantsWithOrders1791000020180().up(runner);
 
 		expect(orderToggles(db, BLUEBIRD)).toEqual([]);
@@ -187,11 +189,57 @@ describe('FEATURE_ORDER data steps on a real SQLite database', () => {
 		});
 	});
 
+	it('gives a tenant with no order and no toggle row an enabled tenant-wide toggle, so its first order is answered', async () => {
+		await runBoth(runner);
+
+		expect(orderToggles(db, BLUEBIRD)).toEqual([expect.objectContaining({ organizationId: null, isEnabled: 1 })]);
+	});
+
+	it('writes no toggle for a soft-deleted tenant', async () => {
+		await runBoth(runner);
+
+		expect(orderToggles(db, GALE)).toEqual([]);
+	});
+
+	it('keeps a tenant without orders or carts whose toggle is stored off switched off', async () => {
+		await runBoth(runner);
+
+		expect(orderToggles(db, CEDAR)).toEqual([
+			{ id: 'cedar-order-tenant', organizationId: null, isEnabled: 0, updatedAt: '2026-01-01 00:00:00' }
+		]);
+	});
+
+	it('adds the tenant-wide toggle beside an organization toggle stored off, which keeps answering for its organization', async () => {
+		await runBoth(runner);
+
+		expect(orderToggles(db, ELM)).toEqual([
+			expect.objectContaining({ organizationId: null, isEnabled: 1 }),
+			{ id: 'elm-order-lab', organizationId: ELM_LAB, isEnabled: 0, updatedAt: '2026-01-01 00:00:00' }
+		]);
+	});
+
+	it('writes a live tenant-wide toggle where the only one is soft-deleted, and leaves the soft-deleted row as it is', async () => {
+		db.prepare(
+			`UPDATE "feature_organization" SET "deletedAt" = '2026-03-01 00:00:00' WHERE "id" = 'cedar-order-tenant'`
+		).run();
+
+		await runBoth(runner);
+
+		const toggles = orderToggles(db, CEDAR);
+		expect(toggles).toHaveLength(2);
+		expect(toggles.find((toggle) => toggle.id === 'cedar-order-tenant')).toEqual(
+			expect.objectContaining({ isEnabled: 0 })
+		);
+		expect(toggles.find((toggle) => toggle.id !== 'cedar-order-tenant')).toEqual(
+			expect.objectContaining({ organizationId: null, isEnabled: 1 })
+		);
+	});
+
 	it('changes nothing when run again', async () => {
-		await runFirst(runner);
+		await runBoth(runner);
 		const once = everyToggle(db);
 
-		await runFirst(runner);
+		await runBoth(runner);
 
 		expect(everyToggle(db)).toEqual(once);
 	});
@@ -202,15 +250,16 @@ describe('FEATURE_ORDER data steps on a real SQLite database', () => {
 		db.exec(`DELETE FROM "commerce_cart"`);
 		db.exec(`DELETE FROM "tenant"`);
 
-		await runFirst(runner);
+		await runBoth(runner);
 
 		expect(everyToggle(db)).toEqual([]);
 	});
 
 	it('changes nothing on down', async () => {
-		await runFirst(runner);
+		await runBoth(runner);
 		const migrated = everyToggle(db);
 
+		await new AddMissingOrderFeatureToggles1791000020185().down();
 		await new EnableOrderFeatureForTenantsWithOrders1791000020180().down();
 
 		expect(everyToggle(db)).toEqual(migrated);
@@ -257,6 +306,19 @@ describe('FEATURE_ORDER data steps on PostgreSQL and MySQL', () => {
 		expect(runner.calls).toHaveLength(3);
 	});
 
+	it('writes the missing toggles for every live tenant on PostgreSQL, under the same lock', async () => {
+		const runner = recordingRunner(DatabaseTypeEnum.postgres);
+
+		await new AddMissingOrderFeatureToggles1791000020185().up(runner as never);
+
+		const [lock, insert] = runner.calls;
+		expect(lock.parameters).toEqual([ORDER_MIGRATIONS_LOCK]);
+		expect(insert.sql).toBe(
+			`INSERT INTO "feature_organization" ("id", "tenantId", "featureId", "isEnabled") SELECT gen_random_uuid(), "tenant"."id", "feature"."id", true FROM "tenant", "feature" WHERE "feature"."code" = $1 AND "tenant"."deletedAt" IS NULL AND NOT EXISTS (SELECT 1 FROM "feature_organization" "toggle" WHERE "toggle"."featureId" = "feature"."id" AND "toggle"."tenantId" = "tenant"."id" AND "toggle"."organizationId" IS NULL AND "toggle"."deletedAt" IS NULL)`
+		);
+		expect(runner.calls).toHaveLength(2);
+	});
+
 	it('quotes with backticks and writes MySQL booleans and ids, with no lock', async () => {
 		const runner = recordingRunner(DatabaseTypeEnum.mysql);
 
@@ -276,20 +338,24 @@ describe('FEATURE_ORDER data steps on PostgreSQL and MySQL', () => {
 	it('refuses a dialect it has no statements for', async () => {
 		const runner = recordingRunner('mongodb' as DatabaseTypeEnum);
 
-		await expect(new EnableOrderFeatureForTenantsWithOrders1791000020180().up(runner as never)).rejects.toThrow(
+		await expect(new AddMissingOrderFeatureToggles1791000020185().up(runner as never)).rejects.toThrow(
 			/Unsupported database/
 		);
 	});
 });
 
 describe('FEATURE_ORDER data steps in the plugin set', () => {
-	it('runs right after the payment-fact index tick', () => {
-		expect(ALL_ORDER_MIGRATIONS.slice(7, 9)).toEqual([
+	it('run right after the payment-fact index tick, the tenants that use orders first', () => {
+		expect(ALL_ORDER_MIGRATIONS.slice(7, 10)).toEqual([
 			AddOrderTransactionPaymentFactUniqueIndex1791000000793,
-			EnableOrderFeatureForTenantsWithOrders1791000020180
+			EnableOrderFeatureForTenantsWithOrders1791000020180,
+			AddMissingOrderFeatureToggles1791000020185
 		]);
 		expect(new EnableOrderFeatureForTenantsWithOrders1791000020180().name).toBe(
 			EnableOrderFeatureForTenantsWithOrders1791000020180.name
+		);
+		expect(new AddMissingOrderFeatureToggles1791000020185().name).toBe(
+			AddMissingOrderFeatureToggles1791000020185.name
 		);
 	});
 });
