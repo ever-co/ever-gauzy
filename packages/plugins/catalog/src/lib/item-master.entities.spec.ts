@@ -52,7 +52,9 @@ async function loadEntities() {
 
 	return {
 		...(await import('./brand/brand.entity')),
-		...(await import('./brand/brand-translation.entity'))
+		...(await import('./brand/brand-translation.entity')),
+		...(await import('./manufacturer/manufacturer.entity')),
+		...(await import('./item-manufacturer-part/item-manufacturer-part.entity'))
 	};
 }
 
@@ -141,6 +143,37 @@ describe('the item master entities', () => {
 					references: { reference: 'CASCADE' },
 					unique: {
 						UQ_brand_translation_language: { columns: ['referenceId', 'languageCode'], where: LIVE }
+					}
+				}
+			],
+			[
+				'Manufacturer',
+				entities.Manufacturer,
+				{
+					table: 'manufacturer',
+					columns: ['shortName', 'fullName', 'website', 'countryCode', 'logoId'],
+					references: { logo: 'SET NULL' },
+					unique: {
+						UQ_manufacturer_org_short_name: { columns: ['organizationId', 'shortName'], where: LIVE }
+					}
+				}
+			],
+			[
+				'ItemManufacturerPart',
+				entities.ItemManufacturerPart,
+				{
+					table: 'item_manufacturer_part',
+					columns: ['variantId', 'manufacturerId', 'partNumber', 'isDefault'],
+					references: { variant: 'CASCADE', manufacturer: 'RESTRICT' },
+					unique: {
+						UQ_item_manufacturer_part_number: {
+							columns: ['organizationId', 'manufacturerId', 'partNumber'],
+							where: LIVE
+						},
+						UQ_item_manufacturer_part_default: {
+							columns: ['variantId'],
+							where: `"isDefault" = true AND ${LIVE}`
+						}
 					}
 				}
 			]
