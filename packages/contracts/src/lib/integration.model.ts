@@ -6,6 +6,7 @@ import {
 } from './base-entity.model';
 import { ITag } from './tag.model';
 import { IIntegrationSetting } from './integration-setting.model';
+import { ISyncJobSettings } from './integration-sync.model';
 
 export interface IRelationIntegration {
 	integration?: IIntegration;
@@ -17,8 +18,9 @@ export interface IRelationalIntegrationTenant {
 	integrationId?: ID;
 }
 
+/** A connection's sync setting for one entity, which is also its sync job: the job columns stay empty until set. */
 export interface IIntegrationEntitySetting
-	extends IBasePerTenantAndOrganizationEntityModel, IRelationalIntegrationTenant {
+	extends IBasePerTenantAndOrganizationEntityModel, IRelationalIntegrationTenant, ISyncJobSettings {
 	entity: IntegrationEntity;
 	sync: boolean;
 	tiedEntities?: IIntegrationEntitySettingTied[];
@@ -34,6 +36,10 @@ export interface IIntegrationEntitySettingTied extends IBasePerTenantAndOrganiza
 export interface IIntegrationMap extends IBasePerTenantAndOrganizationEntityModel, IRelationalIntegrationTenant {
 	sourceId: string;
 	gauzyId: ID;
+	/** The values both sides last agreed on, by field: the baseline a two-way sync finds conflicts against. */
+	syncedFields?: Record<string, unknown> | null;
+	/** When they last agreed. */
+	syncedAt?: Date | null;
 }
 
 export interface IIntegrationViewModel {
