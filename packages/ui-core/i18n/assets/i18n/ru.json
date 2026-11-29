@@ -5526,6 +5526,7 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Возвраты, претензии и обмены",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Подписки и регулярное выставление счетов",
 		"PURCHASING": "Закупки",
+		"ADMINISTRATION_CONSOLE": "Консоль администрирования",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Лицензионные права, активации и ключи",
 		"MARKETPLACE": "Маркетплейс",
 		"INTEGRATION_HUB": "Центр интеграций",
@@ -5691,6 +5692,9 @@
 		},
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Заказы поставщикам, условия поставщиков и поступления товаров."
+		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Настройка, ввод в работу, переводы и резервные копии для арендаторов, а также задания, ошибки и состояние системы для оператора."
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Лицензионные права, их активации и выданные для них ключи."

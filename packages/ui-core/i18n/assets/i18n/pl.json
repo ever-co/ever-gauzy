@@ -5500,6 +5500,7 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Zwroty, reklamacje i wymiany",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Subskrypcje i rozliczenia cykliczne",
 		"PURCHASING": "Zakupy",
+		"ADMINISTRATION_CONSOLE": "Konsola administracyjna",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Uprawnienia, aktywacje i klucze licencyjne",
 		"MARKETPLACE": "Marketplace",
 		"INTEGRATION_HUB": "Centrum integracji",
@@ -5665,6 +5666,9 @@
 		},
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Zamówienia zakupu, warunki dostawców i przyjęcia towarów."
+		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Konfiguracja, wdrażanie, tłumaczenia i kopie zapasowe dla najemców oraz zadania, błędy i stan systemu dla operatora."
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Uprawnienia licencyjne, ich aktywacje i wydane dla nich klucze."
