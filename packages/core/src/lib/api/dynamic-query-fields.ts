@@ -73,8 +73,13 @@ const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
 /** The width of the key columns dynamic fields are stored under. */
 const KEY_MAX_LENGTH = 64;
 
-/** The resolver bound to each prefix. */
-const resolvers = new Map<string, DynamicQueryFieldResolver>();
+/** One registration of a resolver: what its release closure removes, and nothing registered after it. */
+interface DynamicQueryFieldBinding {
+	readonly resolver: DynamicQueryFieldResolver;
+}
+
+/** The binding of each prefix. */
+const bindings = new Map<string, DynamicQueryFieldBinding>();
 
 /**
  * Binds a resolver to a prefix.
@@ -89,17 +94,18 @@ export function registerDynamicQueryFields(prefix: string, resolver: DynamicQuer
 	if (!PREFIX_PATTERN.test(prefix)) {
 		throw new Error(`"${prefix}" is not a dynamic query field prefix: it is one lower-camel word.`);
 	}
-	if (resolvers.has(prefix)) {
+	if (bindings.has(prefix)) {
 		throw new Error(`Dynamic query fields "${prefix}." are registered twice`);
 	}
-	resolvers.set(prefix, resolver);
-	return () => releasePrefix(prefix, resolver);
+	const binding: DynamicQueryFieldBinding = { resolver };
+	bindings.set(prefix, binding);
+	return () => releaseBinding(prefix, binding);
 }
 
-/** Unbinds a resolver, unless another one has been bound to its prefix since. */
-function releasePrefix(prefix: string, resolver: DynamicQueryFieldResolver): void {
-	if (resolvers.get(prefix) === resolver) {
-		resolvers.delete(prefix);
+/** Unbinds one registration, unless the prefix has been registered again since, even with the same resolver. */
+function releaseBinding(prefix: string, binding: DynamicQueryFieldBinding): void {
+	if (bindings.get(prefix) === binding) {
+		bindings.delete(prefix);
 	}
 }
 
@@ -110,7 +116,7 @@ function releasePrefix(prefix: string, resolver: DynamicQueryFieldResolver): voi
  * @returns The resolver, or `undefined` when none is bound.
  */
 export function dynamicQueryFieldResolver(prefix: string): DynamicQueryFieldResolver | undefined {
-	return resolvers.get(prefix);
+	return bindings.get(prefix)?.resolver;
 }
 
 /** Whether a key can name a dynamic field. */
@@ -138,7 +144,7 @@ export function findDynamicQueryField(path: string, schema?: ApiQuerySchema): Re
 	}
 	const prefix = path.slice(0, separator);
 	const key = path.slice(separator + 1);
-	const resolver = resolvers.get(prefix);
+	const resolver = dynamicQueryFieldResolver(prefix);
 	if (!resolver) {
 		return undefined;
 	}

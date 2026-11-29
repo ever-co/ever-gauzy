@@ -171,6 +171,16 @@ describe('registerDynamicQueryFields', () => {
 		expect(findDynamicQueryField('cf.renewal', contacts)?.field).toBe(CONTACT_FIELDS['renewal']);
 		expect(newer.resolve).toHaveBeenCalledTimes(1);
 	});
+
+	it('leaves the same resolver bound again when the release of its first binding runs twice', () => {
+		const resolver = contactFieldResolver();
+		const releaseFirst = registerDynamicQueryFields('cf', resolver);
+		releaseFirst();
+		releases.push(registerDynamicQueryFields('cf', resolver));
+		releaseFirst();
+
+		expect(findDynamicQueryField('cf.renewal', contacts)?.field).toBe(CONTACT_FIELDS['renewal']);
+	});
 });
 
 describe('dynamic query fields, bound: the filter parser', () => {
