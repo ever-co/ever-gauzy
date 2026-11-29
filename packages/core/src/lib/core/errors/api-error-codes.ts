@@ -448,6 +448,21 @@ export const ApiErrorCode = {
 	TASK_TEMPLATE_INVALID: 'TASK_TEMPLATE_INVALID',
 
 	/* ------------------------------------------------------------------ *
+	 * Offline sync: the operations a device captured offline
+	 * ------------------------------------------------------------------ */
+
+	/** No feature of this installation registered the operation's kind; nothing was stored. */
+	OFFLINE_KIND_UNKNOWN: 'OFFLINE_KIND_UNKNOWN',
+	/** The client operation id already names another operation of the tenant; nothing was applied. */
+	OFFLINE_OPERATION_ID_REUSED: 'OFFLINE_OPERATION_ID_REUSED',
+	/** The feature that owns the kind answered a decision that cannot be stored; the operation is refused. */
+	OFFLINE_KIND_ANSWER_INVALID: 'OFFLINE_KIND_ANSWER_INVALID',
+	/** The resolution is not one of the exception's choices. `details.choices` lists them. */
+	OFFLINE_EXCEPTION_CHOICE_UNKNOWN: 'OFFLINE_EXCEPTION_CHOICE_UNKNOWN',
+	/** The exception was resolved, or is being resolved, with another choice. `details.resolution` names it. */
+	OFFLINE_EXCEPTION_RESOLVED: 'OFFLINE_EXCEPTION_RESOLVED',
+
+	/* ------------------------------------------------------------------ *
 	 * Platform — the floor every route falls back to
 	 * ------------------------------------------------------------------ */
 
