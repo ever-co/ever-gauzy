@@ -776,6 +776,12 @@ const SHARED_CASES: ReadonlyArray<[string, unknown, unknown, IValidateAnswersOpt
 		setOf([question({ key: 'share', type: 'DECIMAL', bounds: { max: '0.3' } })]),
 		answersOf({ share: '0.30000000000000000001' }),
 		{}
+	],
+	[
+		'a whole number one above its limit, past the integers a double holds exactly',
+		setOf([question({ key: 'count', type: 'WHOLE_NUMBER', bounds: { max: '9007199254740992' } })]),
+		answersOf({ count: '9007199254740993' }),
+		{}
 	]
 ];
 
@@ -919,6 +925,18 @@ describe('the same answers in the browser and on the server', () => {
 				'VERSION_MISMATCH'
 			].sort()
 		);
+	});
+
+	it('compare a whole number past the integers a double holds exactly, refusing one above its limit', () => {
+		const [, definition, answers, options] = SHARED_CASES[SHARED_CASES.length - 1];
+		const onServer = JSON.parse(serverVerdict(definition, answers, options));
+		const inBrowser = JSON.parse(
+			browserVerdict(JSON.stringify(definition), JSON.stringify(answers), JSON.stringify(options))
+		);
+
+		for (const verdict of [onServer, inBrowser]) {
+			expect(verdict.faults.map((fault: { code: string }) => fault.code)).toEqual(['ANSWER_OUT_OF_RANGE']);
+		}
 	});
 
 	describe('on a device in another time zone', () => {
