@@ -141,6 +141,15 @@ export {
 	EmployeeNotificationUpdatedEvent
 } from './lib/employee-notification/events';
 export type { IEmployeeNotificationStateChange } from './lib/employee-notification/events';
+// The categories a package sends notices under, declared at its bootstrap.
+export {
+	isPlatformNotificationKind,
+	notificationCategoryFilingOf,
+	registeredNotificationCategories,
+	registerNotificationCategories,
+	withdrawNotificationCategories
+} from './lib/employee-notification/notification-category.registry';
+export type { INotificationCategoryFiling } from './lib/employee-notification/notification-category.registry';
 export { FollowerFanOutService, isNotificationFanOutEnabled } from './lib/entity-subscription/fan-out';
 // Same rationale as `MentionService` above, for the entity-subscription fan-out: the handler is
 // registered by core, but a plugin that wants an author subscribed to the entity they just created
