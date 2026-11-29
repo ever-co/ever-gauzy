@@ -4,8 +4,7 @@
 	"description": "Ever Gauzy Platform Integration Hub Plugin: event and API catalogues, webhook screens, inbound endpoints, connected accounts, shared sync records, the call log, storage targets and API limits; off unless GAUZY_INTEGRATION_HUB_ENABLED=true",
 	"author": {
 		"name": "Ever Co. LTD",
-		"email": "ever@ever.co",
-		"url": "https://ever.co"
+		"url": "https://github.com/ever-co"
 	},
 	"license": "AGPL-3.0",
 	"repository": {
@@ -16,7 +15,7 @@
 	"bugs": {
 		"url": "https://github.com/ever-co/ever-gauzy/issues"
 	},
-	"homepage": "https://ever.co",
+	"homepage": "https://github.com/ever-co/ever-gauzy/tree/develop/packages/plugins/integration-hub",
 	"private": true,
 	"type": "commonjs",
 	"main": "./src/index.js",
