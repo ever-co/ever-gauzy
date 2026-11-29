@@ -766,7 +766,7 @@ class ReportDocumentChecker {
 		if (!this.checkRequiredString(path, key)) {
 			return false;
 		}
-		if (String(key).length > REPORT_BUILDER_LIMITS.keyLength) {
+		if (characterCount(String(key)) > REPORT_BUILDER_LIMITS.keyLength) {
 			this.report(path, ReportDocumentProblemCode.OUT_OF_RANGE);
 			return false;
 		}
@@ -999,6 +999,11 @@ function isScalar(value: unknown): boolean {
 
 function isFiniteNumber(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** The length in characters, as a `varchar` column counts it: a character outside the BMP counts once. */
+function characterCount(text: string): number {
+	return Array.from(text).length;
 }
 
 /** A day of the calendar written `YYYY-MM-DD`, one that exists (no 30 February). */

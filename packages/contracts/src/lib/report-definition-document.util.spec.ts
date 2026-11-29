@@ -123,6 +123,15 @@ describe('validateReportDefinitionDocument', () => {
 		expect(problemsOf(withMembers({ datasetKey: 'a'.repeat(96) }))).toEqual([]);
 	});
 
+	it('counts the length of a key in characters, as the key column does', () => {
+		const letter = '\u{1D400}';
+		const measures = [{ key: letter.repeat(49), aggregate: ReportAggregate.COUNT }];
+
+		expect(problemsOf(withMembers({ measures }))).toEqual([]);
+		expect(problemsOf(withMembers({ datasetKey: letter.repeat(96) }))).toEqual([]);
+		expect(problemsOf(withMembers({ datasetKey: letter.repeat(97) }))).toEqual(['datasetKey OUT_OF_RANGE']);
+	});
+
 	it('refuses two columns, prompts, measures or formulas with one key', () => {
 		const document = withMembers({
 			prompts: [
