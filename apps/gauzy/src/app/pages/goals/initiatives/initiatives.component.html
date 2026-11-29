@@ -62,7 +62,7 @@
 										[hint]="('STRATEGIC_INITIATIVES.GOALS' | translate) + ': ' + goals(initiative).count"
 									></ga-goal-progress>
 								</td>
-								<td class="numeric col-goals">{{ goals(initiative).count }}</td>
+								<td class="numeric col-goals">{{ goals(initiative).count ?? '—' }}</td>
 								<td class="col-steward">{{ stewardName(initiative) }}</td>
 								<td class="muted col-visibility">
 									{{

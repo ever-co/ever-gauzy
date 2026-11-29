@@ -30,7 +30,8 @@ export interface IGoalRow {
 
 /** The goal progress of a set of objectives, as the time frames and the initiatives show it. */
 export interface IGoalsSummary {
-	count: number;
+	/** How many there are, or null when they could not be read. */
+	count: number | null;
 	progress: number | null;
 }
 
@@ -84,20 +85,34 @@ export function elapsedPercent(
 		: clampPercent(((now.getTime() - from.getTime()) / (until - from.getTime())) * 100);
 }
 
-/** How far a KPI is from its target, in the direction its operator states. */
+/** How far a KPI is from its target, in the direction its operator states: 100 only once it is met. */
 export function kpiProgress({ currentValue, targetValue, operator }: Partial<IKPI>): number {
 	const current = Number(currentValue) || 0;
 	const target = Number(targetValue) || 0;
-	if (operator === KpiOperatorEnum.LESSER_THAN_EQUAL_TO) {
-		return current <= target ? 100 : clampPercent((target / current) * 100);
+	const lesser = operator === KpiOperatorEnum.LESSER_THAN_EQUAL_TO;
+	if (lesser ? current <= target : current >= target) {
+		return 100;
 	}
-	return current >= target ? 100 : target > 0 ? clampPercent((current / target) * 100) : 0;
+	// A share of nothing, or of a negative value, says nothing.
+	const share = target > 0 ? (lesser ? target / current : current / target) : 0;
+	return Math.min(99, clampPercent(share * 100));
 }
 
-/** How many objectives there are, and their average progress. */
-export function summarizeGoals(goals: Pick<IGoal, 'progress'>[] = []): IGoalsSummary {
+/**
+ * How many objectives there are, and their average progress: 100 only once each of them is complete.
+ *
+ * @param goals The objectives, or null when they could not be read.
+ */
+export function summarizeGoals(goals: Pick<IGoal, 'progress'>[] | null): IGoalsSummary {
+	if (!goals) {
+		return { count: null, progress: null };
+	}
+	if (goals.length === 0) {
+		return { count: 0, progress: null };
+	}
 	const total = goals.reduce((sum, { progress }) => sum + clampPercent(progress), 0);
-	return { count: goals.length, progress: goals.length ? Math.round(total / goals.length) : null };
+	const complete = goals.every(({ progress }) => isComplete(progress));
+	return { count: goals.length, progress: complete ? 100 : Math.min(99, Math.round(total / goals.length)) };
 }
 
 function worstStatus(keyResults: IKeyResult[]): string | null {
@@ -188,4 +203,26 @@ export function buildGoalRows(goals: IGoal[], timeFrames: IGoalTimeFrame[], now 
 		}
 	}
 	return rows;
+}
+
+/** Brings what depends on the time up to date: what is overdue, and the progress expected by now. */
+export function refreshGoalRows(
+	rows: Map<ID, IGoalRow>,
+	goals: IGoal[],
+	timeFrames: IGoalTimeFrame[],
+	now = new Date()
+): void {
+	const refresh = (id: ID, { overdue, expected }: IGoalRow) => {
+		const row = rows.get(id);
+		if (row) {
+			Object.assign(row, { overdue, expected });
+		}
+	};
+	for (const goal of goals) {
+		const timeFrame = timeFrames.find(({ name }) => name === goal.deadline);
+		refresh(goal.id, objectiveRow(goal, timeFrame, now));
+		for (const keyResult of goal.keyResults ?? []) {
+			refresh(keyResult.id, keyResultRow(keyResult, timeFrame, now));
+		}
+	}
 }

@@ -112,7 +112,7 @@ export class InitiativesComponent extends TranslationBaseComponent implements On
 				this.initiatives.map(({ id }) => [
 					id,
 					summarizeGoals(
-						(goals?.items ?? []).filter((goal: IGoal) => goal.organizationStrategicInitiativeId === id)
+						goals && goals.items.filter((goal: IGoal) => goal.organizationStrategicInitiativeId === id)
 					)
 				])
 			);
@@ -153,7 +153,7 @@ export class InitiativesComponent extends TranslationBaseComponent implements On
 
 	/** The goals aligned to an initiative: how many, and how far along they are. */
 	goals({ id }: IOrganizationStrategicInitiativeRead): IGoalsSummary {
-		return this.goalsById.get(id) ?? summarizeGoals();
+		return this.goalsById.get(id) ?? summarizeGoals(null);
 	}
 
 	stewardName({ stewardId }: IOrganizationStrategicInitiativeRead): string {

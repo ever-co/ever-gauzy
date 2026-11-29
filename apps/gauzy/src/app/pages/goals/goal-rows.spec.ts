@@ -1,5 +1,5 @@
 import { KeyResultDeadlineEnum, KeyResultTypeEnum, KpiOperatorEnum } from '@gauzy/contracts';
-import { buildGoalRows, elapsedPercent, kpiProgress, summarizeGoals } from './goal-rows';
+import { buildGoalRows, elapsedPercent, kpiProgress, refreshGoalRows, summarizeGoals } from './goal-rows';
 
 describe('goal rows', () => {
 	const NOW = new Date(2026, 0, 16, 12);
@@ -99,6 +99,31 @@ describe('goal rows', () => {
 		expect(summarizeGoals([])).toEqual({ count: 0, progress: null });
 	});
 
+	it('is complete once every objective is', () => {
+		expect(summarizeGoals([{ progress: 100 }, { progress: 99 }]).progress).toBe(99);
+		expect(summarizeGoals([{ progress: 100 }, { progress: 99.6 }]).progress).toBe(99);
+		expect(summarizeGoals([{ progress: 100 }, { progress: 100 }]).progress).toBe(100);
+	});
+
+	it('does not count objectives that could not be read', () => {
+		expect(summarizeGoals(null)).toEqual({ count: null, progress: null });
+	});
+
+	it('brings what depends on the time up to date, and leaves the rest', () => {
+		const kr = keyResult('a', { type: KeyResultTypeEnum.KPI, unit: null, kpi: { unit: 'ms' } });
+		const goals = [goal([kr, keyResult('b')])];
+		const rows = buildGoalRows(goals, [timeFrame], NOW);
+		expect(rows.get('b').overdue).toBe(false);
+
+		refreshGoalRows(rows, goals, [timeFrame], new Date(2026, 1, 2));
+
+		for (const id of ['g-1', 'a', 'b']) {
+			expect(rows.get(id).overdue).toBe(true);
+		}
+		expect(rows.get('b').expected).toBe(100);
+		expect(rows.get('a').value.unit).toBe('ms');
+	});
+
 	it('measures the elapsed share of a period', () => {
 		expect(elapsedPercent(timeFrame.startDate, timeFrame.endDate, new Date(2025, 11, 1))).toBe(0);
 		expect(elapsedPercent(timeFrame.startDate, timeFrame.endDate, new Date(2026, 5, 1))).toBe(100);
@@ -114,5 +139,15 @@ describe('goal rows', () => {
 		expect(kpiProgress({ currentValue: 1000, targetValue: 500, operator: down })).toBe(50);
 		expect(kpiProgress({ currentValue: 400, targetValue: 500, operator: down })).toBe(100);
 		expect(kpiProgress({ currentValue: -5, targetValue: 0, operator: up })).toBe(0);
+	});
+
+	it('is complete only once the target of a KPI is met', () => {
+		const up = KpiOperatorEnum.GREATER_THAN_EQUAL_TO;
+		const down = KpiOperatorEnum.LESSER_THAN_EQUAL_TO;
+		expect(kpiProgress({ currentValue: -5, targetValue: -10, operator: down })).toBe(0);
+		expect(kpiProgress({ currentValue: -10, targetValue: -5, operator: up })).toBe(0);
+		expect(kpiProgress({ currentValue: 999, targetValue: 1000, operator: up })).toBe(99);
+		expect(kpiProgress({ currentValue: 1001, targetValue: 1000, operator: down })).toBe(99);
+		expect(kpiProgress({ currentValue: -10, targetValue: -10, operator: down })).toBe(100);
 	});
 });

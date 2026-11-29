@@ -181,6 +181,21 @@ describe('Strategic initiatives pages', () => {
 		expect(fixture.componentInstance.signals(INITIATIVE)).toMatchObject({ confidenceLevel: 'high' });
 	});
 
+	it('tells goals that could not be read from none', async () => {
+		const goalService = TestBed.inject(GoalService) as any;
+		goalService.getAllGoals.mockRejectedValueOnce('down');
+		const fixture = TestBed.createComponent(InitiativesComponent);
+		await settle(fixture);
+
+		expect(fixture.componentInstance.goals(INITIATIVE)).toEqual({ count: null, progress: null });
+		expect(fixture.nativeElement.querySelector('td.col-goals').textContent).toBe('—');
+
+		goalService.getAllGoals.mockResolvedValueOnce({ items: [] });
+		await fixture.componentInstance.load();
+		await settle(fixture);
+		expect(fixture.nativeElement.querySelector('td.col-goals').textContent).toBe('0');
+	});
+
 	it('creates an initiative with its teams and signals', async () => {
 		const fixture = TestBed.createComponent(InitiativeMutationComponent);
 		fixture.componentInstance.organization = ORGANIZATION;
