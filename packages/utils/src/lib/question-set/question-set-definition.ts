@@ -781,8 +781,10 @@ function readCountBound(
  * @param bounds A question's limits.
  * @param name `min` or `max`.
  * @param rule What the question's type means.
- * @param context Where the limits are, which of them apply, and the checks.
+ * @param context Where the limits are, which of them apply, the question's precision, and the checks.
  * @returns The limit read as an answer of the type, or undefined when it is not set, does not apply or is at fault.
+ * A number limit carries no more digits after the point than the question's answers, so each limit is itself an
+ * answer and a lowest limit not above the highest always leaves one.
  */
 function readOrderedBound(
 	bounds: Readonly<Record<string, unknown>>,
@@ -808,6 +810,18 @@ function readOrderedBound(
 		return undefined;
 	}
 
+	if (read.scale > context.precision) {
+		report(
+			context.state,
+			'INVALID_BOUNDS',
+			`The limit "${name}" carries at most ${context.precision} digits after the point, as the answers of the question do.`,
+			`${context.path}.${name}`,
+			context.questionKey
+		);
+
+		return undefined;
+	}
+
 	return read;
 }
 
@@ -815,6 +829,10 @@ function readOrderedBound(
 interface IBoundsContext {
 	readonly path: string;
 	readonly applicable: ReadonlySet<keyof IQuestionBounds>;
+
+	/** The most digits after the point of the question's answers. */
+	readonly precision: number;
+
 	readonly state: ICheckState;
 	readonly questionKey: string | undefined;
 }
@@ -849,6 +867,7 @@ function decimalsCross(lowest: IDecimal | undefined, highest: IDecimal | undefin
  * @param question A question.
  * @param rule What its type means.
  * @param optionCount How many options it offers.
+ * @param precision The most digits after the point of its answers.
  * @param path Where it is.
  * @param state The checks.
  * @param questionKey The question.
@@ -858,6 +877,7 @@ function checkBounds(
 	question: Readonly<Record<string, unknown>>,
 	rule: IQuestionTypeRule,
 	optionCount: number,
+	precision: number,
 	path: string,
 	state: ICheckState,
 	questionKey: string | undefined
@@ -876,7 +896,7 @@ function checkBounds(
 	}
 
 	const applicable = applicableBounds(bounds, rule, boundsPath, state, questionKey);
-	const context: IBoundsContext = { path: boundsPath, applicable, state, questionKey };
+	const context: IBoundsContext = { path: boundsPath, applicable, precision, state, questionKey };
 	const itemCeiling = itemCeilingOf(rule, optionCount);
 	const lengthCeiling = rule.maxLength ?? 0;
 	const checked: ICheckedBounds = {
@@ -963,7 +983,7 @@ function checkQuestion(raw: unknown, path: string, state: ICheckState): IQuestio
 	const optionKeys = checkOptions(raw, rule, path, state, questionKey);
 	const ratingScale = checkRatingScale(raw, rule, path, state, questionKey);
 	const precision = checkPrecision(raw, rule, path, state, questionKey);
-	const declaredBounds = checkBounds(raw, rule, optionKeys.size, path, state, questionKey);
+	const declaredBounds = checkBounds(raw, rule, optionKeys.size, precision, path, state, questionKey);
 	const bounds = ratingScale ?? declaredBounds;
 	const clean = state.faults.length === faultsBefore;
 

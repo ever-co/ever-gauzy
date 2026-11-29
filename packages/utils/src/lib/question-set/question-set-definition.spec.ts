@@ -352,6 +352,28 @@ describe('checkQuestionSetDefinition', () => {
 		expect(bounded('FILES', { minItems: 1, maxItems: 20 })).toEqual([]);
 	});
 
+	it('refuses a number limit with more digits after the point than the answers carry, so a limit is always an answer', () => {
+		const bounded = (type: string, bounds: unknown, extra: Record<string, unknown> = {}) =>
+			checkQuestionSetDefinition(definitionOf([question({ type, bounds, required: true, ...extra })])).faults;
+		const at = 'sections.0.questions.0.bounds';
+
+		expect(bounded('WHOLE_NUMBER', { min: 0.1, max: 0.9 })).toEqual([
+			{
+				code: 'INVALID_BOUNDS',
+				message: 'The limit "min" carries at most 0 digits after the point, as the answers of the question do.',
+				path: `${at}.min`,
+				questionKey: 'reason'
+			},
+			expect.objectContaining({ code: 'INVALID_BOUNDS', path: `${at}.max` })
+		]);
+		expect(bounded('DECIMAL', { min: '0.25' }, { precision: 1 })).toEqual([
+			expect.objectContaining({ code: 'INVALID_BOUNDS', path: `${at}.min` })
+		]);
+		expect(bounded('DECIMAL', { min: '0.25', max: '0.30' }, { precision: 2 })).toEqual([]);
+		expect(bounded('WHOLE_NUMBER', { min: '1.0', max: 5 })).toEqual([]);
+		expect(bounded('DATE', { min: '2026-01-01', max: '2026-01-01' })).toEqual([]);
+	});
+
 	it('type-checks a condition against the questions asked before it', () => {
 		const age = question({ key: 'age', type: 'WHOLE_NUMBER', labels: { en: 'Age' } });
 		const guardian = question({ key: 'guardian', labels: { en: 'Guardian' }, visibleWhen: 'age < 18' });

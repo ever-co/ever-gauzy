@@ -74,7 +74,9 @@ export interface IQuestionBounds {
 
 	/**
 	 * The lowest and highest answer, inclusive, written as an answer of the question is: a number (or its decimal
-	 * text), a `YYYY-MM-DD` date, an ISO 8601 date and time with its offset, or an `HH:MM` time of day.
+	 * text), a `YYYY-MM-DD` date, an ISO 8601 date and time with its offset, or an `HH:MM` time of day. A number limit
+	 * carries no more digits after the point than the question's answers (none for a whole number), so each limit is
+	 * itself a possible answer.
 	 */
 	readonly min?: number | string;
 	readonly max?: number | string;
