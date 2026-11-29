@@ -1,7 +1,7 @@
 import * as chalk from 'chalk';
 import { GauzyCorePlugin as Plugin, IOnPluginBootstrap, IOnPluginDestroy } from '@gauzy/plugin';
 import { ADMIN_CONSOLE_FEATURE_CONTRIBUTIONS } from './admin-console.features';
-import { AdminConsoleModule } from './admin-console.module';
+import { ADMIN_CONSOLE_ENTITIES, AdminConsoleModule } from './admin-console.module';
 import { ADMIN_CONSOLE_PERMISSION_CONTRIBUTIONS } from './admin-console.permissions';
 import { ADMIN_CONSOLE_SETTING_CONTRIBUTIONS } from './admin-console.settings';
 import { CreateAdminJobsAndErrorsTables1791000029100 } from './database/migrations/1791000029100-CreateAdminJobsAndErrorsTables';
@@ -16,7 +16,7 @@ import { SeedAdminConsoleFeature1791000029170 } from './database/migrations/1791
  */
 @Plugin({
 	imports: [AdminConsoleModule],
-	entities: [],
+	entities: ADMIN_CONSOLE_ENTITIES,
 	migrations: [CreateAdminJobsAndErrorsTables1791000029100, SeedAdminConsoleFeature1791000029170],
 	permissions: ADMIN_CONSOLE_PERMISSION_CONTRIBUTIONS,
 	features: ADMIN_CONSOLE_FEATURE_CONTRIBUTIONS,

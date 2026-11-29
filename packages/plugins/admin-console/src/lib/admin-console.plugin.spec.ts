@@ -3,16 +3,24 @@
  * setting registries of the kernel, built from the configured plugin list.
  *
  * `@gauzy/core` is the shared migration helpers here, the only part of it the plugin's migration calls: its barrel
- * boots the whole application graph.
+ * boots the whole application graph. The module graph (controllers, services, entities) is not needed to read the
+ * plugin's metadata, so the module stands in with classes named as its entities.
  */
 jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+jest.mock('./admin-console.module', () => {
+	class AdminJobSummary {}
+	class AdminJobControl {}
+	class AdminJobRunRequest {}
+	class AdminConsoleModule {}
+	return { AdminConsoleModule, ADMIN_CONSOLE_ENTITIES: [AdminJobSummary, AdminJobControl, AdminJobRunRequest] };
+});
 jest.mock('@gauzy/config', () => ({
 	...jest.requireActual('@gauzy/config'),
 	getConfig: () => ({ plugins: [jest.requireActual('./admin-console.plugin').AdminConsolePlugin] })
 }));
 
 import { FeatureEnum, PermissionsEnum, RolesEnum } from '@gauzy/contracts';
-import { getMigrationsFromPlugins } from '@gauzy/plugin';
+import { getEntitiesFromPlugins, getMigrationsFromPlugins } from '@gauzy/plugin';
 import { AdminConsolePlugin } from './admin-console.plugin';
 import { AdminConsoleFeatures } from './admin-console.features';
 import { AdminConsolePermissions } from './admin-console.permissions';
@@ -111,6 +119,16 @@ describe('AdminConsolePlugin contributions', () => {
 		expect(settings.decode(AdminConsoleSettingKeys.BACKUP_INCLUDE_FILES, undefined)).toBe(true);
 		expect(ADMIN_TELEMETRY_DEFAULTS).toEqual({ shareUsage: true, sharePersona: false });
 		expect(ADMIN_BACKUP_POLICY_DEFAULTS.copies).toBe(7);
+	});
+
+	it('hands the platform the job summary, control and run request entities', () => {
+		const entities = getEntitiesFromPlugins([AdminConsolePlugin]);
+
+		expect(entities.map((entity) => entity.name)).toEqual([
+			'AdminJobSummary',
+			'AdminJobControl',
+			'AdminJobRunRequest'
+		]);
 	});
 
 	it('hands the platform its jobs and errors migration and its feature row seed', () => {
