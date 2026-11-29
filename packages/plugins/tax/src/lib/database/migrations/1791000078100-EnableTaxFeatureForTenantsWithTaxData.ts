@@ -1,14 +1,12 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import * as chalk from 'chalk';
-import { lockMigrations, MigrationDialect, migrationDialect, quoteIdentifierFor } from '@gauzy/core';
+import { lockMigrations, MigrationDialect, migrationDialect } from '@gauzy/core';
 import { TaxFeatures } from '../../tax.features';
+import { placeholder, quoter, TAX_MIGRATION_LOCK, withTaxMysqlMigrationLock } from '../migration-support';
 
 /** The tables whose rows mean a tenant uses tax today: categories, rates and regimes. */
 const TAX_DATA_TABLES: readonly string[] = ['tax_category', 'tax_rate', 'tax_regime'];
-
-/** The lock that serializes this package's migrations across the API and worker processes that start together. */
-const MIGRATION_LOCK = 'gauzy-tax:migrations';
 
 /**
  * Switches `FEATURE_TAX` on for every tenant that holds tax categories, rates or regimes.
@@ -31,7 +29,7 @@ export class EnableTaxFeatureForTenantsWithTaxData1791000078100 implements Migra
 	public async up(queryRunner: QueryRunner): Promise<void> {
 		console.log(chalk.yellow(this.name + ' start running!'));
 
-		await lockMigrations(queryRunner, MIGRATION_LOCK);
+		await lockMigrations(queryRunner, TAX_MIGRATION_LOCK);
 
 		switch (migrationDialect(queryRunner)) {
 			case 'sqlite':
@@ -64,27 +62,7 @@ export class EnableTaxFeatureForTenantsWithTaxData1791000078100 implements Migra
 	 * without a toggle and both insert one.
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await withMysqlNamedLock(queryRunner, MIGRATION_LOCK, () => enableTaxFeature(queryRunner, 'mysql'));
-	}
-}
-
-/**
- * Runs `work` while holding a MySQL named lock (`GET_LOCK`), so that two processes running the same migration
- * concurrently run its reads and inserts one after the other. The lock is session-level and released in `finally`.
- */
-async function withMysqlNamedLock(
-	queryRunner: QueryRunner,
-	lockName: string,
-	work: () => Promise<void>
-): Promise<void> {
-	const [row] = await queryRunner.query(`SELECT GET_LOCK(?, 120) AS \`acquired\``, [lockName]);
-	if (Number(row?.acquired) !== 1) {
-		throw new Error(`Could not acquire the MySQL migration lock ${lockName}.`);
-	}
-	try {
-		await work();
-	} finally {
-		await queryRunner.query(`SELECT RELEASE_LOCK(?)`, [lockName]);
+		await withTaxMysqlMigrationLock(queryRunner, () => enableTaxFeature(queryRunner, 'mysql'));
 	}
 }
 
@@ -159,15 +137,4 @@ function tenantsWithTaxData(dialect: MigrationDialect): string {
 	return TAX_DATA_TABLES.map(
 		(table) => `SELECT ${c('tenantId')} FROM ${c(table)} WHERE ${c('tenantId')} IS NOT NULL`
 	).join(' UNION ');
-}
-
-function quoter(dialect: MigrationDialect): (name: string) => string {
-	return (name: string) => quoteIdentifierFor(dialect, name);
-}
-
-function placeholder(dialect: MigrationDialect, index: number): string {
-	if (dialect === 'postgres') {
-		return `$${index}`;
-	}
-	return '?';
 }

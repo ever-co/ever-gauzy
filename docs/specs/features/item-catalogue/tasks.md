@@ -24,7 +24,8 @@
 
 ## Phase 1 — Contracts, entities, migrations
 
-- [ ] **T1**. Contracts `packages/contracts/src/lib/item-catalogue.model.ts` (enums, entity interfaces, resolved
+- [x] **T1**. Contracts `packages/contracts/src/lib/item-catalogue.model.ts`
+  (enums, entity interfaces, resolved
   default, lookup, availability, generation, duplicate evidence, completeness shapes; bulk change, duplicate candidate
   and merge shapes are those of `data-exchange.model.ts`) + additive fields on `IProduct`, `IProductVariantSetting`,
   `IUnit`; export from `index.ts`. Files: `packages/contracts/src/lib/product.model.ts` (`IProduct`,
@@ -36,7 +37,8 @@
   `catalog.permissions.ts` (existing tenants through the permission reload; no seed migration). Files:
   `C/catalog.features.ts`, `C/catalog.permissions.ts`. Test: `C/catalog.permissions.spec.ts` (keys, `defaultFor`,
   `FEATURE_ITEM_MASTER` off by default and depending on `FEATURE_CATALOG`; `/products` keeps its permissions). [1] Migration timestamps: `1791000022100` to `1791000022199` (`packages/plugins/catalog`); `1791000022900` to `1791000022999` (`packages/core`).
-- [ ] **T3**. Kernel migration `packages/core/src/lib/database/migrations/1791000022900-ExtendItemMasterColumns.ts`
+- [x] **T3**. Kernel migration
+  `packages/core/src/lib/database/migrations/1791000022900-ExtendItemMasterColumns.ts`
   (product, variant setting, variant, option group, option, unit columns; `unit_conversion` table) for PostgreSQL,
   MySQL, SQLite; entity columns on `Product`, `ProductVariantSetting`, `ProductVariant`, `ProductOptionGroup`,
   `ProductOption`, `Unit`; new `UnitConversion` entity + both repositories. Files:
@@ -46,6 +48,11 @@
   `packages/core/src/lib/product-option/product-option.entity.ts`, `packages/core/src/lib/measurement/unit.entity.ts`,
   `packages/core/src/lib/measurement/unit-conversion.entity.ts`. Test:
   `packages/core/src/lib/database/extend-item-master-columns-migration.spec.ts` (SQLite; up twice is a no-op). [1]
+  T1 and T3 done in PR #12258 (8eb9e7981e). unit.isActive already exists, so T3
+  adds only commonCode on units; data-exchange.model.ts has no bulk change,
+  duplicate or merge shapes yet, so T1 defines none; MySQL keeps one live
+  conversion through a generated deletedKey column, as the measurement tables
+  do; a new core helper sqliteForeignKeys writes SQLite inline foreign keys.
 - [x] **T4**. Catalog entities
   `packages/plugins/catalog/src/lib/{brand,manufacturer,item-barcode,
   item-manufacturer-part,item-attribute,item-attribute-value,item-variant-attribute,item-customer-code,

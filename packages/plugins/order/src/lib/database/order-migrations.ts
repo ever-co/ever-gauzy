@@ -8,6 +8,7 @@ import { AddOrderCartUniqueIndex1791000000782 } from './migrations/1791000000782
 import { AddOrderTransactionPaymentFactUniqueIndex1791000000793 } from './migrations/1791000000793-AddOrderTransactionPaymentFactUniqueIndex';
 import { EnableOrderFeatureForTenantsWithOrders1791000020180 } from './migrations/1791000020180-EnableOrderFeatureForTenantsWithOrders';
 import { AddMissingOrderFeatureToggles1791000020185 } from './migrations/1791000020185-AddMissingOrderFeatureToggles';
+import { SeedOrderConfirmationEmailTemplate1791000020190 } from './migrations/1791000020190-SeedOrderConfirmationEmailTemplate';
 
 export { CreateOrderTables1791000000220 } from './migrations/1791000000220-CreateOrderTables';
 export { AddPaymentOrderForeignKey1791000000230 } from './migrations/1791000000230-AddPaymentOrderForeignKey';
@@ -19,6 +20,7 @@ export { AddOrderCartUniqueIndex1791000000782 } from './migrations/1791000000782
 export { AddOrderTransactionPaymentFactUniqueIndex1791000000793 } from './migrations/1791000000793-AddOrderTransactionPaymentFactUniqueIndex';
 export { EnableOrderFeatureForTenantsWithOrders1791000020180 } from './migrations/1791000020180-EnableOrderFeatureForTenantsWithOrders';
 export { AddMissingOrderFeatureToggles1791000020185 } from './migrations/1791000020185-AddMissingOrderFeatureToggles';
+export { SeedOrderConfirmationEmailTemplate1791000020190 } from './migrations/1791000020190-SeedOrderConfirmationEmailTemplate';
 
 /**
  * The plugin's migration set, in run order.
@@ -44,6 +46,9 @@ export { AddMissingOrderFeatureToggles1791000020185 } from './migrations/1791000
  * hold orders or carts, then for every live tenant without a tenant-wide toggle. Their `down()` changes nothing,
  * for the reason each file states.
  *
+ * The template seed that follows writes the kernel's default `order-confirmation` email template on an installation
+ * set up before it existed; its `down()` changes nothing, because a tenant may have edited the template since.
+ *
  * The array lives here rather than beside the migration classes so that every file in the `migrations/`
  * directory is a migration and nothing else.
  */
@@ -58,5 +63,6 @@ export const ALL_ORDER_MIGRATIONS = [
 	// One payment-side money fact is one ledger row (Q7-W1b).
 	AddOrderTransactionPaymentFactUniqueIndex1791000000793,
 	EnableOrderFeatureForTenantsWithOrders1791000020180,
-	AddMissingOrderFeatureToggles1791000020185
+	AddMissingOrderFeatureToggles1791000020185,
+	SeedOrderConfirmationEmailTemplate1791000020190
 ];

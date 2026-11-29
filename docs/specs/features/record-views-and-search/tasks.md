@@ -26,15 +26,23 @@
 - [ ] **T1**. Contracts `packages/contracts/src/lib/record-view.model.ts` (definition schema, layouts, shares, pins, bulk
   actions and results, timeline entry, card, palette command, ports) and the optional `list`, `writer`, `card` parts in
   `record-type.model.ts`; export from `packages/contracts/src/index.ts`. Test: contract compile spec; definition schema validation spec.
-- [ ] **T2**. Core: list source and writer support in `packages/core/src/lib/record-type/record-type.registry.ts`
+- [x] **T2**. Core: list source and writer support in
+  `packages/core/src/lib/record-type/record-type.registry.ts`
   (registry refuses a list source without a read scope), `packages/core/src/lib/record-type/core-record-writers.ts` for
   the first types (task through `TaskUpdateCommand`). Test:
   registry spec; writer spec per type (permission refused, stale version refused).
-- [ ] **T3** (parallel). Query schemas for the first types beside their controllers (for example
+- [x] **T3** (parallel). Query schemas for the first types beside their
+  controllers (for example
   `packages/core/src/lib/tasks/task.query-schema.ts`,
   `packages/core/src/lib/organization-contact/organization-contact.query-schema.ts`) and listed in
   `packages/core/src/lib/api/query-schemas.ts`. Test: the contract gate passes; GraphQL inputs generated; existing
   routes' specs unchanged.
+  T2 and T3 done in PR #12262 (cee0992445). The list and writer types are core
+  types (record-access.ts, record-list-source.ts, record-writer.ts), since the
+  read scope returns the core FilterNode and writers are Nest providers. Tasks
+  and contacts keep their hand-written GraphQL inputs, held to the query schema
+  by a parity check; the contract gate is api/query-schemas.spec.ts. The task
+  version is updatedAt (tasks have no version column).
 - [ ] **T4** (parallel). Widen `BasePerEntityType.entity` validation to registered record type keys
   (`packages/core/src/lib/core/entities/entity-type-base.entity.ts`, a custom validator
   `packages/core/src/lib/core/entities/record-type-key.validator.ts`). Test: comment, follower and reaction on a plugin type accepted; an

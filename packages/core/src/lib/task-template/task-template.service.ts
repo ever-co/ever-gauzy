@@ -318,6 +318,7 @@ function taskInputOf(
 		input.description = task.description;
 	}
 	if (task.issueTypeId) {
+		delete input.taskType;
 		input.taskTypeId = task.issueTypeId;
 	}
 	if (parentId) {

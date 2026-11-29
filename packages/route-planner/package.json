@@ -4,8 +4,7 @@
 	"description": "Route planning for Ever Gauzy: the trip types, the route planner contract and its registry, and travel times from straight-line distance when no travel-time provider is registered.",
 	"author": {
 		"name": "Ever Co. LTD",
-		"email": "ever@ever.co",
-		"url": "https://ever.co"
+		"url": "https://github.com/ever-co"
 	},
 	"repository": {
 		"type": "git",
@@ -15,7 +14,7 @@
 	"bugs": {
 		"url": "https://github.com/ever-co/ever-gauzy/issues"
 	},
-	"homepage": "https://ever.co",
+	"homepage": "https://github.com/ever-co/ever-gauzy/tree/develop/packages/route-planner",
 	"license": "AGPL-3.0",
 	"private": true,
 	"type": "commonjs",

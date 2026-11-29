@@ -5259,6 +5259,7 @@
 		"PURCHASING": "Purchasing",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Entitlements, activations and licence keys",
 		"MARKETPLACE": "Marketplace",
+		"INTEGRATION_HUB": "Integration hub",
 		"GLOBAL_SEARCH": "Global search",
 		"BUSINESS_DOCUMENTS": "Business documents",
 		"MULTI-CURRENCY_PRICING": "Multi-currency pricing",
@@ -5421,6 +5422,9 @@
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Sellers, offerings, commission, payouts and settlements."
+		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Webhook screens, event and API catalogues, inbound endpoints, connected accounts and the call log."
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "The search, suggest and facet endpoints and the index definitions they read."
@@ -6417,6 +6421,7 @@
 			"email-estimate": "crwdns4544:0crwdne4544:0",
 			"email-invoice": "crwdns4546:0crwdne4546:0",
 			"invoice-reminder": "Invoice Reminder",
+			"order-confirmation": "Order Confirmation",
 			"invite-employee": "crwdns4548:0crwdne4548:0",
 			"invite-user": "crwdns4550:0crwdne4550:0",
 			"appointment-confirmation": "crwdns7812:0crwdne7812:0",
