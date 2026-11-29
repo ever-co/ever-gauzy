@@ -1,31 +1,49 @@
 import { DataSource, MigrationExecutor, QueryRunner } from 'typeorm';
+import { MysqlQueryRunner } from 'typeorm/driver/mysql/MysqlQueryRunner';
+import type { MysqlDriver } from 'typeorm/driver/mysql/MysqlDriver';
 import {
 	MIGRATION_RUN_LOCK_KEYS,
+	MYSQL_MIGRATION_RUN_LOCK,
+	MYSQL_MIGRATION_RUN_LOCK_PREFIX,
+	MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS,
 	MigrationLockingDataSource,
 	usesMigrationRunLock,
 	withMigrationRunLock
 } from './migration-run-lock';
 
+/** The statements a fake database reads as taking and releasing the run lock, and what taking it answers. */
+interface FakeRunLockStatements {
+	readonly lock: string;
+	readonly unlock: string;
+	readonly lockRows: readonly object[];
+}
+
+const MYSQL_LOCK_SQL = 'SELECT GET_LOCK(CONCAT(?, LEFT(DATABASE(), 44)), ?) AS `acquired`';
+const MYSQL_UNLOCK_SQL = 'SELECT RELEASE_LOCK(CONCAT(?, LEFT(DATABASE(), 44)))';
+
 /**
- * A minimal stand-in for one Postgres database shared by several processes: the `migrations` table and
- * the advisory locks, with `pg_advisory_lock` blocking until the holder unlocks.
+ * A minimal stand-in for one database shared by several processes: the `migrations` table and the run
+ * lock, with the lock statement blocking until the holder unlocks.
  */
-class FakePostgres {
+class FakeDatabase {
 	readonly migrationsTable: string[] = [];
 	private holder: object | null = null;
 	private waiting: Array<() => void> = [];
+
+	constructor(private readonly statements: FakeRunLockStatements) {}
 
 	/** A query runner for one session (one pooled connection of one process). */
 	session(log: string[] = []): QueryRunner {
 		const session = {};
 		const query = async (sql: string) => {
 			log.push(sql);
-			if (sql.startsWith('SELECT pg_advisory_lock(')) {
+			if (sql.startsWith(this.statements.lock)) {
 				while (this.holder && this.holder !== session) {
 					await new Promise<void>((resolve) => this.waiting.push(resolve));
 				}
 				this.holder = session;
-			} else if (sql.startsWith('SELECT pg_advisory_unlock(')) {
+				return [...this.statements.lockRows];
+			} else if (sql.startsWith(this.statements.unlock)) {
 				if (this.holder === session) {
 					this.holder = null;
 					this.waiting.splice(0).forEach((wake) => wake());
@@ -55,22 +73,44 @@ class FakePostgres {
 	}
 }
 
+/** Postgres: `pg_advisory_lock` on the two run-lock keys. */
+class FakePostgres extends FakeDatabase {
+	constructor() {
+		super({ lock: 'SELECT pg_advisory_lock(', unlock: 'SELECT pg_advisory_unlock(', lockRows: [] });
+	}
+}
+
+/** MySQL: `GET_LOCK` on the run lock's name, answering 1 once it holds it. */
+class FakeMySql extends FakeDatabase {
+	constructor() {
+		super({ lock: 'SELECT GET_LOCK(', unlock: 'SELECT RELEASE_LOCK(', lockRows: [{ acquired: 1 }] });
+	}
+}
+
 const MIGRATIONS = ['EverInstance1790000021000', 'EverStatsReport1790000021100'];
 
 describe('migration run lock', () => {
 	afterEach(() => jest.restoreAllMocks());
 
-	it('applies to Postgres only', () => {
+	it('applies to Postgres and MySQL, never to SQLite', () => {
 		expect(usesMigrationRunLock({ type: 'postgres' })).toBe(true);
+		expect(usesMigrationRunLock({ type: 'mysql' })).toBe(true);
+		expect(usesMigrationRunLock({ type: 'mariadb' })).toBe(true);
 		expect(usesMigrationRunLock({ type: 'better-sqlite3' })).toBe(false);
 		expect(usesMigrationRunLock({ type: 'sqlite' })).toBe(false);
-		expect(usesMigrationRunLock({ type: 'mysql' })).toBe(false);
 	});
 
 	it('uses the two-key advisory lock, a key space apart from the per-migration single-key locks', () => {
 		for (const key of MIGRATION_RUN_LOCK_KEYS) {
 			expect(Number.isInteger(key) && key > 0 && key < 2 ** 31).toBe(true);
 		}
+	});
+
+	it('names the MySQL lock apart from the per-migration locks, within the 64 characters MySQL accepts', () => {
+		// Per-migration names: `gauzy:migration:<timestamp or name>` and `gauzy-<plugin>:migrations`.
+		expect(MYSQL_MIGRATION_RUN_LOCK_PREFIX.startsWith('gauzy:migration:')).toBe(false);
+		expect(MYSQL_MIGRATION_RUN_LOCK_PREFIX.startsWith('gauzy-')).toBe(false);
+		expect(MYSQL_MIGRATION_RUN_LOCK_PREFIX.length + 44).toBeLessThanOrEqual(64);
 	});
 
 	describe('withMigrationRunLock', () => {
@@ -192,6 +232,134 @@ describe('migration run lock', () => {
 
 			expect(database.migrationsTable).toHaveLength(MIGRATIONS.length * 2);
 		});
+
+		describe('on MySQL', () => {
+			const lockWith = (queryRunner: QueryRunner, run: (runner: QueryRunner) => Promise<unknown>) =>
+				withMigrationRunLock({ createQueryRunner: () => queryRunner }, run, MYSQL_MIGRATION_RUN_LOCK);
+
+			it('takes the named lock first and releases it last, on the connection the run uses', async () => {
+				const log: string[] = [];
+				const queryRunner = new FakeMySql().session(log);
+				let ranOn: QueryRunner | undefined;
+
+				await lockWith(queryRunner, async (runner) => {
+					ranOn = runner;
+					log.push('run');
+				});
+
+				expect(ranOn).toBe(queryRunner);
+				expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'run', MYSQL_UNLOCK_SQL, 'release']);
+			});
+
+			it('names the lock after the database and waits a bounded time for it', async () => {
+				const query = jest.fn(async (sql: string) => {
+					if (sql.startsWith('SELECT GET_LOCK(')) {
+						return [{ acquired: 1 }];
+					}
+					return [];
+				});
+				const queryRunner = { connect: async () => undefined, release: async () => undefined, query };
+
+				await lockWith(queryRunner as unknown as QueryRunner, async () => undefined);
+
+				expect(query).toHaveBeenNthCalledWith(1, MYSQL_LOCK_SQL, [
+					MYSQL_MIGRATION_RUN_LOCK_PREFIX,
+					MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS
+				]);
+				expect(query).toHaveBeenNthCalledWith(2, MYSQL_UNLOCK_SQL, [MYSQL_MIGRATION_RUN_LOCK_PREFIX]);
+				expect(MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS).toBeGreaterThan(0);
+			});
+
+			it('rolls back what a failed migration left open, then releases the lock, and reports the failure', async () => {
+				const log: string[] = [];
+				const queryRunner = Object.assign(new FakeMySql().session(log), {
+					isTransactionActive: true,
+					rollbackTransaction: async () => void log.push('rollback')
+				});
+
+				await expect(
+					lockWith(queryRunner, async () => {
+						throw new Error('migration failed');
+					})
+				).rejects.toThrow('migration failed');
+
+				expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'rollback', MYSQL_UNLOCK_SQL, 'release']);
+			});
+
+			it.each([
+				['timed out', 0],
+				['failed', null]
+			])(
+				'does not run when the wait for the lock %s, and pools the session that never held it',
+				async (_, acquired) => {
+					const log: string[] = [];
+					const queryRunner = {
+						connect: async () => void log.push('connect'),
+						release: async () => void log.push('release'),
+						query: async (sql: string) => {
+							log.push(sql);
+							return [{ acquired }];
+						}
+					} as unknown as QueryRunner;
+					const run = jest.fn();
+
+					await expect(lockWith(queryRunner, run)).rejects.toThrow(MYSQL_MIGRATION_RUN_LOCK_PREFIX);
+
+					expect(run).not.toHaveBeenCalled();
+					expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'release']);
+				}
+			);
+
+			/** TypeORM's own MySQL query runner, on a pool connection that records what happens to it. */
+			const typeOrmMySqlRunner = (failRelease: boolean) => {
+				const poolConnection = { destroy: jest.fn(), release: jest.fn() };
+				const driver = { dataSource: {}, obtainMasterConnection: async () => poolConnection };
+				const queryRunner = new MysqlQueryRunner(driver as unknown as MysqlDriver, 'master');
+				jest.spyOn(queryRunner, 'query').mockImplementation(async (sql: string) => {
+					if (failRelease && sql.startsWith('SELECT RELEASE_LOCK(')) {
+						throw new Error('connection lost');
+					}
+					return [{ acquired: 1 }];
+				});
+				return { queryRunner, poolConnection };
+			};
+
+			it('keeps the run result when the release fails, and destroys the connection instead of pooling it', async () => {
+				const { queryRunner, poolConnection } = typeOrmMySqlRunner(true);
+
+				await expect(lockWith(queryRunner, async () => 'done')).resolves.toBe('done');
+
+				// Pooled, the session would keep the lock and make every other process wait.
+				expect(poolConnection.destroy).toHaveBeenCalled();
+				expect(poolConnection.release).not.toHaveBeenCalled();
+			});
+
+			it('returns the connection to the pool when the release succeeds', async () => {
+				const { queryRunner, poolConnection } = typeOrmMySqlRunner(false);
+
+				await lockWith(queryRunner, async () => 'done');
+
+				expect(poolConnection.release).toHaveBeenCalled();
+				expect(poolConnection.destroy).not.toHaveBeenCalled();
+			});
+
+			it('falls back to a plain release when the query runner has no connection to destroy', async () => {
+				const queryRunner = {
+					connect: jest.fn(async () => undefined),
+					release: jest.fn(async () => undefined),
+					query: jest.fn(async (sql: string) => {
+						if (sql.startsWith('SELECT RELEASE_LOCK(')) {
+							throw new Error('connection lost');
+						}
+						return [{ acquired: 1 }];
+					})
+				};
+
+				await lockWith(queryRunner as unknown as QueryRunner, async () => 'done');
+
+				expect(queryRunner.release).toHaveBeenCalled();
+			});
+		});
 	});
 
 	describe('MigrationLockingDataSource.runMigrations', () => {
@@ -199,19 +367,16 @@ describe('migration run lock', () => {
 		const runMigrations = (dataSource: object, options?: Parameters<DataSource['runMigrations']>[0]) =>
 			MigrationLockingDataSource.prototype.runMigrations.call(dataSource as MigrationLockingDataSource, options);
 
-		it.each(['better-sqlite3', 'sqlite', 'mysql'])(
-			'runs exactly as TypeORM does on %s, without a lock',
-			async (type) => {
-				const plain = jest.spyOn(DataSource.prototype, 'runMigrations').mockResolvedValue([]);
-				const createQueryRunner = jest.fn();
-				const dataSource = { options: { type }, isInitialized: true, createQueryRunner };
+		it.each(['better-sqlite3', 'sqlite'])('runs exactly as TypeORM does on %s, without a lock', async (type) => {
+			const plain = jest.spyOn(DataSource.prototype, 'runMigrations').mockResolvedValue([]);
+			const createQueryRunner = jest.fn();
+			const dataSource = { options: { type }, isInitialized: true, createQueryRunner };
 
-				await runMigrations(dataSource, { transaction: 'each' });
+			await runMigrations(dataSource, { transaction: 'each' });
 
-				expect(plain).toHaveBeenCalledWith({ transaction: 'each' });
-				expect(createQueryRunner).not.toHaveBeenCalled();
-			}
-		);
+			expect(plain).toHaveBeenCalledWith({ transaction: 'each' });
+			expect(createQueryRunner).not.toHaveBeenCalled();
+		});
 
 		it('on Postgres, runs the pending migrations on the locked connection with the configured transaction mode', async () => {
 			const log: string[] = [];
@@ -242,6 +407,59 @@ describe('migration run lock', () => {
 				'SELECT pg_advisory_unlock($1, $2)',
 				'release'
 			]);
+		});
+
+		describe('on MySQL', () => {
+			/** A MySQL data source whose query runners are sessions of `database`. */
+			const mySqlDataSource = (database: FakeMySql, log?: string[]) => ({
+				options: { type: 'mysql', migrationsTransactionMode: 'each' },
+				isInitialized: true,
+				createQueryRunner: () => database.session(log),
+				driver: { options: {}, database: undefined, buildTableName: (name: string) => name }
+			});
+
+			it('runs the pending migrations between taking the named lock and releasing it', async () => {
+				const log: string[] = [];
+				const plain = jest.spyOn(DataSource.prototype, 'runMigrations');
+				let transaction: string | undefined;
+				jest.spyOn(MigrationExecutor.prototype, 'executePendingMigrations').mockImplementation(
+					async function () {
+						transaction = (this as { transaction: string }).transaction;
+						log.push('execute');
+						return [];
+					}
+				);
+
+				await runMigrations(mySqlDataSource(new FakeMySql(), log));
+
+				expect(plain).not.toHaveBeenCalled();
+				expect(transaction).toBe('each');
+				expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'execute', MYSQL_UNLOCK_SQL, 'release']);
+			});
+
+			it('releases the named lock last when a migration fails, and reports the failure', async () => {
+				const log: string[] = [];
+				jest.spyOn(MigrationExecutor.prototype, 'executePendingMigrations').mockImplementation(async () => {
+					log.push('execute');
+					throw new Error('migration failed');
+				});
+
+				await expect(runMigrations(mySqlDataSource(new FakeMySql(), log))).rejects.toThrow('migration failed');
+
+				expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'execute', MYSQL_UNLOCK_SQL, 'release']);
+			});
+
+			it('records each migration once when two processes boot against one database at the same time', async () => {
+				const database = new FakeMySql();
+				jest.spyOn(MigrationExecutor.prototype, 'executePendingMigrations').mockImplementation(async () => {
+					await database.executePending(MIGRATIONS);
+					return [];
+				});
+
+				await Promise.all([runMigrations(mySqlDataSource(database)), runMigrations(mySqlDataSource(database))]);
+
+				expect(database.migrationsTable).toEqual(MIGRATIONS);
+			});
 		});
 
 		it('leaves a data source that is not initialized to TypeORM, which refuses it', async () => {

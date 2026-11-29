@@ -32,7 +32,7 @@ export interface MigrationForeignKeySpec {
 }
 
 const SQLITE_DRIVERS: readonly string[] = [DatabaseTypeEnum.sqlite, DatabaseTypeEnum.betterSqlite3, 'sqljs'];
-const MYSQL_DRIVERS: readonly string[] = [DatabaseTypeEnum.mysql, 'mariadb'];
+export const MYSQL_DRIVERS: readonly string[] = [DatabaseTypeEnum.mysql, 'mariadb'];
 
 /**
  * The dialect family of the connection a migration runs on. Any other driver is refused: Gauzy supports these
