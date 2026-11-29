@@ -11,7 +11,7 @@ import { Timesheet } from '../../timesheet.entity';
 import { TimeLog } from '../../../time-log/time-log.entity';
 import { statusChange } from '../../../time-log/time-log-history';
 import { historySubject, lockedForChange, recordTimeLogHistory } from '../../../time-log/time-log-history.writer';
-import { TimesheetStatusEventsService } from '../../timesheet-status-events.service';
+import { readTimesheetsAsChanged, TimesheetStatusEventsService } from '../../timesheet-status-events.service';
 import { ITimesheetStatusChange, TimesheetStatusTransition } from '../../../time-tracking-events';
 import { assertWriteAllowed, ITimesheetApprovalRouter, TIMESHEET_APPROVAL_ROUTER } from '../../../time-tracking.ports';
 
@@ -167,7 +167,9 @@ export class TimesheetUpdateStatusHandler implements ICommandHandler<TimesheetUp
 			if (!announcesChanges) {
 				return [];
 			}
-			const statusChanges = await this.readStatusChanges(manager, previousStatuses, updatePayload.status);
+			const statusChanges = await this.statusEvents.readChanges(manager, (reader) =>
+				this.readStatusChanges(reader, previousStatuses, updatePayload.status)
+			);
 			if (announcesWithin) {
 				await this.statusEvents.recordWithin(manager, statusChanges);
 			}
@@ -192,22 +194,7 @@ export class TimesheetUpdateStatusHandler implements ICommandHandler<TimesheetUp
 		status: TimesheetStatus
 	): Promise<ITimesheetStatusChange[]> {
 		const changedTimesheetIds = changedTimesheetIdsOf(previousStatuses, status);
-		if (changedTimesheetIds.length === 0) {
-			return [];
-		}
-		const timesheets = await manager.find(Timesheet, {
-			where: { id: In(changedTimesheetIds) },
-			select: {
-				id: true,
-				tenantId: true,
-				organizationId: true,
-				employeeId: true,
-				status: true,
-				submittedAt: true,
-				approvedAt: true,
-				approvedById: true
-			}
-		});
+		const timesheets = await readTimesheetsAsChanged(manager, changedTimesheetIds);
 		return timesheets.map((timesheet) => ({
 			timesheet,
 			transition: TimesheetStatusTransition.STATUS_CHANGED,

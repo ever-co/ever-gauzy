@@ -169,4 +169,33 @@ describe('TimesheetStatusEventsService', () => {
 		orm.mockReturnValue(utils.MultiORMEnum.MikroORM);
 		expect(service.appendsWithinWrites()).toBe(false);
 	});
+
+	it('reads the changes back through a savepoint, and a read that fails tells of nothing without failing the write', async () => {
+		const { service } = createService();
+		const savepoint = { name: 'savepoint' };
+		const write = { transaction: jest.fn(async (work: (m: unknown) => unknown) => work(savepoint)) };
+		const read = jest.fn(async () => [APPROVED]);
+
+		await expect(service.readChanges(write as never, read)).resolves.toEqual([APPROVED]);
+		expect(read).toHaveBeenCalledWith(savepoint);
+
+		const failing = jest.fn(async () => {
+			throw new Error('The timesheet could not be read');
+		});
+		await expect(service.readChanges(write as never, failing)).resolves.toEqual([]);
+	});
+
+	it('throws a read error that ended the write transaction itself, a MySQL deadlock', async () => {
+		const { service } = createService();
+		const deadlock = Object.assign(new Error('Deadlock found when trying to get lock'), {
+			driverError: { code: 'ER_LOCK_DEADLOCK', errno: 1213 }
+		});
+		const write = {
+			transaction: jest.fn(async () => {
+				throw deadlock;
+			})
+		};
+
+		await expect(service.readChanges(write as never, jest.fn())).rejects.toBe(deadlock);
+	});
 });

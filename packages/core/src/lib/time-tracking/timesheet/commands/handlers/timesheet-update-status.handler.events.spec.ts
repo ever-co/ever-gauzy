@@ -63,6 +63,7 @@ describe('TimesheetUpdateStatusHandler: the timesheet status event', () => {
 		const statusEvents = {
 			isConsumed: jest.fn(() => consumed),
 			appendsWithinWrites: jest.fn(() => within),
+			readChanges: jest.fn(async (manager: unknown, read: (m: unknown) => Promise<unknown>) => read(manager)),
 			recordWithin: jest.fn(async () => {
 				steps.push('recordWithin');
 			}),

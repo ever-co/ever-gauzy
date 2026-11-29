@@ -1,6 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { DataSource, EntityManager } from 'typeorm';
-import { IOutboxWriteInput } from '@gauzy/contracts';
+import { DataSource, EntityManager, In } from 'typeorm';
+import { ID, IOutboxWriteInput } from '@gauzy/contracts';
 import { EventConsumerRegistry } from '../../event-outbox/event-consumer.registry';
 import { EventOutboxService } from '../../event-outbox/event-outbox.service';
 import { endsTransaction } from '../time-log/time-log-facts.service';
@@ -10,8 +10,41 @@ import {
 	appendsEventsWithinWrites,
 	ITimesheetStatusChange,
 	TIMESHEET_STATUS_CHANGED,
+	TimesheetStatusFields,
 	timesheetStatusChangedInput
 } from '../time-tracking-events';
+import { Timesheet } from './timesheet.entity';
+
+/** Reads the changes a write made, through the manager it is handed (see `TimesheetStatusEventsService.readChanges`). */
+export type TimesheetStatusChangeReader = (manager: EntityManager) => Promise<ITimesheetStatusChange[]>;
+
+/**
+ * The timesheets as a write left them, with the fields their `time_tracking.timesheet.status_changed` event carries.
+ *
+ * @param manager The manager to read through.
+ * @param ids The timesheets.
+ */
+export async function readTimesheetsAsChanged(
+	manager: EntityManager,
+	ids: readonly ID[]
+): Promise<TimesheetStatusFields[]> {
+	if (ids.length === 0) {
+		return [];
+	}
+	return await manager.find(Timesheet, {
+		where: { id: In([...ids]) },
+		select: {
+			id: true,
+			tenantId: true,
+			organizationId: true,
+			employeeId: true,
+			status: true,
+			submittedAt: true,
+			approvedAt: true,
+			approvedById: true
+		}
+	});
+}
 
 /**
  * Writes `time_tracking.timesheet.status_changed` to the event outbox: one event per timesheet a submit, a withdrawal
@@ -47,6 +80,31 @@ export class TimesheetStatusEventsService {
 	 */
 	appendsWithinWrites(): boolean {
 		return appendsEventsWithinWrites();
+	}
+
+	/**
+	 * Reads the changes a write made through a savepoint of the manager it is handed (the write's transaction, or a
+	 * transaction of its own when there is none to share): a read that fails is undone alone and logged, and tells of
+	 * nothing, but never fails the write. Throws only an error that ended the write's whole transaction (see
+	 * `endsTransaction`).
+	 *
+	 * @param manager The manager of the write's transaction, or a manager in no transaction.
+	 * @param read How to read the changes.
+	 */
+	async readChanges(manager: EntityManager, read: TimesheetStatusChangeReader): Promise<ITimesheetStatusChange[]> {
+		try {
+			return await manager.transaction((savepoint) => read(savepoint));
+		} catch (error) {
+			if (endsTransaction(error)) {
+				throw error;
+			}
+			this.logger.warn(
+				`The ${TIMESHEET_STATUS_CHANGED} events were not written: the timesheets could not be read back: ${
+					(error as Error)?.message
+				}`
+			);
+			return [];
+		}
 	}
 
 	/**
