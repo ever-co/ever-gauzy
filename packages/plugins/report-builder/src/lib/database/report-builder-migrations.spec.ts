@@ -28,6 +28,10 @@ import {
 	CreateReportScheduleTables1791000037130,
 	REPORT_SCHEDULE_TABLES
 } from './migrations/1791000037130-CreateReportScheduleTables';
+import {
+	CreateReportDashboardTables1791000037140,
+	REPORT_DASHBOARD_TABLES
+} from './migrations/1791000037140-CreateReportDashboardTables';
 import { REPORT_BUILDER_MIGRATIONS } from './report-builder-migrations';
 import { IReportBuilderTable } from './report-builder-tables';
 
@@ -41,7 +45,8 @@ const TABLE_MIGRATIONS: readonly IMigrationCase[] = [
 	{ migration: CreateReportDefinitionTables1791000037100, tables: REPORT_DEFINITION_TABLES },
 	{ migration: CreateReportRunTables1791000037110, tables: REPORT_RUN_TABLES },
 	{ migration: CreateReportSnapshotTables1791000037120, tables: REPORT_SNAPSHOT_TABLES },
-	{ migration: CreateReportScheduleTables1791000037130, tables: REPORT_SCHEDULE_TABLES }
+	{ migration: CreateReportScheduleTables1791000037130, tables: REPORT_SCHEDULE_TABLES },
+	{ migration: CreateReportDashboardTables1791000037140, tables: REPORT_DASHBOARD_TABLES }
 ];
 
 const ALL_TABLES = TABLE_MIGRATIONS.flatMap((entry) => entry.tables);
