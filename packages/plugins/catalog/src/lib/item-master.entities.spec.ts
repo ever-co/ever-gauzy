@@ -69,7 +69,8 @@ async function loadEntities() {
 		...(await import('./item-bundle/item-bundle.entity')),
 		...(await import('./item-bundle-component/item-bundle-component.entity')),
 		...(await import('./item-default/item-default.entity')),
-		...(await import('./item-completeness/item-completeness.entity'))
+		...(await import('./item-completeness/item-completeness.entity')),
+		...(await import('./item-translation-draft/item-translation-draft.entity'))
 	};
 }
 
@@ -367,6 +368,21 @@ describe('the item master entities', () => {
 						}
 					}
 				}
+			],
+			[
+				'ItemTranslationDraft',
+				entities.ItemTranslationDraft,
+				{
+					table: 'item_translation_draft',
+					columns: ['entityType', 'entityId', 'languageCode', 'field', 'value', 'status', 'createdById'],
+					references: {},
+					unique: {
+						UQ_item_translation_draft_open: {
+							columns: ['entityType', 'entityId', 'languageCode', 'field'],
+							where: `"status" = 'DRAFT' AND ${LIVE}`
+						}
+					}
+				}
 			]
 		];
 	});
@@ -449,6 +465,18 @@ describe('the item master entities', () => {
 
 		expect(typeOrmColumn?.options.type).toBe('text');
 		expect(mikroOrmType.getColumnType()).toBe('text');
+	});
+
+	it('stores a new translation as a draft on both ORMs, as the migration defaults the column', () => {
+		const typeOrmStatus = getMetadataArgsStorage().columns.find(
+			(column) => column.target === entities.ItemTranslationDraft && column.propertyName === 'status'
+		);
+		const mikroOrmStatus = mikroOrmProperties(entities.ItemTranslationDraft).find(
+			(property) => property.name === 'status'
+		);
+
+		expect(typeOrmStatus?.options.default).toBe('DRAFT');
+		expect(mikroOrmStatus?.default).toBe('DRAFT');
 	});
 
 	it('registers every entity with the plugin', () => {

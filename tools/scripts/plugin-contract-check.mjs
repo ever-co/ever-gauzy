@@ -56,6 +56,7 @@ const PLUGINS = {
 		'item_customer_code',
 		'item_default',
 		'item_manufacturer_part',
+		'item_translation_draft',
 		'item_variant_attribute',
 		'manufacturer',
 		'product_channel',
