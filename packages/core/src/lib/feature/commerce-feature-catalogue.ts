@@ -236,6 +236,16 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		status: 'info',
 		icon: 'search-outline',
 		defaultEnabled: false
+	},
+	{
+		name: 'Business documents',
+		code: 'FEATURE_BUSINESS_DOCUMENTS',
+		description: 'Numbering series, document flow, change sets, recurrence and bulk runs for business documents.',
+		image: null,
+		link: 'pages/settings/numbering',
+		status: 'info',
+		icon: 'file-text-outline',
+		defaultEnabled: false
 	}
 ];
 
@@ -419,7 +429,7 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 	}
 ];
 
-/** The 33 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 34 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */
