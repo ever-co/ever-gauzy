@@ -946,6 +946,13 @@ function listContains(list: IFormulaListValue, part: FormulaValue, context: IFor
 		return formulaTypeMismatch(`contains looks for a single value in a list, not ${describeFormulaValue(part)}.`);
 	}
 
+	// A value of another kind than the list's equals none of its values, so the search could only answer "no".
+	const otherKind = list.element.kind !== 'null' && part.type !== list.element.kind;
+
+	if (otherKind) {
+		return valueMismatch('contains', 1, describeFormulaType(list.element), part);
+	}
+
 	const spent = context.spend(list.items.length);
 
 	if (spent !== null) {

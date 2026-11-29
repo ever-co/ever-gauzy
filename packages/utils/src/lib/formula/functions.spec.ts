@@ -634,6 +634,20 @@ describe('formula functions', () => {
 				message: 'contains needs a text as its second value, not a number.'
 			});
 		});
+
+		it('refuses contains of a value of another kind than the list holds, as the type checker does', () => {
+			expect(uncheckedRun('contains(numbers, "1")', { numbers: [1] })).toEqual({
+				code: FormulaErrorCode.TYPE_MISMATCH,
+				message: 'contains needs a number as its second value, not a text.',
+				position: { start: 0, end: 22 }
+			});
+			expect(uncheckedRun('contains(numbers, "1")', { numbers: [] })).toMatchObject({
+				code: FormulaErrorCode.TYPE_MISMATCH
+			});
+			expect(uncheckedRun('contains(numbers, 1)', { numbers: [1] })).toBe(true);
+			expect(uncheckedRun('contains(numbers, null)', { numbers: [1] })).toBeNull();
+			expect(uncheckedRun('contains(row, 1)', { row: [] })).toBe(false);
+		});
 	});
 
 	describe('the catalogue', () => {
