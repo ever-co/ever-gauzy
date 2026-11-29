@@ -314,6 +314,21 @@ describe('migration helpers', () => {
 				'ALTER TABLE `purchase_order` ADD CONSTRAINT `FK_purchase_order_organization` FOREIGN KEY (`organizationId`) REFERENCES `organization`(`id`) ON DELETE CASCADE ON UPDATE CASCADE'
 			);
 		});
+
+		it('adds a foreign key that refuses deleting a referenced row on MySQL', async () => {
+			const { queryRunner, statements } = recordingRunner('mysql');
+
+			await addForeignKeyIfMissing(queryRunner, 'purchase_order_line', {
+				name: 'FK_purchase_order_line_variant',
+				column: 'variantId',
+				references: 'product_variant',
+				onDelete: 'RESTRICT'
+			});
+
+			expect(statements[statements.length - 1]).toBe(
+				'ALTER TABLE `purchase_order_line` ADD CONSTRAINT `FK_purchase_order_line_variant` FOREIGN KEY (`variantId`) REFERENCES `product_variant`(`id`) ON DELETE RESTRICT ON UPDATE NO ACTION'
+			);
+		});
 	});
 
 	describe('on SQLite', () => {
