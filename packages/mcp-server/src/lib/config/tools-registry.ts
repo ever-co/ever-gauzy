@@ -3,6 +3,10 @@
  * This file serves as the single source of truth for tool definitions
  * and can be imported wherever tool information is needed.
  */
+import { TOOL_ROUTE_FAILURES } from './tool-route-availability';
+
+/** The existing tools whose routes the route check did not find, each with why. */
+export type ToolRouteFailures = typeof TOOL_ROUTE_FAILURES;
 
 export interface ToolRegistry {
 	[category: string]: string[];
@@ -166,4 +170,35 @@ export const getToolCategory = (toolName: string): string | null => {
  */
 export const getAllTools = (): string[] => {
 	return Object.values(TOOLS_REGISTRY).flat();
+};
+
+/** Why the route check did not find the routes of an existing tool; nothing when it found them. */
+export const toolRouteFailures = (
+	toolName: string,
+	failures: ToolRouteFailures = TOOL_ROUTE_FAILURES
+): readonly string[] => {
+	if (!Object.prototype.hasOwnProperty.call(failures, toolName)) {
+		return [];
+	}
+	return failures[toolName];
+};
+
+/** Whether the route check found the routes a tool calls. */
+export const isToolRouteAvailable = (toolName: string, failures: ToolRouteFailures = TOOL_ROUTE_FAILURES): boolean => {
+	return toolRouteFailures(toolName, failures).length === 0;
+};
+
+/**
+ * Whether agents are offered a tool: every tool, except one whose routes the check did not find where the tenant
+ * turned `ai.mcp.hideFailingTools` on. MCP clients are offered every registered tool either way.
+ */
+export const isToolOfferedToAgents = (
+	toolName: string,
+	settings: { hideFailingTools: boolean },
+	failures: ToolRouteFailures = TOOL_ROUTE_FAILURES
+): boolean => {
+	if (!settings.hideFailingTools) {
+		return true;
+	}
+	return isToolRouteAvailable(toolName, failures);
 };
