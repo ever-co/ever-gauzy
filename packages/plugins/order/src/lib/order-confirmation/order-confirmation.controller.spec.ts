@@ -174,15 +174,16 @@ describe('POST /orders/:id/confirmation/send', () => {
 			expect(Reflect.getMetadata('imports', OrderModule)).not.toContain(OrderConfirmationModule);
 		});
 
-		it('emails no order when it is confirmed, whatever its source: the resend route is the only sender', () => {
+		it('emails no order when it is confirmed, whatever its source: the resend route and its GraphQL mutation are the only senders', () => {
 			const sources = packageSources();
-			const sendsTheEmail = sources.filter(({ source }) => source.includes('sendOrderConfirmation('));
+			const sendsTheEmail = sources.filter(({ source }) => source.includes('.sendOrderConfirmation('));
 			const callsTheService = sources.filter(({ source }) => /confirmationService\.send\(/.test(source));
 			const consumesEvents = sources.filter(({ source }) => /implements[^{]*\bIEventConsumer\b/.test(source));
 
 			expect(sendsTheEmail.map(({ file }) => file)).toEqual(['order-confirmation/order-confirmation.service.ts']);
 			expect(callsTheService.map(({ file }) => file)).toEqual([
-				'order-confirmation/order-confirmation.controller.ts'
+				'order-confirmation/order-confirmation.controller.ts',
+				'order-confirmation/order-confirmation.resolver.ts'
 			]);
 			expect(consumesEvents).toEqual([]);
 		});

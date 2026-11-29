@@ -813,4 +813,24 @@ export const orderSchemaExtensions = gql`
 		"""
 		checkoutCompleted(cartId: ID, channelId: ID): Order!
 	}
+
+	extend type Mutation {
+		"""
+		Sends the confirmation of a confirmed, processing or completed order to its buyer again: to the order's
+		e-mail, or to the address \`email\` names. Refused with ORDER_NOT_CONFIRMED for any other order, and with
+		ORDER_CONFIRMATION_RECIPIENT_INVALID for an address that is not one. \`sent\` says whether the e-mail went.
+		"""
+		sendOrderConfirmation(id: ID!, email: String, idempotencyKey: String): OrderConfirmationDelivery!
+	}
+
+	"Whether the order confirmation e-mail was handed to the mail transport, to whom, and when it was not, why."
+	type OrderConfirmationDelivery {
+		sent: Boolean!
+		recipient: String
+		"""
+		Why it was not sent: NO_RECIPIENT (no address was given and the order carries none) or EMAIL_NOT_SENT (the
+		mail transport refused it, or the address is of a domain the platform never emails).
+		"""
+		reason: String
+	}
 `;
