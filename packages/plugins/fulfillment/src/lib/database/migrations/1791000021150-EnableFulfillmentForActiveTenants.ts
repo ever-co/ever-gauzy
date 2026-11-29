@@ -12,6 +12,12 @@ const FULFILLMENT_FEATURE_CODE = 'FEATURE_FULFILLMENT';
  */
 const FULFILLMENT_TABLES: readonly string[] = ['fulfillment', 'shipping_option', 'shipping_profile'];
 
+/** The lock the step runs under on PostgreSQL and MySQL, where the API and the worker may migrate at once. */
+const FULFILLMENT_MIGRATIONS_LOCK = 'gauzy-fulfillment:migrations';
+
+/** How long a MySQL run waits for another process to finish the step before it refuses to start, in seconds. */
+const MYSQL_LOCK_TIMEOUT_SECONDS = 120;
+
 /** The statements of the step: the three dialects differ only in how a name is quoted and a parameter is written. */
 interface IFulfillmentToggleStatements {
 	findFeature: string;
@@ -79,7 +85,7 @@ export class EnableFulfillmentForActiveTenants1791000021150 implements Migration
 	 * @param queryRunner
 	 */
 	public async postgresUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await lockMigrations(queryRunner, 'gauzy-fulfillment:migrations');
+		await lockMigrations(queryRunner, FULFILLMENT_MIGRATIONS_LOCK);
 		await enableFulfillmentFeature(queryRunner, 'postgres');
 	}
 
@@ -93,12 +99,42 @@ export class EnableFulfillmentForActiveTenants1791000021150 implements Migration
 	}
 
 	/**
-	 * MySQL Up Migration
+	 * MySQL Up Migration: under a named lock, so a second process starting at the same time reads the toggles the
+	 * first one wrote instead of writing a second tenant-wide toggle for the same tenant.
 	 *
 	 * @param queryRunner
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await enableFulfillmentFeature(queryRunner, 'mysql');
+		await withMysqlNamedLock(queryRunner, FULFILLMENT_MIGRATIONS_LOCK, () =>
+			enableFulfillmentFeature(queryRunner, 'mysql')
+		);
+	}
+}
+
+/**
+ * Runs `work` while holding a MySQL named lock (`GET_LOCK`). The lock belongs to the session, so it is released in
+ * `finally`, also when the work fails.
+ */
+async function withMysqlNamedLock(
+	queryRunner: QueryRunner,
+	lockName: string,
+	work: () => Promise<void>
+): Promise<void> {
+	const [row] = await queryRunner.query('SELECT GET_LOCK(?, ?) AS `acquired`', [
+		lockName,
+		MYSQL_LOCK_TIMEOUT_SECONDS
+	]);
+	const isAcquired = Number(row?.acquired) === 1;
+	if (!isAcquired) {
+		throw new Error(
+			`Could not acquire the MySQL migration lock ${lockName} within ${MYSQL_LOCK_TIMEOUT_SECONDS} seconds: ` +
+				'another process is still running the fulfilment migrations. Start this process again once it has finished.'
+		);
+	}
+	try {
+		await work();
+	} finally {
+		await queryRunner.query('SELECT RELEASE_LOCK(?)', [lockName]);
 	}
 }
 

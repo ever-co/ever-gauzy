@@ -360,33 +360,64 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 		expect(everyToggle()).toEqual(afterFirstRun);
 	});
 
-	it('sends PostgreSQL the same step under the set lock, and MySQL its own quoting', async () => {
-		const sent = async (type: DatabaseTypeEnum) => {
-			const calls: Array<{ sql: string; parameters: unknown[] }> = [];
-			const answer = (sql: string) => {
-				if (/FROM .feature. WHERE/.test(sql)) {
-					return [{ id: FULFILLMENT }];
-				}
-				const selectsTenants = sql.includes('NOT EXISTS');
-				if (selectsTenants && sql.includes('UNION')) {
-					return [{ id: BLUEBIRD }];
-				}
-				if (selectsTenants) {
-					return [{ id: ELM }];
-				}
-				return [];
-			};
-			const runner = {
-				connection: { options: { type } },
-				query: async (sql: string, parameters: unknown[] = []) => {
-					calls.push({ sql, parameters });
-					return answer(sql);
-				}
-			} as unknown as QueryRunner;
-			await new EnableFulfillmentForActiveTenants1791000021150().up(runner);
-			return calls;
-		};
+	interface IRecordedCall {
+		sql: string;
+		parameters: unknown[];
+	}
 
+	const MYSQL_LOCK = {
+		sql: 'SELECT GET_LOCK(?, ?) AS `acquired`',
+		parameters: ['gauzy-fulfillment:migrations', 120]
+	};
+	const MYSQL_UNLOCK = { sql: 'SELECT RELEASE_LOCK(?)', parameters: ['gauzy-fulfillment:migrations'] };
+
+	/**
+	 * A runner that records every statement and answers the reads: the catalogue row, Bluebird among the tenants
+	 * with data, Elm among the live tenants without a toggle, and the MySQL lock as granted unless told otherwise.
+	 */
+	function recordingRunner(
+		type: DatabaseTypeEnum,
+		options: { lockGranted?: number; failingStatement?: string } = {}
+	): { runner: QueryRunner; calls: IRecordedCall[] } {
+		const calls: IRecordedCall[] = [];
+		const answer = (sql: string) => {
+			if (sql.includes('GET_LOCK')) {
+				return [{ acquired: options.lockGranted ?? 1 }];
+			}
+			if (/FROM .feature. WHERE/.test(sql)) {
+				return [{ id: FULFILLMENT }];
+			}
+			const selectsTenants = sql.includes('NOT EXISTS');
+			if (selectsTenants && sql.includes('UNION')) {
+				return [{ id: BLUEBIRD }];
+			}
+			if (selectsTenants) {
+				return [{ id: ELM }];
+			}
+			return [];
+		};
+		const runner = {
+			connection: { options: { type } },
+			query: async (sql: string, parameters: unknown[] = []) => {
+				calls.push({ sql, parameters });
+				const isFailing = options.failingStatement !== undefined && sql.startsWith(options.failingStatement);
+				if (isFailing) {
+					throw new Error('Deadlock found when trying to get lock');
+				}
+				return answer(sql);
+			}
+		} as unknown as QueryRunner;
+
+		return { runner, calls };
+	}
+
+	async function sent(type: DatabaseTypeEnum): Promise<IRecordedCall[]> {
+		const { runner, calls } = recordingRunner(type);
+		await new EnableFulfillmentForActiveTenants1791000021150().up(runner);
+		return calls;
+	}
+
+	it('sends PostgreSQL the same step under the set lock, and MySQL its own quoting under a named lock', async () => {
 		const postgres = await sent(DatabaseTypeEnum.postgres);
 		expect(postgres[0]).toEqual({
 			sql: 'SELECT pg_advisory_xact_lock(hashtext($1))',
@@ -408,10 +439,32 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 		expect(postgres[6].sql).toContain('VALUES ($1, $2, $3, FALSE)');
 
 		const mysql = await sent(DatabaseTypeEnum.mysql);
-		expect(mysql).toHaveLength(6);
-		expect(mysql[1].sql).toContain('UPDATE `feature_organization` SET `isEnabled` = TRUE');
-		expect(mysql[3].sql).toContain('VALUES (?, ?, ?, TRUE)');
-		expect(mysql[5].sql).toContain('VALUES (?, ?, ?, FALSE)');
+		expect(mysql).toHaveLength(8);
+		expect(mysql[0]).toEqual(MYSQL_LOCK);
+		expect(mysql[2].sql).toContain('UPDATE `feature_organization` SET `isEnabled` = TRUE');
+		expect(mysql[4].sql).toContain('VALUES (?, ?, ?, TRUE)');
+		expect(mysql[6].sql).toContain('VALUES (?, ?, ?, FALSE)');
+		expect(mysql[7]).toEqual(MYSQL_UNLOCK);
+	});
+
+	it('releases the MySQL lock when the step fails part way', async () => {
+		const { runner, calls } = recordingRunner(DatabaseTypeEnum.mysql, { failingStatement: 'INSERT INTO' });
+
+		await expect(new EnableFulfillmentForActiveTenants1791000021150().up(runner)).rejects.toThrow(/Deadlock/);
+
+		expect(calls[0]).toEqual(MYSQL_LOCK);
+		expect(calls[calls.length - 1]).toEqual(MYSQL_UNLOCK);
+		expect(calls.filter(({ sql }) => sql.includes('RELEASE_LOCK'))).toHaveLength(1);
+	});
+
+	it('refuses a MySQL run whose lock times out, before reading or writing a toggle', async () => {
+		const { runner, calls } = recordingRunner(DatabaseTypeEnum.mysql, { lockGranted: 0 });
+
+		await expect(new EnableFulfillmentForActiveTenants1791000021150().up(runner)).rejects.toThrow(
+			'Could not acquire the MySQL migration lock gauzy-fulfillment:migrations within 120 seconds'
+		);
+
+		expect(calls).toEqual([MYSQL_LOCK]);
 	});
 
 	it('refuses a dialect it has no statements for, before sending anything', async () => {
