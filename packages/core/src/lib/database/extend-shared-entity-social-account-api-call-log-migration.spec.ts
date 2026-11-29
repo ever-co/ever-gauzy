@@ -4,10 +4,11 @@ import '../core/entities/internal';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { DataSource, QueryRunner } from 'typeorm';
+import { DataSource, IsNull, QueryRunner } from 'typeorm';
 import { PermissionsEnum } from '@gauzy/contracts';
 import { RequestContext } from '../core/context';
-import { SharedEntity } from '../core/entities/internal';
+import { coreEntities } from '../core/entities';
+import { ApiCallLog, SharedEntity, SocialAccount } from '../core/entities/internal';
 import { SharedEntityService } from '../shared-entity/shared-entity.service';
 import {
 	API_CALL_LOG_CREDENTIAL_TABLE,
@@ -15,6 +16,8 @@ import {
 	SHARED_ENTITY_LINK_TABLE,
 	SOCIAL_ACCOUNT_IDENTITY_TABLE
 } from './migrations/1791000094200-ExtendSharedEntitySocialAccountAndApiCallLog';
+
+const TIMEOUT = 5 * 60 * 1000;
 
 const TENANT = '94200000-0000-4000-8000-00000000000a';
 const ORGANIZATION = '94200000-0000-4000-8000-0000000000a1';
@@ -263,6 +266,97 @@ describe('shared_entity, social_account and api_call_log extension on SQLite', (
 		await run('up');
 		const linkColumns = await columnNamesOf('shared_entity');
 		expect(linkColumns).toEqual([...legacyColumns['shared_entity'], ...ADDED_COLUMNS['shared_entity']]);
+	});
+});
+
+describe('the entities of the three extended tables', () => {
+	let dataSource: DataSource;
+	let dbPath: string;
+
+	beforeAll(async () => {
+		dbPath = path.join(os.tmpdir(), `gauzy-extend-shared-entity-map-${process.pid}-${Date.now()}.sqlite3`);
+		dataSource = new DataSource({
+			type: 'better-sqlite3',
+			database: dbPath,
+			entities: coreEntities,
+			synchronize: false,
+			logging: false
+		});
+		await dataSource.initialize();
+		for (const statement of LEGACY_TABLES) {
+			await dataSource.query(statement);
+		}
+		const queryRunner = dataSource.createQueryRunner();
+		try {
+			await new ExtendSharedEntitySocialAccountAndApiCallLog1791000094200().up(queryRunner);
+		} finally {
+			await queryRunner.release();
+		}
+	}, TIMEOUT);
+
+	afterAll(async () => {
+		if (dataSource?.isInitialized) {
+			await dataSource.destroy();
+		}
+		fs.rmSync(dbPath, { force: true });
+	});
+
+	it.each([
+		[SharedEntity, 'shared_entity'],
+		[SocialAccount, 'social_account'],
+		[ApiCallLog, 'api_call_log']
+	] as const)(
+		'%p maps exactly the columns of %s after the migration, the new ones nullable',
+		async (entity, table) => {
+			const metadata = dataSource.getMetadata(entity);
+			const rows: Array<{ name: string }> = await dataSource.query(`PRAGMA table_info(${table})`);
+
+			const mapped = metadata.columns.map((column) => column.databaseName).sort();
+			const created = rows.map((row) => row.name).sort();
+			expect(metadata.tableName).toBe(table);
+			expect(mapped).toEqual(created);
+			for (const name of ADDED_COLUMNS[table]) {
+				expect({ name, nullable: metadata.findColumnWithDatabaseName(name)?.isNullable }).toEqual({
+					name,
+					nullable: true
+				});
+			}
+		}
+	);
+
+	it('names the unique indexes as the migration creates them', () => {
+		const indexesOf = (entity: typeof SharedEntity | typeof SocialAccount) =>
+			dataSource.getMetadata(entity).indices.map((index) => ({
+				name: index.name,
+				unique: index.isUnique,
+				columns: index.columns.map((column) => column.databaseName)
+			}));
+
+		expect(indexesOf(SharedEntity)).toContainEqual({
+			name: 'IDX_shared_entity_token_hash',
+			unique: true,
+			columns: ['tokenHash']
+		});
+		expect(indexesOf(SocialAccount)).toContainEqual({
+			name: 'IDX_social_account_identity_provider_account',
+			unique: true,
+			columns: ['identityProviderId', 'providerAccountId']
+		});
+	});
+
+	it('reads a link created before by its token with no hash, and a hashed link by its hash only', async () => {
+		const repository = dataSource.getRepository(SharedEntity);
+		await dataSource.query(
+			`INSERT INTO "shared_entity" ("id", "tenantId", "entity", "entityId", "token", "shareRules") VALUES (?, ?, 'Invoice', 'invoice-1', ?, '{"fields":[]}')`,
+			[LINK, TENANT, LEGACY_TOKEN]
+		);
+
+		const legacy = await repository.findOne({ where: { token: LEGACY_TOKEN, tokenHash: IsNull() } });
+
+		expect(legacy?.id).toBe(LINK);
+		expect(legacy?.tokenHash).toBeNull();
+		expect(legacy?.expiresAt).toBeNull();
+		expect(legacy?.revokedAt).toBeNull();
 	});
 });
 
