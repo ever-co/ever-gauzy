@@ -325,7 +325,7 @@ describe('CreateItemCompletenessAndTranslationDraftTables1791000022160 on Postgr
 		const drafts = statements.find((sql) => sql.startsWith('CREATE TABLE IF NOT EXISTS `item_translation_draft`'));
 
 		expect(completeness).toContain(
-			'`allChannelsKey` tinyint GENERATED ALWAYS AS (IF(`channelId` IS NULL AND `deletedAt` IS NULL, 1, NULL)) STORED'
+			'`allChannelsKey` tinyint GENERATED ALWAYS AS (IF(`channelId` IS NULL AND `deletedAt` IS NULL, 1, NULL)) VIRTUAL'
 		);
 		expect(drafts).toContain(
 			"`openDraftKey` tinyint GENERATED ALWAYS AS (IF(`status` = 'DRAFT' AND `deletedAt` IS NULL, 1, NULL)) STORED"
@@ -355,4 +355,52 @@ describe('CreateItemCompletenessAndTranslationDraftTables1791000022160 on Postgr
 			expect({ index, missing }).toEqual({ index, missing: [] });
 		}
 	});
+
+	it('gives no column a STORED generated key reads a foreign key that cascades or sets null, which MySQL refuses', async () => {
+		const statements = await statementsOf('mysql');
+		const storedBases = storedGeneratedBaseColumns(statements);
+		const actingKeys = statements.flatMap(foreignKeyWithAction);
+
+		expect(actingKeys.map((key) => key.column)).toEqual(
+			expect.arrayContaining(['tenantId', 'organizationId', 'productId', 'channelId'])
+		);
+		const refused = actingKeys.filter((key) => storedBases.get(key.table)?.has(key.column));
+		expect(refused).toEqual([]);
+	});
 });
+
+/** The columns each table's STORED generated columns read, from the MySQL `CREATE TABLE` statements. */
+function storedGeneratedBaseColumns(statements: string[]): Map<string, Set<string>> {
+	const bases = new Map<string, Set<string>>();
+	for (const sql of statements) {
+		const table = /^CREATE TABLE IF NOT EXISTS `([a-z_]+)`/.exec(sql)?.[1];
+		if (!table) {
+			continue;
+		}
+		const columns = new Set<string>();
+		for (const [, expression] of sql.matchAll(/GENERATED ALWAYS AS \((.+?)\) STORED/g)) {
+			for (const [, column] of expression.matchAll(/`([A-Za-z]+)`/g)) {
+				columns.add(column);
+			}
+		}
+		bases.set(table, columns);
+	}
+	return bases;
+}
+
+/** A foreign key whose delete or update rule writes the child row: the actions MySQL refuses on a stored key's base. */
+function foreignKeyWithAction(sql: string): Array<{ table: string; column: string }> {
+	const match =
+		/^ALTER TABLE `([a-z_]+)` ADD CONSTRAINT `\w+` FOREIGN KEY \(`(\w+)`\).* ON DELETE (.+) ON UPDATE (.+)$/.exec(
+			sql
+		);
+	if (!match) {
+		return [];
+	}
+	const [, table, column, onDelete, onUpdate] = match;
+	const writesChild = (rule: string) => ['CASCADE', 'SET NULL', 'SET DEFAULT'].includes(rule);
+	if (!writesChild(onDelete) && !writesChild(onUpdate)) {
+		return [];
+	}
+	return [{ table, column }];
+}

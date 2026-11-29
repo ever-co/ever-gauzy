@@ -104,8 +104,11 @@ function postgresTables(): Readonly<Record<string, string>> {
 function mysqlTables(): Readonly<Record<string, string>> {
 	const base = tenantOrganizationBaseColumns('mysql');
 	const deletedKey = "`deletedKey` varchar(36) GENERATED ALWAYS AS (IF(`deletedAt` IS NULL, '0', `id`)) STORED";
+	// VIRTUAL, unlike the other keys: `FK_item_completeness_channel` cascades from `channelId`, and InnoDB refuses a
+	// cascading action on a base column of a STORED generated column. A unique index on a VIRTUAL column holds the
+	// same rule, as `noChannelKey` does on `sequence`.
 	const allChannelsKey =
-		'`allChannelsKey` tinyint GENERATED ALWAYS AS (IF(`channelId` IS NULL AND `deletedAt` IS NULL, 1, NULL)) STORED';
+		'`allChannelsKey` tinyint GENERATED ALWAYS AS (IF(`channelId` IS NULL AND `deletedAt` IS NULL, 1, NULL)) VIRTUAL';
 	const openDraftKey =
 		"`openDraftKey` tinyint GENERATED ALWAYS AS (IF(`status` = 'DRAFT' AND `deletedAt` IS NULL, 1, NULL)) STORED";
 	return {
