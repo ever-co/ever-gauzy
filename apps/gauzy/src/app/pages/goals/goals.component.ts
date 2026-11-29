@@ -5,7 +5,9 @@ import { firstValueFrom } from 'rxjs';
 import { NbDialogService, NbPopoverDirective } from '@nebular/theme';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import {
+	ID,
 	IGoal,
+	IGoalTimeFrame,
 	IKeyResult,
 	IGoalGeneralSetting,
 	IOrganization,
@@ -45,6 +47,7 @@ import {
 } from '@nebular/theme';
 import { SharedModule } from '@gauzy/ui-core/shared';
 import { GoalsComponentsModule } from './goals-components.module';
+import { buildGoalRows, IGoalRow } from './goal-rows';
 import { GauzyButtonActionModule } from '@gauzy/ui-core/shared';
 
 @UntilDestroy({ checkProperties: true })
@@ -83,6 +86,10 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 	objectiveGroup = 'timeFrames';
 	goalGeneralSettings: IGoalGeneralSetting;
 	goalTimeFrames: Array<string> = [];
+	/** The organization's time frames: the dates the objectives' deadlines name. */
+	timeFrames: IGoalTimeFrame[] = [];
+	/** What the list shows of each objective and key result, by id. */
+	rows = new Map<ID, IGoalRow>();
 	filters = [
 		{
 			title: this.getTranslation('GOALS_PAGE.ALL_OBJECTIVES'),
@@ -211,6 +218,16 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 		});
 	}
 
+	/** The organization's time frames; without them the list only misses its dates. */
+	private async getTimeFrames({ organizationId, tenantId }): Promise<IGoalTimeFrame[]> {
+		try {
+			const findInput = { organization: { id: organizationId }, tenantId };
+			return (await this.goalSettingsService.getAllTimeFrames(findInput)).items;
+		} catch {
+			return [];
+		}
+	}
+
 	private async loadPage() {
 		if (!this.organization) {
 			return;
@@ -224,6 +241,7 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 				tenantId
 			};
 			await this.getGoalSettings(findObj);
+			this.timeFrames = await this.getTimeFrames(findObj);
 			await this.goalService
 				.getAllGoals(
 					[
@@ -237,7 +255,9 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 						'lead',
 						'lead.user',
 						'keyResults.owner',
+						'keyResults.owner.user',
 						'keyResults.lead',
+						'keyResults.kpi',
 						'alignedKeyResult',
 						'alignedKeyResult.goal',
 						'alignedKeyResult.goal.ownerEmployee',
@@ -253,6 +273,7 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 				.then((goals) => {
 					if (goals) {
 						this.noGoals = goals.items.length > 0 ? false : true;
+						this.rows = buildGoalRows(goals.items, this.timeFrames);
 						this.goals = goals.items;
 						this.allGoals = goals.items;
 						if (!!this.selectedFilter) {
