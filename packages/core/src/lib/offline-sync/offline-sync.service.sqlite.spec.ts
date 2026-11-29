@@ -1517,7 +1517,8 @@ describe('OfflineSyncService on SQLite', () => {
 			stalledResolution.release();
 
 			expect(resolved.status).toBe(OfflineExceptionStatus.RESOLVED);
-			await expect(stalledAttempt).rejects.toThrow('This pick was moved already.');
+			// The choice is not forgotten, so the stalled attempt is asked to try again rather than told it was refused.
+			await expect(stalledAttempt).rejects.toMatchObject({ code: ApiErrorCode.IDEMPOTENCY_IN_PROGRESS });
 			expect(await dataSource.query(`SELECT "resolution", "status" FROM "offline_exception"`)).toEqual([
 				{ resolution: 'PICK_ELSEWHERE', status: 'RESOLVED' }
 			]);
@@ -1544,7 +1545,7 @@ describe('OfflineSyncService on SQLite', () => {
 			failNextResolution = new ConflictException('No other bin holds this item.');
 			stalledResolution.release();
 
-			await expect(stalledAttempt).rejects.toThrow('No other bin holds this item.');
+			await expect(stalledAttempt).rejects.toMatchObject({ code: ApiErrorCode.IDEMPOTENCY_IN_PROGRESS });
 			expect(await dataSource.query(`SELECT "resolution", "status" FROM "offline_exception"`)).toEqual([
 				{ resolution: 'PICK_ELSEWHERE', status: 'OPEN' }
 			]);
@@ -1672,6 +1673,36 @@ describe('OfflineSyncService on SQLite', () => {
 			const resolved = await service.resolveException(emptied, { resolution: 'SHORT_PICK' });
 			expect(resolved.resolution).toBe('SHORT_PICK');
 			expect(resolutions).toEqual([`${emptied}:SHORT_PICK`]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'asks to try again when a refused choice could not be forgotten, and answers the refusal once it is',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			jest.spyOn(OfflineExceptionService.prototype, 'forgetChoiceIfOpen').mockRejectedValueOnce(
+				new Error('the database went away')
+			);
+			failNextResolution = new ConflictException('No other bin holds this item.');
+
+			await expect(service.resolveException(emptied, { resolution: 'SHORT_PICK' })).rejects.toMatchObject({
+				code: ApiErrorCode.IDEMPOTENCY_IN_PROGRESS
+			});
+			expect(await dataSource.query(`SELECT "resolution", "status" FROM "offline_exception"`)).toEqual([
+				{ resolution: 'SHORT_PICK', status: 'OPEN' }
+			]);
+
+			failNextResolution = new ConflictException('No other bin holds this item.');
+			await expect(service.resolveException(emptied, { resolution: 'SHORT_PICK' })).rejects.toThrow(
+				'No other bin holds this item.'
+			);
+			const resolved = await service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+
+			expect(resolved.resolution).toBe('PICK_ELSEWHERE');
+			expect(resolutions).toEqual([`${emptied}:PICK_ELSEWHERE`]);
 		}),
 		TIMEOUT
 	);

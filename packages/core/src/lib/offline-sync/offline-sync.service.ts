@@ -1112,9 +1112,26 @@ export class OfflineSyncService {
 			await kind.resolve({ exception, resolution, userId });
 		} catch (error) {
 			if (isClientError(error)) {
-				await this.forgetRefusedChoiceQuietly(exception.id, resolution, key);
+				await this.forgetRefusedChoice(exception.id, resolution, key);
 			}
 			throw error;
+		}
+	}
+
+	/**
+	 * The refusal is answered only once the choice is known to be forgotten, so the caller can pick another one. Until
+	 * then the choice stays recorded and the caller is asked to try again: the same choice, refused again, is forgotten
+	 * then.
+	 */
+	private async forgetRefusedChoice(exceptionId: ID, resolution: string, key: IIdempotencyKey): Promise<void> {
+		let isForgotten = false;
+		try {
+			isForgotten = await this.forgetWhileHeld(exceptionId, resolution, key);
+		} catch (error) {
+			this.logger.warn(`The choice of an offline exception could not be forgotten: ${errorMessageOf(error)}`);
+		}
+		if (!isForgotten) {
+			throw resolutionInterrupted();
 		}
 	}
 
@@ -1123,15 +1140,14 @@ export class OfflineSyncService {
 	 * released: no request can claim the key and find the choice still recorded. Once another attempt took the key over,
 	 * that attempt is carrying the same choice out, and decides about it. An exception resolved meanwhile keeps its
 	 * choice.
+	 *
+	 * @returns False when the choice was left recorded.
 	 */
-	private async forgetRefusedChoiceQuietly(exceptionId: ID, resolution: string, key: IIdempotencyKey): Promise<void> {
-		try {
-			const isStillHeld = await this.renewIfStillHeld(key);
-			if (isStillHeld) {
-				await this.exceptionService.forgetChoiceIfOpen(exceptionId, resolution);
-			}
-		} catch (error) {
-			this.logger.warn(`The choice of an offline exception could not be forgotten: ${errorMessageOf(error)}`);
+	private async forgetWhileHeld(exceptionId: ID, resolution: string, key: IIdempotencyKey): Promise<boolean> {
+		const isStillHeld = await this.renewIfStillHeld(key);
+		if (!isStillHeld) {
+			return false;
 		}
+		return this.exceptionService.forgetChoiceIfOpen(exceptionId, resolution);
 	}
 }
