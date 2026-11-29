@@ -50,6 +50,7 @@ import { isRealtimeEnabled, RealtimePlugin } from '@gauzy/plugin-realtime';
 
 import { ChatPlugin, isChatEnabled } from '@gauzy/plugin-chat';
 import { isTaskAutomationsEnabled, TaskAutomationsPlugin } from '@gauzy/plugin-task-automations';
+import { reportBuilderPlugins } from '@gauzy/plugin-report-builder';
 import { EmailProviderPostmarkPlugin, isPostmarkEnabled } from '@gauzy/plugin-email-provider-postmark';
 import { EmailProviderResendPlugin, isResendEnabled } from '@gauzy/plugin-email-provider-resend';
 import { EmailProviderMailgunPlugin, isMailgunEnabled } from '@gauzy/plugin-email-provider-mailgun';
@@ -163,6 +164,11 @@ export const plugins = [
 	// runs the rules (it hosts the task services they write through); the worker only fires the due-date schedule.
 	// Any other value keeps it off and is logged once.
 	...(isTaskAutomationsEnabled(process.env, (message) => console.warn(message)) ? [TaskAutomationsPlugin] : []),
+
+	// Report builder (report definitions over registered datasets, report cards on dashboards, schedules and exports).
+	// Off unless GAUZY_REPORT_BUILDER_ENABLED=true; when off it is not loaded at all (no route, no table, no role grant).
+	// Its routes answer only tenants whose FEATURE_REPORT_BUILDER toggle is on. Any other value is logged once.
+	...reportBuilderPlugins(process.env, (message) => console.warn(message)),
 
 	// Inbox email (mailboxes, the inbound pipeline, email provider accounts and the transport seam's provider
 	// transports; plan 04 §5). Only on top of the Inbox, and off unless GAUZY_INBOX_EMAIL_ENABLED=true as well; when
