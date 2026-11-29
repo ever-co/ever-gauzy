@@ -25,7 +25,15 @@ import { FormulaArgument, FormulaFunctions, IFormulaCallContext, formulaArityMis
 import { calculateValues, compareValues, concatenateValues, conditionOf, negateValue } from './formula-operators';
 import { IFormulaRecordType } from './formula-type';
 import { resolveFormulaFunction } from './functions';
-import { FormulaComputed, FormulaValue, booleanValue, fittedNumber, textValue } from './formula-value';
+import {
+	FormulaComputed,
+	FormulaValue,
+	booleanValue,
+	fittedDuration,
+	fittedNumber,
+	fittedText,
+	textValue
+} from './formula-value';
 import { readStoredPath } from './stored-values';
 
 /**
@@ -320,6 +328,41 @@ function guarded(name: string, run: () => FormulaComputed): FormulaComputed {
 }
 
 /**
+ * A feature function's result is held to the limits every result of the language keeps, as the operators refit
+ * theirs; a built-in result already fits and comes out the same.
+ *
+ * @param name The function's name, for the fault.
+ * @param computed What the function returned.
+ * @returns The result within the digits and the text length a formula carries, or the fault for a result past them
+ * or for something that is not a value of the language.
+ */
+function fittedResult(name: string, computed: FormulaComputed): FormulaComputed {
+	if (computed === null || isFormulaFault(computed)) {
+		return computed;
+	}
+
+	switch (computed.type) {
+		case 'number':
+			return fittedNumber(computed.value);
+		case 'duration':
+			return fittedDuration(computed.seconds);
+		case 'text':
+			return fittedText(computed.value);
+		case 'boolean':
+		case 'date':
+		case 'datetime':
+		case 'list':
+		case 'record':
+			return computed;
+		default:
+			return formulaFault(
+				FormulaErrorCode.FUNCTION_FAILED,
+				`The function "${name}" returned something that is not a value.`
+			);
+	}
+}
+
+/**
  * @param node The call.
  * @param state The evaluator.
  * @returns The value the function computed, placed at the call when it faulted.
@@ -345,7 +388,7 @@ function evaluateCall(node: IFormulaCallNode, state: IEvaluationState): Evaluate
 		);
 
 		return placed(
-			guarded(node.name, () => definition.evaluate(args, state.context)),
+			guarded(node.name, () => fittedResult(node.name, definition.evaluate(args, state.context))),
 			node.position
 		);
 	}
@@ -369,7 +412,7 @@ function evaluateCall(node: IFormulaCallNode, state: IEvaluationState): Evaluate
 	}
 
 	return placed(
-		guarded(node.name, () => definition.evaluate(values, state.context)),
+		guarded(node.name, () => fittedResult(node.name, definition.evaluate(values, state.context))),
 		node.position
 	);
 }

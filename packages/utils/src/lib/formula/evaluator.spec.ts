@@ -687,6 +687,64 @@ describe('evaluateFormula', () => {
 			}
 		});
 
+		it('holds the result of a feature function to the limits of the language, eager or lazy', () => {
+			const returning = (lazy: boolean, result: FormulaValue): FormulaFunction => {
+				const base = { name: 'feature', minArguments: 0, maxArguments: 0, resultType: () => FormulaTypes.null };
+
+				if (lazy) {
+					return { ...base, lazy: true, evaluate: () => result };
+				}
+
+				return { ...base, evaluate: () => result };
+			};
+			const thirtyNines = BigInt(10) ** BigInt(30) - BigInt(1);
+			const oversized: Array<[FormulaValue, FormulaErrorCode, string]> = [
+				[
+					numberValue({ units: thirtyNines + BigInt(1), scale: 0 }),
+					FormulaErrorCode.NUMBER_OVERFLOW,
+					'A result has at most 30 digits before the decimal point.'
+				],
+				[
+					textValue('x'.repeat(FORMULA_MAX_TEXT_LENGTH + 1)),
+					FormulaErrorCode.TEXT_TOO_LONG,
+					'A text has at most 65536 characters.'
+				],
+				[
+					{ type: 'money', value: 1 } as unknown as FormulaValue,
+					FormulaErrorCode.FUNCTION_FAILED,
+					'The function "feature" returned something that is not a value.'
+				]
+			];
+
+			for (const lazy of [false, true]) {
+				for (const [result, code, message] of oversized) {
+					const feature = new Map([['feature', returning(lazy, result)]]);
+					const outcome = evaluateFormula(unchecked('is_blank(feature())'), values, {
+						schema,
+						functions: feature
+					});
+
+					expect(outcome.ok === false && outcome.errors[0]).toEqual({
+						code,
+						message,
+						position: { start: 9, end: 18 }
+					});
+				}
+
+				const fitting: Array<[FormulaValue, FormulaPlainValue]> = [
+					[numberValue({ units: thirtyNines, scale: 0 }), thirtyNines.toString()],
+					[textValue('x'.repeat(FORMULA_MAX_TEXT_LENGTH)), 'x'.repeat(FORMULA_MAX_TEXT_LENGTH)]
+				];
+
+				for (const [result, plain] of fitting) {
+					const feature = new Map([['feature', returning(lazy, result)]]);
+					const outcome = evaluateFormula(unchecked('feature()'), values, { schema, functions: feature });
+
+					expect(outcome.ok === true && formulaValueToPlain(outcome.value)).toBe(plain);
+				}
+			}
+		});
+
 		it('refuses an unknown function or a wrong count even when the formula was not checked', () => {
 			expect(failureOf(unchecked('thrice(1)'))).toMatchObject({ code: FormulaErrorCode.UNKNOWN_FUNCTION });
 			expect(failureOf(unchecked('twice(1, 2)'))).toMatchObject({
