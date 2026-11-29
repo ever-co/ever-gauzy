@@ -54,6 +54,7 @@ const ORGANIZATION = '9b000000-0000-4000-8000-0000000000a1';
 const MARIE = '9b000000-0000-4000-8000-0000000000b1';
 const SAM = '9b000000-0000-4000-8000-0000000000b2';
 const PAUL = '9b000000-0000-4000-8000-0000000000b3';
+const OTHER_ORGANIZATION = '9b000000-0000-4000-8000-0000000000a2';
 const TASK = '9b000000-0000-4000-8000-0000000000c1';
 const OTHER_TASK = '9b000000-0000-4000-8000-0000000000c2';
 
@@ -109,6 +110,13 @@ describe('OfflineSyncService on SQLite', () => {
 		permissions: [PICK],
 		resolvePermissions: [SUPERVISE],
 		apply: async ({ operationId, payload }) => {
+			if (payload.binId === 'BIN-HOLE') {
+				return {
+					outcome: OfflineOperationOutcome.EXCEPTION,
+					reason: 'BIN_EMPTY',
+					choices: new Array<string>(1)
+				};
+			}
 			const left = stock.get(payload.binId) ?? 0;
 			if (left < payload.quantity) {
 				return {
@@ -241,6 +249,7 @@ describe('OfflineSyncService on SQLite', () => {
 		await dataSource.initialize();
 		await insertRow(Tenant, { id: TENANT, name: 'Acme' });
 		await insertRow(Organization, { id: ORGANIZATION, tenantId: TENANT, name: 'Acme Warehouse' });
+		await insertRow(Organization, { id: OTHER_ORGANIZATION, tenantId: TENANT, name: 'Acme Depot' });
 
 		// The tables under test are the ones the migrations create, not the ones the entities would.
 		const runner = dataSource.createQueryRunner();
@@ -762,6 +771,21 @@ describe('OfflineSyncService on SQLite', () => {
 					`SELECT "organizationId" FROM "idempotency_key" WHERE "scope" = 'offline-exception.resolve'`
 				)
 			).toEqual([{ organizationId: ORGANIZATION }]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'lists exceptions a page of 100 at a time unless asked for fewer, and never more than 500',
+		inRequest(async () => {
+			actAs(SAM, [SUPERVISE]);
+			const findAll = jest.spyOn(OfflineExceptionService.prototype, 'findAll');
+
+			await service.findExceptions();
+			await service.findExceptions({ take: 20 });
+			await service.findExceptions({ take: 5000 });
+
+			expect(findAll.mock.calls.map(([options]) => options?.take)).toEqual([100, 20, 500]);
 		}),
 		TIMEOUT
 	);

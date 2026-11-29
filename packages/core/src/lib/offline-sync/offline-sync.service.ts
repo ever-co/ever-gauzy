@@ -20,6 +20,8 @@ import {
 	IOfflineSyncBatchResult,
 	IPagination,
 	IdempotencyOutcome,
+	OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE,
+	OFFLINE_EXCEPTIONS_PAGE_SIZE,
 	OFFLINE_EXCEPTION_CODE_MAX_LENGTH,
 	OfflineExceptionStatus,
 	OfflineOperationOutcome
@@ -259,13 +261,12 @@ export class OfflineSyncService {
 		if (kinds.length === 0) {
 			return { items: [], total: 0 };
 		}
+		const requested = filter.take ?? OFFLINE_EXCEPTIONS_PAGE_SIZE;
 		const options: LegacyFindManyOptions<OfflineException> = {
 			where: this.exceptionCriteria(filter, kinds),
-			order: { createdAt: 'DESC' }
+			order: { createdAt: 'DESC' },
+			take: Math.min(requested, OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE)
 		};
-		if (typeof filter.take === 'number') {
-			options.take = filter.take;
-		}
 		if (typeof filter.skip === 'number') {
 			options.skip = filter.skip;
 		}

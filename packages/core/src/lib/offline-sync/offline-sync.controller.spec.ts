@@ -15,10 +15,15 @@ import { GUARDS_METADATA, HTTP_CODE_METADATA, METHOD_METADATA, PATH_METADATA } f
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PERMISSIONS_METADATA } from '@gauzy/constants';
-import { OFFLINE_SYNC_MAX_BATCH_SIZE, OfflineExceptionStatus, PermissionsEnum } from '@gauzy/contracts';
+import {
+	OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE,
+	OFFLINE_SYNC_MAX_BATCH_SIZE,
+	OfflineExceptionStatus,
+	PermissionsEnum
+} from '@gauzy/contracts';
 import { DEFAULT_ROLE_PERMISSIONS } from '../role-permission/default-role-permissions';
 import { PermissionGuard, TenantPermissionGuard } from '../shared/guards';
-import { OfflineSyncBatchDTO } from './dto';
+import { OfflineExceptionQueryDTO, OfflineSyncBatchDTO } from './dto';
 import { OfflineSyncController } from './offline-sync.controller';
 import type { OfflineSyncService } from './offline-sync.service';
 
@@ -153,5 +158,16 @@ describe('OfflineSyncController', () => {
 		);
 
 		expect(await violationsOf({ deviceId: 'scanner-7', operations })).toEqual(['operations']);
+	});
+
+	it('accepts an exception page of up to 500, and refuses a larger one', async () => {
+		const violations = async (take: number) => {
+			const query = plainToInstance(OfflineExceptionQueryDTO, { take: String(take) });
+			const errors = await validate(query, { whitelist: true });
+			return errors.map((error) => error.property);
+		};
+
+		expect(await violations(OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE)).toEqual([]);
+		expect(await violations(OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE + 1)).toEqual(['take']);
 	});
 });

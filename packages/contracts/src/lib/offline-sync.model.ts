@@ -24,6 +24,12 @@ export const OFFLINE_EXCEPTION_CODE_MAX_LENGTH = 32;
 /** How many operations one batch may carry. */
 export const OFFLINE_SYNC_MAX_BATCH_SIZE = 500;
 
+/** How many offline exceptions a page lists when the caller names no page size. */
+export const OFFLINE_EXCEPTIONS_PAGE_SIZE = 100;
+
+/** The most offline exceptions one page lists. */
+export const OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE = 500;
+
 /**
  * How one operation of a batch was answered.
  *

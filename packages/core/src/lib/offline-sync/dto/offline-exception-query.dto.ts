@@ -1,9 +1,11 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import {
 	ID,
 	IOfflineExceptionFindInput,
+	OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE,
+	OFFLINE_EXCEPTIONS_PAGE_SIZE,
 	OFFLINE_OWNER_TYPE_MAX_LENGTH,
 	OfflineExceptionStatus
 } from '@gauzy/contracts';
@@ -26,11 +28,17 @@ export class OfflineExceptionQueryDTO implements IOfflineExceptionFindInput {
 	@IsEnum(OfflineExceptionStatus)
 	readonly status?: OfflineExceptionStatus;
 
-	@ApiPropertyOptional({ type: () => Number, minimum: 1 })
+	@ApiPropertyOptional({
+		type: () => Number,
+		minimum: 1,
+		maximum: OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE,
+		default: OFFLINE_EXCEPTIONS_PAGE_SIZE
+	})
 	@IsOptional()
 	@Type(() => Number)
 	@IsInt()
 	@Min(1)
+	@Max(OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE)
 	readonly take?: number;
 
 	@ApiPropertyOptional({ type: () => Number, minimum: 0 })
