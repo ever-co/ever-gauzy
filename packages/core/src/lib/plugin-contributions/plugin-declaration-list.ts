@@ -165,6 +165,8 @@ export class PluginDeclarationList<T extends IKeyedPluginDeclaration> implements
 			return;
 		}
 
+		// A key another plugin holds is reported before the list's rules run, so the refusal names the
+		// plugin it collides with even when the declaration has other defects.
 		const holder = this.accepted.get(key);
 
 		if (holder) {

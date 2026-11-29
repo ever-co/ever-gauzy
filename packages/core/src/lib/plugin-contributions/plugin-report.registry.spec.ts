@@ -36,6 +36,16 @@ class AcmeSalesPlugin {}
 })
 class AcmeStockPlugin {}
 
+@GauzyCorePlugin({
+	reports: {
+		definitions: registerReportDefinitions([
+			{ key: 'sales.monthly_revenue', version: 0, catalogueSlug: 'monthly-revenue' }
+		]),
+		dashboardTemplates: registerDashboardTemplates([{ key: 'sales.overview', version: -1 }])
+	}
+})
+class AcmeLedgerPlugin {}
+
 @GauzyCorePlugin({ permissions: [{ value: 'ACME_NOTES_VIEW', label: 'View notes' }] })
 class AcmeNotesPlugin {}
 
@@ -158,6 +168,27 @@ describe('PluginReportRegistry', () => {
 				'another definition already opens from the same catalogue report, in AcmeSalesPlugin; ' +
 				'the first declaration wins.'
 		);
+	});
+
+	it('reports a key another plugin holds as a duplicate whatever else the declaration gets wrong', () => {
+		const registry = bootWith(AcmeSalesPlugin, AcmeLedgerPlugin);
+
+		expect(registry.report().refused).toEqual([
+			{
+				kind: 'reports.definitions',
+				key: 'sales.monthly_revenue',
+				plugin: 'AcmeLedgerPlugin',
+				reason: 'DUPLICATE_KEY',
+				heldBy: 'AcmeSalesPlugin'
+			},
+			{
+				kind: 'reports.dashboardTemplates',
+				key: 'sales.overview',
+				plugin: 'AcmeLedgerPlugin',
+				reason: 'DUPLICATE_KEY',
+				heldBy: 'AcmeSalesPlugin'
+			}
+		]);
 	});
 
 	it('refuses a declaration without a key', () => {
