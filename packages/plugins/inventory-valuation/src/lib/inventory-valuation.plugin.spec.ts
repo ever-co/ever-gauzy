@@ -1,3 +1,6 @@
+// The core barrel boots the whole application graph; the plugin's seed migration calls only the migration helpers.
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+
 import 'reflect-metadata';
 import { GLOBAL_MODULE_METADATA, MODULE_METADATA } from '@nestjs/common/constants';
 import {
@@ -10,6 +13,7 @@ import {
 	getSubscribersFromPlugins,
 	resolvePluginLoadOrder
 } from '@gauzy/plugin';
+import { SeedInventoryValuationFeature1791000086190 } from './database/migrations/1791000086190-SeedInventoryValuationFeature';
 import { InventoryValuationFeature } from './inventory-valuation.features';
 import { InventoryValuationModule } from './inventory-valuation.module';
 import { InventoryValuationPlugin } from './inventory-valuation.plugin';
@@ -30,10 +34,15 @@ describe('InventoryValuationPlugin', () => {
 		expect(InventoryValuationFeature.FEATURE_INVENTORY_VALUATION).toBe('FEATURE_INVENTORY_VALUATION');
 	});
 
-	it('grants nothing and declares no setting or migration, so no role and no organization setting changes', () => {
+	it('grants nothing and declares no setting, so no role and no organization setting changes', () => {
 		expect(getPermissionsFromPlugins([InventoryValuationPlugin])).toEqual([]);
 		expect(getSettingsFromPlugins([InventoryValuationPlugin])).toEqual([]);
-		expect(getMigrationsFromPlugins([InventoryValuationPlugin])).toEqual([]);
+	});
+
+	it('runs only the seed of its feature row: no table is created, so no inventory table changes', () => {
+		expect(getMigrationsFromPlugins([InventoryValuationPlugin])).toEqual([
+			SeedInventoryValuationFeature1791000086190
+		]);
 	});
 
 	it('names the inventory plugin as its prerequisite, by package, without importing it', () => {

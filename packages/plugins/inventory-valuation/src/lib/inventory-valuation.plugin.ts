@@ -1,6 +1,7 @@
 import { GauzyCorePlugin as Plugin } from '@gauzy/plugin';
 import { InventoryValuationModule } from './inventory-valuation.module';
 import { INVENTORY_VALUATION_FEATURES } from './inventory-valuation.features';
+import { INVENTORY_VALUATION_MIGRATIONS } from './database/migrations';
 
 /**
  * Stock valuation: a value layer on every movement of the inventory plugin's stock ledger.
@@ -12,6 +13,7 @@ import { INVENTORY_VALUATION_FEATURES } from './inventory-valuation.features';
 @Plugin({
 	imports: [InventoryValuationModule],
 	features: [...INVENTORY_VALUATION_FEATURES],
+	migrations: [...INVENTORY_VALUATION_MIGRATIONS],
 	dependsOn: ['@gauzy/plugin-inventory']
 })
 export class InventoryValuationPlugin {}
