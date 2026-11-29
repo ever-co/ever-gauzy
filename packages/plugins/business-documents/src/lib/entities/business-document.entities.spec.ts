@@ -23,7 +23,9 @@ jest.mock('@gauzy/core', () => {
 
 import 'reflect-metadata';
 import { EntityProperty, MetadataStorage, ReferenceKind } from '@mikro-orm/core';
+import { validate } from 'class-validator';
 import { getMetadataArgsStorage } from 'typeorm';
+import { RECURRENCE_LAST_DAY_OF_MONTH } from '@gauzy/contracts';
 import { IBusinessDocumentTableSpec, tableIndexes } from '../database/business-document-tables';
 import {
 	BUSINESS_DOCUMENT_LINE_ROLLUP_TABLE,
@@ -233,5 +235,22 @@ describe('the business document entities', () => {
 	it('lists every entity of the barrel for the ORMs', () => {
 		const listed = entities.BUSINESS_DOCUMENTS_ENTITIES.map((entity) => entity.name).sort();
 		expect(listed).toEqual(expected.map(([name]) => name).sort());
+	});
+
+	/** The rules a recurrence's `dayOfMonth` fails; the other fields are left out, so only its own errors count. */
+	async function dayOfMonthFailures(dayOfMonth: number | undefined): Promise<string[]> {
+		const recurrence = Object.assign(new entities.BusinessDocumentRecurrence(), { dayOfMonth });
+		const errors = await validate(recurrence);
+		const dayOfMonthErrors = errors.filter((error) => error.property === 'dayOfMonth');
+		return dayOfMonthErrors.flatMap((error) => Object.keys(error.constraints ?? {}));
+	}
+
+	it('takes 1 to 31 or the last day as the day of the month of a recurrence, and refuses 0 and 32', async () => {
+		expect(await dayOfMonthFailures(undefined)).toEqual([]);
+		expect(await dayOfMonthFailures(RECURRENCE_LAST_DAY_OF_MONTH)).toEqual([]);
+		expect(await dayOfMonthFailures(1)).toEqual([]);
+		expect(await dayOfMonthFailures(31)).toEqual([]);
+		expect(await dayOfMonthFailures(0)).toEqual(['notEquals']);
+		expect(await dayOfMonthFailures(32)).toEqual(['max']);
 	});
 });

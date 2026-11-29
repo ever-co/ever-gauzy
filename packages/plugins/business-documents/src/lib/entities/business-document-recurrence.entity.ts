@@ -1,6 +1,17 @@
 import { JoinColumn, RelationId } from 'typeorm';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import {
+	IsDateString,
+	IsEnum,
+	IsInt,
+	IsOptional,
+	IsString,
+	IsUUID,
+	Max,
+	MaxLength,
+	Min,
+	NotEquals
+} from 'class-validator';
 import {
 	DocumentCreationMode,
 	DocumentRecurrenceState,
@@ -58,6 +69,7 @@ export class BusinessDocumentRecurrence extends TenantOrganizationBaseEntity imp
 	@IsInt()
 	@Min(RECURRENCE_LAST_DAY_OF_MONTH)
 	@Max(31)
+	@NotEquals(0)
 	@MultiORMColumn({ type: 'integer', nullable: true })
 	dayOfMonth?: number | null;
 
