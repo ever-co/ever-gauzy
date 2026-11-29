@@ -1,13 +1,19 @@
 /**
  * The console's contributions, read the way the platform catalogues read them at boot: the permission, feature and
  * setting registries of the kernel, built from the configured plugin list.
+ *
+ * `@gauzy/core` is the shared migration helpers here, the only part of it the plugin's migration calls: its barrel
+ * boots the whole application graph.
  */
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
 jest.mock('@gauzy/config', () => ({
 	...jest.requireActual('@gauzy/config'),
 	getConfig: () => ({ plugins: [jest.requireActual('./admin-console.plugin').AdminConsolePlugin] })
 }));
 
 import { FeatureEnum, PermissionsEnum, RolesEnum } from '@gauzy/contracts';
+import { getMigrationsFromPlugins } from '@gauzy/plugin';
+import { AdminConsolePlugin } from './admin-console.plugin';
 import { AdminConsoleFeatures } from './admin-console.features';
 import { AdminConsolePermissions } from './admin-console.permissions';
 import {
@@ -105,5 +111,11 @@ describe('AdminConsolePlugin contributions', () => {
 		expect(settings.decode(AdminConsoleSettingKeys.BACKUP_INCLUDE_FILES, undefined)).toBe(true);
 		expect(ADMIN_TELEMETRY_DEFAULTS).toEqual({ shareUsage: true, sharePersona: false });
 		expect(ADMIN_BACKUP_POLICY_DEFAULTS.copies).toBe(7);
+	});
+
+	it('hands the platform its jobs and errors migration', () => {
+		const migrations = getMigrationsFromPlugins([AdminConsolePlugin]);
+
+		expect(migrations.map((migration) => migration.name)).toEqual(['CreateAdminJobsAndErrorsTables1791000029100']);
 	});
 });

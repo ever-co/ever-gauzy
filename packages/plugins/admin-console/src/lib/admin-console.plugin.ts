@@ -4,6 +4,7 @@ import { ADMIN_CONSOLE_FEATURE_CONTRIBUTIONS } from './admin-console.features';
 import { AdminConsoleModule } from './admin-console.module';
 import { ADMIN_CONSOLE_PERMISSION_CONTRIBUTIONS } from './admin-console.permissions';
 import { ADMIN_CONSOLE_SETTING_CONTRIBUTIONS } from './admin-console.settings';
+import { CreateAdminJobsAndErrorsTables1791000029100 } from './database/migrations/1791000029100-CreateAdminJobsAndErrorsTables';
 
 /**
  * The administration console: the operator's jobs, workers, errors, health and installation pages, and the tenant
@@ -15,7 +16,7 @@ import { ADMIN_CONSOLE_SETTING_CONTRIBUTIONS } from './admin-console.settings';
 @Plugin({
 	imports: [AdminConsoleModule],
 	entities: [],
-	migrations: [],
+	migrations: [CreateAdminJobsAndErrorsTables1791000029100],
 	permissions: ADMIN_CONSOLE_PERMISSION_CONTRIBUTIONS,
 	features: ADMIN_CONSOLE_FEATURE_CONTRIBUTIONS,
 	settings: ADMIN_CONSOLE_SETTING_CONTRIBUTIONS,

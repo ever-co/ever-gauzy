@@ -31,9 +31,11 @@
 	},
 	"dependencies": {
 		"@gauzy/contracts": "^0.1.0",
+		"@gauzy/core": "^0.1.0",
 		"@gauzy/plugin": "^0.1.0",
 		"chalk": "^4.1.0",
-		"tslib": "^2.8.1"
+		"tslib": "^2.8.1",
+		"typeorm": "^1.1.2"
 	},
 	"devDependencies": {
 		"@nestjs/testing": "^12.1.3",
