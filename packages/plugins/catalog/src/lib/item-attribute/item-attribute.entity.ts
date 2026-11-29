@@ -8,6 +8,7 @@ import {
 	MultiORMOneToMany,
 	TranslatableBase
 } from '@gauzy/core';
+import { ItemAttributeValue } from '../item-attribute-value/item-attribute-value.entity';
 import { ItemAttributeKind } from '../item-master.types';
 import { ItemAttributeTranslation } from './item-attribute-translation.entity';
 import { MikroOrmItemAttributeRepository } from './repository/mikro-orm-item-attribute.repository';
@@ -87,4 +88,9 @@ export class ItemAttribute extends TranslatableBase {
 		cascade: true
 	})
 	translations: ItemAttributeTranslation[];
+
+	@ApiPropertyOptional({ type: () => ItemAttributeValue, isArray: true })
+	@IsOptional()
+	@MultiORMOneToMany(() => ItemAttributeValue, (value) => value.attribute)
+	values?: ItemAttributeValue[];
 }

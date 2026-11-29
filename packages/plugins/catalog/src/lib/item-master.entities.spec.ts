@@ -57,7 +57,9 @@ async function loadEntities() {
 		...(await import('./item-manufacturer-part/item-manufacturer-part.entity')),
 		...(await import('./item-barcode/item-barcode.entity')),
 		...(await import('./item-attribute/item-attribute.entity')),
-		...(await import('./item-attribute/item-attribute-translation.entity'))
+		...(await import('./item-attribute/item-attribute-translation.entity')),
+		...(await import('./item-attribute-value/item-attribute-value.entity')),
+		...(await import('./item-attribute-value/item-attribute-value-translation.entity'))
 	};
 }
 
@@ -212,6 +214,37 @@ describe('the item master entities', () => {
 					references: { reference: 'CASCADE' },
 					unique: {
 						UQ_item_attribute_translation_language: {
+							columns: ['referenceId', 'languageCode'],
+							where: LIVE
+						}
+					}
+				}
+			],
+			[
+				'ItemAttributeValue',
+				entities.ItemAttributeValue,
+				{
+					table: 'item_attribute_value',
+					columns: ['attributeId', 'value', 'abbreviation', 'position'],
+					references: { attribute: 'CASCADE' },
+					unique: {
+						UQ_item_attribute_value_value: { columns: ['attributeId', 'value'], where: LIVE },
+						UQ_item_attribute_value_abbreviation: {
+							columns: ['attributeId', 'abbreviation'],
+							where: `${LIVE} AND "abbreviation" IS NOT NULL`
+						}
+					}
+				}
+			],
+			[
+				'ItemAttributeValueTranslation',
+				entities.ItemAttributeValueTranslation,
+				{
+					table: 'item_attribute_value_translation',
+					columns: ['languageCode', 'value', 'referenceId'],
+					references: { reference: 'CASCADE' },
+					unique: {
+						UQ_item_attribute_value_translation_language: {
 							columns: ['referenceId', 'languageCode'],
 							where: LIVE
 						}
