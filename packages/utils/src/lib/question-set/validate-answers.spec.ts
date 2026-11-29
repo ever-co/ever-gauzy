@@ -557,11 +557,11 @@ describe('validateAnswers', () => {
 				question({
 					key: `q${index}`,
 					type: 'YES_NO',
-					visibleWhen: `contains(topics, "o${QUESTION_SET_MAX_OPTIONS - 1}")`
+					visibleWhen: `contains(topics, "o${QUESTION_MAX_LIST_ITEMS - 1}")`
 				})
 			);
-			const allTopics = optionsOf(QUESTION_SET_MAX_OPTIONS).map((option) => option.key);
-			const verdict = validateAnswers(setOf([topics, ...followers]), answersOf({ topics: allTopics }));
+			const mostTopics = optionsOf(QUESTION_MAX_LIST_ITEMS).map((option) => option.key);
+			const verdict = validateAnswers(setOf([topics, ...followers]), answersOf({ topics: mostTopics }));
 			const failedCodes = new Set(verdict.faults.map((fault) => fault.conditionError?.code));
 
 			expect(verdict.valid).toBe(false);
@@ -596,6 +596,25 @@ describe('validateAnswers', () => {
 
 			expect(faultsOf(validateAnswers(setOf([question()]), answersOf(values)))).toEqual([
 				['TOO_MANY_ANSWERS', 'values']
+			]);
+		});
+
+		it('refuses a 501st value of a list answer, whatever options the question offers', () => {
+			const set = setOf([
+				question({ key: 'documents', type: 'FILES' }),
+				question({ key: 'topics', type: 'MULTIPLE_CHOICE', options: optionsOf(600) })
+			]);
+			const fileIds = (length: number) => Array.from({ length }, (_, index) => `f${index}`);
+			const optionKeys = (length: number) => optionsOf(length).map((option) => option.key);
+
+			expect(
+				faultsOf(validateAnswers(set, answersOf({ documents: fileIds(500), topics: optionKeys(500) })))
+			).toEqual([]);
+			expect(
+				faultsOf(validateAnswers(set, answersOf({ documents: fileIds(501), topics: optionKeys(501) })))
+			).toEqual([
+				['TOO_MANY_ITEMS', 'values.documents'],
+				['TOO_MANY_ITEMS', 'values.topics']
 			]);
 		});
 

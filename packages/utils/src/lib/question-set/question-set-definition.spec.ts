@@ -352,6 +352,29 @@ describe('checkQuestionSetDefinition', () => {
 		expect(bounded('FILES', { minItems: 1, maxItems: 20 })).toEqual([]);
 	});
 
+	it('takes a list limit of at most 500 values, whatever options a multiple choice offers', () => {
+		const bounded = (type: string, bounds: unknown, extra: Record<string, unknown> = {}) =>
+			checkQuestionSetDefinition(definitionOf([question({ type, bounds, ...extra })])).faults.map((fault) => [
+				fault.code,
+				fault.path
+			]);
+		const at = 'sections.0.questions.0.bounds';
+		const options = Array.from({ length: 600 }, (_, index) => ({
+			key: `o${index}`,
+			labels: { en: `Option ${index}` }
+		}));
+
+		expect(bounded('FILES', { maxItems: 500 })).toEqual([]);
+		expect(bounded('FILES', { maxItems: 501 })).toEqual([['INVALID_BOUNDS', `${at}.maxItems`]]);
+		expect(bounded('MULTIPLE_CHOICE', { minItems: 500, maxItems: 500 }, { options })).toEqual([]);
+		expect(bounded('MULTIPLE_CHOICE', { maxItems: 501 }, { options })).toEqual([
+			['INVALID_BOUNDS', `${at}.maxItems`]
+		]);
+		expect(bounded('MULTIPLE_CHOICE', { minItems: 501 }, { options })).toEqual([
+			['INVALID_BOUNDS', `${at}.minItems`]
+		]);
+	});
+
 	it('refuses a number limit with more digits after the point than the answers carry, so a limit is always an answer', () => {
 		const bounded = (type: string, bounds: unknown, extra: Record<string, unknown> = {}) =>
 			checkQuestionSetDefinition(definitionOf([question({ type, bounds, required: true, ...extra })])).faults;

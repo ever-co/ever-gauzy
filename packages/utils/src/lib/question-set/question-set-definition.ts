@@ -994,11 +994,12 @@ function checkRoomForAnswer(
 /**
  * @param rule What a question's type means.
  * @param optionCount How many options it offers.
- * @returns The most values its answer may hold: its options for a multiple choice.
+ * @returns The most values its answer may hold: as many as a list answer holds, and no more than its options for a
+ * multiple choice.
  */
 function itemCeilingOf(rule: IQuestionTypeRule, optionCount: number): number {
 	if (rule.family === 'choices') {
-		return optionCount;
+		return Math.min(optionCount, QUESTION_MAX_LIST_ITEMS);
 	}
 
 	return QUESTION_MAX_LIST_ITEMS;

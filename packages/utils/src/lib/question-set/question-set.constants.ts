@@ -59,8 +59,11 @@ export const QUESTION_URL_MAX_LENGTH = 2048;
 /** The longest file id, and the longest value of a list answer. */
 export const QUESTION_LIST_ITEM_MAX_LENGTH = 255;
 
-/** The most values a list answer holds: options of a multiple choice, or files. */
-export const QUESTION_MAX_LIST_ITEMS = QUESTION_SET_MAX_OPTIONS;
+/**
+ * The most values a list answer holds, options of a multiple choice or files: as many as a multi-value field holds, so a
+ * 501st value is refused, however many options the question offers.
+ */
+export const QUESTION_MAX_LIST_ITEMS = 500;
 
 /**
  * The steps every condition of one validation may take together. A browser and a server must stop at the same step
