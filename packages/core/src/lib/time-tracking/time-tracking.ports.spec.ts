@@ -4,12 +4,19 @@ import '../core/entities/internal';
 import { HttpStatus } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CommandBus } from '@nestjs/cqrs';
-import { IManualTimeInput, IUser, TaskStatusEnum, TimeLogSourceEnum } from '@gauzy/contracts';
+import {
+	IManualTimeInput,
+	IUser,
+	TaskRelatedIssuesRelationEnum,
+	TaskStatusEnum,
+	TimeLogSourceEnum
+} from '@gauzy/contracts';
 import { TenantAwareCrudService } from '../core/crud';
 import { MultiORMEnum } from '../core/utils';
 import { TaskService } from '../tasks/task.service';
 import { TaskUpdateCommand } from '../tasks/commands';
 import { TaskUpdateHandler } from '../tasks/commands/handlers/task-update.handler';
+import { TaskLinkedIssueService } from '../tasks/linked-issue/task-linked-issue.service';
 import { stubTaskUpdateManager } from '../tasks/testing/task-update-manager.stub';
 import { asTenantUser, createTenantFixture } from '../core/testing/tenant-isolation/tenant-isolation.fixtures';
 import { ManagedEmployeeService } from '../employee/managed-employee.service';
@@ -406,6 +413,81 @@ describe('time-tracking write guards', () => {
 
 			expect(error).toBeInstanceOf(WriteGuardRefusedException);
 			expect(error.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
+		});
+	});
+
+	describe('TASK_WRITE_GUARD on a link between two tasks (TaskLinkedIssueService)', () => {
+		const fixture = createTenantFixture({ user: { employeeId: 'employee-marie' } as IUser });
+		const CYCLE = { code: 'TASK_DEPENDENCY_CYCLE', message: 'ACM-1 blocks ACM-2, which blocks ACM-1.' };
+		const STORED_LINK = {
+			id: 'link-1',
+			action: TaskRelatedIssuesRelationEnum.RELATES_TO,
+			taskFromId: 'task-1',
+			taskToId: 'task-2',
+			organizationId: fixture.organizationId,
+			tenantId: fixture.tenantId
+		};
+
+		let restore: () => void;
+		let save: jest.SpyInstance;
+		let beforeLink: jest.Mock;
+		let service: TaskLinkedIssueService;
+
+		beforeEach(() => {
+			({ restore } = asTenantUser(fixture));
+			jest.spyOn(TenantAwareCrudService.prototype, 'findOneByIdString').mockResolvedValue(STORED_LINK as never);
+			save = jest
+				.spyOn(TenantAwareCrudService.prototype, 'create')
+				.mockImplementation(async (entity) => ({ id: 'link-new', ...entity }) as never);
+			beforeLink = jest.fn();
+			service = Object.create(TaskLinkedIssueService.prototype);
+			Object.assign(service, { writeGuard: { beforeLink }, activityLogService: { logActivity: jest.fn() } });
+		});
+
+		afterEach(() => restore());
+
+		it('refuses a new link before it is written, with its 422 rather than the 400 of a failed write', async () => {
+			beforeLink.mockResolvedValue(CYCLE);
+			const link = {
+				action: TaskRelatedIssuesRelationEnum.BLOCKS,
+				taskFromId: 'task-2',
+				taskToId: 'task-1',
+				organizationId: fixture.organizationId
+			};
+
+			const error = await refusalOf(service.create(link as never));
+
+			expect(error).toBeInstanceOf(WriteGuardRefusedException);
+			expect(error.getResponse()).toEqual(CYCLE);
+			expect(save).not.toHaveBeenCalled();
+			expect(beforeLink).toHaveBeenCalledWith({ link: { ...link, tenantId: fixture.tenantId }, previous: null });
+		});
+
+		it('refuses a changed link before it is written, with the link it changes', async () => {
+			beforeLink.mockResolvedValue(CYCLE);
+
+			const error = await refusalOf(
+				service.update('link-1', { action: TaskRelatedIssuesRelationEnum.IS_BLOCKED_BY } as never)
+			);
+
+			expect(error).toBeInstanceOf(WriteGuardRefusedException);
+			expect(save).not.toHaveBeenCalled();
+			const [check] = beforeLink.mock.calls[0];
+			expect(check.previous).toEqual(STORED_LINK);
+			expect(check.link).toMatchObject({
+				id: 'link-1',
+				action: TaskRelatedIssuesRelationEnum.IS_BLOCKED_BY,
+				taskFromId: 'task-1',
+				taskToId: 'task-2'
+			});
+		});
+
+		it('writes a link the guard lets go on as before', async () => {
+			beforeLink.mockResolvedValue(null);
+
+			await service.create({ ...STORED_LINK, id: undefined } as never);
+
+			expect(save).toHaveBeenCalledTimes(1);
 		});
 	});
 });
