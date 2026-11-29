@@ -117,7 +117,8 @@ async function postToTaxRoute<T>(path: string, body: object, hint?: string): Pro
 	} catch (error) {
 		const reason = `Could not determine the tax at POST ${path}: ${sanitizeErrorMessage(error)}`;
 		const message = [reason, hint].filter(Boolean).join(' ');
-		throw new Error(message, { cause: error });
+		// No cause: the HTTP error holds the request headers (the token), which the transports log in full
+		throw new Error(message);
 	}
 }
 

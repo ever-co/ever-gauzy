@@ -329,6 +329,21 @@ describe('tax_determine', () => {
 		expect(post).toHaveBeenCalledTimes(1);
 	});
 
+	it('keeps the HTTP error, and the token in its request headers, out of the error it throws', async () => {
+		const refusal = Object.assign(new Error('Forbidden resource'), {
+			config: { headers: { Authorization: 'Bearer token-of-marie' } }
+		});
+		serveWith({ '/api/tax-regimes/resolve': () => Promise.reject(refusal) });
+
+		const thrown: unknown = await determine({ ...MARIE_IN_BERLIN, amount: '100.00', currency: 'EUR' }).catch(
+			(error: unknown) => error
+		);
+
+		expect(thrown).toBeInstanceOf(Error);
+		expect((thrown as { cause?: unknown }).cause).toBeUndefined();
+		expect(JSON.stringify(thrown, Object.getOwnPropertyNames(thrown))).not.toContain('token-of-marie');
+	});
+
 	it('declares its group, routes, permissions and feature code, and reads only', () => {
 		const tool = registeredTaxTools().get('tax_determine');
 
