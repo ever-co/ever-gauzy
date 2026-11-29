@@ -23,6 +23,8 @@ const ESPRESSO_1KG = 'dd000000-0000-4000-8000-000000000001';
 const ESPRESSO_500G = 'dd000000-0000-4000-8000-000000000002';
 const ESPRESSO_250G = 'dd000000-0000-4000-8000-000000000003';
 const GLOBEX_BEANS = 'dd000000-0000-4000-8000-000000000004';
+const ESPRESSO_2KG = 'dd000000-0000-4000-8000-000000000005';
+const ESPRESSO_5KG = 'dd000000-0000-4000-8000-000000000006';
 
 const ITEM_MASTER_TABLES = [
 	'brand',
@@ -333,6 +335,24 @@ describe('the item master migrations (SQLite)', () => {
 			await createItemMasterTables();
 		});
 
+		/** Runs the copy and returns the parameters of each read of the variants, and how many inserts it sent. */
+		async function copyRecorded(
+			migration: BackfillItemBarcodes1791000022130
+		): Promise<{ reads: unknown[]; inserts: number }> {
+			const queryRunner = dataSource.createQueryRunner();
+			const query = jest.spyOn(queryRunner, 'query');
+			try {
+				await migration.up(queryRunner);
+			} finally {
+				await queryRunner.release();
+			}
+			const calls = query.mock.calls;
+			const readCalls = calls.filter(([sql]) => sql.includes('AS "code"'));
+			const reads = readCalls.map(([, parameters]) => parameters ?? []);
+			const inserts = calls.filter(([sql]) => sql.startsWith('INSERT INTO "item_barcode"'));
+			return { reads, inserts: inserts.length };
+		}
+
 		it('copies a variant barcode as its primary internal barcode and leaves the column as it was', async () => {
 			await insertVariant(ESPRESSO_1KG, '4006381333931');
 
@@ -437,6 +457,43 @@ describe('the item master migrations (SQLite)', () => {
 				{ count: 230 }
 			]);
 			await expect(driftList()).resolves.toEqual([]);
+		});
+
+		it('reads the variants once however many inserts the copy takes', async () => {
+			const variants = Array.from({ length: 230 }, () => nextId('de'));
+			for (const [index, variantId] of variants.entries()) {
+				await insertVariant(variantId, String(4000000000000 + index));
+			}
+
+			const { reads, inserts } = await copyRecorded(new BackfillItemBarcodes1791000022130());
+
+			expect(inserts).toBe(3);
+			expect(reads).toEqual([[]]);
+		});
+
+		it('copies the same rows page after page, a barcode shared across two pages included', async () => {
+			await insertVariant(ESPRESSO_1KG, '4006381333931', { createdAt: '2026-03-01 00:00:00' });
+			await insertVariant(ESPRESSO_500G, '4006381333948');
+			await insertVariant(ESPRESSO_250G, '4006381333955');
+			await insertVariant(ESPRESSO_2KG, '4006381333931');
+			await insertVariant(ESPRESSO_5KG, '4006381333948', { createdAt: '2026-03-01 00:00:00' });
+			const migration = new BackfillItemBarcodes1791000022130();
+			migration.pageSize = 2;
+
+			const { reads } = await copyRecorded(migration);
+
+			const rows = await barcodeRows();
+			expect(rows.map((row) => [row.variantId, row.code])).toEqual([
+				[ESPRESSO_500G, '4006381333948'],
+				[ESPRESSO_250G, '4006381333955'],
+				[ESPRESSO_2KG, '4006381333931']
+			]);
+			await expect(driftList()).resolves.toEqual([ESPRESSO_1KG, ESPRESSO_5KG]);
+			expect(reads).toEqual([[], [ESPRESSO_250G]]);
+
+			await copyRecorded(migration);
+
+			await expect(barcodeRows()).resolves.toEqual(rows);
 		});
 
 		it('copies nothing twice when it runs again', async () => {
@@ -614,6 +671,25 @@ describe('BackfillItemBarcodes1791000022130 on MySQL', () => {
 		expect(insert).toBeGreaterThan(firstRead);
 		expect(statements[statements.length - 1]).toBe('SELECT RELEASE_LOCK(?)');
 		expect(statements.filter((sql) => sql.includes('_LOCK('))).toHaveLength(2);
+	});
+
+	it('reads every page of the variants inside the named lock', async () => {
+		const { queryRunner, statements } = mysqlRunner();
+		const migration = new BackfillItemBarcodes1791000022130();
+		migration.pageSize = 1;
+
+		await migration.up(queryRunner);
+
+		const reads = statements.filter((sql) => sql.includes('AS `code`'));
+		const lock = statements.indexOf('SELECT GET_LOCK(?, ?) AS `acquired`');
+		const firstRead = statements.indexOf(reads[0]);
+		const lastRead = statements.lastIndexOf(reads[reads.length - 1]);
+		const release = statements.lastIndexOf('SELECT RELEASE_LOCK(?)');
+		expect(reads).toHaveLength(2);
+		expect(reads[1]).toContain('v.`id` > ?');
+		expect(lock).toBeGreaterThanOrEqual(0);
+		expect(firstRead).toBeGreaterThan(lock);
+		expect(release).toBeGreaterThan(lastRead);
 	});
 
 	it('releases the lock when an insert fails', async () => {
