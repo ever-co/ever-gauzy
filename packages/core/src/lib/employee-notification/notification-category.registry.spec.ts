@@ -47,6 +47,13 @@ describe('notification category registry', () => {
 		expect(registeredNotificationCategories()).toEqual([category({ label: 'Time off requests' })]);
 	});
 
+	it('refuses one new key under two owners in the same batch, and declares nothing of it', () => {
+		expect(() => registerNotificationCategories([category(), category({ owner: OTHER })])).toThrow(
+			`declared by ${ACME}, so ${OTHER} cannot declare it`
+		);
+		expect(registeredNotificationCategories()).toEqual([]);
+	});
+
 	it.each([
 		['a platform kind', 'Assignment'],
 		['a capital letter', 'Acme.request'],

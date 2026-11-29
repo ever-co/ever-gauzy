@@ -24,9 +24,13 @@ export function isPlatformNotificationKind(category: string): category is Employ
 }
 
 /**
+ * @param known The categories declared so far, those of the batch being declared included.
  * @throws Error when the declaration cannot be stored or would take over another package's category.
  */
-function assertDeclarable(declaration: INotificationCategoryDeclaration): void {
+function assertDeclarable(
+	declaration: INotificationCategoryDeclaration,
+	known: ReadonlyMap<string, INotificationCategoryDeclaration>
+): void {
 	const key = declaration?.key ?? '';
 	const isWellFormed = CATEGORY_KEY.test(key);
 	const fitsTheColumn = key.length <= CATEGORY_KEY_MAX_LENGTH;
@@ -41,7 +45,7 @@ function assertDeclarable(declaration: INotificationCategoryDeclaration): void {
 	if (!declaration.owner || !declaration.label) {
 		throw new Error(`The notification category "${key}" needs its owner and its label.`);
 	}
-	const existing = declared.get(key);
+	const existing = known.get(key);
 	const isTakenByAnother = existing !== undefined && existing.owner !== declaration.owner;
 	if (isTakenByAnother) {
 		throw new Error(
@@ -60,11 +64,13 @@ function assertDeclarable(declaration: INotificationCategoryDeclaration): void {
  * @throws Error when a declaration is malformed or its key belongs to another package.
  */
 export function registerNotificationCategories(declarations: readonly INotificationCategoryDeclaration[]): void {
+	const staged = new Map(declared);
 	for (const declaration of declarations) {
-		assertDeclarable(declaration);
+		assertDeclarable(declaration, staged);
+		staged.set(declaration.key, { ...declaration });
 	}
 	for (const declaration of declarations) {
-		declared.set(declaration.key, { ...declaration });
+		declared.set(declaration.key, staged.get(declaration.key));
 	}
 }
 
