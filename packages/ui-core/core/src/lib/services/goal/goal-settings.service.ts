@@ -91,6 +91,12 @@ export class GoalSettingsService {
 	}
 
 	// General Goal Settings
+	createGeneralSettings(generalSettingData: Partial<IGoalGeneralSetting>): Promise<IGoalGeneralSetting> {
+		return firstValueFrom(
+			this._http.post<IGoalGeneralSetting>(`${this.GENERAL_SETTINGS_URL}`, generalSettingData)
+		);
+	}
+
 	getAllGeneralSettings(findInput?: ISettingFindInput): Promise<IGeneralSettingResponse> {
 		const data = JSON.stringify({ findInput });
 		return firstValueFrom(
