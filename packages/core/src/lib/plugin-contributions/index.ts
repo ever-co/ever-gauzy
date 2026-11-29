@@ -5,3 +5,4 @@ export * from './plugin-declaration-list';
 export * from './plugin-report.registry';
 export * from './plugin-ai.registry';
 export * from './plugin-data-exchange.registry';
+export * from './plugin-integration.registry';

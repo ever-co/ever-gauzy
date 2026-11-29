@@ -6,9 +6,12 @@ import { PLUGIN_METADATA } from './plugin-metadata';
 import { PluginLifecycleMethods } from './plugin.interface';
 import {
 	PluginAiContributions,
+	PluginConnectorContribution,
 	PluginDataExchangeContributions,
 	PluginDeclaredContribution,
+	PluginEventTypeContribution,
 	PluginFeatureContribution,
+	PluginInboundHandlerContribution,
 	PluginPermissionContribution,
 	PluginReportContributions,
 	PluginSettingContribution,
@@ -310,6 +313,45 @@ export function getDataExchangeContributionsFromPlugins(
 	return getContributionMembersFromPlugins<PluginDataExchangeContributions>(
 		plugins ?? [],
 		PLUGIN_METADATA.DATA_EXCHANGE
+	);
+}
+
+/**
+ * Get the connector manifests of a set of plugins.
+ *
+ * @param plugins An array of plugins that may ship connectors.
+ * @returns One entry per declaring plugin, in plugin order.
+ */
+export function getConnectorContributionsFromPlugins(
+	plugins?: Array<Type<unknown> | DynamicModule>
+): Array<PluginDeclaredContribution<PluginConnectorContribution[]>> {
+	return getContributionMembersFromPlugins<PluginConnectorContribution[]>(plugins ?? [], PLUGIN_METADATA.CONNECTORS);
+}
+
+/**
+ * Get the event types of a set of plugins.
+ *
+ * @param plugins An array of plugins that may declare the events they publish.
+ * @returns One entry per declaring plugin, in plugin order.
+ */
+export function getEventTypeContributionsFromPlugins(
+	plugins?: Array<Type<unknown> | DynamicModule>
+): Array<PluginDeclaredContribution<PluginEventTypeContribution[]>> {
+	return getContributionMembersFromPlugins<PluginEventTypeContribution[]>(plugins ?? [], PLUGIN_METADATA.EVENT_TYPES);
+}
+
+/**
+ * Get the inbound handlers of a set of plugins.
+ *
+ * @param plugins An array of plugins that may declare inbound handlers.
+ * @returns One entry per declaring plugin, in plugin order.
+ */
+export function getInboundHandlerContributionsFromPlugins(
+	plugins?: Array<Type<unknown> | DynamicModule>
+): Array<PluginDeclaredContribution<PluginInboundHandlerContribution[]>> {
+	return getContributionMembersFromPlugins<PluginInboundHandlerContribution[]>(
+		plugins ?? [],
+		PLUGIN_METADATA.INBOUND_HANDLERS
 	);
 }
 

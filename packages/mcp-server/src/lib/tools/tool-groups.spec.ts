@@ -11,6 +11,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { createMcpServer } from '../mcp-server';
 import { COLLABORATION_GROUP_SWITCHES, COLLABORATION_TOOLS, enabledCollaborationGroups } from './collaboration/scopes';
+import { TAX_TOOL_GROUP } from './tax';
 import { registerTool } from './tool-helper';
 import { TOOL_HINTS } from './tool-hints';
 import {
@@ -66,6 +67,13 @@ describe('the switch of a tool group', () => {
 		expect(enabledCollaborationGroups({ GAUZY_MCP_TOOLS_DOCS: 'true', GAUZY_MCP_TOOLS_CHAT: 'TRUE' })).toEqual([
 			'docs'
 		]);
+	});
+
+	it('keeps the tax group off by default, switched on by exactly GAUZY_MCP_TOOLS_TAX=true', () => {
+		expect(toolGroupSwitch(TAX_TOOL_GROUP.key)).toBe('GAUZY_MCP_TOOLS_TAX');
+		expect(isToolGroupEnabled(TAX_TOOL_GROUP, {})).toBe(false);
+		expect(isToolGroupEnabled(TAX_TOOL_GROUP, { GAUZY_MCP_TOOLS_TAX: 'TRUE' })).toBe(false);
+		expect(isToolGroupEnabled(TAX_TOOL_GROUP, { GAUZY_MCP_TOOLS_TAX: 'true' })).toBe(true);
 	});
 
 	it('leaves every group that exists today on by default', () => {
@@ -263,5 +271,29 @@ describe('the groups every server registers', () => {
 		expect(chatOnly.filter(isPurchasingToolName)).toEqual([]);
 		expect(chatOnly.filter((name) => !isPurchasingToolName(name))).toEqual(domainToolsOfToday);
 		expect(unlisted.filter(isPurchasingToolName)).toEqual(PURCHASING_TOOLS);
+	});
+
+	it('adds tax_determine and nothing else once the tax group is switched on, for every caller and a session', () => {
+		const withoutDetermine = (names: string[]) => names.filter((name) => name !== 'tax_determine');
+		const switchedOn = registeredUnder({ GAUZY_MCP_TOOLS_TAX: 'true' });
+		const forMarie = registeredUnder({ GAUZY_MCP_TOOLS_TAX: 'true' }, 'session-marie');
+
+		expect(switchedOn).toContain('tax_determine');
+		expect(withoutDetermine(switchedOn)).toEqual(domainToolsOfToday);
+		expect(forMarie).toEqual(switchedOn);
+		expect(toolGroupOf('tax_determine')).toBe('tax');
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_TAX: 'TRUE' })).toEqual(domainToolsOfToday);
+	});
+
+	it('grants tax_determine under tax:read, never to a session whose scopes name only groups of today', () => {
+		const tasksOnly = registeredUnder(
+			{ GAUZY_MCP_TOOLS_TAX: 'true', GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' },
+			'omar'
+		);
+		const taxOnly = registeredUnder({ GAUZY_MCP_TOOLS_TAX: 'true', GAUZY_MCP_TOOLS_SCOPES: 'tax:read' }, 'omar');
+
+		expect(tasksOnly).not.toContain('tax_determine');
+		expect(tasksOnly.every((name) => toolGroupOf(name) === 'tasks')).toBe(true);
+		expect(taxOnly).toEqual([...domainToolsOfToday, 'tax_determine'].sort());
 	});
 });
