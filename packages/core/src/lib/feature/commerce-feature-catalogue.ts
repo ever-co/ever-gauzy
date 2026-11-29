@@ -218,6 +218,16 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		defaultEnabled: false
 	},
 	{
+		name: 'Integration hub',
+		code: 'FEATURE_INTEGRATION_HUB',
+		description: 'Webhook screens, event and API catalogues, inbound endpoints, connected accounts and the call log.',
+		image: null,
+		link: 'pages/integrations',
+		status: 'info',
+		icon: 'link-2-outline',
+		defaultEnabled: false
+	},
+	{
 		name: 'Marketplace',
 		code: 'FEATURE_MARKETPLACE',
 		description: 'Sellers, offerings, commission, payouts and settlements.',
@@ -429,7 +439,7 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 	}
 ];
 
-/** The 34 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 35 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */
