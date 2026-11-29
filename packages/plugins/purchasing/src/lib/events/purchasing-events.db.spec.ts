@@ -402,7 +402,8 @@ async function harness(options: { withOutbox?: boolean } = {}): Promise<IHarness
 		{ overReceiptTolerancePercentOf: async () => undefined } as any,
 		{ getResolvedSettings: async () => ({}) } as any,
 		sequence as any,
-		inventory as any
+		inventory as any,
+		withOutbox ? (outbox as any) : undefined
 	);
 
 	const rows = async (table: string) => dataSource.query(`SELECT * FROM "${table}"`);
@@ -428,6 +429,17 @@ async function harness(options: { withOutbox?: boolean } = {}): Promise<IHarness
 		}
 	};
 }
+
+/**
+ * 4 good and 1 damaged of line A. One order line per delivery: the line lookup a receipt starts from
+ * (`PurchaseOrderLineService.findIndexedByIds`) states its ids as a plain list rather than `In`, which TypeORM binds to a
+ * single placeholder, so a delivery naming several lines is not run here; the facts of several lines and of a
+ * consolidated delivery are pinned by `purchasing.events.spec.ts`.
+ */
+const delivery = () => ({
+	purchaseOrderId: ORDER,
+	lines: [{ purchaseOrderLineId: LINE_A, quantity: '4', damagedQuantity: '1' }]
+});
 
 describe('the purchasing facts each lifecycle step appends to the outbox (DB-backed)', () => {
 	let h: IHarness;
@@ -513,6 +525,120 @@ describe('the purchasing facts each lifecycle step appends to the outbox (DB-bac
 			h.outbox.failing = true;
 
 			await expect(h.orders.acknowledge(ORDER)).rejects.toThrow('the outbox refused the row');
+		});
+	});
+
+	describe('goods arriving', () => {
+		beforeEach(async () => {
+			h = await harness();
+		});
+
+		it('appends purchasing.goods_receipt.posted with what each order line still waits for', async () => {
+			const posting = await h.receipts.receive(delivery());
+			const [event, ...others] = await h.events();
+
+			expect(others).toEqual([]);
+			expect(event).toEqual(
+				expect.objectContaining({
+					eventName: PurchasingEvents.GOODS_RECEIPT_POSTED,
+					aggregateType: 'GOODS_RECEIPT',
+					aggregateId: posting.id,
+					tenantId: TENANT,
+					organizationId: ORG
+				})
+			);
+			expect(event.payload).toEqual(
+				expect.objectContaining({
+					goodsReceiptId: posting.id,
+					number: posting.number,
+					purchaseOrderId: ORDER,
+					warehouseId: WAREHOUSE,
+					status: 'POSTED'
+				})
+			);
+			expect(event.payload.lines).toEqual([
+				expect.objectContaining({
+					purchaseOrderLineId: LINE_A,
+					quantity: '4.000000',
+					damagedQuantity: '1.000000',
+					stockMovementId: expect.any(String)
+				})
+			]);
+			expect(event.payload.purchaseOrders).toEqual([
+				expect.objectContaining({ purchaseOrderId: ORDER, status: PurchaseOrderStatus.PARTIALLY_RECEIVED })
+			]);
+			// Line B received nothing, so the fact does not list it: its incoming figure did not move.
+			expect(event.payload.incoming).toEqual([
+				expect.objectContaining({
+					purchaseOrderLineId: LINE_A,
+					variantId: VARIANT_A,
+					warehouseId: WAREHOUSE,
+					incomingQuantity: '5.000000',
+					incomingChange: '-5.000000'
+				})
+			]);
+		});
+
+		it('answers the posting exactly as without an outbox', async () => {
+			const withEvents = await h.receipts.receive(delivery());
+			const plain = await harness({ withOutbox: false });
+
+			try {
+				const without = await plain.receipts.receive(delivery());
+
+				expect(Object.keys(withEvents).sort()).toEqual(Object.keys(without).sort());
+				expect(withEvents.purchaseOrderStatus).toBe(without.purchaseOrderStatus);
+				expect(withEvents.receivedQuantity).toBe(without.receivedQuantity);
+				expect(withEvents.damagedQuantity).toBe(without.damagedQuantity);
+				expect(withEvents.outstandingQuantity).toBe(without.outstandingQuantity);
+				expect(withEvents.movementIds).toHaveLength(without.movementIds.length);
+			} finally {
+				await plain.dataSource.destroy();
+			}
+		});
+
+		it('leaves no receipt, no line and no moved counter behind when the append fails', async () => {
+			h.outbox.failing = true;
+
+			await expect(h.receipts.receive(delivery())).rejects.toThrow('the outbox refused the row');
+			expect(await h.rows('goods_receipt')).toEqual([]);
+			expect(await h.rows('goods_receipt_line')).toEqual([]);
+			expect(Number((await h.row('purchase_order_line', LINE_A))?.receivedQuantity)).toBe(0);
+			expect((await h.row('purchase_order', ORDER))?.status).toBe(PurchaseOrderStatus.SENT);
+			expect(await h.events()).toEqual([]);
+		});
+
+		it('appends nothing for a delivery the order refused', async () => {
+			await h.set('purchase_order', ORDER, { status: PurchaseOrderStatus.DRAFT });
+
+			await expect(h.receipts.receive(delivery())).rejects.toBeInstanceOf(ConflictException);
+			expect(await h.events()).toEqual([]);
+		});
+
+		it('announces a further line posted against a receipt with that line alone', async () => {
+			const first = await h.receipts.receive({
+				purchaseOrderId: ORDER,
+				lines: [{ purchaseOrderLineId: LINE_A, quantity: '4' }]
+			});
+
+			await h.receipts.recordLine(first.id, { purchaseOrderLineId: LINE_A, quantity: '3' });
+
+			const events = await h.events();
+
+			expect(events.map((event) => [event.eventName, event.aggregateId])).toEqual([
+				[PurchasingEvents.GOODS_RECEIPT_POSTED, first.id],
+				[PurchasingEvents.GOODS_RECEIPT_POSTED, first.id]
+			]);
+			expect(events[1].payload.lines).toEqual([
+				expect.objectContaining({ purchaseOrderLineId: LINE_A, quantity: '3.000000' })
+			]);
+			expect(events[1].payload.incoming).toEqual([
+				expect.objectContaining({
+					purchaseOrderLineId: LINE_A,
+					incomingQuantity: '3.000000',
+					incomingChange: '-3.000000'
+				})
+			]);
 		});
 	});
 });
