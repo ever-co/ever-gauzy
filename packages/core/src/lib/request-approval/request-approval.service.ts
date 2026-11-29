@@ -1,4 +1,11 @@
-import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+	Injectable,
+	BadRequestException,
+	ConflictException,
+	Inject,
+	NotFoundException,
+	Optional
+} from '@nestjs/common';
 import { IsolationLevel, LockMode, raw } from '@mikro-orm/core';
 import type { Collection, EntityManager as MikroOrmEntityManager } from '@mikro-orm/core';
 import { Brackets, EntityManager, FindManyOptions, In } from 'typeorm';
@@ -15,6 +22,8 @@ import {
 	IEmployee,
 	IRequestApprovalTeam,
 	ID,
+	IRequestApprovalActor,
+	REQUEST_APPROVAL_ROUTER,
 	RolesEnum,
 	StatusTypesEnum
 } from '@gauzy/contracts';
@@ -60,6 +69,8 @@ import {
 	ITeamApproverSlot,
 	RequestApprovalVerdict
 } from './request-approval-decision';
+import { CoreRequestApprovalRouter } from './request-approval.router';
+import type { MultiOrmEntityManager } from '../core/entities/subscribers/entity-event-subscriber.types';
 
 /** The two kinds of document a request approval moves when it is decided. */
 export type RequestApprovalLinkedDocumentKind = 'time-off' | 'equipment-sharing';
@@ -315,7 +326,11 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 		readonly typeOrmOrganizationTeamEmployeeRepository?: TypeOrmOrganizationTeamEmployeeRepository,
 		readonly mikroOrmOrganizationTeamEmployeeRepository?: MikroOrmOrganizationTeamEmployeeRepository,
 		// Moves the leave balance of a time-off request an answer moves (see `moveTimeOff`).
-		readonly timeOffBalanceDeductionService?: TimeOffBalanceDeductionService
+		readonly timeOffBalanceDeductionService?: TimeOffBalanceDeductionService,
+		// Asked before an answer is recorded (see `answer`); unbound, every request is answered as without it.
+		@Optional()
+		@Inject(REQUEST_APPROVAL_ROUTER)
+		readonly requestApprovalRouter?: CoreRequestApprovalRouter
 	) {
 		super(typeOrmRequestApprovalRepository, mikroOrmRequestApprovalRepository);
 	}
@@ -913,6 +928,8 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 	 *    slots after it, so the decision is made on every answer committed before this one; the locked row is held to
 	 *    the caller's organization boundary again, as the scoped read was, so a request moved to another organization
 	 *    in between is not found (the lock reads it by id and tenant only);
+	 *    when a request-approval router is bound (`REQUEST_APPROVAL_ROUTER`), it is asked then, on the transaction: an
+	 *    answer it handles is its own, and none of the steps below runs (see {@link routeAnswer});
 	 * 2. the caller answers as a tenant administrator, or as a designated approver — their own employee slot, or an
 	 *    approver team they are an active member of — and anybody else is refused; `min_count` is counted on the
 	 *    locked slots (see `request-approval-decision.ts` for the rules);
@@ -952,12 +969,18 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 		const employeeId = user?.employeeId ?? null;
 		const isTenantAdmin = RequestContext.hasRoles([RolesEnum.SUPER_ADMIN, RolesEnum.ADMIN]);
 
-		return await this.answerTransaction(async (transaction) => {
+		return await this.answerTransaction(async (transaction, manager) => {
 			const requestApproval = await transaction.lockRequest(scoped.id, tenantId);
 			// The scoped read kept the caller inside their organization boundary, and the lock reads by id and tenant
 			// only: a request an administrator moved to another organization since then is not found either.
 			if (!requestApproval || !isWithinOrganizationBoundary(requestApproval.organizationId)) {
 				throw new NotFoundException('Request Approval not found');
+			}
+
+			const actor: IRequestApprovalActor = { userId: user?.id ?? null, employeeId, isTenantAdmin };
+			const routed = await this.routeAnswer(requestApproval, verdict, actor, manager);
+			if (routed) {
+				return routed;
 			}
 
 			const { employeeApprovals, teamApprovals } = await transaction.readSlots(requestApproval.id, tenantId);
@@ -1016,6 +1039,34 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 	}
 
 	/**
+	 * Asks the bound request-approval router to take an answer, on the answer's transaction and under the request's
+	 * row lock.
+	 *
+	 * @param requestApproval The request, as the locked read found it.
+	 * @param verdict The answer.
+	 * @param actor Who answers.
+	 * @param manager The answer's transaction.
+	 * @returns The request as the router answers it when the router handled the answer; null when no router is bound
+	 * or it handed the answer back, and the answer is then recorded as without it.
+	 */
+	private async routeAnswer(
+		requestApproval: RequestApproval,
+		verdict: RequestApprovalVerdict,
+		actor: IRequestApprovalActor,
+		manager: MultiOrmEntityManager
+	): Promise<RequestApproval | null> {
+		if (!this.requestApprovalRouter) {
+			return null;
+		}
+		const routed = await this.requestApprovalRouter.route(requestApproval, verdict, actor, manager);
+		if (!routed?.handled) {
+			return null;
+		}
+		const answered = routed.request ?? requestApproval;
+		return answered as RequestApproval;
+	}
+
+	/**
 	 * Who the document a request is about was filed by and is for, read on the answer's transaction: a time-off
 	 * request's or an equipment sharing's `createdByUserId` and employees, and the active members of the teams a
 	 * sharing is for. A request about no such document (a
@@ -1056,11 +1107,12 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 	 * database gave up. On MikroORM the repositories resolve to the transaction's fork, but its identity map is a copy
 	 * of the request's context, so every read here goes to the table instead.
 	 *
-	 * @param work The transaction body.
+	 * @param work The transaction body, handed the statements and the transaction's own ORM entity manager (what the
+	 * request-approval router is handed).
 	 * @returns What the body answers.
 	 */
 	protected async answerTransaction<R>(
-		work: (transaction: IRequestApprovalAnswerTransaction) => Promise<R>
+		work: (transaction: IRequestApprovalAnswerTransaction, manager: MultiOrmEntityManager) => Promise<R>
 	): Promise<R> {
 		// SQLite has no row locks (TypeORM refuses `setLock` there); its transactions are serialized instead.
 		const rowLock = isPostgres() || isMySQL();
@@ -1075,12 +1127,13 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 				return await this.mikroOrmRepository
 					.getEntityManager()
 					.transactional(
-						async (em) => await work(this.mikroOrmAnswerTransaction(em, rowLock)),
+						async (em) => await work(this.mikroOrmAnswerTransaction(em, rowLock), em),
 						readCommitted ? { isolationLevel: IsolationLevel.READ_COMMITTED } : undefined
 					);
 			case MultiORMEnum.TypeORM:
 			default: {
-				const body = async (manager: EntityManager) => await work(this.typeOrmAnswerTransaction(manager, rowLock));
+				const body = async (manager: EntityManager) =>
+					await work(this.typeOrmAnswerTransaction(manager, rowLock), manager);
 				return readCommitted
 					? await this.typeOrmRepository.manager.transaction('READ COMMITTED', body)
 					: await this.typeOrmRepository.manager.transaction(body);
