@@ -440,6 +440,10 @@ export class SequenceService extends CrudService<Sequence> {
 
 		const allocatedValue = series.nextValue;
 
+		// Formatted before the counter moves: a padding wider than a string can hold throws, and on the caller's
+		// transaction a counter already moved stays moved when the caller catches that error and commits.
+		const formatted = this.format(series, allocatedValue);
+
 		series.nextValue = allocatedValue + (series.step ?? 1);
 
 		const swapped = await this.swapCounter(manager, series, {
@@ -456,7 +460,7 @@ export class SequenceService extends CrudService<Sequence> {
 
 		return {
 			allocated: {
-				formatted: this.format(series, allocatedValue),
+				formatted,
 				value: allocatedValue,
 				key: series.key
 			},

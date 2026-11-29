@@ -493,6 +493,20 @@ describe.each([
 			expect(next.value).toBe(2);
 		});
 
+		it('moves no counter when the number cannot be formatted, even when the caller catches the error and commits', async () => {
+			// A width the DTO accepts and the column stores, and wider than any string can be.
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-', padding: 1_073_741_824 });
+
+			await store.transaction(async (manager) => {
+				await expect(store.service.allocateWithin(manager, 'INVOICE')).rejects.toThrow(/Invalid string length/);
+			});
+
+			expect((await store.rows())[0].nextValue).toBe(1);
+
+			await expect(store.service.allocate('INVOICE')).rejects.toThrow(/Invalid string length/);
+			expect((await store.rows())[0].nextValue).toBe(1);
+		});
+
 		it('reads again and takes the next number when the series moved under it', async () => {
 			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
 			await store.service.allocate('INVOICE');
