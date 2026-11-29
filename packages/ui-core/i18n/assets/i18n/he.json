@@ -2647,7 +2647,11 @@
 			"DELETE_KPI_TEMPLATE_TITLE": "מחיקת תבנית KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "האם למחוק את תבנית ה-KPI? לא ניתן לבטל פעולה זו.",
 			"NO_KPI_TEMPLATE_HINT": "הוסיפו תחילה תבנית KPI בלשונית תבניות KPI.",
-			"ARCHIVED": "בארכיון"
+			"ARCHIVED": "בארכיון",
+			"GUIDE": {
+				"TITLE": "יעדים ותוצאות מפתח",
+				"DESCRIPTION": "מדדו כל יעד באמצעות תוצאות מפתח ועקבו אחר התקדמותו בדף היעדים."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No Key Results to display.",

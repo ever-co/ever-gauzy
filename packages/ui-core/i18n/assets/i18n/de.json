@@ -2607,7 +2607,11 @@
 			"DELETE_KPI_TEMPLATE_TITLE": "KPI-Vorlage löschen",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Möchten Sie diese KPI-Vorlage wirklich löschen? Das kann nicht rückgängig gemacht werden.",
 			"NO_KPI_TEMPLATE_HINT": "Fügen Sie zuerst im Tab KPI-Vorlagen eine KPI-Vorlage hinzu.",
-			"ARCHIVED": "Archiviert"
+			"ARCHIVED": "Archiviert",
+			"GUIDE": {
+				"TITLE": "Ziele und Schlüsselergebnisse",
+				"DESCRIPTION": "Messen Sie jedes Ziel mit Schlüsselergebnissen und verfolgen Sie den Fortschritt auf der Zielseite."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Keine Key Results anzuzeigen.",

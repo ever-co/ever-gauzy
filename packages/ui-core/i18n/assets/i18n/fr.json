@@ -2608,7 +2608,11 @@
 			"DELETE_KPI_TEMPLATE_TITLE": "Supprimer le modèle de KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Voulez-vous vraiment supprimer ce modèle de KPI ? Cette action est irréversible.",
 			"NO_KPI_TEMPLATE_HINT": "Ajoutez d'abord un modèle de KPI dans l'onglet Modèles de KPI.",
-			"ARCHIVED": "Archivés"
+			"ARCHIVED": "Archivés",
+			"GUIDE": {
+				"TITLE": "Objectifs et résultats clés",
+				"DESCRIPTION": "Mesurez chaque objectif par des résultats clés et suivez sa progression sur la page des objectifs."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Aucun résultat clé à afficher.",

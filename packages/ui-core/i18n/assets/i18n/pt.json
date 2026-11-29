@@ -3091,7 +3091,11 @@
 			"DELETE_KPI_TEMPLATE_TITLE": "Excluir modelo de KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Tem certeza de que deseja excluir este modelo de KPI? Esta ação não pode ser desfeita.",
 			"NO_KPI_TEMPLATE_HINT": "Adicione primeiro um modelo de KPI na aba Modelos de KPI.",
-			"ARCHIVED": "Arquivados"
+			"ARCHIVED": "Arquivados",
+			"GUIDE": {
+				"TITLE": "Objetivos e resultados-chave",
+				"DESCRIPTION": "Meça cada objetivo com resultados-chave e acompanhe o progresso na página de objetivos."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Não há resultados-chave para exibir.",

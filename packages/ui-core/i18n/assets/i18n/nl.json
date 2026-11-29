@@ -2607,7 +2607,11 @@
 			"DELETE_KPI_TEMPLATE_TITLE": "KPI-sjabloon verwijderen",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Weet u zeker dat u dit KPI-sjabloon wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
 			"NO_KPI_TEMPLATE_HINT": "Voeg eerst een KPI-sjabloon toe op het tabblad KPI-sjablonen.",
-			"ARCHIVED": "Gearchiveerd"
+			"ARCHIVED": "Gearchiveerd",
+			"GUIDE": {
+				"TITLE": "Doelstellingen en belangrijkste resultaten",
+				"DESCRIPTION": "Meet elke doelstelling met belangrijkste resultaten en volg de voortgang op de doelenpagina."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Geen sleutelresultaten om weer te geven.",

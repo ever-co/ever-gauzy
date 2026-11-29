@@ -2607,7 +2607,11 @@
 			"DELETE_KPI_TEMPLATE_TITLE": "Elimina modello di KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Eliminare questo modello di KPI? L'operazione non può essere annullata.",
 			"NO_KPI_TEMPLATE_HINT": "Aggiungi prima un modello di KPI nella scheda Modelli di KPI.",
-			"ARCHIVED": "Archiviati"
+			"ARCHIVED": "Archiviati",
+			"GUIDE": {
+				"TITLE": "Obiettivi e risultati chiave",
+				"DESCRIPTION": "Misura ogni obiettivo con risultati chiave e seguine i progressi nella pagina degli obiettivi."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Nessun risultato chiave da visualizzare",

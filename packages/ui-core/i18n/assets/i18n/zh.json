@@ -3093,7 +3093,11 @@
 			"DELETE_KPI_TEMPLATE_TITLE": "删除KPI模板",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "确定要删除此KPI模板吗?此操作无法撤销。",
 			"NO_KPI_TEMPLATE_HINT": "请先在“KPI模板”选项卡中添加KPI模板。",
-			"ARCHIVED": "已归档"
+			"ARCHIVED": "已归档",
+			"GUIDE": {
+				"TITLE": "目标与关键结果",
+				"DESCRIPTION": "用关键结果衡量每个目标，并在目标页面跟踪其进度。"
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "没有要显示的关键结果。",

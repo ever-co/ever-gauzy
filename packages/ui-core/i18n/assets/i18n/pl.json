@@ -2606,7 +2606,11 @@
 			"DELETE_KPI_TEMPLATE_TITLE": "Usuń szablon KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Czy na pewno chcesz usunąć ten szablon KPI? Tej operacji nie można cofnąć.",
 			"NO_KPI_TEMPLATE_HINT": "Najpierw dodaj szablon KPI na karcie Szablony KPI.",
-			"ARCHIVED": "Zarchiwizowane"
+			"ARCHIVED": "Zarchiwizowane",
+			"GUIDE": {
+				"TITLE": "Cele i wyniki kluczowe",
+				"DESCRIPTION": "Mierz każdy cel wynikami kluczowymi i śledź jego postęp na stronie celów."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Brak wyników kluczowych do wyświetlenia",

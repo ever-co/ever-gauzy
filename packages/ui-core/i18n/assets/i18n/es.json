@@ -2609,7 +2609,11 @@
 			"DELETE_KPI_TEMPLATE_TITLE": "Eliminar plantilla de KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "¿Seguro que desea eliminar esta plantilla de KPI? Esta acción no se puede deshacer.",
 			"NO_KPI_TEMPLATE_HINT": "Añada primero una plantilla de KPI en la pestaña Plantillas de KPI.",
-			"ARCHIVED": "Archivados"
+			"ARCHIVED": "Archivados",
+			"GUIDE": {
+				"TITLE": "Objetivos y resultados clave",
+				"DESCRIPTION": "Mida cada objetivo con resultados clave y siga su progreso en la página de objetivos."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No hay resultados clave para mostrar.",
