@@ -1,0 +1,718 @@
+import { createHash } from 'node:crypto';
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { FindOptionsWhere, In } from 'typeorm';
+import {
+	ID,
+	IIdempotencyClaim,
+	IIdempotencyCompletion,
+	IIdempotencyKey,
+	IOfflineException,
+	IOfflineExceptionFindInput,
+	IOfflineExceptionResolveInput,
+	IOfflineOperationConflict,
+	IOfflineOperationContext,
+	IOfflineOperationDecision,
+	IOfflineOperationInput,
+	IOfflineOperationKind,
+	IOfflineOperationRefusal,
+	IOfflineOperationResult,
+	IOfflineSyncBatchInput,
+	IOfflineSyncBatchResult,
+	IPagination,
+	IdempotencyOutcome,
+	OFFLINE_EXCEPTION_CODE_MAX_LENGTH,
+	OfflineExceptionStatus,
+	OfflineOperationOutcome
+} from '@gauzy/contracts';
+import { RequestContext } from '../core/context/request-context';
+import { ApiErrorCode, DEFAULT_CODE_BY_STATUS } from '../core/errors/api-error-codes';
+import { ApiException } from '../core/errors/api-exception';
+import { LegacyFindManyOptions } from '../core/utils';
+import { MAX_RETENTION_SECONDS, stableStringify } from '../idempotency/idempotency.policy';
+import { IdempotencyService } from '../idempotency/idempotency.service';
+import { OfflineException } from './offline-exception.entity';
+import { OfflineExceptionService } from './offline-exception.service';
+import { OfflineOperation } from './offline-operation.entity';
+import { OfflineOperationService } from './offline-operation.service';
+import { OfflineOperationKindRegistry } from './offline-operation-kinds.registry';
+
+/**
+ * A replay is answered from its retry key for the longest window the kernel keeps one; after that the operation
+ * log answers it, so an operation is never applied twice whatever the time between two uploads.
+ */
+const REPLAY_RETENTION_MS = MAX_RETENTION_SECONDS * 1000;
+
+/** The retry key of an operation is scoped by its kind, so `offline:<kind>` fits the 64 characters of a scope. */
+const OPERATION_SCOPE_PREFIX = 'offline:';
+
+const RESOLVE_SCOPE = 'offline-exception.resolve';
+const RESOURCE_TYPE = 'offline_operation';
+
+/** Who an upload or a resolution acts for. */
+interface IOfflineSyncScope {
+	tenantId: ID;
+	organizationId: ID;
+	userId: ID;
+}
+
+function holdsEvery(permissions: readonly string[]): boolean {
+	const granted: readonly string[] = RequestContext.currentPermissions();
+	return permissions.every((permission) => granted.includes(permission));
+}
+
+/** What makes two operations sent under one client operation id the same operation. */
+function operationHash(operation: Pick<IOfflineOperationInput, 'kind' | 'ownerId' | 'payload'>): string {
+	const ownerId = String(operation.ownerId).toLowerCase();
+	const identity = stableStringify([operation.kind, ownerId, operation.payload ?? {}]);
+	return createHash('sha256').update(identity).digest('hex');
+}
+
+function resolveHash(exceptionId: ID): string {
+	return createHash('sha256').update(`${RESOLVE_SCOPE}:${exceptionId}`).digest('hex');
+}
+
+/** The operations of one owner apply in the order the device queued them; `sort` keeps ties in sent order. */
+function inSequence(operations: IOfflineOperationInput[]): IOfflineOperationInput[] {
+	return [...operations].sort((left, right) => left.sequence - right.sequence);
+}
+
+function ownerKey(kind: IOfflineOperationKind, operation: IOfflineOperationInput): string {
+	return `${kind.ownerType}:${String(operation.ownerId).toLowerCase()}`;
+}
+
+function answerTo(
+	operation: Pick<IOfflineOperationInput, 'clientOperationId' | 'kind'>,
+	outcome: OfflineOperationOutcome,
+	details: Partial<IOfflineOperationResult> = {}
+): IOfflineOperationResult {
+	return { clientOperationId: operation.clientOperationId, kind: operation.kind, outcome, ...details };
+}
+
+function refusalOf(operation: IOfflineOperationInput, code: string, message: string): IOfflineOperationResult {
+	return answerTo(operation, OfflineOperationOutcome.REFUSED, { error: { code, message } });
+}
+
+function retryOf(operation: IOfflineOperationInput, retryAfterMs: number): IOfflineOperationResult {
+	return answerTo(operation, OfflineOperationOutcome.RETRY, { retryAfterMs });
+}
+
+function reusedIdOf(operation: IOfflineOperationInput): IOfflineOperationResult {
+	return refusalOf(
+		operation,
+		ApiErrorCode.OFFLINE_OPERATION_ID_REUSED,
+		'This client operation id was already used for another operation. Send this one with a new id.'
+	);
+}
+
+/** What the retry key of an operation keeps, so a replay is answered without reading the log. */
+function answerCompletion(answer: IOfflineOperationResult): IIdempotencyCompletion {
+	return { responseBody: answer, resourceType: RESOURCE_TYPE, resourceId: answer.operationId };
+}
+
+/** A replay repeats the first answer, marked as a duplicate. */
+function duplicateOf(first: IOfflineOperationResult): IOfflineOperationResult {
+	return { ...first, outcome: OfflineOperationOutcome.DUPLICATE, originalOutcome: first.outcome };
+}
+
+function isSettledAnswer(body: unknown): body is IOfflineOperationResult {
+	if (body === null || typeof body !== 'object') {
+		return false;
+	}
+	return typeof (body as IOfflineOperationResult).outcome === 'string';
+}
+
+function isCode(value: unknown): boolean {
+	if (typeof value !== 'string') {
+		return false;
+	}
+	const isShortEnough = value.length <= OFFLINE_EXCEPTION_CODE_MAX_LENGTH;
+	return isShortEnough && value.length > 0;
+}
+
+function invalidAnswer(): IOfflineOperationRefusal {
+	return {
+		outcome: OfflineOperationOutcome.REFUSED,
+		code: ApiErrorCode.OFFLINE_KIND_ANSWER_INVALID,
+		message: 'The feature that applies this operation answered something that cannot be stored.'
+	};
+}
+
+/** An exception is stored with a reason and at least one choice, each short enough for its column. */
+function isStorableConflict(conflict: IOfflineOperationConflict): boolean {
+	const hasChoices = Array.isArray(conflict.choices) && conflict.choices.length > 0;
+	if (!hasChoices) {
+		return false;
+	}
+	const choicesAreCodes = conflict.choices.every(isCode);
+	return choicesAreCodes && isCode(conflict.reason);
+}
+
+function isStorableRefusal(refusal: IOfflineOperationRefusal): boolean {
+	const hasCode = typeof refusal.code === 'string';
+	return hasCode && typeof refusal.message === 'string';
+}
+
+/** Refuses a decision the log cannot store, rather than retrying it forever. */
+function storableDecision(decision: IOfflineOperationDecision): IOfflineOperationDecision {
+	switch (decision?.outcome) {
+		case OfflineOperationOutcome.APPLIED:
+			return decision;
+		case OfflineOperationOutcome.EXCEPTION:
+			if (isStorableConflict(decision)) {
+				return decision;
+			}
+			return invalidAnswer();
+		case OfflineOperationOutcome.REFUSED:
+			if (isStorableRefusal(decision)) {
+				return decision;
+			}
+			return invalidAnswer();
+		default:
+			return invalidAnswer();
+	}
+}
+
+function errorCodeOf(error: HttpException): string {
+	const code = (error as { code?: unknown }).code;
+	if (typeof code === 'string') {
+		return code;
+	}
+	return DEFAULT_CODE_BY_STATUS[error.getStatus()] ?? ApiErrorCode.VALIDATION_FAILED;
+}
+
+/** A 4xx refusal a kind throws is final; any other error leaves the operation to be sent again. */
+function refusalOfClientError(error: unknown): IOfflineOperationRefusal | null {
+	if (!(error instanceof HttpException)) {
+		return null;
+	}
+	const status = error.getStatus();
+	const isClientError = status >= HttpStatus.BAD_REQUEST && status < HttpStatus.INTERNAL_SERVER_ERROR;
+	if (!isClientError) {
+		return null;
+	}
+	return { outcome: OfflineOperationOutcome.REFUSED, code: errorCodeOf(error), message: error.message };
+}
+
+function errorMessageOf(error: unknown): string {
+	if (error instanceof Error) {
+		return error.message;
+	}
+	return String(error);
+}
+
+/**
+ * The platform's one offline sync: applies the operations a device captured offline, each once and in order.
+ *
+ * Every operation goes through a retry key of the idempotency kernel (`offline:<kind>`, keyed by the client
+ * operation id), so two uploads of one batch never apply an operation twice while either is running, and through
+ * the operation log, unique per client operation id in the tenant, so a batch replayed long after its keys expired
+ * still applies nothing twice. The log row is written before the kind applies the operation, and its id is handed
+ * to the kind: an operation interrupted half way is applied again under the same id once its key's lease is stale.
+ *
+ * An operation that can no longer apply becomes an exception with the choices left, and the rest of the batch goes
+ * on. An operation that is not settled holds the later operations of the same owner, so an owner's operations never
+ * apply out of order.
+ */
+@Injectable()
+export class OfflineSyncService {
+	private readonly logger = new Logger(OfflineSyncService.name);
+
+	constructor(
+		private readonly kinds: OfflineOperationKindRegistry,
+		private readonly operationService: OfflineOperationService,
+		private readonly exceptionService: OfflineExceptionService,
+		private readonly idempotencyService: IdempotencyService
+	) {}
+
+	/**
+	 * Applies one upload of a device.
+	 *
+	 * @param input The device and the operations it queued.
+	 * @returns One answer per operation, in the order the operations were applied.
+	 */
+	async syncBatch(input: IOfflineSyncBatchInput): Promise<IOfflineSyncBatchResult> {
+		const scope = this.requireScope();
+		const heldOwners = new Map<string, number>();
+		const results: IOfflineOperationResult[] = [];
+		for (const operation of inSequence(input.operations)) {
+			const answer = await this.syncOperation(operation, input.deviceId, scope, heldOwners);
+			results.push(answer);
+		}
+		return { deviceId: input.deviceId, results };
+	}
+
+	/**
+	 * Lists the exceptions of the kinds the caller may resolve, newest first.
+	 *
+	 * @param filter The owner, the status and the page.
+	 * @returns One page of exceptions; none when the caller may resolve no registered kind.
+	 */
+	async findExceptions(filter: IOfflineExceptionFindInput = {}): Promise<IPagination<IOfflineException>> {
+		const kinds = this.resolvableKinds();
+		if (kinds.length === 0) {
+			return { items: [], total: 0 };
+		}
+		const options: LegacyFindManyOptions<OfflineException> = {
+			where: this.exceptionCriteria(filter, kinds),
+			order: { createdAt: 'DESC' }
+		};
+		if (typeof filter.take === 'number') {
+			options.take = filter.take;
+		}
+		if (typeof filter.skip === 'number') {
+			options.skip = filter.skip;
+		}
+		return this.exceptionService.findAll(options);
+	}
+
+	/**
+	 * Picks one of the choices left for an exception, and lets its kind carry the choice out.
+	 *
+	 * @param id The exception.
+	 * @param input The choice.
+	 * @returns The resolved exception.
+	 */
+	async resolveException(id: ID, input: IOfflineExceptionResolveInput): Promise<IOfflineException> {
+		const exception = await this.exceptionService.findOneByWhereOptions(this.exceptionScope(id));
+		const kind = this.resolvingKindOf(exception);
+		if (exception.status === OfflineExceptionStatus.RESOLVED) {
+			return this.alreadyResolved(exception, input.resolution);
+		}
+		if (!exception.choices.includes(input.resolution)) {
+			throw new ApiException(
+				HttpStatus.BAD_REQUEST,
+				ApiErrorCode.OFFLINE_EXCEPTION_CHOICE_UNKNOWN,
+				`Pick one of the choices left: ${exception.choices.join(', ')}.`,
+				{ choices: exception.choices }
+			);
+		}
+		const claim = await this.idempotencyService.claim({
+			scope: RESOLVE_SCOPE,
+			key: exception.id,
+			requestHash: resolveHash(exception.id)
+		});
+		if (claim.outcome === IdempotencyOutcome.CLAIMED) {
+			return this.resolveClaimed(kind, exception.id, input.resolution, claim.record);
+		}
+		if (claim.outcome === IdempotencyOutcome.REPLAYED) {
+			const current = await this.exceptionService.findOneByIdString(exception.id);
+			return this.alreadyResolved(current, input.resolution);
+		}
+		throw new ApiException(
+			HttpStatus.CONFLICT,
+			ApiErrorCode.IDEMPOTENCY_IN_PROGRESS,
+			'Someone is resolving this exception right now. Try again in a moment.',
+			{ retryAfterMs: claim.retryAfterMs ?? 0 }
+		);
+	}
+
+	private requireScope(): IOfflineSyncScope {
+		const tenantId = RequestContext.currentTenantId();
+		const organizationId = RequestContext.currentOrganizationId();
+		const userId = RequestContext.currentUserId();
+		if (!userId) {
+			throw new ApiException(
+				HttpStatus.UNAUTHORIZED,
+				ApiErrorCode.AUTH_REQUIRED,
+				'Sign in to send offline work.'
+			);
+		}
+		if (!tenantId) {
+			throw new ApiException(
+				HttpStatus.BAD_REQUEST,
+				ApiErrorCode.VALIDATION_REQUIRED_FIELD,
+				'Offline work is sent for a tenant.',
+				{ field: 'tenantId' }
+			);
+		}
+		if (!organizationId) {
+			throw new ApiException(
+				HttpStatus.BAD_REQUEST,
+				ApiErrorCode.VALIDATION_REQUIRED_FIELD,
+				'Select an organization before sending offline work.',
+				{ field: 'organizationId' }
+			);
+		}
+		return { tenantId, organizationId, userId };
+	}
+
+	private async syncOperation(
+		operation: IOfflineOperationInput,
+		deviceId: string,
+		scope: IOfflineSyncScope,
+		heldOwners: Map<string, number>
+	): Promise<IOfflineOperationResult> {
+		const kind = this.kinds.find(operation.kind);
+		if (!kind) {
+			return refusalOf(
+				operation,
+				ApiErrorCode.OFFLINE_KIND_UNKNOWN,
+				`No feature of this installation applies "${operation.kind}" operations.`
+			);
+		}
+		const owner = ownerKey(kind, operation);
+		if (heldOwners.has(owner)) {
+			return retryOf(operation, heldOwners.get(owner));
+		}
+		const answer = await this.syncOperationSafely(kind, operation, deviceId, scope);
+		if (answer.outcome === OfflineOperationOutcome.RETRY) {
+			heldOwners.set(owner, answer.retryAfterMs);
+		}
+		return answer;
+	}
+
+	/** An unexpected failure answers this operation with a retry and lets the rest of the batch go on. */
+	private async syncOperationSafely(
+		kind: IOfflineOperationKind,
+		operation: IOfflineOperationInput,
+		deviceId: string,
+		scope: IOfflineSyncScope
+	): Promise<IOfflineOperationResult> {
+		try {
+			return await this.claimAndApply(kind, operation, deviceId, scope);
+		} catch (error) {
+			this.logger.warn(
+				`Offline operation ${operation.clientOperationId} (${operation.kind}) is left to be sent again: ${errorMessageOf(error)}`
+			);
+			return retryOf(operation, IdempotencyService.DEFAULT_STALE_LOCK_MS);
+		}
+	}
+
+	private async claimAndApply(
+		kind: IOfflineOperationKind,
+		operation: IOfflineOperationInput,
+		deviceId: string,
+		scope: IOfflineSyncScope
+	): Promise<IOfflineOperationResult> {
+		const claim = await this.idempotencyService.claim(
+			{
+				scope: `${OPERATION_SCOPE_PREFIX}${kind.kind}`,
+				key: operation.clientOperationId,
+				requestHash: operationHash(operation),
+				resourceType: RESOURCE_TYPE
+			},
+			{ retentionMs: REPLAY_RETENTION_MS }
+		);
+		switch (claim.outcome) {
+			case IdempotencyOutcome.CLAIMED:
+				return this.applyClaimed(kind, operation, deviceId, scope, claim.record);
+			case IdempotencyOutcome.REPLAYED:
+				return this.answerReplay(operation, claim);
+			case IdempotencyOutcome.REUSED_KEY:
+				return reusedIdOf(operation);
+			default:
+				return retryOf(operation, claim.retryAfterMs ?? 0);
+		}
+	}
+
+	private async answerReplay(
+		operation: IOfflineOperationInput,
+		claim: IIdempotencyClaim
+	): Promise<IOfflineOperationResult> {
+		const body = claim.response?.body;
+		if (isSettledAnswer(body)) {
+			return duplicateOf(body);
+		}
+		const stored = await this.operationService.findByClientOperationId(operation.clientOperationId);
+		if (isSettledAnswer(stored?.result)) {
+			return duplicateOf(stored.result);
+		}
+		return retryOf(operation, IdempotencyService.DEFAULT_STALE_LOCK_MS);
+	}
+
+	private async applyClaimed(
+		kind: IOfflineOperationKind,
+		operation: IOfflineOperationInput,
+		deviceId: string,
+		scope: IOfflineSyncScope,
+		key: IIdempotencyKey
+	): Promise<IOfflineOperationResult> {
+		const stored = await this.operationService.findByClientOperationId(operation.clientOperationId);
+		if (stored) {
+			return this.answerStored(kind, operation, scope, stored, key);
+		}
+		let received: OfflineOperation;
+		try {
+			received = await this.operationService.create({
+				clientOperationId: operation.clientOperationId,
+				kind: kind.kind,
+				ownerType: kind.ownerType,
+				ownerId: operation.ownerId,
+				deviceId,
+				sequence: operation.sequence,
+				payload: operation.payload ?? {},
+				capturedAt: new Date(operation.capturedAt),
+				receivedAt: new Date(),
+				idempotencyKeyId: key.id,
+				organizationId: scope.organizationId
+			});
+		} catch (error) {
+			return this.answerAfterLostInsert(kind, operation, scope, key, error);
+		}
+		return this.decideAndSettle(kind, received, scope, key);
+	}
+
+	/** The insert lost a race to another operation under the same id, or failed: the stored row decides. */
+	private async answerAfterLostInsert(
+		kind: IOfflineOperationKind,
+		operation: IOfflineOperationInput,
+		scope: IOfflineSyncScope,
+		key: IIdempotencyKey,
+		error: unknown
+	): Promise<IOfflineOperationResult> {
+		const raced = await this.operationService.findByClientOperationId(operation.clientOperationId);
+		if (!raced) {
+			throw error;
+		}
+		return this.answerStored(kind, operation, scope, raced, key);
+	}
+
+	private async answerStored(
+		kind: IOfflineOperationKind,
+		operation: IOfflineOperationInput,
+		scope: IOfflineSyncScope,
+		stored: OfflineOperation,
+		key: IIdempotencyKey
+	): Promise<IOfflineOperationResult> {
+		if (operationHash(stored) !== operationHash(operation)) {
+			// The answer is not stored on any operation, so no retry key may keep it either.
+			await this.discardKeyQuietly(key);
+			return reusedIdOf(operation);
+		}
+		if (isSettledAnswer(stored.result)) {
+			await this.completeKeyQuietly(key, answerCompletion(stored.result));
+			return duplicateOf(stored.result);
+		}
+		return this.decideAndSettle(kind, stored, scope, key);
+	}
+
+	private async decideAndSettle(
+		kind: IOfflineOperationKind,
+		operation: OfflineOperation,
+		scope: IOfflineSyncScope,
+		key: IIdempotencyKey
+	): Promise<IOfflineOperationResult> {
+		const decision = await this.decide(kind, operation, scope);
+		const answer = await this.answerFor(operation, decision);
+		await this.operationService.update(operation.id, {
+			outcome: answer.outcome,
+			result: answer,
+			error: answer.error?.message,
+			idempotencyKeyId: key.id
+		});
+		await this.completeKeyQuietly(key, answerCompletion(answer));
+		return answer;
+	}
+
+	private async decide(
+		kind: IOfflineOperationKind,
+		operation: OfflineOperation,
+		scope: IOfflineSyncScope
+	): Promise<IOfflineOperationDecision> {
+		if (!holdsEvery(kind.permissions)) {
+			return {
+				outcome: OfflineOperationOutcome.REFUSED,
+				code: ApiErrorCode.PERMISSION_DENIED,
+				message: 'You do not have the permission this operation needs.'
+			};
+		}
+		try {
+			const decision = await kind.apply(this.contextOf(operation, scope));
+			return storableDecision(decision);
+		} catch (error) {
+			const refusal = refusalOfClientError(error);
+			if (refusal) {
+				return refusal;
+			}
+			throw error;
+		}
+	}
+
+	private contextOf(operation: OfflineOperation, scope: IOfflineSyncScope): IOfflineOperationContext {
+		return {
+			operationId: operation.id,
+			clientOperationId: operation.clientOperationId,
+			kind: operation.kind,
+			ownerType: operation.ownerType,
+			ownerId: operation.ownerId,
+			deviceId: operation.deviceId,
+			sequence: operation.sequence,
+			capturedAt: new Date(operation.capturedAt),
+			payload: operation.payload,
+			tenantId: scope.tenantId,
+			organizationId: scope.organizationId,
+			userId: scope.userId
+		};
+	}
+
+	private async answerFor(
+		operation: OfflineOperation,
+		decision: IOfflineOperationDecision
+	): Promise<IOfflineOperationResult> {
+		const stored = { operationId: operation.id };
+		switch (decision.outcome) {
+			case OfflineOperationOutcome.APPLIED:
+				return answerTo(operation, OfflineOperationOutcome.APPLIED, { ...stored, result: decision.result });
+			case OfflineOperationOutcome.EXCEPTION: {
+				const exception = await this.raiseException(
+					operation,
+					decision.reason,
+					decision.choices,
+					decision.detail
+				);
+				return answerTo(operation, OfflineOperationOutcome.EXCEPTION, { ...stored, exceptionId: exception.id });
+			}
+			default:
+				return answerTo(operation, OfflineOperationOutcome.REFUSED, {
+					...stored,
+					error: { code: decision.code, message: decision.message }
+				});
+		}
+	}
+
+	/** An operation applied again after an interruption finds the exception it already raised. */
+	private async raiseException(
+		operation: OfflineOperation,
+		reason: string,
+		choices: string[],
+		detail: IOfflineException['detail']
+	): Promise<OfflineException> {
+		const raised = await this.exceptionService.findByOperationId(operation.id);
+		if (raised) {
+			return raised;
+		}
+		return this.exceptionService.create({
+			operationId: operation.id,
+			kind: operation.kind,
+			ownerType: operation.ownerType,
+			ownerId: operation.ownerId,
+			reason,
+			detail,
+			choices,
+			status: OfflineExceptionStatus.OPEN,
+			organizationId: operation.organizationId
+		});
+	}
+
+	/** The log is the durable answer, so a key that cannot be settled is only worth a warning. */
+	private async completeKeyQuietly(key: IIdempotencyKey, completion: IIdempotencyCompletion): Promise<void> {
+		try {
+			await this.idempotencyService.complete(key.id, { responseStatus: HttpStatus.OK, ...completion });
+		} catch (error) {
+			this.logger.warn(`An offline sync retry key could not be settled: ${errorMessageOf(error)}`);
+		}
+	}
+
+	/** Settles a key as failed and releases it, so the next attempt under it is a first attempt. */
+	private async discardKeyQuietly(key: IIdempotencyKey): Promise<void> {
+		try {
+			await this.idempotencyService.fail(key.id);
+			await this.idempotencyService.release(key.id);
+		} catch (error) {
+			this.logger.warn(`An offline sync retry key could not be released: ${errorMessageOf(error)}`);
+		}
+	}
+
+	private resolvableKinds(): string[] {
+		const kinds = this.kinds.all().filter((kind) => holdsEvery(kind.resolvePermissions));
+		return kinds.map((kind) => kind.kind);
+	}
+
+	private exceptionCriteria(filter: IOfflineExceptionFindInput, kinds: string[]): FindOptionsWhere<OfflineException> {
+		const criteria: FindOptionsWhere<OfflineException> = { kind: In(kinds) };
+		const organizationId = RequestContext.currentOrganizationId();
+		if (organizationId) {
+			criteria.organizationId = organizationId;
+		}
+		if (filter.ownerType) {
+			criteria.ownerType = filter.ownerType;
+		}
+		if (filter.ownerId) {
+			criteria.ownerId = filter.ownerId;
+		}
+		if (filter.status) {
+			criteria.status = filter.status;
+		}
+		return criteria;
+	}
+
+	private exceptionScope(id: ID): FindOptionsWhere<OfflineException> {
+		const criteria: FindOptionsWhere<OfflineException> = { id };
+		const organizationId = RequestContext.currentOrganizationId();
+		if (organizationId) {
+			criteria.organizationId = organizationId;
+		}
+		return criteria;
+	}
+
+	private resolvingKindOf(exception: OfflineException): IOfflineOperationKind {
+		const kind = this.kinds.find(exception.kind);
+		if (!kind) {
+			throw new ApiException(
+				HttpStatus.CONFLICT,
+				ApiErrorCode.OFFLINE_KIND_UNKNOWN,
+				`No feature of this installation resolves "${exception.kind}" exceptions.`
+			);
+		}
+		if (!holdsEvery(kind.resolvePermissions)) {
+			throw new ApiException(
+				HttpStatus.FORBIDDEN,
+				ApiErrorCode.PERMISSION_DENIED,
+				'You do not have the permission that resolves this exception.'
+			);
+		}
+		return kind;
+	}
+
+	private alreadyResolved(exception: OfflineException, resolution: string): OfflineException {
+		if (exception.resolution === resolution) {
+			return exception;
+		}
+		throw new ApiException(
+			HttpStatus.CONFLICT,
+			ApiErrorCode.OFFLINE_EXCEPTION_RESOLVED,
+			`This exception was already resolved with ${exception.resolution}.`,
+			{ resolution: exception.resolution }
+		);
+	}
+
+	private async resolveClaimed(
+		kind: IOfflineOperationKind,
+		exceptionId: ID,
+		resolution: string,
+		key: IIdempotencyKey
+	): Promise<OfflineException> {
+		try {
+			const resolved = await this.recordResolution(kind, exceptionId, resolution);
+			await this.completeKeyQuietly(key, { responseBody: { exceptionId, resolution } });
+			return resolved;
+		} catch (error) {
+			// A failed choice leaves no key behind, so the same or another choice can be picked again.
+			await this.discardKeyQuietly(key);
+			throw error;
+		}
+	}
+
+	/** Carries out the choice and records it; an exception resolved meanwhile is answered as it stands. */
+	private async recordResolution(
+		kind: IOfflineOperationKind,
+		exceptionId: ID,
+		resolution: string
+	): Promise<OfflineException> {
+		const exception = await this.exceptionService.findOneByIdString(exceptionId);
+		if (exception.status === OfflineExceptionStatus.RESOLVED) {
+			return this.alreadyResolved(exception, resolution);
+		}
+		const userId = RequestContext.currentUserId();
+		if (kind.resolve) {
+			await kind.resolve({ exception, resolution, userId });
+		}
+		await this.exceptionService.update(exceptionId, {
+			status: OfflineExceptionStatus.RESOLVED,
+			resolution,
+			resolvedByUserId: userId,
+			resolvedAt: new Date()
+		});
+		return this.exceptionService.findOneByIdString(exceptionId);
+	}
+}

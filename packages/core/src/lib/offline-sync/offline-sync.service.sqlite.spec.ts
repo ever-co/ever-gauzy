@@ -1,0 +1,642 @@
+// The dialect helpers read DB_TYPE once, when @gauzy/config loads: the entities map for the embedded database.
+jest.mock('@gauzy/config', () => {
+	process.env.DB_TYPE = 'better-sqlite3';
+	return jest.requireActual('@gauzy/config');
+});
+
+import '../core/entities/internal';
+
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { BadRequestException, Logger } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import { DataSource, EntityTarget, ObjectLiteral } from 'typeorm';
+import {
+	ID,
+	IOfflineOperationInput,
+	IOfflineOperationKind,
+	IOfflineSyncBatchResult,
+	OfflineExceptionStatus,
+	OfflineOperationOutcome
+} from '@gauzy/contracts';
+import { TYPEORM_INVALID_WHERE_VALUES_BEHAVIOR } from '@gauzy/config';
+import { RequestContext } from '../core/context';
+import { CrudService } from '../core/crud/crud.service';
+import { ApiErrorCode } from '../core/errors/api-error-codes';
+import { MultiORMEnum } from '../core/utils';
+import { createPlatformDataSource } from '../database/embedded-transaction-queue';
+import { Organization, Tenant } from '../core/entities/internal';
+import { CreateIdempotencyKeyTable1791000000010 } from '../database/migrations/1791000000010-CreateIdempotencyKeyTable';
+import { ScopeIdempotencyKeyByTenant1791000000557 } from '../database/migrations/1791000000557-ScopeIdempotencyKeyByTenant';
+import { AddOfflineSyncTables1791000085920 } from '../database/migrations/1791000085920-AddOfflineSyncTables';
+import { IdempotencyKey } from '../idempotency/idempotency-key.entity';
+import { IdempotencyService } from '../idempotency/idempotency.service';
+import { TypeOrmIdempotencyKeyRepository } from '../idempotency/repository/type-orm-idempotency-key.repository';
+import { OfflineException } from './offline-exception.entity';
+import { OfflineExceptionService } from './offline-exception.service';
+import { OfflineOperation } from './offline-operation.entity';
+import { OfflineOperationService } from './offline-operation.service';
+import { OfflineOperationKindRegistry } from './offline-operation-kinds.registry';
+import { OfflineSyncService } from './offline-sync.service';
+import { TypeOrmOfflineExceptionRepository } from './repository/type-orm-offline-exception.repository';
+import { TypeOrmOfflineOperationRepository } from './repository/type-orm-offline-operation.repository';
+
+/**
+ * The offline sync on a real SQLite database, built by the migrations of the retry keys and of the offline tables,
+ * with fake kinds standing in for the features: a pick that takes stock from a bin, a count that needs its own
+ * permission, and a kind that fails once.
+ */
+
+/** Booting the whole entity graph on SQLite takes a while. */
+const TIMEOUT = 600_000;
+
+const TENANT = '9b000000-0000-4000-8000-00000000000a';
+const ORGANIZATION = '9b000000-0000-4000-8000-0000000000a1';
+const MARIE = '9b000000-0000-4000-8000-0000000000b1';
+const SAM = '9b000000-0000-4000-8000-0000000000b2';
+const TASK = '9b000000-0000-4000-8000-0000000000c1';
+const OTHER_TASK = '9b000000-0000-4000-8000-0000000000c2';
+
+const PICK = 'FLOOR_PICK';
+const COUNT = 'FLOOR_COUNT';
+const SUPERVISE = 'FLOOR_SUPERVISE';
+
+interface IPickPayload {
+	binId: string;
+	quantity: number;
+}
+
+function typeNameOf(type: unknown): string {
+	if (typeof type === 'function') {
+		return type.name.toLowerCase();
+	}
+	return String(type).toLowerCase();
+}
+
+/** A value for a NOT NULL column without a default that a row leaves out. */
+function placeholder(type: unknown): unknown {
+	const name = typeNameOf(type);
+	if (/int|number|numeric|decimal|real|float|double/.test(name)) {
+		return 0;
+	}
+	if (/bool/.test(name)) {
+		return false;
+	}
+	if (/date|time/.test(name)) {
+		return new Date('2026-01-01T00:00:00Z');
+	}
+	return 'x';
+}
+
+describe('OfflineSyncService on SQLite', () => {
+	const cls = new ClsService(new AsyncLocalStorage());
+	const originalClsService = RequestContext['clsService'];
+	const inRequest = (work: () => Promise<void>) => () => cls.run(work);
+
+	let dataSource: DataSource;
+	let service: OfflineSyncService;
+	let stock: Map<string, number>;
+	let picked: ID[];
+	let counted: ID[];
+	let flakyAttempts: ID[];
+	let resolutions: string[];
+	let failNextResolution: boolean;
+	let sequence = 0;
+
+	const pick: IOfflineOperationKind<IPickPayload> = {
+		kind: 'floor.pick',
+		ownerType: 'floor_task',
+		permissions: [PICK],
+		resolvePermissions: [SUPERVISE],
+		apply: async ({ operationId, payload }) => {
+			const left = stock.get(payload.binId) ?? 0;
+			if (left < payload.quantity) {
+				return {
+					outcome: OfflineOperationOutcome.EXCEPTION,
+					reason: 'BIN_EMPTY',
+					detail: { binId: payload.binId, left },
+					choices: ['PICK_ELSEWHERE', 'SHORT_PICK']
+				};
+			}
+			stock.set(payload.binId, left - payload.quantity);
+			picked.push(operationId);
+			return {
+				outcome: OfflineOperationOutcome.APPLIED,
+				result: { binId: payload.binId, left: left - payload.quantity }
+			};
+		},
+		resolve: async ({ exception, resolution }) => {
+			if (failNextResolution) {
+				failNextResolution = false;
+				throw new Error('the bin service is down');
+			}
+			resolutions.push(`${exception.id}:${resolution}`);
+		}
+	};
+
+	const count: IOfflineOperationKind<IPickPayload> = {
+		kind: 'floor.count',
+		ownerType: 'floor_task',
+		permissions: [COUNT],
+		resolvePermissions: [SUPERVISE],
+		apply: async ({ operationId, payload }) => {
+			if (payload.quantity < 0) {
+				throw new BadRequestException('A count cannot be negative.');
+			}
+			counted.push(operationId);
+			return { outcome: OfflineOperationOutcome.APPLIED };
+		}
+	};
+
+	const flaky: IOfflineOperationKind = {
+		kind: 'floor.flaky',
+		ownerType: 'floor_task',
+		permissions: [PICK],
+		resolvePermissions: [SUPERVISE],
+		apply: async ({ operationId }) => {
+			flakyAttempts.push(operationId);
+			if (flakyAttempts.length === 1) {
+				throw new Error('the database went away');
+			}
+			return { outcome: OfflineOperationOutcome.APPLIED };
+		}
+	};
+
+	/** Acts as one user of the organization, holding the permissions given. */
+	function actAs(userId: ID, permissions: string[], organizationId: ID | null = ORGANIZATION): void {
+		jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(TENANT);
+		jest.spyOn(RequestContext, 'currentOrganizationId').mockReturnValue(organizationId);
+		jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(userId);
+		jest.spyOn(RequestContext, 'currentUser').mockReturnValue({
+			id: userId,
+			tenantId: TENANT,
+			employeeId: null
+		} as never);
+		jest.spyOn(RequestContext, 'currentPermissions').mockReturnValue(permissions as never);
+		jest.spyOn(RequestContext, 'hasPermission').mockImplementation((permission) =>
+			permissions.includes(permission)
+		);
+		jest.spyOn(RequestContext, 'hasRoles').mockReturnValue(false);
+		jest.spyOn(RequestContext, 'currentEmployeeId').mockReturnValue(null);
+	}
+
+	/** An operation as the device queued it, with a fresh client operation id unless one is given. */
+	function operation(
+		kind: string,
+		payload: IPickPayload,
+		overrides: Partial<IOfflineOperationInput> = {}
+	): IOfflineOperationInput {
+		sequence += 1;
+		return {
+			clientOperationId: `scan-${String(sequence).padStart(6, '0')}`,
+			kind,
+			ownerId: TASK,
+			sequence,
+			payload: { ...payload },
+			capturedAt: '2026-11-20T08:00:00.000Z',
+			...overrides
+		};
+	}
+
+	const sync = (operations: IOfflineOperationInput[]) => service.syncBatch({ deviceId: 'scanner-7', operations });
+
+	const outcomes = (batch: IOfflineSyncBatchResult) => batch.results.map((result) => result.outcome);
+
+	const storedOperations = (): Promise<Array<{ clientOperationId: string; outcome: string }>> =>
+		dataSource.query(`SELECT "clientOperationId", "outcome" FROM "offline_operation" ORDER BY "sequence"`);
+
+	/** Inserts a row with the columns given and a placeholder in every other NOT NULL column without a default. */
+	async function insertRow(entity: EntityTarget<ObjectLiteral>, row: Record<string, unknown>): Promise<void> {
+		const metadata = dataSource.getMetadata(entity);
+		const values: Record<string, unknown> = { ...row };
+		for (const column of metadata.columns) {
+			const needsNoValue =
+				column.isNullable ||
+				column.default !== undefined ||
+				column.isGenerated ||
+				column.isCreateDate ||
+				column.isUpdateDate ||
+				column.isVirtual ||
+				!!column.relationMetadata;
+			if (column.propertyName in values || needsNoValue) {
+				continue;
+			}
+			values[column.propertyName] = placeholder(column.type);
+		}
+		await dataSource.createQueryBuilder().insert().into(entity).values(values).execute();
+	}
+
+	beforeAll(async () => {
+		RequestContext.setClsService(cls);
+		jest.spyOn(console, 'log').mockImplementation(() => undefined);
+		const { coreEntities } = require('../core/entities');
+		dataSource = await createPlatformDataSource({
+			type: 'better-sqlite3',
+			database: ':memory:',
+			entities: coreEntities,
+			synchronize: true,
+			logging: false,
+			invalidWhereValuesBehavior: TYPEORM_INVALID_WHERE_VALUES_BEHAVIOR
+		});
+		await dataSource.initialize();
+		await insertRow(Tenant, { id: TENANT, name: 'Acme' });
+		await insertRow(Organization, { id: ORGANIZATION, tenantId: TENANT, name: 'Acme Warehouse' });
+
+		// The tables under test are the ones the migrations create, not the ones the entities would.
+		const runner = dataSource.createQueryRunner();
+		for (const table of ['offline_exception', 'offline_operation', 'idempotency_key']) {
+			await runner.query(`DROP TABLE "${table}"`);
+		}
+		await new CreateIdempotencyKeyTable1791000000010().up(runner);
+		await new ScopeIdempotencyKeyByTenant1791000000557().up(runner);
+		await new AddOfflineSyncTables1791000085920().up(runner);
+		await runner.release();
+	}, TIMEOUT);
+
+	afterAll(async () => {
+		RequestContext.setClsService(originalClsService);
+		jest.restoreAllMocks();
+		await dataSource?.destroy();
+	});
+
+	beforeEach(async () => {
+		jest.spyOn(CrudService.prototype, 'ormType', 'get').mockReturnValue(MultiORMEnum.TypeORM);
+		jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		await dataSource.query(`DELETE FROM "offline_exception"`);
+		await dataSource.query(`DELETE FROM "offline_operation"`);
+		await dataSource.query(`DELETE FROM "idempotency_key"`);
+		stock = new Map([
+			['BIN-A1', 10],
+			['BIN-B2', 0]
+		]);
+		picked = [];
+		counted = [];
+		flakyAttempts = [];
+		resolutions = [];
+		failNextResolution = false;
+
+		const kinds = new OfflineOperationKindRegistry();
+		kinds.register(pick);
+		kinds.register(count);
+		kinds.register(flaky);
+		service = new OfflineSyncService(
+			kinds,
+			new OfflineOperationService(
+				new TypeOrmOfflineOperationRepository(dataSource.getRepository(OfflineOperation)),
+				{} as never
+			),
+			new OfflineExceptionService(
+				new TypeOrmOfflineExceptionRepository(dataSource.getRepository(OfflineException)),
+				{} as never
+			),
+			new IdempotencyService(
+				new TypeOrmIdempotencyKeyRepository(dataSource.getRepository(IdempotencyKey)),
+				{} as never
+			)
+		);
+		actAs(MARIE, [PICK]);
+	});
+
+	afterEach(() => {
+		jest.restoreAllMocks();
+		RequestContext.setClsService(cls);
+	});
+
+	it(
+		'applies each operation once, in the order the device queued it',
+		inRequest(async () => {
+			const first = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			const second = operation('floor.pick', { binId: 'BIN-A1', quantity: 2 });
+			const third = operation('floor.pick', { binId: 'BIN-A1', quantity: 3 });
+
+			const batch = await sync([third, first, second]);
+
+			expect(batch.results.map((result) => result.clientOperationId)).toEqual([
+				first.clientOperationId,
+				second.clientOperationId,
+				third.clientOperationId
+			]);
+			expect(outcomes(batch)).toEqual(['APPLIED', 'APPLIED', 'APPLIED']);
+			expect(batch.results.map((result) => result.result)).toEqual([
+				{ binId: 'BIN-A1', left: 9 },
+				{ binId: 'BIN-A1', left: 7 },
+				{ binId: 'BIN-A1', left: 4 }
+			]);
+			expect(picked).toEqual(batch.results.map((result) => result.operationId));
+			expect(stock.get('BIN-A1')).toBe(4);
+			expect((await storedOperations()).map((row) => row.outcome)).toEqual(['APPLIED', 'APPLIED', 'APPLIED']);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'answers a replayed batch with the first answers and applies nothing twice',
+		inRequest(async () => {
+			const operations = [
+				operation('floor.pick', { binId: 'BIN-A1', quantity: 1 }),
+				operation('floor.pick', { binId: 'BIN-A1', quantity: 2 })
+			];
+			const first = await sync(operations);
+
+			const replay = await sync(operations);
+
+			expect(outcomes(replay)).toEqual(['DUPLICATE', 'DUPLICATE']);
+			expect(replay.results.map((result) => result.originalOutcome)).toEqual(['APPLIED', 'APPLIED']);
+			expect(replay.results.map((result) => result.operationId)).toEqual(
+				first.results.map((result) => result.operationId)
+			);
+			expect(replay.results.map((result) => result.result)).toEqual(first.results.map((result) => result.result));
+			expect(picked).toHaveLength(2);
+			expect(stock.get('BIN-A1')).toBe(7);
+			expect(await storedOperations()).toHaveLength(2);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'still applies nothing twice once the retry keys of the first upload are gone',
+		inRequest(async () => {
+			const operations = [operation('floor.pick', { binId: 'BIN-A1', quantity: 4 })];
+			await sync(operations);
+			await dataSource.query(`DELETE FROM "idempotency_key"`);
+
+			const replay = await sync(operations);
+
+			expect(outcomes(replay)).toEqual(['DUPLICATE']);
+			expect(replay.results[0].originalOutcome).toBe(OfflineOperationOutcome.APPLIED);
+			expect(picked).toHaveLength(1);
+			expect(stock.get('BIN-A1')).toBe(6);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'keeps a pick from an emptied bin as an exception with its choices, and applies the rest of the batch',
+		inRequest(async () => {
+			const operations = [
+				operation('floor.pick', { binId: 'BIN-B2', quantity: 1 }),
+				operation('floor.pick', { binId: 'BIN-A1', quantity: 1 })
+			];
+
+			const batch = await sync(operations);
+
+			expect(outcomes(batch)).toEqual(['EXCEPTION', 'APPLIED']);
+			const exceptions = await dataSource.query(
+				`SELECT "id", "operationId", "kind", "ownerType", "ownerId", "reason", "choices", "status" FROM "offline_exception"`
+			);
+			expect(exceptions).toEqual([
+				{
+					id: batch.results[0].exceptionId,
+					operationId: batch.results[0].operationId,
+					kind: 'floor.pick',
+					ownerType: 'floor_task',
+					ownerId: TASK,
+					reason: 'BIN_EMPTY',
+					choices: JSON.stringify(['PICK_ELSEWHERE', 'SHORT_PICK']),
+					status: 'OPEN'
+				}
+			]);
+			expect(stock.get('BIN-A1')).toBe(9);
+
+			const replay = await sync(operations);
+
+			expect(outcomes(replay)).toEqual(['DUPLICATE', 'DUPLICATE']);
+			expect(replay.results[0].originalOutcome).toBe(OfflineOperationOutcome.EXCEPTION);
+			expect(replay.results[0].exceptionId).toBe(batch.results[0].exceptionId);
+			expect(await dataSource.query(`SELECT "id" FROM "offline_exception"`)).toHaveLength(1);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'refuses an operation whose permission the caller lacks, keeps the refusal, and applies the others',
+		inRequest(async () => {
+			const recount = operation('floor.count', { binId: 'BIN-A1', quantity: 10 });
+			const take = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+
+			const batch = await sync([recount, take]);
+
+			expect(outcomes(batch)).toEqual(['REFUSED', 'APPLIED']);
+			expect(batch.results[0].error?.code).toBe(ApiErrorCode.PERMISSION_DENIED);
+			expect(counted).toEqual([]);
+			expect((await storedOperations()).map((row) => row.outcome)).toEqual(['REFUSED', 'APPLIED']);
+			expect(
+				await dataSource.query(`SELECT "error" FROM "offline_operation" WHERE "outcome" = 'REFUSED'`)
+			).toEqual([{ error: 'You do not have the permission this operation needs.' }]);
+
+			actAs(MARIE, [PICK, COUNT]);
+			const replay = await sync([recount]);
+
+			expect(outcomes(replay)).toEqual(['DUPLICATE']);
+			expect(replay.results[0].originalOutcome).toBe(OfflineOperationOutcome.REFUSED);
+			expect(counted).toEqual([]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'refuses a client operation id sent again with other content, under the same kind or another',
+		inRequest(async () => {
+			actAs(MARIE, [PICK, COUNT]);
+			const original = operation('floor.pick', { binId: 'BIN-A1', quantity: 2 });
+			await sync([original]);
+
+			const changed = await sync([{ ...original, payload: { binId: 'BIN-A1', quantity: 5 } }]);
+			const otherKind = await sync([{ ...original, kind: 'floor.count' }]);
+
+			for (const batch of [changed, otherKind]) {
+				expect(outcomes(batch)).toEqual(['REFUSED']);
+				expect(batch.results[0].error?.code).toBe(ApiErrorCode.OFFLINE_OPERATION_ID_REUSED);
+			}
+			expect(stock.get('BIN-A1')).toBe(8);
+			expect(counted).toEqual([]);
+			expect(await storedOperations()).toEqual([
+				{ clientOperationId: original.clientOperationId, outcome: 'APPLIED' }
+			]);
+			expect(await dataSource.query(`SELECT "scope" FROM "idempotency_key"`)).toEqual([
+				{ scope: 'offline:floor.pick' }
+			]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'refuses a kind no feature registered, and stores nothing for it',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.relocate', { binId: 'BIN-A1', quantity: 1 })]);
+
+			expect(outcomes(batch)).toEqual(['REFUSED']);
+			expect(batch.results[0].error?.code).toBe(ApiErrorCode.OFFLINE_KIND_UNKNOWN);
+			expect(await storedOperations()).toEqual([]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'refuses for good what a kind refuses with a client error',
+		inRequest(async () => {
+			actAs(MARIE, [PICK, COUNT]);
+			const batch = await sync([operation('floor.count', { binId: 'BIN-A1', quantity: -1 })]);
+
+			expect(outcomes(batch)).toEqual(['REFUSED']);
+			expect(batch.results[0].error).toEqual({
+				code: ApiErrorCode.VALIDATION_FAILED,
+				message: 'A count cannot be negative.'
+			});
+			expect((await storedOperations()).map((row) => row.outcome)).toEqual(['REFUSED']);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'holds the later operations of an owner behind one that failed, and applies it once on a later upload',
+		inRequest(async () => {
+			const failing = operation('floor.flaky', { binId: 'BIN-A1', quantity: 0 });
+			const behind = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			const elsewhere = operation('floor.pick', { binId: 'BIN-A1', quantity: 2 }, { ownerId: OTHER_TASK });
+			const operations = [failing, behind, elsewhere];
+
+			const first = await sync(operations);
+
+			expect(outcomes(first)).toEqual(['RETRY', 'RETRY', 'APPLIED']);
+			expect(picked).toHaveLength(1);
+			expect((await storedOperations()).map((row) => row.outcome)).toEqual([null, 'APPLIED']);
+
+			const tooSoon = await sync(operations);
+
+			expect(outcomes(tooSoon)).toEqual(['RETRY', 'RETRY', 'DUPLICATE']);
+			expect(tooSoon.results[0].retryAfterMs).toBeGreaterThan(0);
+			expect(flakyAttempts).toHaveLength(1);
+
+			// The lease of the interrupted upload has gone stale.
+			await dataSource.query(
+				`UPDATE "idempotency_key" SET "lockedAt" = '2000-01-01 00:00:00' WHERE "status" = 'IN_PROGRESS'`
+			);
+			const later = await sync(operations);
+
+			expect(outcomes(later)).toEqual(['APPLIED', 'APPLIED', 'DUPLICATE']);
+			expect(flakyAttempts).toHaveLength(2);
+			expect(flakyAttempts[1]).toBe(flakyAttempts[0]);
+			expect(picked).toHaveLength(2);
+			expect(stock.get('BIN-A1')).toBe(7);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'applies a batch sent twice at the same time once',
+		inRequest(async () => {
+			const operations = [
+				operation('floor.pick', { binId: 'BIN-A1', quantity: 1 }),
+				operation('floor.pick', { binId: 'BIN-A1', quantity: 1 }, { ownerId: OTHER_TASK })
+			];
+
+			const [one, two] = await Promise.all([sync(operations), sync(operations)]);
+
+			expect(picked).toHaveLength(2);
+			expect(stock.get('BIN-A1')).toBe(8);
+			for (const index of [0, 1]) {
+				const pair = [one.results[index].outcome, two.results[index].outcome];
+				expect(pair.filter((outcome) => outcome === OfflineOperationOutcome.APPLIED)).toHaveLength(1);
+			}
+			expect(await storedOperations()).toHaveLength(2);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'refuses a batch sent without an organization',
+		inRequest(async () => {
+			actAs(MARIE, [PICK], null);
+
+			await expect(sync([operation('floor.pick', { binId: 'BIN-A1', quantity: 1 })])).rejects.toThrow(
+				'Select an organization'
+			);
+			expect(picked).toEqual([]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'lists the exceptions only to someone who may resolve their kind',
+		inRequest(async () => {
+			const batch = await sync([
+				operation('floor.pick', { binId: 'BIN-B2', quantity: 1 }),
+				operation('floor.pick', { binId: 'BIN-B2', quantity: 1 }, { ownerId: OTHER_TASK })
+			]);
+
+			expect((await service.findExceptions()).items).toEqual([]);
+
+			actAs(SAM, [SUPERVISE]);
+			const all = await service.findExceptions();
+			const ofTask = await service.findExceptions({ ownerId: TASK, status: OfflineExceptionStatus.OPEN });
+
+			expect(all.total).toBe(2);
+			expect(ofTask.items.map((exception) => exception.id)).toEqual([batch.results[0].exceptionId]);
+			expect(ofTask.items[0].choices).toEqual(['PICK_ELSEWHERE', 'SHORT_PICK']);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'resolves an exception once, with one of its choices, by someone who may',
+		inRequest(async () => {
+			const batch = await sync([
+				operation('floor.pick', { binId: 'BIN-B2', quantity: 1 }),
+				operation('floor.pick', { binId: 'BIN-B2', quantity: 1 }, { ownerId: OTHER_TASK })
+			]);
+			const [emptied, other] = batch.results.map((result) => result.exceptionId);
+
+			await expect(service.resolveException(emptied, { resolution: 'SHORT_PICK' })).rejects.toThrow(
+				'permission that resolves'
+			);
+
+			actAs(SAM, [SUPERVISE]);
+			const resolved = await service.resolveException(emptied, { resolution: 'SHORT_PICK' });
+
+			expect(resolved).toEqual(
+				expect.objectContaining({
+					id: emptied,
+					status: OfflineExceptionStatus.RESOLVED,
+					resolution: 'SHORT_PICK',
+					resolvedByUserId: SAM
+				})
+			);
+			expect(resolutions).toEqual([`${emptied}:SHORT_PICK`]);
+
+			const again = await service.resolveException(emptied, { resolution: 'SHORT_PICK' });
+			expect(again.status).toBe(OfflineExceptionStatus.RESOLVED);
+			expect(resolutions).toHaveLength(1);
+
+			await expect(service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' })).rejects.toThrow(
+				'already resolved with SHORT_PICK'
+			);
+			await expect(service.resolveException(other, { resolution: 'RECOUNT' })).rejects.toThrow(
+				'Pick one of the choices left'
+			);
+			expect(resolutions).toHaveLength(1);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'leaves an exception open when its choice fails, so a choice can be picked again',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			failNextResolution = true;
+
+			await expect(service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' })).rejects.toThrow(
+				'the bin service is down'
+			);
+			const open = await service.findExceptions({ status: OfflineExceptionStatus.OPEN });
+			expect(open.items.map((exception) => exception.id)).toEqual([emptied]);
+
+			const resolved = await service.resolveException(emptied, { resolution: 'SHORT_PICK' });
+
+			expect(resolved.resolution).toBe('SHORT_PICK');
+			expect(resolutions).toEqual([`${emptied}:SHORT_PICK`]);
+		}),
+		TIMEOUT
+	);
+});
