@@ -325,7 +325,7 @@ describe('the purchasing tools that write', () => {
 
 			expect(warnings).toEqual([
 				`Line ${LINE_A}: 8.000000 arriving against 6.000000 open: the route accepts the excess only within the over-receipt allowance in force for the line.`,
-				`Line ${LINE_B} receives no quantity: the route will refuse this receipt.`,
+				`An entry of line ${LINE_B} receives no quantity: the route will refuse this receipt.`,
 				`Line ${LINE_ELSEWHERE} is not a line of purchase order PO-0042: the route will refuse this receipt.`
 			]);
 			expect(effects.lines.map((line: { openAfter: string }) => line.openAfter)).toEqual([
@@ -335,6 +335,21 @@ describe('the purchasing tools that write', () => {
 			expect(effects.lines.map((line: { overReceipt: string }) => line.overReceipt)).toEqual([
 				'2.000000',
 				'0.000000'
+			]);
+			expect(post).not.toHaveBeenCalled();
+		});
+
+		it('warns of an entry with no quantity beside a positive entry of the same line, as the route refuses it', async () => {
+			const answer = await call('purchasing_record_receipt', {
+				purchaseOrderId: ORDER,
+				lines: [
+					{ purchaseOrderLineId: LINE_A, quantity: '0' },
+					{ purchaseOrderLineId: LINE_A, quantity: '1' }
+				]
+			});
+
+			expect(parsed(answer).warnings).toEqual([
+				`An entry of line ${LINE_A} receives no quantity: the route will refuse this receipt.`
 			]);
 			expect(post).not.toHaveBeenCalled();
 		});

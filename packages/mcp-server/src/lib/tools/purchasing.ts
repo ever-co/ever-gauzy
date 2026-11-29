@@ -117,6 +117,8 @@ interface OrderFlow {
 interface Arriving {
 	good: bigint;
 	damaged: bigint;
+	/** The entries of the line with no quantity at all: the route refuses each one, whatever the others bring. */
+	emptyEntries: number;
 }
 
 /** Makes an API call; a failure is answered with what was being done and the reason the API gave. */
@@ -249,10 +251,16 @@ function sendPurchaseOrder(args: SendPurchaseOrderArgs) {
 function arrivingByLine(lines: readonly ReceiptLineArgs[]): Map<string, Arriving> {
 	const arriving = new Map<string, Arriving>();
 	for (const line of lines) {
-		const known = arriving.get(line.purchaseOrderLineId) ?? { good: 0n, damaged: 0n };
-		const good = known.good + unitsOf(line.quantity);
-		const damaged = known.damaged + unitsOf(line.damagedQuantity);
-		arriving.set(line.purchaseOrderLineId, { good, damaged });
+		const known = arriving.get(line.purchaseOrderLineId) ?? { good: 0n, damaged: 0n, emptyEntries: 0 };
+		const entryGood = unitsOf(line.quantity);
+		const entryDamaged = unitsOf(line.damagedQuantity);
+		let emptyEntries = known.emptyEntries;
+		if (entryGood + entryDamaged <= 0n) {
+			emptyEntries += 1;
+		}
+		const good = known.good + entryGood;
+		const damaged = known.damaged + entryDamaged;
+		arriving.set(line.purchaseOrderLineId, { good, damaged, emptyEntries });
 	}
 	return arriving;
 }
@@ -315,10 +323,10 @@ function receiptLineWarningsOf(id: string, brought: Arriving, orderLine: OrderFl
 	if (!orderLine) {
 		return [`Line ${id} is not a line of purchase order ${order}: the route will refuse this receipt.`];
 	}
-	const total = brought.good + brought.damaged;
-	if (total <= 0n) {
-		return [`Line ${id} receives no quantity: the route will refuse this receipt.`];
+	if (brought.emptyEntries > 0) {
+		return [`An entry of line ${id} receives no quantity: the route will refuse this receipt.`];
 	}
+	const total = brought.good + brought.damaged;
 	const open = unitsOf(orderLine.openQuantity);
 	if (total > open) {
 		return [
