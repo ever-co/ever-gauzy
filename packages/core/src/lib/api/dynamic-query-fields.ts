@@ -42,7 +42,7 @@ export interface DynamicQueryFieldResolver {
 	 * The field of a resource by its key, or `undefined` when the resource has none by that key.
 	 *
 	 * Called while a query is parsed, synchronously. A resolver whose fields differ per tenant reads them from the
-	 * request it serves.
+	 * request it serves. Only a key that passes {@link isDynamicQueryFieldKey} reaches it.
 	 */
 	resolve(resource: string, key: string): DynamicQueryField | undefined;
 	/**
@@ -120,8 +120,15 @@ export function dynamicQueryFieldResolver(prefix: string): DynamicQueryFieldReso
 	return bindings.get(prefix)?.resolver;
 }
 
-/** Whether a key can name a dynamic field. */
-function isDynamicKey(key: string): boolean {
+/**
+ * Whether a key can name a dynamic field: a letter, then letters, digits and underscores, at most 64 characters.
+ *
+ * A path whose key fails this rule is refused as unknown without asking the resolver, so a package checks the keys it
+ * gives its fields with this same rule, when they are defined.
+ *
+ * @param key The key, without its prefix.
+ */
+export function isDynamicQueryFieldKey(key: string): boolean {
 	if (key.length > KEY_MAX_LENGTH) {
 		return false;
 	}
@@ -149,7 +156,7 @@ export function findDynamicQueryField(path: string, schema?: ApiQuerySchema): Re
 	if (!resolver) {
 		return undefined;
 	}
-	if (!isDynamicKey(key)) {
+	if (!isDynamicQueryFieldKey(key)) {
 		return undefined;
 	}
 	const field = resolver.resolve(schema.resource, key);

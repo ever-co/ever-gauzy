@@ -17,6 +17,7 @@ import {
 	DynamicQueryFieldResolver,
 	DynamicQuerySort,
 	findDynamicQueryField,
+	isDynamicQueryFieldKey,
 	registerDynamicQueryFields
 } from './dynamic-query-fields';
 
@@ -180,6 +181,27 @@ describe('registerDynamicQueryFields', () => {
 		releaseFirst();
 
 		expect(findDynamicQueryField('cf.renewal', contacts)?.field).toBe(CONTACT_FIELDS['renewal']);
+	});
+});
+
+describe('isDynamicQueryFieldKey: the keys a package may give its fields', () => {
+	it.each([['renewal'], ['renewal_date'], ['R2'], ['r'.repeat(64)]])('accepts "%s"', (key) => {
+		expect(isDynamicQueryFieldKey(key)).toBe(true);
+	});
+
+	it.each([['2nd_address'], ['_internal'], ['renewal-date'], ['renewal.date'], [''], ['r'.repeat(65)]])(
+		'refuses "%s"',
+		(key) => {
+			expect(isDynamicQueryFieldKey(key)).toBe(false);
+		}
+	);
+
+	it('refuses as the parsers do: a key it refuses is never asked of the resolver', () => {
+		const resolver = bindContactFields();
+
+		expect(isDynamicQueryFieldKey('_internal')).toBe(false);
+		expect(codeOf(() => parseFilter({ 'cf._internal': 'x' }, contacts))).toBe('QUERY_UNKNOWN_FILTER_FIELD');
+		expect(resolver.resolve).not.toHaveBeenCalled();
 	});
 });
 
