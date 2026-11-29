@@ -479,6 +479,48 @@ describe('RecordChangeSubscriber (TypeORM, the core entities on real SQLite)', (
 		expect(await eventNames()).toEqual([`employee.created ${MARIE}`]);
 	});
 
+	it('appends nothing for the records of a failed batch whose policy answers after the rollback', async () => {
+		let release: (wanted: boolean) => void = () => undefined;
+		const lateAnswer = new Promise<boolean>((resolve) => {
+			release = resolve;
+		});
+		// The first record is answered at once, the others only once the batch has failed and rolled back.
+		const appendsRecordChanges = jest.fn().mockReturnValueOnce(true).mockReturnValue(lateAnswer);
+		listen({ policy: { appendsRecordChanges } });
+		const deadlock = Object.assign(new Error('Deadlock found when trying to get lock'), {
+			code: 'ER_LOCK_DEADLOCK'
+		});
+		const append = outbox.append.bind(outbox);
+		const appends: Array<Promise<unknown>> = [];
+		jest.spyOn(outbox, 'append')
+			.mockRejectedValueOnce(deadlock)
+			.mockImplementation((manager, input) => {
+				const appended = append(manager, input);
+				appends.push(appended);
+				return appended;
+			});
+		const memberships = BATCH.map((id) => {
+			const row = rowWithPlaceholders(dataSource, OrganizationTeamEmployee, {
+				...ACME,
+				id,
+				organizationTeamId: TEAM,
+				employeeId: MARIE
+			});
+			return dataSource.manager.create(OrganizationTeamEmployee, row as never);
+		});
+
+		await expect(dataSource.manager.save(OrganizationTeamEmployee, memberships)).rejects.toBe(deadlock);
+		release(true);
+		for (let tick = 0; tick < 20; tick += 1) {
+			await new Promise((resolve) => setImmediate(resolve));
+		}
+		await Promise.allSettled(appends);
+
+		expect(appends).toEqual([]);
+		expect(await storedEvents()).toEqual([]);
+		expect(await dataSource.query(`SELECT "id" FROM "organization_team_employee"`)).toEqual([]);
+	});
+
 	it('appends nothing for a statement-level update or delete, which names no record', async () => {
 		await saveMarie();
 		await save(OrganizationTeamEmployee, {

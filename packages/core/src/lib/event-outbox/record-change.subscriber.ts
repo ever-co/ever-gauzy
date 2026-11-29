@@ -124,13 +124,21 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 		await this.record(event.manager, { type, action: RecordChangeAction.DELETED, record, changedFields: [] });
 	}
 
-	/** Appends the event of a change when something wants it, after the appends already queued on its query runner. */
+	/**
+	 * Appends the event of a change when something wants it, after the appends already queued on its query runner. The
+	 * turn is taken before the gate is asked, while the write's listeners are being started: a change queued behind a
+	 * failure that ended the transaction then fails with it, however late the policy answers.
+	 */
 	private async record(manager: EntityManager, change: IRecordChange): Promise<void> {
+		await this.inTurn(manager.queryRunner, () => this.appendIfWanted(manager, change));
+	}
+
+	private async appendIfWanted(manager: EntityManager, change: IRecordChange): Promise<void> {
 		const input = await this.gate.outboxInputFor(change);
 		if (!input) {
 			return;
 		}
-		await this.inTurn(manager.queryRunner, () => this.append(manager, input));
+		await this.append(manager, input);
 	}
 
 	/**
