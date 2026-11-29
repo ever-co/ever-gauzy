@@ -455,6 +455,46 @@ describe('TaskTemplateService.instantiate', () => {
 		expect(execute).not.toHaveBeenCalled();
 	});
 
+	it('refuses dependencies that close a cycle, naming the chain, even in a preview', async () => {
+		const { service, execute } = serviceFor(
+			template(
+				[templateTask('build'), templateTask('qa'), templateTask('review'), templateTask('docs')],
+				[
+					dependency('docs', 'build'),
+					dependency('build', 'qa'),
+					dependency('qa', 'review'),
+					dependency('review', 'build')
+				]
+			)
+		);
+
+		const error = await refusal(service.instantiate(TEMPLATE, PROJECT, '2026-12-01', { preview: true }));
+
+		expect(error.code).toBe(ApiErrorCode.TASK_TEMPLATE_INVALID);
+		expect(error.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
+		expect(error.details).toEqual({ chain: ['build', 'qa', 'review', 'build'] });
+		expect(execute).not.toHaveBeenCalled();
+	});
+
+	it('plans and links dependencies that meet again without a cycle', async () => {
+		const { service, linkInputs } = serviceFor(
+			template(
+				[templateTask('design'), templateTask('front'), templateTask('back'), templateTask('launch')],
+				[
+					dependency('design', 'front'),
+					dependency('design', 'back'),
+					dependency('front', 'launch'),
+					dependency('back', 'launch')
+				]
+			)
+		);
+
+		const result = await service.instantiate(TEMPLATE, PROJECT, '2026-12-01');
+
+		expect(linkInputs()).toHaveLength(4);
+		expect(result.links.every((link) => link.createsLink)).toBe(true);
+	});
+
 	it('leaves out the tasks and dependencies of the template that were deleted', async () => {
 		const deletedAt = new Date('2026-11-01T00:00:00.000Z');
 		const { service, taskInputs, linkInputs } = serviceFor(

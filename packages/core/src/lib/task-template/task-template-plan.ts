@@ -32,7 +32,7 @@ const EVERY_TASK = (): boolean => true;
  * child can name it.
  *
  * @throws ApiException `TASK_TEMPLATE_INVALID` (422) when two tasks share a key, a parent or a dependency names a key
- * the template does not hold, a dependency ties a task to itself, or parents form a cycle.
+ * the template does not hold, a dependency ties a task to itself, or parents or dependencies form a cycle.
  */
 export function planTemplate(
 	tasks: ReadonlyArray<ITaskTemplateTask>,
@@ -48,7 +48,9 @@ export function planTemplate(
 		createsTask: created.has(task.key),
 		parentKey: nearestCreatedAncestor(task, byKey, created)
 	}));
-	const links = dependencies.filter(isLive).map((dependency) => planLink(dependency, byKey, created));
+	const liveDependencies = dependencies.filter(isLive);
+	const links = liveDependencies.map((dependency) => planLink(dependency, byKey, created));
+	assertNoDependencyCycle(liveDependencies);
 	return { tasks: planned, links };
 }
 
@@ -155,6 +157,60 @@ function planLink(
 	}
 	const bothEndsCreated = created.has(dependency.fromKey) && created.has(dependency.toKey);
 	return { dependency, createsLink: bothEndsCreated };
+}
+
+/**
+ * Refuses dependencies that close a cycle: a task that waits, through its predecessors, on itself could never start,
+ * and the blocking links written for it would stay in every project created from the template.
+ */
+function assertNoDependencyCycle(dependencies: ReadonlyArray<ITaskTemplateDependency>): void {
+	const successors = successorsByKey(dependencies);
+	const explored = new Set<string>();
+	for (const key of successors.keys()) {
+		const chain = cycleFrom(key, successors, explored, []);
+		if (chain) {
+			throw invalidTemplate(`The dependencies form a cycle: ${chain.join(' -> ')}`, { chain });
+		}
+	}
+}
+
+function successorsByKey(dependencies: ReadonlyArray<ITaskTemplateDependency>): Map<string, string[]> {
+	const successors = new Map<string, string[]>();
+	for (const dependency of dependencies) {
+		const next = successors.get(dependency.fromKey) ?? [];
+		next.push(dependency.toKey);
+		successors.set(dependency.fromKey, next);
+	}
+	return successors;
+}
+
+/**
+ * The chain from `key` back to a task already on `path`, or `null` when none is reachable from it. A task whose
+ * successors were all walked is kept in `explored` and not walked again.
+ */
+function cycleFrom(
+	key: string,
+	successors: Map<string, string[]>,
+	explored: Set<string>,
+	path: string[]
+): string[] | null {
+	const repeatedAt = path.indexOf(key);
+	if (repeatedAt >= 0) {
+		return [...path.slice(repeatedAt), key];
+	}
+	if (explored.has(key)) {
+		return null;
+	}
+	path.push(key);
+	for (const next of successors.get(key) ?? []) {
+		const chain = cycleFrom(next, successors, explored, path);
+		if (chain) {
+			return chain;
+		}
+	}
+	path.pop();
+	explored.add(key);
+	return null;
 }
 
 function invalidTemplate(message: string, details: Record<string, unknown>): ApiException {
