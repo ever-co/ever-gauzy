@@ -11,6 +11,18 @@ import { Timesheet } from '../../timesheet.entity';
 import { TimeLog } from '../../../time-log/time-log.entity';
 import { statusChange } from '../../../time-log/time-log-history';
 import { historySubject, lockedForChange, recordTimeLogHistory } from '../../../time-log/time-log-history.writer';
+import { TimesheetStatusEventsService } from '../../timesheet-status-events.service';
+import { ITimesheetStatusChange, TimesheetStatusTransition } from '../../../time-tracking-events';
+
+/**
+ * The timesheets whose status a change changed: those it found with another status.
+ *
+ * @param previousStatuses The status of each timesheet before the change.
+ * @param status The status after it.
+ */
+function changedTimesheetIdsOf(previousStatuses: ReadonlyMap<ID, string>, status: string): ID[] {
+	return [...previousStatuses.keys()].filter((id) => previousStatuses.get(id) !== status);
+}
 
 /**
  * The statuses a team manager may give a member's timesheet: approved or denied.
@@ -36,7 +48,10 @@ export class TimesheetUpdateStatusHandler implements ICommandHandler<TimesheetUp
 		readonly _timeSheetService: TimeSheetService,
 		readonly _emailService: EmailService,
 		// Records the change in the history of each entry of the timesheets; a handler built without it records nothing.
-		@Optional() private readonly dataSource?: DataSource
+		@Optional() private readonly dataSource?: DataSource,
+		// Tells of each timesheet whose status changed in the outbox while a consumer listens; a handler built without
+		// it, or without a data source, tells of nothing.
+		@Optional() private readonly statusEvents?: TimesheetStatusEventsService
 	) {}
 
 	/**
@@ -106,6 +121,9 @@ export class TimesheetUpdateStatusHandler implements ICommandHandler<TimesheetUp
 	 * one transaction, or neither is, from the statuses read under lock in it: the history gives the status each change
 	 * replaced, one saved meanwhile included. Without one, the status alone, through the CRUD service.
 	 *
+	 * While a consumer listens, each timesheet whose status changed is told of (`time_tracking.timesheet.status_changed`):
+	 * in that transaction where the outbox can share it, right after it otherwise.
+	 *
 	 * @param where The timesheets of the change.
 	 * @param updatePayload The status, and what goes with it.
 	 */
@@ -114,16 +132,69 @@ export class TimesheetUpdateStatusHandler implements ICommandHandler<TimesheetUp
 			await this._timeSheetService.update(where, updatePayload);
 			return;
 		}
-		await this.dataSource.transaction(async (manager) => {
+		const announcesChanges = this.statusEvents?.isConsumed() === true;
+		const announcesWithin = announcesChanges && this.statusEvents.appendsWithinWrites();
+		const changes = await this.dataSource.transaction(async (manager) => {
 			const previousStatuses = await this.readStatuses(manager, where);
 			await manager.update(Timesheet, where, updatePayload);
 			await this.recordStatusHistory(manager, previousStatuses, updatePayload.status, updatePayload.reason);
+			if (!announcesChanges) {
+				return [];
+			}
+			const statusChanges = await this.readStatusChanges(manager, previousStatuses, updatePayload.status);
+			if (announcesWithin) {
+				await this.statusEvents.recordWithin(manager, statusChanges);
+			}
+			return statusChanges;
 		});
+		const announcesAfter = announcesChanges && !announcesWithin;
+		if (announcesAfter) {
+			await this.statusEvents.record(changes);
+		}
+	}
+
+	/**
+	 * Each timesheet whose status the change changed, as the change left it, read in its transaction.
+	 *
+	 * @param manager The entity manager of that transaction.
+	 * @param previousStatuses The status of each timesheet before the change.
+	 * @param status The status after it.
+	 */
+	private async readStatusChanges(
+		manager: EntityManager,
+		previousStatuses: ReadonlyMap<ID, TimesheetStatus>,
+		status: TimesheetStatus
+	): Promise<ITimesheetStatusChange[]> {
+		const changedTimesheetIds = changedTimesheetIdsOf(previousStatuses, status);
+		if (changedTimesheetIds.length === 0) {
+			return [];
+		}
+		const timesheets = await manager.find(Timesheet, {
+			where: { id: In(changedTimesheetIds) },
+			select: {
+				id: true,
+				tenantId: true,
+				organizationId: true,
+				employeeId: true,
+				status: true,
+				submittedAt: true,
+				approvedAt: true,
+				approvedById: true
+			}
+		});
+		return timesheets.map((timesheet) => ({
+			timesheet,
+			transition: TimesheetStatusTransition.STATUS_CHANGED,
+			previousStatus: previousStatuses.get(timesheet.id) ?? null
+		}));
 	}
 
 	/** The status of each timesheet before the change, locked until the transaction of the change ends. */
-	private async readStatuses(manager: EntityManager, where: FindOptionsWhere<Timesheet>): Promise<Map<ID, string>> {
-		const statuses = new Map<ID, string>();
+	private async readStatuses(
+		manager: EntityManager,
+		where: FindOptionsWhere<Timesheet>
+	): Promise<Map<ID, TimesheetStatus>> {
+		const statuses = new Map<ID, TimesheetStatus>();
 		const rows = await manager.find(Timesheet, { where, select: { id: true, status: true }, ...lockedForChange() });
 		rows.forEach((row) => statuses.set(row.id, row.status));
 		return statuses;
@@ -144,7 +215,7 @@ export class TimesheetUpdateStatusHandler implements ICommandHandler<TimesheetUp
 		status: string,
 		reason: string | null | undefined
 	): Promise<void> {
-		const changedTimesheetIds = [...previousStatuses.keys()].filter((id) => previousStatuses.get(id) !== status);
+		const changedTimesheetIds = changedTimesheetIdsOf(previousStatuses, status);
 		if (changedTimesheetIds.length === 0) {
 			return;
 		}
