@@ -227,6 +227,27 @@ describe('TaskTemplateService.instantiate', () => {
 		expect(holidays).not.toHaveBeenCalled();
 	});
 
+	it('writes a dependency as its predecessor blocking its successor, the way a link reads from the task it starts', async () => {
+		// A link reads "taskFrom <action> taskTo": the task page lists it on `build` as written (blocks review) and on
+		// `review` turned round (is blocked by build), as the Jira sync writes "blocks" links.
+		const { service, linkInputs } = serviceFor(
+			template(
+				[templateTask('review', { sortOrder: 1, offsetDays: 3 }), templateTask('build', { sortOrder: 2 })],
+				[dependency('build', 'review')]
+			)
+		);
+
+		await service.instantiate(TEMPLATE, PROJECT, '2026-12-01');
+
+		expect(linkInputs()).toEqual([
+			expect.objectContaining({
+				taskFromId: 'task-Task build',
+				taskToId: 'task-Task review',
+				action: TaskRelatedIssuesRelationEnum.BLOCKS
+			})
+		]);
+	});
+
 	it('creates parents before their children and remaps parents and blocking links onto the new tasks', async () => {
 		const { service, taskInputs, linkInputs } = serviceFor(
 			template(
@@ -256,7 +277,7 @@ describe('TaskTemplateService.instantiate', () => {
 				...SCOPE,
 				taskFromId: 'task-Task build',
 				taskToId: 'task-Task qa',
-				action: TaskRelatedIssuesRelationEnum.IS_BLOCKED_BY
+				action: TaskRelatedIssuesRelationEnum.BLOCKS
 			}
 		]);
 		expect(result.tasks.find((task) => task.key === 'build')).toMatchObject({

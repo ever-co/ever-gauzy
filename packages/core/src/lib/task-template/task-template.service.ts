@@ -238,8 +238,9 @@ export class TaskTemplateService extends TenantAwareCrudService<TaskTemplate> {
 	}
 
 	/**
-	 * Links each pair of created tasks a dependency ties, through the linked-issue create command. The link reads on
-	 * the waiting task as "is blocked by" its predecessor, as the apps show it.
+	 * Links each pair of created tasks a dependency ties, through the linked-issue create command. A link reads
+	 * "taskFrom <action> taskTo", as the task page lists it and the Jira sync writes it: the predecessor blocks its
+	 * successor, which the successor's page shows turned round as "is blocked by".
 	 */
 	private async createLinks(
 		links: ReadonlyArray<ITaskTemplateInstantiatedLink>,
@@ -255,7 +256,7 @@ export class TaskTemplateService extends TenantAwareCrudService<TaskTemplate> {
 					organizationId: scope.organizationId,
 					taskFromId: link.predecessorTaskId,
 					taskToId: link.successorTaskId,
-					action: TaskRelatedIssuesRelationEnum.IS_BLOCKED_BY
+					action: TaskRelatedIssuesRelationEnum.BLOCKS
 				})
 			);
 			link.taskLinkedIssueId = created.id;
