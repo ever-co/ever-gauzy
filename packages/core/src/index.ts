@@ -171,6 +171,12 @@ export { RolePermissionModule, RolePermissionService } from './lib/role-permissi
 // through the module that provides the service and the service itself.
 export { RequestApprovalModule } from './lib/request-approval/request-approval.module';
 export { RequestApprovalService } from './lib/request-approval/request-approval.service';
+// A package that files request approvals of its own type registers what a decision does to its record here.
+export { registerRequestApprovalSettler } from './lib/request-approval/request-approval-settler.registry';
+export type {
+	IRequestApprovalSettlerTransaction,
+	RequestApprovalSettler
+} from './lib/request-approval/request-approval-settler.registry';
 // The finance document is public API for the same reason: a package whose record is billed — an order
 // invoiced, an order quoted — issues the platform's own `invoice` row (and, for a quote, the estimate and the
 // estimate e-mail that rides it) rather than a parallel accounting table, and it can only do that through the

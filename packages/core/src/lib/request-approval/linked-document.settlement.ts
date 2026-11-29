@@ -1,13 +1,15 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
-	ApprovalPolicyTypesStringEnum,
 	ID,
 	IRequestApproval,
+	IRequestApprovalActor,
 	StatusTypesEnum,
 	StatusTypesMapRequestApprovalEnum
 } from '@gauzy/contracts';
 import { RequestContext } from '../core/context';
 import { IOrganizationBoundary, isWithinOrganizationBoundary } from '../core/crud/organization-boundary';
+import type { RequestApprovalVerdict } from './request-approval-decision';
+import type { IRequestApprovalSettlerTransaction } from './request-approval-settler.registry';
 import type {
 	IRequestApprovalAnswerTransaction,
 	IRequestApprovalLinkedDocument,
@@ -44,42 +46,57 @@ function requestOrganizationBoundary(requestApproval: IRequestApproval): IOrgani
 }
 
 /**
- * Moves the document a settling decision is about, on the decision's transaction.
+ * The settler of time-off requests: moves the time-off request a settling decision is about, on the decision's
+ * transaction.
  *
- * The document is read on the transaction, in the caller's tenant, withdrawn rows left out, and inside the
- * decision's scope ({@link callerDocumentScope} for an answer: the scope the document's own service reads it in), and
- * is not found otherwise.
+ * The leave is read on the transaction, in the caller's tenant, withdrawn rows left out, and inside the decision's
+ * scope ({@link callerDocumentScope} for an answer: the scope the leave's own service reads it in), and is not found
+ * otherwise; it then moves as {@link moveTimeOff} moves it.
  *
- * @param requestApproval The request, as the decision's locked read found it.
- * @param status The decision: `APPROVED` or `REFUSED`.
+ * @param requestApproval The request, as the decision's locked read found it, with the decision applied.
+ * @param status The decision.
+ * @param _actor Who decided: the leave moves the same whoever decided.
  * @param transaction The decision's transaction.
- * @param isInScope The decision's scope.
- * @throws NotFoundException when the document is not in the decision's scope.
- * @throws ConflictException when a time-off request was decided otherwise.
+ * @throws NotFoundException when the leave is not in the decision's scope.
+ * @throws ConflictException when the leave was decided otherwise.
  */
-export async function moveLinkedDocument(
+export async function settleTimeOffRequest(
 	requestApproval: IRequestApproval,
-	status: number,
-	transaction: IRequestApprovalAnswerTransaction,
-	isInScope: LinkedDocumentScope
+	status: RequestApprovalVerdict,
+	_actor: IRequestApprovalActor,
+	{ statements, isInScope }: IRequestApprovalSettlerTransaction
 ): Promise<void> {
-	const tenantId = RequestContext.currentTenantId() ?? requestApproval.tenantId;
+	const tenantId = settlementTenantOf(requestApproval);
+	const timeOffStatus = StatusTypesMapRequestApprovalEnum[status] as StatusTypesEnum;
+	const timeOff = await readLinkedDocument(statements, 'time-off', requestApproval.requestId, tenantId, isInScope);
+	await moveTimeOff(statements, timeOff.id, tenantId, timeOffStatus);
+}
 
-	if (requestApproval.requestType === ApprovalPolicyTypesStringEnum.TIME_OFF) {
-		const timeOffStatus = StatusTypesMapRequestApprovalEnum[status] as StatusTypesEnum;
-		const timeOff = await readLinkedDocument(
-			transaction,
-			'time-off',
-			requestApproval.requestId,
-			tenantId,
-			isInScope
-		);
-		await moveTimeOff(transaction, timeOff.id, tenantId, timeOffStatus);
-	} else if (requestApproval.requestType === ApprovalPolicyTypesStringEnum.EQUIPMENT_SHARING) {
-		const sharingId = requestApproval.requestId;
-		const sharing = await readLinkedDocument(transaction, 'equipment-sharing', sharingId, tenantId, isInScope);
-		await transaction.moveEquipmentSharing(sharing.id, tenantId, status);
-	}
+/**
+ * The settler of equipment sharings: moves the equipment sharing a settling decision is about, on the decision's
+ * transaction, read as {@link settleTimeOffRequest} reads the leave.
+ *
+ * @param requestApproval The request, as the decision's locked read found it, with the decision applied.
+ * @param status The decision.
+ * @param _actor Who decided: the sharing moves the same whoever decided.
+ * @param transaction The decision's transaction.
+ * @throws NotFoundException when the sharing is not in the decision's scope.
+ */
+export async function settleEquipmentSharing(
+	requestApproval: IRequestApproval,
+	status: RequestApprovalVerdict,
+	_actor: IRequestApprovalActor,
+	{ statements, isInScope }: IRequestApprovalSettlerTransaction
+): Promise<void> {
+	const tenantId = settlementTenantOf(requestApproval);
+	const sharingId = requestApproval.requestId;
+	const sharing = await readLinkedDocument(statements, 'equipment-sharing', sharingId, tenantId, isInScope);
+	await statements.moveEquipmentSharing(sharing.id, tenantId, status);
+}
+
+/** The tenant a settlement reads and writes in: the caller's, else the request's own. */
+function settlementTenantOf(requestApproval: IRequestApproval): ID {
+	return RequestContext.currentTenantId() ?? requestApproval.tenantId;
 }
 
 /**

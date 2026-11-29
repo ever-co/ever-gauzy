@@ -70,7 +70,8 @@ import {
 	RequestApprovalVerdict
 } from './request-approval-decision';
 import { CoreRequestApprovalRouter, notifyRequestApprovalSettledOutside } from './request-approval.router';
-import { moveLinkedDocument, requestOrganizationScope } from './linked-document.settlement';
+import { requestOrganizationScope } from './linked-document.settlement';
+import { settleRequestApproval } from './request-approval-settler.registry';
 import type { MultiOrmEntityManager } from '../core/entities/subscribers/entity-event-subscriber.types';
 
 /** The two kinds of document a request approval moves when it is decided. */
@@ -207,6 +208,20 @@ export interface IRequestApprovalSettlement {
 	outcome: IRequestApprovalAnswerOutcome;
 	/** The answer's transaction: the document is moved on it, in the same commit as the answer. */
 	transaction: IRequestApprovalAnswerTransaction;
+	/** The answer's transaction as its ORM entity manager, what a registered settler writes its record on. */
+	manager: MultiOrmEntityManager;
+	/** Who answered. */
+	actor: IRequestApprovalActor;
+}
+
+/** A workflow's decision on a request: see {@link RequestApprovalService.settleByWorkflow}. */
+interface IWorkflowDecision {
+	id: ID;
+	/** The current tenant, which the request is read in. */
+	tenantId: ID | null;
+	status: RequestApprovalVerdict;
+	/** The user whose decision completed the workflow. */
+	actor: IRequestApprovalActor;
 }
 
 /**
@@ -1019,7 +1034,7 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 			// The document first, so its own refusal (403, 409) is raised before the answer is written; the
 			// transaction rolls back whatever was written either way.
 			if (outcome.settles && settle) {
-				await settle({ requestApproval, outcome, transaction });
+				await settle({ requestApproval, outcome, transaction, manager, actor });
 			}
 
 			const employeeSlotIds = outcome.employeeSlots
@@ -1075,11 +1090,12 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 	 * Settles a request approval its workflow decided: the engine behind the request-approval router calls it when the
 	 * instance that governs the request completes.
 	 *
-	 * It runs the settlement of a settling answer (the time-off request or equipment sharing the request is about moves
-	 * exactly as it does on an answer) in a system context: the workflow authorized the decision, so nobody is held to
-	 * the document's own approve/refuse gate, and the document moves when it is in the request's own organization
-	 * rather than inside a caller's organization boundary. The request is read again under its row lock, the document
-	 * moved and the request's status written on one transaction, in the current tenant.
+	 * It runs the settlement of a settling answer, the settler registered for the request's type (the time-off request
+	 * or equipment sharing the request is about moves exactly as it does on an answer), in a system context: the
+	 * workflow authorized the decision, so nobody is held to the document's own approve/refuse gate, and the document
+	 * moves when it is in the request's own organization rather than inside a caller's organization boundary. The
+	 * request is read again under its row lock, the document moved and the request's status written on one
+	 * transaction, in the current tenant.
 	 *
 	 * A request that already carries the decision is answered as it is and nothing moves again, so a completion
 	 * delivered twice settles once.
@@ -1100,12 +1116,17 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 		decidedByUserId: ID | null,
 		manager?: MultiOrmEntityManager
 	): Promise<RequestApproval> {
-		const tenantId = RequestContext.currentTenantId();
-		const settle = (transaction: IRequestApprovalAnswerTransaction) =>
-			this.settleWorkflowDecision(transaction, id, tenantId, status);
+		const decision: IWorkflowDecision = {
+			id,
+			tenantId: RequestContext.currentTenantId(),
+			status,
+			actor: { userId: decidedByUserId ?? null }
+		};
+		const settle = (transaction: IRequestApprovalAnswerTransaction, transactionManager: MultiOrmEntityManager) =>
+			this.settleWorkflowDecision(transaction, transactionManager, decision);
 
 		if (manager) {
-			return await settle(this.answerTransactionOn(manager));
+			return await settle(this.answerTransactionOn(manager), manager);
 		}
 		return await this.answerTransaction(settle);
 	}
@@ -1113,16 +1134,14 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 	/**
 	 * The body of {@link settleByWorkflow}, on its transaction.
 	 *
-	 * @param transaction The settlement's transaction.
-	 * @param id The request.
-	 * @param tenantId The current tenant.
-	 * @param status The decision.
+	 * @param transaction The settlement's statements.
+	 * @param manager The settlement's transaction.
+	 * @param decision The workflow's decision.
 	 */
 	private async settleWorkflowDecision(
 		transaction: IRequestApprovalAnswerTransaction,
-		id: ID,
-		tenantId: ID | null,
-		status: RequestApprovalVerdict
+		manager: MultiOrmEntityManager,
+		{ id, tenantId, status, actor }: IWorkflowDecision
 	): Promise<RequestApproval> {
 		const requestApproval = await transaction.lockRequest(id, tenantId);
 		if (!requestApproval) {
@@ -1135,11 +1154,13 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 			throw new ConflictException('Request Approval is Conflict');
 		}
 
-		// The document first, so its own refusal (404, 409) is raised before the request is written.
-		await moveLinkedDocument(requestApproval, status, transaction, requestOrganizationScope(requestApproval));
+		// The decision applied, as an answer hands it to the settler; the document first, so its own refusal (404,
+		// 409) is raised before the request is written.
+		requestApproval.status = status;
+		const isInScope = requestOrganizationScope(requestApproval);
+		await settleRequestApproval(requestApproval, status, actor, { manager, statements: transaction, isInScope });
 		await transaction.writeRequestStatus(requestApproval.id, tenantId, status);
 
-		requestApproval.status = status;
 		return requestApproval;
 	}
 

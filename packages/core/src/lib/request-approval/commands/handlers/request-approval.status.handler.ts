@@ -4,7 +4,8 @@ import { RequestApproval } from '../../request-approval.entity';
 import { IRequestApprovalSettlement, RequestApprovalService } from '../../request-approval.service';
 import { RequestApprovalVerdict } from '../../request-approval-decision';
 import { assertMayDecideLinkedDocument } from '../../linked-document-decision.gate';
-import { callerDocumentScope, moveLinkedDocument } from '../../linked-document.settlement';
+import { callerDocumentScope } from '../../linked-document.settlement';
+import { settleRequestApproval } from '../../request-approval-settler.registry';
 
 /**
  * Answers a request approval: `PUT /request-approval/approval/:id`, `PUT /request-approval/refuse/:id`, and the
@@ -17,7 +18,8 @@ import { callerDocumentScope, moveLinkedDocument } from '../../linked-document.s
  *
  * When the answer decides the request, the time-off request or equipment sharing it is about moves with it — and
  * only for a caller who could move that document through its own approve/refuse route, because this command is a
- * second door onto the same state change.
+ * second door onto the same state change. The record of any other request type moves through the settler that type
+ * registered (`registerRequestApprovalSettler`).
  *
  * The whole answer is one transaction (see {@link RequestApprovalService.answer}): the request is read again under a
  * row lock, the decision is made on what the lock found, and the slots, the request's status and the document are
@@ -42,10 +44,10 @@ export class RequestApprovalStatusHandler implements ICommandHandler<RequestAppr
 	/**
 	 * Moves the document a settling decision is about, on the answer's transaction.
 	 *
-	 * The caller must pass the document's own approve/refuse gate; the document then moves as
-	 * {@link moveLinkedDocument} moves it, inside the caller's organization boundary.
+	 * The caller must pass the document's own approve/refuse gate; the settler registered for the request's type
+	 * (`request-approval-settler.registry.ts`) then moves it, inside the caller's organization boundary.
 	 *
-	 * @param settlement The request as the locked read found it, what the answer did, and the transaction.
+	 * @param settlement The request as the locked read found it, what the answer did, who answered, and the transaction.
 	 * @throws ForbiddenException when the caller does not pass the document's gate.
 	 * @throws NotFoundException when the document is not in the caller's scope.
 	 * @throws ConflictException when a time-off request was decided otherwise.
@@ -53,10 +55,14 @@ export class RequestApprovalStatusHandler implements ICommandHandler<RequestAppr
 	private async settleLinkedDocument({
 		requestApproval,
 		outcome,
-		transaction
+		actor,
+		transaction,
+		manager
 	}: IRequestApprovalSettlement): Promise<void> {
 		assertMayDecideLinkedDocument(requestApproval.requestType);
 
-		await moveLinkedDocument(requestApproval, outcome.status, transaction, callerDocumentScope);
+		const status = outcome.status as RequestApprovalVerdict;
+		const settlerTransaction = { manager, statements: transaction, isInScope: callerDocumentScope };
+		await settleRequestApproval(requestApproval, status, actor, settlerTransaction);
 	}
 }
