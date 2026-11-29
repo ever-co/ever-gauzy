@@ -12,6 +12,7 @@ import {
 	IsString,
 	IsUUID,
 	Length,
+	Matches,
 	Max,
 	MaxLength,
 	Min,
@@ -30,6 +31,9 @@ import {
 
 /** The largest value the `sequence` column holds. */
 const MAX_SEQUENCE = 2_147_483_647;
+
+/** A date and a time with its zone (`Z` or an offset), so the moment does not depend on the server's zone. */
+const ZONED_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 
 /** One action a device captured offline. */
 export class OfflineOperationDTO implements IOfflineOperationInput {
@@ -65,7 +69,8 @@ export class OfflineOperationDTO implements IOfflineOperationInput {
 	readonly payload?: Record<string, unknown>;
 
 	@ApiProperty({ type: () => String, format: 'date-time', description: 'When the action happened on the device.' })
-	@IsDateString()
+	@IsDateString({ strict: true })
+	@Matches(ZONED_DATE_TIME, { message: 'capturedAt must be a date and time with its time zone' })
 	readonly capturedAt: string;
 }
 
@@ -81,6 +86,7 @@ export class OfflineSyncBatchDTO implements IOfflineSyncBatchInput {
 	@IsArray()
 	@ArrayMinSize(1)
 	@ArrayMaxSize(OFFLINE_SYNC_MAX_BATCH_SIZE)
+	@IsObject({ each: true })
 	@ValidateNested({ each: true })
 	@Type(() => OfflineOperationDTO)
 	readonly operations: OfflineOperationDTO[];

@@ -112,6 +112,12 @@ describe('OfflineSyncController', () => {
 		expect(await violationsOf({ deviceId: 'scanner-7', operations: [operationOf()] })).toEqual([]);
 	});
 
+	it('accepts a capture time with an explicit offset', async () => {
+		const operations = [operationOf({ capturedAt: '2026-11-20T09:00:00+01:00' })];
+
+		expect(await violationsOf({ deviceId: 'scanner-7', operations })).toEqual([]);
+	});
+
 	it.each([
 		['an empty device id', { deviceId: '' }, 'deviceId'],
 		['no operation', { operations: [] }, 'operations'],
@@ -122,7 +128,19 @@ describe('OfflineSyncController', () => {
 		],
 		['an owner that is no uuid', { operations: [operationOf({ ownerId: 'task-1' })] }, 'operations'],
 		['a negative sequence', { operations: [operationOf({ sequence: -1 })] }, 'operations'],
-		['a capture time that is no date', { operations: [operationOf({ capturedAt: 'yesterday' })] }, 'operations']
+		['a capture time that is no date', { operations: [operationOf({ capturedAt: 'yesterday' })] }, 'operations'],
+		[
+			'a capture time on a day the calendar does not have',
+			{ operations: [operationOf({ capturedAt: '2026-02-30T08:00:00Z' })] },
+			'operations'
+		],
+		[
+			'a capture time without a time zone',
+			{ operations: [operationOf({ capturedAt: '2026-11-20T08:00:00' })] },
+			'operations'
+		],
+		['a capture date without a time', { operations: [operationOf({ capturedAt: '2026-11-20' })] }, 'operations'],
+		['an operation that is a list', { operations: [[]] }, 'operations']
 	])('refuses a batch with %s', async (_case, body, property) => {
 		const batch = { deviceId: 'scanner-7', operations: [operationOf()], ...body };
 
