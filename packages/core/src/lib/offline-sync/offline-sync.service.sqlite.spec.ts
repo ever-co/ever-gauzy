@@ -702,4 +702,42 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+	it(
+		'keeps the choice a resolution carried out when recording it fails, and refuses another one',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			const update = OfflineExceptionService.prototype.update;
+			let hasFailed = false;
+			jest.spyOn(OfflineExceptionService.prototype, 'update').mockImplementation(async function (
+				this: OfflineExceptionService,
+				...args: Parameters<OfflineExceptionService['update']>
+			) {
+				const [, patch] = args;
+				const marksResolved = (patch as { status?: string }).status === OfflineExceptionStatus.RESOLVED;
+				if (marksResolved && !hasFailed) {
+					hasFailed = true;
+					throw new Error('the database went away');
+				}
+				return update.apply(this, args);
+			});
+
+			await expect(service.resolveException(emptied, { resolution: 'SHORT_PICK' })).rejects.toThrow(
+				'the database went away'
+			);
+			await expect(service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' })).rejects.toThrow(
+				'being resolved with SHORT_PICK'
+			);
+			expect(resolutions).toEqual([`${emptied}:SHORT_PICK`]);
+
+			const resolved = await service.resolveException(emptied, { resolution: 'SHORT_PICK' });
+
+			expect(resolved.status).toBe(OfflineExceptionStatus.RESOLVED);
+			expect(resolved.resolution).toBe('SHORT_PICK');
+			// The same choice is carried out again; a kind carries one choice out once per exception.
+			expect(resolutions).toEqual([`${emptied}:SHORT_PICK`, `${emptied}:SHORT_PICK`]);
+		}),
+		TIMEOUT
+	);
 });

@@ -428,7 +428,7 @@ export const ApiErrorCode = {
 	OFFLINE_KIND_ANSWER_INVALID: 'OFFLINE_KIND_ANSWER_INVALID',
 	/** The resolution is not one of the exception's choices. `details.choices` lists them. */
 	OFFLINE_EXCEPTION_CHOICE_UNKNOWN: 'OFFLINE_EXCEPTION_CHOICE_UNKNOWN',
-	/** The exception was already resolved with another choice. `details.resolution` names it. */
+	/** The exception was resolved, or is being resolved, with another choice. `details.resolution` names it. */
 	OFFLINE_EXCEPTION_RESOLVED: 'OFFLINE_EXCEPTION_RESOLVED',
 
 	/* ------------------------------------------------------------------ *

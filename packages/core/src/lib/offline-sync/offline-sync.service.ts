@@ -720,7 +720,13 @@ export class OfflineSyncService {
 		}
 	}
 
-	/** Carries out the choice and records it; an exception resolved meanwhile is answered as it stands. */
+	/**
+	 * Records the choice, carries it out and marks the exception resolved; an exception resolved meanwhile is answered
+	 * as it stands.
+	 *
+	 * The choice is recorded before the kind carries it out. If marking the exception resolved then fails, the next
+	 * attempt finds the recorded choice: the same choice is carried out again, and any other one is refused.
+	 */
 	private async recordResolution(
 		kind: IOfflineOperationKind,
 		exceptionId: ID,
@@ -730,16 +736,52 @@ export class OfflineSyncService {
 		if (exception.status === OfflineExceptionStatus.RESOLVED) {
 			return this.alreadyResolved(exception, resolution);
 		}
+		this.assertNoOtherChoice(exception, resolution);
 		const userId = RequestContext.currentUserId();
-		if (kind.resolve) {
-			await kind.resolve({ exception, resolution, userId });
-		}
+		await this.exceptionService.update(exceptionId, { resolution, resolvedByUserId: userId });
+		await this.carryOut(kind, exception, resolution, userId);
 		await this.exceptionService.update(exceptionId, {
 			status: OfflineExceptionStatus.RESOLVED,
-			resolution,
-			resolvedByUserId: userId,
 			resolvedAt: new Date()
 		});
 		return this.exceptionService.findOneByIdString(exceptionId);
+	}
+
+	private assertNoOtherChoice(exception: OfflineException, resolution: string): void {
+		const hasRecordedChoice = Boolean(exception.resolution);
+		if (hasRecordedChoice && exception.resolution !== resolution) {
+			throw new ApiException(
+				HttpStatus.CONFLICT,
+				ApiErrorCode.OFFLINE_EXCEPTION_RESOLVED,
+				`This exception is being resolved with ${exception.resolution}. Pick the same choice to finish it.`,
+				{ resolution: exception.resolution }
+			);
+		}
+	}
+
+	/** A choice the kind failed to carry out is forgotten, so another one can be picked. */
+	private async carryOut(
+		kind: IOfflineOperationKind,
+		exception: OfflineException,
+		resolution: string,
+		userId: ID
+	): Promise<void> {
+		if (!kind.resolve) {
+			return;
+		}
+		try {
+			await kind.resolve({ exception, resolution, userId });
+		} catch (error) {
+			await this.forgetChoiceQuietly(exception.id);
+			throw error;
+		}
+	}
+
+	private async forgetChoiceQuietly(exceptionId: ID): Promise<void> {
+		try {
+			await this.exceptionService.update(exceptionId, { resolution: null, resolvedByUserId: null });
+		} catch (error) {
+			this.logger.warn(`The choice of an offline exception could not be forgotten: ${errorMessageOf(error)}`);
+		}
 	}
 }

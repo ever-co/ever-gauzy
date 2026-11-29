@@ -140,7 +140,7 @@ export interface IOfflineException extends IBasePerTenantAndOrganizationEntityMo
 	/** What can still be done, for example `PICK_ELSEWHERE` and `SHORT_PICK`. */
 	choices: string[];
 	status: OfflineExceptionStatus;
-	/** The choice that was picked. */
+	/** The choice that was picked. Recorded before it is carried out, so it is set on an exception still `OPEN` too. */
 	resolution?: string;
 	resolvedByUserId?: ID;
 	resolvedAt?: Date;
@@ -228,7 +228,10 @@ export interface IOfflineOperationKind<TPayload extends object = object> {
 	/** Every permission needed to list and resolve the exceptions of this kind; at least one. */
 	resolvePermissions: string[];
 	apply(context: IOfflineOperationContext<TPayload>): Promise<IOfflineOperationDecision>;
-	/** Carries out a picked choice. Without it, picking a choice only records it. */
+	/**
+	 * Carries out a picked choice. Without it, picking a choice only records it. It may be called again with the same
+	 * choice when recording the resolution failed, so it carries one choice out once per exception.
+	 */
 	resolve?(context: IOfflineExceptionResolutionContext): Promise<void>;
 }
 
