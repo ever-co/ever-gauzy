@@ -371,6 +371,28 @@ describe('validateReportDefinitionDocument', () => {
 		]);
 	});
 
+	it('wants pivot values, chart series, a top N and a formatting rule to name a measure column', () => {
+		const document = withMembers({
+			pivot: { rows: [{ dimension: 'owner' }], columns: [{ dimension: 'stage' }], values: ['value', 'owner'] },
+			topN: { column: 'owner', count: 10, direction: ReportTopNDirection.TOP },
+			formatting: [
+				{
+					column: 'margin',
+					operator: ReportFormattingOperator.ABOVE,
+					value: 100,
+					style: ReportFormattingStyle.POSITIVE
+				}
+			],
+			chart: { kind: ReportChartKind.STACKED, category: 'owner', series: ['region'], stackBy: 'stage' }
+		});
+		expect(problemsOf(document)).toEqual([
+			'pivot.values.1 UNKNOWN_REFERENCE',
+			'topN.column UNKNOWN_REFERENCE',
+			'formatting.0.column UNKNOWN_REFERENCE',
+			'chart.series.0 UNKNOWN_REFERENCE'
+		]);
+	});
+
 	it('checks the operand of each formatting rule', () => {
 		const formatting = [
 			{

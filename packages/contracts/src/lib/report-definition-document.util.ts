@@ -49,8 +49,8 @@ const OPERAND_MEMBERS = ['value', 'prompt', 'reference', 'relative'] as const;
 /**
  * Checks the shape of a report definition document: required members, the type of every member the contract
  * declares (flags, texts, plain values, date and number ranges, prompt values per prompt kind), known values, caps,
- * unique keys and the references between its own parts (a sort, a chart or a formatting rule naming a column, a
- * filter naming a prompt). It does not read the dataset: whether a field or a measure exists there is checked when the document is
+ * unique keys and the references between its own parts (a sort or a chart category naming a column, pivot values,
+ * chart series, a top N or a formatting rule naming a measure column, a filter naming a prompt). It does not read the dataset: whether a field or a measure exists there is checked when the document is
  * saved and run against the dataset the reader may use.
  *
  * @param document A parsed document, as stored or as sent by a client.
@@ -66,6 +66,8 @@ class ReportDocumentChecker {
 	readonly problems: IReportDocumentProblem[] = [];
 
 	private readonly columnKeys = new Set<string>();
+	/** The columns that read a field or a formula, which a measure list or a rule on a measure cannot name. */
+	private readonly otherThanMeasureColumnKeys = new Set<string>();
 	private readonly promptKeys = new Set<string>();
 	private readonly formulaKeys = new Set<string>();
 	private readonly measureKeys = new Set<string>();
@@ -289,13 +291,17 @@ class ReportDocumentChecker {
 	}
 
 	private checkColumn(path: string, column: DocumentMembers): void {
-		this.checkUniqueKey(path, column['key'], this.columnKeys);
+		const isNewColumn = this.checkUniqueKey(path, column['key'], this.columnKeys);
 		this.checkLabels(path, column['labels']);
 		const sources = [column['field'], column['measure'], column['formula']].filter(
 			(source) => source !== undefined
 		);
 		if (sources.length !== 1) {
 			this.report(path, ReportDocumentProblemCode.CONFLICT);
+		}
+		const readsOtherThanMeasure = column['measure'] === undefined && sources.length > 0;
+		if (isNewColumn && readsOtherThanMeasure) {
+			this.otherThanMeasureColumnKeys.add(String(column['key']));
 		}
 		this.checkOptionalString(join(path, 'field'), column['field']);
 		this.checkOptionalString(join(path, 'measure'), column['measure']);
@@ -476,7 +482,7 @@ class ReportDocumentChecker {
 		}
 		this.checkDimensionList('pivot.rows', pivot['rows'], REPORT_BUILDER_LIMITS.pivotRowDimensions);
 		this.checkDimensionList('pivot.columns', pivot['columns'], REPORT_BUILDER_LIMITS.pivotColumnDimensions);
-		this.checkColumnReferences('pivot.values', pivot['values']);
+		this.checkMeasureColumnReferences('pivot.values', pivot['values']);
 		this.checkOptionalBoolean('pivot.rowTotals', pivot['rowTotals']);
 		this.checkOptionalBoolean('pivot.columnTotals', pivot['columnTotals']);
 	}
@@ -505,7 +511,7 @@ class ReportDocumentChecker {
 		this.checkEnum(join(path, 'grain'), dimension['grain'], ReportDateGrain, false);
 	}
 
-	private checkColumnReferences(path: string, columns: unknown): void {
+	private checkMeasureColumnReferences(path: string, columns: unknown): void {
 		if (!Array.isArray(columns)) {
 			this.report(path, problemOfMissingOrWrong(columns));
 			return;
@@ -514,7 +520,18 @@ class ReportDocumentChecker {
 			this.report(path, ReportDocumentProblemCode.REQUIRED);
 			return;
 		}
-		columns.forEach((column, index) => this.checkRequiredReference(join(path, index), column, this.columnKeys));
+		columns.forEach((column, index) => this.checkMeasureColumnReference(join(path, index), column));
+	}
+
+	/** A reference to a column that shows a measure; a column of a field or a formula is not one. */
+	private checkMeasureColumnReference(path: string, reference: unknown): void {
+		const namesColumn = this.checkRequiredReference(path, reference, this.columnKeys);
+		if (!namesColumn) {
+			return;
+		}
+		if (this.otherThanMeasureColumnKeys.has(String(reference))) {
+			this.report(path, ReportDocumentProblemCode.UNKNOWN_REFERENCE);
+		}
 	}
 
 	private checkSort(path: string, sort: DocumentMembers): void {
@@ -543,7 +560,7 @@ class ReportDocumentChecker {
 			this.report('topN', ReportDocumentProblemCode.INVALID_TYPE);
 			return;
 		}
-		this.checkRequiredReference('topN.column', topN['column'], this.columnKeys);
+		this.checkMeasureColumnReference('topN.column', topN['column']);
 		this.checkRequiredPositiveInteger('topN.count', topN['count']);
 		this.checkEnum('topN.direction', topN['direction'], ReportTopNDirection, true);
 	}
@@ -587,7 +604,7 @@ class ReportDocumentChecker {
 	}
 
 	private checkFormattingRule(path: string, rule: DocumentMembers): void {
-		this.checkRequiredReference(join(path, 'column'), rule['column'], this.columnKeys);
+		this.checkMeasureColumnReference(join(path, 'column'), rule['column']);
 		const operatorIsKnown = this.checkEnum(
 			join(path, 'operator'),
 			rule['operator'],
@@ -658,7 +675,7 @@ class ReportDocumentChecker {
 		}
 		this.checkEnum('chart.kind', chart['kind'], ReportChartKind, true);
 		this.checkReference('chart.category', chart['category'], this.columnKeys);
-		this.checkColumnReferences('chart.series', chart['series']);
+		this.checkMeasureColumnReferences('chart.series', chart['series']);
 		this.checkReference('chart.stackBy', chart['stackBy'], this.columnKeys);
 		this.checkOptionalPositiveInteger('chart.groupLimit', chart['groupLimit']);
 		this.checkOptionalBoolean('chart.valueLabels', chart['valueLabels']);
@@ -743,17 +760,19 @@ class ReportDocumentChecker {
 		return true;
 	}
 
-	private checkUniqueKey(path: string, key: unknown, taken: Set<string>): void {
+	/** @returns Whether the key was valid and free, and is now taken. */
+	private checkUniqueKey(path: string, key: unknown, taken: Set<string>): boolean {
 		const keyPath = join(path, 'key');
 		if (!this.checkKey(keyPath, key)) {
-			return;
+			return false;
 		}
 		const text = String(key);
 		if (taken.has(text)) {
 			this.report(keyPath, ReportDocumentProblemCode.DUPLICATE_KEY);
-			return;
+			return false;
 		}
 		taken.add(text);
+		return true;
 	}
 
 	private checkLabels(path: string, labels: unknown): void {
@@ -807,13 +826,16 @@ class ReportDocumentChecker {
 		this.checkRequiredReference(path, reference, keys);
 	}
 
-	private checkRequiredReference(path: string, reference: unknown, keys: ReadonlySet<string>): void {
+	/** @returns Whether the reference names one of `keys`. */
+	private checkRequiredReference(path: string, reference: unknown, keys: ReadonlySet<string>): boolean {
 		if (!this.checkRequiredString(path, reference)) {
-			return;
+			return false;
 		}
 		if (!keys.has(String(reference))) {
 			this.report(path, ReportDocumentProblemCode.UNKNOWN_REFERENCE);
+			return false;
 		}
+		return true;
 	}
 
 	/** @returns Whether the value is a non-empty string. */

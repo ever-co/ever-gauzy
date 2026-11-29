@@ -629,7 +629,10 @@ export enum ReportDocumentProblemCode {
 	OUT_OF_RANGE = 'OUT_OF_RANGE',
 	/** A key another member of the same list already holds. */
 	DUPLICATE_KEY = 'DUPLICATE_KEY',
-	/** A reference to a column, prompt, measure or formula the document does not hold. */
+	/**
+	 * A reference to a column, prompt, measure or formula the document does not hold, or to a column of a field or a
+	 * formula where a measure column is needed.
+	 */
 	UNKNOWN_REFERENCE = 'UNKNOWN_REFERENCE',
 	/** Members that cannot be set together, or none of a set where exactly one is needed. */
 	CONFLICT = 'CONFLICT',
