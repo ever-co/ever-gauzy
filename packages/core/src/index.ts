@@ -484,6 +484,11 @@ export * from './lib/adjustment';
 export * from './lib/tax-line';
 export * from './lib/sequence';
 export * from './lib/search';
+/**
+ * The knowledge-embedding seam lifted from the documents plugin, which still re-exports it from its old paths, so a
+ * second consumer embeds through the same pipeline instead of binding to that plugin.
+ */
+export * from './lib/knowledge-embedding';
 export * from './lib/event-outbox';
 /**
  * The subscription surface a package streams its events through.
