@@ -4,8 +4,13 @@ import '../core/entities/internal';
 import { HttpStatus } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CommandBus } from '@nestjs/cqrs';
-import { IManualTimeInput, IUser, TimeLogSourceEnum } from '@gauzy/contracts';
+import { IManualTimeInput, IUser, TaskStatusEnum, TimeLogSourceEnum } from '@gauzy/contracts';
+import { TenantAwareCrudService } from '../core/crud';
 import { MultiORMEnum } from '../core/utils';
+import { TaskService } from '../tasks/task.service';
+import { TaskUpdateCommand } from '../tasks/commands';
+import { TaskUpdateHandler } from '../tasks/commands/handlers/task-update.handler';
+import { stubTaskUpdateManager } from '../tasks/testing/task-update-manager.stub';
 import { asTenantUser, createTenantFixture } from '../core/testing/tenant-isolation/tenant-isolation.fixtures';
 import { ManagedEmployeeService } from '../employee/managed-employee.service';
 import { TypeOrmEmployeeRepository } from '../employee/repository/type-orm-employee.repository';
@@ -287,6 +292,120 @@ describe('time-tracking write guards', () => {
 
 			expect(stopPreviousRunningTimers).toHaveBeenCalledTimes(1);
 			expect(createCommandOf()?.input).toEqual(beforeStart.mock.calls[0][0].run);
+		});
+	});
+
+	describe('TASK_WRITE_GUARD on a task status or parent change (TaskService)', () => {
+		const fixture = createTenantFixture({ user: { employeeId: 'employee-marie' } as IUser });
+		const STORED = {
+			id: 'task-1',
+			title: 'Design the Acme landing page',
+			organizationId: fixture.organizationId,
+			tenantId: fixture.tenantId,
+			status: TaskStatusEnum.IN_PROGRESS,
+			taskStatusId: null,
+			parentId: 'epic-1',
+			members: []
+		};
+		const DEPENDENCY_OPEN = { code: 'TASK_PREDECESSOR_OPEN', message: 'Task ACM-3 still blocks this task.' };
+
+		let restore: () => void;
+		let save: jest.SpyInstance;
+		let guard: { beforeStatusChange: jest.Mock; beforeParentChange: jest.Mock };
+		let service: TaskService;
+
+		beforeEach(() => {
+			({ restore } = asTenantUser(fixture));
+			jest.spyOn(TenantAwareCrudService.prototype, 'findOneByIdString').mockResolvedValue(STORED as never);
+			save = jest
+				.spyOn(TenantAwareCrudService.prototype, 'create')
+				.mockImplementation(async (entity) => ({ ...entity }) as never);
+			guard = { beforeStatusChange: jest.fn(), beforeParentChange: jest.fn() };
+			service = Object.create(TaskService.prototype);
+			const { manager } = stubTaskUpdateManager();
+			Object.defineProperty(service, 'typeOrmRepository', { value: { manager }, configurable: true });
+			Object.assign(service, {
+				writeGuard: guard,
+				_entitySubscriptionService: { delete: jest.fn() },
+				_activityLogService: { logActivity: jest.fn() },
+				_eventBus: { publish: jest.fn() },
+				_employeeNotificationService: { publishNotificationEvent: jest.fn() }
+			});
+			// The status records a write names are judged by their own specs (the bulk update ones)
+			const judged = service as unknown as { withTaskRecords: (sent: unknown) => Promise<unknown> };
+			jest.spyOn(judged, 'withTaskRecords').mockImplementation(async (sent) => sent);
+			jest.spyOn(console, 'error').mockImplementation(() => undefined);
+		});
+
+		afterEach(() => restore());
+
+		it('refuses moving the task to another status before anything is written, keeping its 422', async () => {
+			guard.beforeStatusChange.mockResolvedValue(DEPENDENCY_OPEN);
+
+			const error = await refusalOf(service.update('task-1', { status: TaskStatusEnum.COMPLETED }));
+
+			expect(error).toBeInstanceOf(WriteGuardRefusedException);
+			expect(error.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
+			expect(error.getResponse()).toEqual(DEPENDENCY_OPEN);
+			expect(save).not.toHaveBeenCalled();
+			expect(guard.beforeStatusChange).toHaveBeenCalledWith({
+				task: STORED,
+				status: TaskStatusEnum.COMPLETED,
+				taskStatusId: null
+			});
+		});
+
+		it('asks nothing of an update that keeps the status and the parent, and writes it as before', async () => {
+			await service.update('task-1', { estimate: 3, status: TaskStatusEnum.IN_PROGRESS, parentId: 'epic-1' });
+
+			expect(guard.beforeStatusChange).not.toHaveBeenCalled();
+			expect(guard.beforeParentChange).not.toHaveBeenCalled();
+			expect(save).toHaveBeenCalledTimes(1);
+		});
+
+		it('refuses putting the task under another parent before anything is written', async () => {
+			guard.beforeParentChange.mockResolvedValue(DEPENDENCY_OPEN);
+
+			const error = await refusalOf(service.update('task-1', { parent: { id: 'epic-2' } as never }));
+
+			expect(error).toBeInstanceOf(WriteGuardRefusedException);
+			expect(save).not.toHaveBeenCalled();
+			expect(guard.beforeParentChange).toHaveBeenCalledWith({ task: STORED, parentId: 'epic-2' });
+		});
+
+		it('refuses creating a task under a parent before it is written', async () => {
+			guard.beforeParentChange.mockResolvedValue(DEPENDENCY_OPEN);
+			const created = { title: 'Write the copy', parentId: 'epic-done', organizationId: fixture.organizationId };
+
+			const error = await refusalOf(service.create(created as never));
+
+			expect(error).toBeInstanceOf(WriteGuardRefusedException);
+			expect(save).not.toHaveBeenCalled();
+			expect(guard.beforeParentChange).toHaveBeenCalledWith({ task: created, parentId: 'epic-done' });
+		});
+
+		it('asks nothing when a task is created without a parent', async () => {
+			await service.create({ title: 'Write the copy', organizationId: fixture.organizationId } as never);
+
+			expect(guard.beforeParentChange).not.toHaveBeenCalled();
+			expect(save).toHaveBeenCalledTimes(1);
+		});
+
+		it('keeps the refusal through the update command, which answers every other failure with 400', async () => {
+			const taskService = {
+				update: jest.fn().mockRejectedValue(new WriteGuardRefusedException(DEPENDENCY_OPEN))
+			};
+			const handler = new TaskUpdateHandler({ publish: jest.fn() } as never, taskService as never);
+			jest.spyOn((handler as unknown as { logger: { error: () => void } }).logger, 'error').mockImplementation(
+				() => undefined
+			);
+
+			const error = await refusalOf(
+				handler.execute(new TaskUpdateCommand('task-1', { status: 'done' } as never))
+			);
+
+			expect(error).toBeInstanceOf(WriteGuardRefusedException);
+			expect(error.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
 		});
 	});
 });
