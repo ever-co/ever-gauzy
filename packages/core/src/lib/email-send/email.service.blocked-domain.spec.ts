@@ -81,4 +81,10 @@ describe('EmailService - recipients of a blocked domain', () => {
 			}
 		);
 	});
+
+	it('does not send an invoice to a blocked address written with a display name', async () => {
+		await expect(emailInvoiceTo('Marie <marie@example.com>')).resolves.toBe(false);
+
+		expect(send).not.toHaveBeenCalled();
+	});
 });

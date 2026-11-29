@@ -25,6 +25,17 @@ describe('isEmailOfBlockedDomain', () => {
 		expect(isEmailOfBlockedDomain('"marie@example.com"@acme.test', blockedDomains)).toBe(false);
 	});
 
+	it.each(['Marie <marie@example.com>', '"Marie" <MARIE@EXAMPLE.COM>', '"x@y" <marie@example.com>'])(
+		'blocks %s, whose address inside the angle brackets is of a blocked domain',
+		(email) => {
+			expect(isEmailOfBlockedDomain(email, blockedDomains)).toBe(true);
+		}
+	);
+
+	it('emails an address written with a display name whose domain only contains a blocked one', () => {
+		expect(isEmailOfBlockedDomain('Marie <marie@example.com.au>', blockedDomains)).toBe(false);
+	});
+
 	it('reads a blocked domain written without its @, or in capitals', () => {
 		expect(isEmailOfBlockedDomain('marie@example.com', ['example.com'])).toBe(true);
 		expect(isEmailOfBlockedDomain('marie@example.com', ['@EXAMPLE.COM'])).toBe(true);
