@@ -64,4 +64,14 @@ describe('OfflineOperationKindRegistry', () => {
 		expect(() => registry.register(kindOf(overrides as Partial<IOfflineOperationKind>))).toThrow();
 		expect(registry.all()).toEqual([]);
 	});
+
+	it.each([
+		['no declaration', undefined],
+		['an empty declaration', null]
+	])('refuses %s', (_case, declaration) => {
+		expect(() => registry.register(declaration as unknown as IOfflineOperationKind)).toThrow(
+			'must be declared as an object'
+		);
+		expect(registry.all()).toEqual([]);
+	});
 });

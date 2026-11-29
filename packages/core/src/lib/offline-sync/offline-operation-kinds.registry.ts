@@ -91,14 +91,14 @@ export class OfflineOperationKindRegistry implements IOfflineOperationKindRegist
 	 * @throws Error when the declaration is unusable, or another declaration holds the kind.
 	 */
 	register(declaration: IOfflineOperationKind): void {
-		const registered = this.kinds.get(declaration?.kind);
+		assertUsableKind(declaration);
+		const registered = this.kinds.get(declaration.kind);
 		if (registered === declaration) {
 			return;
 		}
 		if (registered) {
 			throw new Error(`The offline operation kind "${declaration.kind}" is already registered.`);
 		}
-		assertUsableKind(declaration);
 		this.kinds.set(declaration.kind, declaration);
 	}
 
