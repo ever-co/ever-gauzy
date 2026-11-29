@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { ID, IItemTranslationDraft, ItemTranslationDraftStatus } from '@gauzy/contracts';
 import { ColumnIndex, MultiORMColumn, MultiORMEntity, TenantOrganizationBaseEntity } from '@gauzy/core';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemTranslationDraftRepository } from './repository/mikro-orm-item-translation-draft.repository';
 
 /**
@@ -9,10 +10,11 @@ import { MikroOrmItemTranslationDraftRepository } from './repository/mikro-orm-i
  * a unit), kept off documents and customer pages until a person approves it. One open draft per record, language
  * and field; an approved or rejected draft stays as the record of what was proposed.
  */
-@ColumnIndex('UQ_item_translation_draft_open', ['entityType', 'entityId', 'languageCode', 'field'], {
-	unique: true,
-	where: `"status" = 'DRAFT' AND "deletedAt" IS NULL`
-})
+@ColumnIndex(
+	'UQ_item_translation_draft_open',
+	['entityType', 'entityId', 'languageCode', 'field'],
+	migrationOwnedUniqueIndex(`"status" = 'DRAFT' AND "deletedAt" IS NULL`)
+)
 @MultiORMEntity('item_translation_draft', { mikroOrmRepository: () => MikroOrmItemTranslationDraftRepository })
 export class ItemTranslationDraft extends TenantOrganizationBaseEntity implements IItemTranslationDraft {
 	@ApiProperty({ type: () => String, maxLength: 32 })

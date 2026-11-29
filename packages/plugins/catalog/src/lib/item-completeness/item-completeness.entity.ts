@@ -24,6 +24,7 @@ import {
 	Product,
 	TenantOrganizationBaseEntity
 } from '@gauzy/core';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemCompletenessRepository } from './repository/mikro-orm-item-completeness.repository';
 
 const SCORE_SCALE = 4;
@@ -33,14 +34,16 @@ const SCORE_SCALE = 4;
  * it has, and the ones it lacks. A row without a channel is the score over every channel, held once per item and
  * language like a channel's own.
  */
-@ColumnIndex('UQ_item_completeness_channel', ['productId', 'channelId', 'languageCode'], {
-	unique: true,
-	where: '"channelId" IS NOT NULL AND "deletedAt" IS NULL'
-})
-@ColumnIndex('UQ_item_completeness_all_channels', ['productId', 'languageCode'], {
-	unique: true,
-	where: '"channelId" IS NULL AND "deletedAt" IS NULL'
-})
+@ColumnIndex(
+	'UQ_item_completeness_channel',
+	['productId', 'channelId', 'languageCode'],
+	migrationOwnedUniqueIndex('"channelId" IS NOT NULL AND "deletedAt" IS NULL')
+)
+@ColumnIndex(
+	'UQ_item_completeness_all_channels',
+	['productId', 'languageCode'],
+	migrationOwnedUniqueIndex('"channelId" IS NULL AND "deletedAt" IS NULL')
+)
 @MultiORMEntity('item_completeness', { mikroOrmRepository: () => MikroOrmItemCompletenessRepository })
 export class ItemCompleteness extends TenantOrganizationBaseEntity implements IItemCompleteness {
 	@ApiProperty({ type: () => Product })

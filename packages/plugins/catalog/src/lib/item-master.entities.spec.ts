@@ -12,6 +12,7 @@ jest.mock('@gauzy/core', () => {
 
 	return {
 		...jest.requireActual('@gauzy/core/src/lib/core/decorators/entity'),
+		...jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'),
 		ColumnNumericTransformerPipe: numericPipe.ColumnNumericTransformerPipe,
 		roundToScale: numericPipe.roundToScale,
 		MikroOrmBaseEntityRepository: class {},
@@ -32,9 +33,34 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EntityProperty, MetadataStorage, ReferenceKind } from '@mikro-orm/core';
 import { validate } from 'class-validator';
-import { getMetadataArgsStorage } from 'typeorm';
+import { QueryRunner, getMetadataArgsStorage } from 'typeorm';
+import { CreateItemCompletenessAndTranslationDraftTables1791000022160 } from './database/migrations/1791000022160-CreateItemCompletenessAndTranslationDraftTables';
 
 type EntityClass = abstract new (...args: never[]) => object;
+
+/** The unique indexes a migration creates on MySQL, by name, with their columns, recorded without a server. */
+async function mysqlUniqueIndexes(migration: { up(queryRunner: QueryRunner): Promise<void> }) {
+	const statements: string[] = [];
+	const queryRunner = {
+		connection: { options: { type: 'mysql' } },
+		hasTable: async () => false,
+		query: async (sql: string) => {
+			statements.push(sql);
+			return [];
+		}
+	} as unknown as QueryRunner;
+	jest.spyOn(console, 'log').mockImplementation(() => undefined);
+	await migration.up(queryRunner);
+
+	const indexes = new Map<string, string[]>();
+	for (const sql of statements) {
+		const [, name, tuple] = /^CREATE UNIQUE INDEX `(\w+)` ON `\w+` \((.*)\)$/.exec(sql) ?? [];
+		if (name) {
+			indexes.set(name, tuple.replace(/`/g, '').split(', '));
+		}
+	}
+	return indexes;
+}
 
 /** What the migration creates for one entity, as both ORMs must map it. */
 interface IExpectedEntity {
@@ -477,6 +503,23 @@ describe('the item master entities', () => {
 
 		expect(typeOrmStatus?.options.default).toBe('DRAFT');
 		expect(mikroOrmStatus?.default).toBe('DRAFT');
+	});
+
+	it('leaves to the migration each unique rule MySQL holds through a key column the entity does not map', async () => {
+		const mysqlIndexes = await mysqlUniqueIndexes(
+			new CreateItemCompletenessAndTranslationDraftTables1791000022160()
+		);
+		const targets: EntityClass[] = [entities.ItemCompleteness, entities.ItemTranslationDraft];
+		const declared = getMetadataArgsStorage().indices.filter(
+			(index) => targets.includes(index.target as EntityClass) && index.unique
+		);
+
+		expect(declared.map((index) => index.name).sort()).toEqual([...mysqlIndexes.keys()].sort());
+		for (const index of declared) {
+			const sameColumns = JSON.stringify(mysqlIndexes.get(String(index.name))) === JSON.stringify(index.columns);
+			const leftToMigration = sameColumns || index.synchronize === false;
+			expect({ name: index.name, leftToMigration }).toEqual({ name: index.name, leftToMigration: true });
+		}
 	});
 
 	it('registers every entity with the plugin', () => {
