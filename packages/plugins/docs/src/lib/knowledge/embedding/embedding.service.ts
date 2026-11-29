@@ -1,19 +1,38 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ID } from '@gauzy/contracts';
-import { getDocsConfig } from '../../docs.config';
 import { DocsPermanentError, DocsTransientError } from '../errors';
-import { DocsAiService, IResolvedEmbeddingModel } from '../ai/docs-ai.service';
+import {
+	EMBEDDING_MODEL_SOURCE,
+	EMBEDDING_SERVICE_OPTIONS,
+	EmbeddingUsageFeature,
+	IEmbeddingModelSource,
+	IEmbeddingServiceOptions,
+	IResolvedEmbeddingModel
+} from '../knowledge-embedding';
+
+/** The source used when none is bound: no model resolves, so every caller takes its keyword-only path. */
+const NO_EMBEDDING_MODEL_SOURCE: IEmbeddingModelSource = {
+	resolveEmbeddingModel: async () => null,
+	loadAiSdk: async () => null,
+	emitUsage: () => undefined
+};
+
+/** The options used when none are bound: the largest batch one provider call takes. */
+const DEFAULT_EMBEDDING_SERVICE_OPTIONS: IEmbeddingServiceOptions = { embedBatchSize: () => 64 };
 
 /**
  * Chunk/query embedding through the provider-resolved embedding model
  * (§7 of the AI-knowledge spec).
  *
- * - Model: `GAUZY_DOCS_EMBEDDING_MODEL` (default `text-embedding-3-small`), dimensions
+ * - Model and AI SDK: from the bound `IEmbeddingModelSource`. The docs plugin binds `DocsAiService`:
+ *   `GAUZY_DOCS_EMBEDDING_MODEL` (default `text-embedding-3-small`), dimensions
  *   pinned to `GAUZY_DOCS_EMBEDDING_DIMS` (default 1536) — a vector of any other length is
  *   rejected with a permanent error naming the setting, so a mis-configured model can
  *   never write vectors that do not fit the `vector(1536)` column.
- * - Batching: `embedMany` with ≤ `GAUZY_DOCS_EMBED_BATCH_SIZE` (hard max 64) inputs.
- * - Every call site emits a `DocsAiUsageEvent` (debug-logged in P0).
+ * - Batching: `embedMany` with ≤ the bound batch size (the docs plugin passes
+ *   `GAUZY_DOCS_EMBED_BATCH_SIZE`; hard max 64) inputs.
+ * - Every call reports its usage through the model source (the docs plugin emits a
+ *   `DocsAiUsageEvent`).
  * - No provider ⇒ `null` resolution upstream ⇒ the caller runs lexical-only. This service
  *   is only invoked with an already-resolved model.
  */
@@ -21,13 +40,20 @@ import { DocsAiService, IResolvedEmbeddingModel } from '../ai/docs-ai.service';
 export class EmbeddingService {
 	private readonly logger = new Logger(EmbeddingService.name);
 
-	constructor(private readonly docsAiService: DocsAiService) {}
+	constructor(
+		@Optional()
+		@Inject(EMBEDDING_MODEL_SOURCE)
+		private readonly modelSource: IEmbeddingModelSource = NO_EMBEDDING_MODEL_SOURCE,
+		@Optional()
+		@Inject(EMBEDDING_SERVICE_OPTIONS)
+		private readonly options: IEmbeddingServiceOptions = DEFAULT_EMBEDDING_SERVICE_OPTIONS
+	) {}
 
 	/**
 	 * Resolves the tenant's embedding model (`null` = lexical-only path).
 	 */
 	public resolve(tenantId: ID): Promise<IResolvedEmbeddingModel | null> {
-		return this.docsAiService.resolveEmbeddingModel(tenantId);
+		return this.modelSource.resolveEmbeddingModel(tenantId);
 	}
 
 	/**
@@ -43,18 +69,17 @@ export class EmbeddingService {
 		resolved: IResolvedEmbeddingModel,
 		texts: string[],
 		scope: { tenantId: ID; organizationId: ID },
-		feature: 'docs-embed' | 'docs-query-embed' = 'docs-embed'
+		feature: EmbeddingUsageFeature = 'docs-embed'
 	): Promise<number[][]> {
 		if (!texts.length) {
 			return [];
 		}
-		const sdk = await this.docsAiService.loadAiSdk();
+		const sdk = await this.modelSource.loadAiSdk();
 		if (!sdk) {
 			throw new DocsTransientError('The AI SDK could not be loaded for embedding.');
 		}
 
-		const config = getDocsConfig();
-		const batchSize = Math.min(Math.max(config.embedBatchSize, 1), 64);
+		const batchSize = Math.min(Math.max(this.options.embedBatchSize(), 1), 64);
 		// Providers reject empty strings — such chunks should not exist post-chunker, but
 		// the guard stays (§7.3).
 		const values = texts.map((text) => (text && text.trim().length ? text : ' '));
@@ -73,7 +98,7 @@ export class EmbeddingService {
 				});
 
 				const reportedTokens = Number((result as any).usage?.tokens);
-				this.docsAiService.emitUsage({
+				this.modelSource.emitUsage({
 					tenantId: scope.tenantId,
 					organizationId: scope.organizationId,
 					feature,
@@ -99,7 +124,7 @@ export class EmbeddingService {
 				}
 			} catch (error) {
 				if (!(error instanceof DocsPermanentError)) {
-					this.docsAiService.emitUsage({
+					this.modelSource.emitUsage({
 						tenantId: scope.tenantId,
 						organizationId: scope.organizationId,
 						feature,

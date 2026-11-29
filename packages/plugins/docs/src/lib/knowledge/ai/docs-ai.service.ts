@@ -4,6 +4,7 @@ import type { EmbeddingModel, LanguageModel } from 'ai';
 import { ID } from '@gauzy/contracts';
 import { EventBus } from '@gauzy/core';
 import { getDocsConfig } from '../../docs.config';
+import type { IEmbeddingModelSource } from '../knowledge-embedding';
 import { DocsAiUsageEvent } from './docs-ai-usage.event';
 
 /**
@@ -63,7 +64,7 @@ export interface IResolvedEmbeddingModel {
  * lexical-only) per the degradation ladder.
  */
 @Injectable()
-export class DocsAiService {
+export class DocsAiService implements IEmbeddingModelSource {
 	private readonly logger = new Logger(DocsAiService.name);
 	private aiChatModule: any | null | undefined;
 
