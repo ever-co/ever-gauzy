@@ -248,10 +248,13 @@ export interface IOfflineOperationKind<TPayload extends object = object> {
 	apply(context: IOfflineOperationContext<TPayload>): Promise<IOfflineOperationDecision>;
 	/**
 	 * Carries out a picked choice. Without it, picking a choice only records it. It may be called again with the same
-	 * choice when recording the resolution failed, so it carries one choice out once per exception.
+	 * choice when recording the resolution failed, and while an attempt whose lease went stale still runs beside the
+	 * attempt that took it over, so it carries one choice out once per exception.
 	 *
-	 * A refusal it throws as an HTTP 4xx error forgets the choice, so another one can be picked. After any other error
-	 * the choice stays recorded, since it may have been carried out, and only that choice can be picked again.
+	 * A refusal it throws as an HTTP 4xx error forgets the choice, so another one can be picked: it throws one only for
+	 * a choice that has taken no effect. Once a choice took effect, it answers that choice again with success and
+	 * refuses any other. When it cannot tell whether the choice took effect, it throws any other error: the choice stays
+	 * recorded, and only that choice can be picked again.
 	 */
 	resolve?(context: IOfflineExceptionResolutionContext): Promise<void>;
 }
