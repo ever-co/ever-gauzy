@@ -140,6 +140,7 @@ export * from '../../product-variant/product-variant.entity';
 export * from '../../product/product-translation.entity';
 export * from '../../product/product.entity';
 export * from '../../reaction/reaction.entity';
+export * from '../../reaction/custom-emoji/custom-emoji.entity';
 export * from '../../region-country/region-country.entity';
 export * from '../../region/region.entity';
 export * from '../../reports/report-category.entity';
