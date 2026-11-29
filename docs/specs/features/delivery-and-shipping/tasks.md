@@ -77,7 +77,8 @@
 
 ## Phase 2 — Services, endpoints, events
 
-- [ ] **T11**. `@FeatureFlag(FEATURE_FULFILLMENT)` on the five fulfilment controllers and the fulfilment GraphQL
+- [x] **T11**. `@FeatureFlag(FEATURE_FULFILLMENT)` on the five fulfilment
+  controllers and the fulfilment GraphQL
   resolvers; data migration `1791000021150-EnableFulfillmentForActiveTenants`. Files:
   `F/fulfillment/fulfillment.controller.ts`, `F/fulfillment-line/fulfillment-line.controller.ts`,
   `F/shipping-option/shipping-option.controller.ts`, `F/shipping-profile/shipping-profile.controller.ts`,
@@ -86,6 +87,11 @@
   `F/database/migrations/1791000021150-EnableFulfillmentForActiveTenants.ts`. Test: `F/graphql/feature-gates.spec.ts`
   and `F/database/fulfillment-migrations.spec.ts` (tenant with fulfilment rows keeps access, tenant without gets `404`);
   `packages/plugins/cart/src/lib/commerce-cart/commerce-cart.service.spec.ts` (checkout still prices shipping).
+  Done in PR #12252 (a96303657b). Also gates the subscription resolver
+  (fulfilmentCreated, fulfilmentChanged) per FR-1, and gives every other live
+  tenant without a tenant-wide toggle a disabled one so Settings shows what the
+  guard reads. The cart reaches shipping options in process, so
+  commerce-cart.service.spec.ts needed no change.
 - [ ] **T12**. Deliveries from an order (`POST /fulfillments/from-order/:orderId`): due lines, chosen lines, due-by date,
   reserved only; one per dispatch warehouse; `preview`. Files: `F/fulfillment/fulfillment-from-order.service.ts`,
   `F/fulfillment/fulfillment.controller.ts`, `F/fulfillment/dto/create-fulfillment-from-order.dto.ts`. Test:
