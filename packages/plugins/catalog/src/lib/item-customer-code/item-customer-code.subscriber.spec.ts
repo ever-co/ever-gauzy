@@ -26,6 +26,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EventArgs } from '@mikro-orm/core';
 import { InsertEvent, UpdateEvent } from 'typeorm';
+import type { ContactGroup, OrganizationContact } from '@gauzy/core';
 import { ItemCustomerCode } from './item-customer-code.entity';
 import { ItemCustomerCodeSubscriber } from './item-customer-code.subscriber';
 
@@ -37,6 +38,15 @@ type Orm = 'typeorm' | 'mikro-orm';
 
 function customerCode(owner: Partial<ItemCustomerCode>): ItemCustomerCode {
 	return Object.assign(new ItemCustomerCode(), { code: 'MARIE-001' }, owner);
+}
+
+/** A customer as a relation names it: a reference that carries only its id. */
+function contact(id: string): OrganizationContact {
+	return { id } as OrganizationContact;
+}
+
+function contactGroup(id: string): ContactGroup {
+	return { id } as ContactGroup;
 }
 
 /** Fires the before-insert event of the ORM, as it does before writing a new row. */
@@ -95,6 +105,36 @@ describe('ItemCustomerCodeSubscriber', () => {
 			expect(code.ownerKey).toBe(`group:${ACME_WHOLESALE}`);
 
 			await update(orm, code, { contactId: JEAN, contactGroupId: null });
+			expect(code.ownerKey).toBe(`contact:${JEAN}`);
+		});
+
+		it('keys a new code to the owner its relation names', async () => {
+			const forMarie = customerCode({ contact: contact(MARIE) });
+			const forWholesale = customerCode({ contactGroup: contactGroup(ACME_WHOLESALE) });
+
+			await create(orm, forMarie);
+			await create(orm, forWholesale);
+
+			expect(forMarie.ownerKey).toBe(`contact:${MARIE}`);
+			expect(forWholesale.ownerKey).toBe(`group:${ACME_WHOLESALE}`);
+		});
+
+		it('moves the key when an update changes only the relation, over the id loaded with the row', async () => {
+			const code = customerCode({ contactId: MARIE, contact: contact(MARIE) });
+			await create(orm, code);
+
+			await update(orm, code, { contact: null, contactGroup: contactGroup(ACME_WHOLESALE) });
+			expect(code.ownerKey).toBe(`group:${ACME_WHOLESALE}`);
+
+			await update(orm, code, { contactGroup: null, contact: contact(JEAN) });
+			expect(code.ownerKey).toBe(`contact:${JEAN}`);
+		});
+
+		it('follows the relation when the same write names a different id beside it, as the column is written', async () => {
+			const code = customerCode({ contact: contact(JEAN), contactId: MARIE });
+
+			await create(orm, code);
+
 			expect(code.ownerKey).toBe(`contact:${JEAN}`);
 		});
 
