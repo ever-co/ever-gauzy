@@ -895,6 +895,7 @@ export class SequenceService extends CrudService<Sequence> {
 
 	/**
 	 * Asks the bound counter guard whether a move made by hand may go ahead. With no guard bound, every move may.
+	 * A bound guard allows a move only by answering `null`.
 	 *
 	 * @param series The series about to move.
 	 * @param move The move.
@@ -916,9 +917,31 @@ export class SequenceService extends CrudService<Sequence> {
 			move
 		);
 
-		if (refusal) {
-			throw new BadRequestException(`${ApiErrorCode.PRECONDITION_REQUIRED}: ${refusal}`);
+		if (refusal === null) {
+			return;
 		}
+
+		const reason = this.refusalReason(series, move, refusal);
+
+		throw new BadRequestException(`${ApiErrorCode.PRECONDITION_REQUIRED}: ${reason}`);
+	}
+
+	/**
+	 * The reason a guard refused a move with, or a default one when it refused without stating one.
+	 *
+	 * @param series The series the move was refused on.
+	 * @param move The move.
+	 * @param refusal What the guard answered.
+	 * @returns The reason shown to the caller.
+	 */
+	private refusalReason(series: Sequence, move: SequenceCounterMove, refusal: string): string {
+		const statesReason = Boolean(refusal?.trim());
+
+		if (statesReason) {
+			return refusal;
+		}
+
+		return `the feature that numbers the series '${series.key}' does not allow this ${move}.`;
 	}
 
 	/**

@@ -652,6 +652,29 @@ describe.each([
 			expect((await store.service.allocate('ORDER', { at: march })).value).toBe(2);
 		});
 
+		it('refuses a move a guard refuses without a reason, with a default reason, and moves no counter', async () => {
+			const guarded = await store.service.ensure({
+				key: 'INVOICE',
+				resetPolicy: SequenceResetPolicy.MONTHLY,
+				nextValue: 77,
+				lastResetAt: new Date('2026-02-01T00:00:00.000Z')
+			});
+			const march = new Date('2026-03-10T09:00:00.000Z');
+			(store.service as any).counterGuard = { refusalFor: jest.fn(async () => '') };
+
+			await expect(store.service.advanceSeries(guarded.id as ID, 90, { at: march })).rejects.toThrow(
+				"PRECONDITION_REQUIRED: the feature that numbers the series 'INVOICE' does not allow this advance."
+			);
+			await expect(store.service.resetSeries(guarded.id as ID, { at: march })).rejects.toThrow(
+				/does not allow this reset/
+			);
+
+			const [row] = await store.rows();
+
+			expect(row.nextValue).toBe(77);
+			expect(instantOf(row.lastResetAt)).toBe('2026-02-01T00:00:00.000Z');
+		});
+
 		it('lets a guard allow the series it does not own', async () => {
 			const series = await store.service.ensure({ key: 'ORDER' });
 			guardKey('INVOICE');
