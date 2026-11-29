@@ -294,8 +294,9 @@ previous text, and an update against that revision then passes.
 
 #### Tax tool group (1 tool, off by default)
 
-Switched on by `GAUZY_MCP_TOOLS_TAX=true`, granted by `tax:read` (a session whose scopes name only the groups of today
-does not get it). `tax_determine` takes the party's assigned regime and whether it states a tax registration number, a tax
+Switched on by `GAUZY_MCP_TOOLS_TAX=true`. A server made for one session grants it by `tax:read` (a session whose
+scopes name only the groups of today does not get it); the shared server registers it whole, as it registers each
+group of today, and the tax routes check the permission of every call. `tax_determine` takes the party's assigned regime and whether it states a tax registration number, a tax
 category, a destination, the side of the document and, optionally, an amount with its currency. It answers the
 selected regime and, for an amount, the net, tax and gross of one line with the rates that calculation applied under
 that regime. Without an amount it lists the general rates of the category (`ratesAreGeneral`), with a note when a
