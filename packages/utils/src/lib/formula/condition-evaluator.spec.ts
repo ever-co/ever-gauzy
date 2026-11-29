@@ -1,4 +1,6 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as ts from 'typescript';
 import { PatternRejection } from '../pattern-safety';
@@ -120,26 +122,6 @@ describe('matchesCondition', () => {
 		]);
 	});
 
-	it('reads a date and time written without an offset in UTC, whatever the time zone of the device', () => {
-		const zone = process.env.TZ;
-		const nineInUtc = row({ attribute: 'at', value: '2026-01-15T09:00:00Z', valueType: 'DATE' });
-
-		process.env.TZ = 'America/New_York';
-
-		try {
-			expect(matchesCondition(nineInUtc, { at: '2026-01-15T09:00:00' })).toBe(true);
-			expect(matchesCondition(nineInUtc, { at: '2026-01-15T09:00:00.000' })).toBe(true);
-			expect(matchesCondition(nineInUtc, { at: '2026-01-15T04:00:00-05:00' })).toBe(true);
-			expect(
-				matchesCondition(row({ attribute: 'on', value: '2026-01-15', valueType: 'DATE' }), {
-					on: '2026-01-15T00:00:00Z'
-				})
-			).toBe(true);
-		} finally {
-			process.env.TZ = zone;
-		}
-	});
-
 	it('tells who asks about a refused pattern once, with the reason, and never runs it', () => {
 		const told = jest.fn();
 		const runs = jest.spyOn(RegExp.prototype, 'test');
@@ -159,6 +141,86 @@ describe('matchesCondition', () => {
 		} finally {
 			runs.mockRestore();
 		}
+	});
+});
+
+/**
+ * What a Node process in a given time zone decides about a date and time written without an offset. Jest gives a
+ * spec file its own copy of `process.env`, which the engine never reads, so the zone is set on a separate process
+ * that loads the evaluator compiled to plain JavaScript.
+ */
+const ZONE_PROBE = `
+const { matchesCondition } = require(process.env.FORMULA_CONDITIONS);
+const nine = { attribute: 'at', operator: 'EQ', value: '2026-01-15T09:00:00Z', valueType: 'DATE' };
+const midnight = { attribute: 'on', operator: 'EQ', value: '2026-01-15', valueType: 'DATE' };
+process.stdout.write(JSON.stringify({
+	zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+	native: Date.parse('2026-01-15T09:00:00'),
+	withoutOffset: matchesCondition(nine, { at: '2026-01-15T09:00:00' }),
+	withFraction: matchesCondition(nine, { at: '2026-01-15T09:00:00.000' }),
+	withOffset: matchesCondition(nine, { at: '2026-01-15T04:00:00-05:00' }),
+	dateOnly: matchesCondition(midnight, { on: '2026-01-15T00:00:00Z' })
+}));
+`;
+
+/**
+ * @param directory Where to write the module.
+ * @returns The path of the condition evaluator, compiled with the files it imports.
+ */
+function compileForNode(directory: string): string {
+	const sources = readdirSync(__dirname)
+		.filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'))
+		.map((file): [string, string] => [join(__dirname, file), join(directory, 'formula', file)]);
+
+	for (const shared of ['pattern-safety.ts', 'pattern-screen.ts']) {
+		sources.push([join(__dirname, '..', shared), join(directory, shared)]);
+	}
+
+	mkdirSync(join(directory, 'formula'));
+
+	for (const [source, target] of sources) {
+		const compiled = ts.transpileModule(readFileSync(source, 'utf8'), {
+			compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+		});
+
+		writeFileSync(target.replace(/\.ts$/, '.js'), compiled.outputText);
+	}
+
+	return join(directory, 'formula', 'condition-evaluator.js');
+}
+
+describe('a date and time written without an offset', () => {
+	let directory: string;
+	let conditions: string;
+
+	beforeAll(() => {
+		directory = mkdtempSync(join(tmpdir(), 'formula-conditions-'));
+		conditions = compileForNode(directory);
+	});
+
+	afterAll(() => {
+		rmSync(directory, { recursive: true, force: true });
+	});
+
+	it.each([
+		['America/New_York', Date.UTC(2026, 0, 15, 14)],
+		['Asia/Tokyo', Date.UTC(2026, 0, 15, 0)],
+		['UTC', Date.UTC(2026, 0, 15, 9)]
+	])('is read in UTC on a device in %s, where the engine reads it in local time', (zone, localNine) => {
+		const probe = spawnSync(process.execPath, ['-e', ZONE_PROBE], {
+			encoding: 'utf8',
+			env: { ...process.env, NODE_OPTIONS: '', TZ: zone, FORMULA_CONDITIONS: conditions }
+		});
+
+		expect(probe.stderr).toBe('');
+		expect(JSON.parse(probe.stdout)).toEqual({
+			zone,
+			native: localNine,
+			withoutOffset: true,
+			withFraction: true,
+			withOffset: true,
+			dateOnly: true
+		});
 	});
 });
 
