@@ -94,8 +94,8 @@ export interface IFormulaLazyFunction extends IFormulaFunctionSignature {
 /** A function of the catalogue. */
 export type FormulaFunction = IFormulaEagerFunction | IFormulaLazyFunction;
 
-/** The functions a formula may call, by lower-case name. */
-export type FormulaFunctions = ReadonlyMap<string, FormulaFunction>;
+/** The functions a formula may call, by lower-case name; a catalogue reads its functions and never changes them. */
+export type FormulaFunctions = ReadonlyMap<string, Readonly<FormulaFunction>>;
 
 /**
  * @param signature A function.

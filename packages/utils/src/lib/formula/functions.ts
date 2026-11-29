@@ -1165,7 +1165,7 @@ const COUNT: FormulaFunction = {
 };
 
 /** Every function of the language, in the order the file comment lists them. */
-const BUILT_IN_FUNCTIONS: readonly FormulaFunction[] = [
+const BUILT_IN_DEFINITIONS: readonly FormulaFunction[] = [
 	IF,
 	COALESCE,
 	IS_BLANK,
@@ -1206,6 +1206,14 @@ const BUILT_IN_FUNCTIONS: readonly FormulaFunction[] = [
 ];
 
 /**
+ * The functions of the language, frozen: every catalogue holds these same objects, so one a feature changed would be
+ * changed for every formula.
+ */
+const BUILT_IN_FUNCTIONS: ReadonlyArray<Readonly<FormulaFunction>> = BUILT_IN_DEFINITIONS.map((definition) =>
+	Object.freeze(definition)
+);
+
+/**
  * The catalogue with more functions: a feature's own, such as a lookup in its tables.
  *
  * @param extra The functions to add, named in lower case.
@@ -1214,7 +1222,7 @@ const BUILT_IN_FUNCTIONS: readonly FormulaFunction[] = [
  * formula, so a feature cannot redefine `round` for its own formulas. This is a mistake in code, not in a formula.
  */
 export function createFormulaFunctions(extra: readonly FormulaFunction[] = []): FormulaFunctions {
-	const catalogue = new Map<string, FormulaFunction>();
+	const catalogue = new Map<string, Readonly<FormulaFunction>>();
 
 	for (const definition of [...BUILT_IN_FUNCTIONS, ...extra]) {
 		if (catalogue.has(definition.name)) {
@@ -1241,6 +1249,6 @@ export const FORMULA_FUNCTIONS: FormulaFunctions = createFormulaFunctions();
 export function resolveFormulaFunction<T extends IFormulaFunctionSignature>(
 	name: string,
 	supplied: ReadonlyMap<string, T> | undefined
-): T | FormulaFunction | undefined {
+): T | Readonly<FormulaFunction> | undefined {
 	return FORMULA_FUNCTIONS.get(name) ?? supplied?.get(name);
 }

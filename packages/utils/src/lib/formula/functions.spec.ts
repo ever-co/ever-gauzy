@@ -707,6 +707,17 @@ describe('formula functions', () => {
 			expect(outcome.ok === true && formulaValueToPlain(outcome.value)).toBe('1');
 		});
 
+		it('keeps every built-in function as it is, whatever a feature does with its catalogue', () => {
+			const round = createFormulaFunctions().get('round') as { minArguments: number };
+
+			expect(() => {
+				round.minArguments = 2;
+			}).toThrow(TypeError);
+			expect(round.minArguments).toBe(1);
+			expect(compileFormula('round(1)', { schema }).ok).toBe(true);
+			expect([...FORMULA_FUNCTIONS.values()].every((definition) => Object.isFrozen(definition))).toBe(true);
+		});
+
 		it('takes a feature function beside them, and refuses one that takes a name already used', () => {
 			const bonus: FormulaFunction = {
 				name: 'bonus',
