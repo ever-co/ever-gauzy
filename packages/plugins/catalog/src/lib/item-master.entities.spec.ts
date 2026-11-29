@@ -1,0 +1,187 @@
+/**
+ * The item master entities, as TypeORM and MikroORM read their decorators: the same table, the same columns, the
+ * same references with their delete rule, and the unique rules the migration creates.
+ *
+ * `@gauzy/core` is its real entity decorators, numeric transformer and repository base here; the base entities and
+ * the core entities the tables reference are plain classes, because the barrel boots the whole application. So each
+ * entity reads as its own columns, without the tenant and organization columns of its base.
+ */
+jest.mock('@gauzy/core', () => {
+	class BaseEntity {}
+
+	return {
+		...jest.requireActual('@gauzy/core/src/lib/core/decorators/entity'),
+		ColumnNumericTransformerPipe: jest.requireActual(
+			'@gauzy/core/src/lib/shared/pipes/column-numeric-transformer.pipe'
+		).ColumnNumericTransformerPipe,
+		MikroOrmBaseEntityRepository: class {},
+		TenantOrganizationBaseEntity: BaseEntity,
+		TranslatableBase: BaseEntity,
+		TranslationBase: BaseEntity,
+		ContactGroup: class ContactGroup {},
+		ImageAsset: class ImageAsset {},
+		OrganizationContact: class OrganizationContact {},
+		Product: class Product {},
+		ProductVariant: class ProductVariant {},
+		Unit: class Unit {}
+	};
+});
+
+import 'reflect-metadata';
+import { EntityProperty, MetadataStorage, ReferenceKind } from '@mikro-orm/core';
+import { getMetadataArgsStorage } from 'typeorm';
+
+type EntityClass = abstract new (...args: never[]) => object;
+
+/** What the migration creates for one entity, as both ORMs must map it. */
+interface IExpectedEntity {
+	readonly table: string;
+	/** Every column of the entity's own, in any order. */
+	readonly columns: readonly string[];
+	/** Each reference, by its relation, with its delete rule. */
+	readonly references: Readonly<Record<string, string>>;
+	/** Each unique rule, by its name, with its columns and the rows it holds for. */
+	readonly unique: Readonly<Record<string, { columns: readonly string[]; where: string }>>;
+}
+
+const LIVE = '"deletedAt" IS NULL';
+
+/** The entity modules, loaded with the MikroORM half of every decorator on: it runs only under that ORM. */
+async function loadEntities() {
+	process.env.DB_ORM = 'mikro-orm';
+
+	return {
+		...(await import('./brand/brand.entity')),
+		...(await import('./brand/brand-translation.entity'))
+	};
+}
+
+function typeOrmTable(entity: EntityClass): string | undefined {
+	return getMetadataArgsStorage().tables.find((table) => table.target === entity)?.name;
+}
+
+function typeOrmColumns(entity: EntityClass): string[] {
+	const columns = getMetadataArgsStorage().columns.filter((column) => column.target === entity);
+
+	return columns.map((column) => column.propertyName).sort();
+}
+
+function typeOrmReferences(entity: EntityClass): Record<string, string | undefined> {
+	const relations = getMetadataArgsStorage().relations.filter((relation) => relation.target === entity);
+	const manyToOne = relations.filter((relation) => relation.relationType === 'many-to-one');
+
+	return Object.fromEntries(manyToOne.map((relation) => [relation.propertyName, relation.options.onDelete]));
+}
+
+function typeOrmUniqueRules(entity: EntityClass): Record<string, { columns: unknown; where: unknown }> {
+	const indices = getMetadataArgsStorage().indices.filter((index) => index.target === entity && index.unique);
+
+	return Object.fromEntries(indices.map((index) => [index.name, { columns: index.columns, where: index.where }]));
+}
+
+function mikroOrmProperties(entity: EntityClass): EntityProperty[] {
+	const metadata = MetadataStorage.getMetadataFromDecorator(entity as never);
+
+	return Object.values(metadata.properties) as EntityProperty[];
+}
+
+/** A many-to-one as its decorator states it, before discovery turns `joinColumn` into `joinColumns`. */
+type DecoratedProperty = EntityProperty & { joinColumn?: string };
+
+/** A persisted scalar is a column; a many-to-one writes its join column. */
+function mikroOrmColumns(entity: EntityClass): string[] {
+	const columns: string[] = [];
+	for (const property of mikroOrmProperties(entity) as DecoratedProperty[]) {
+		const isPersistedScalar = property.kind === ReferenceKind.SCALAR && property.persist !== false;
+		if (isPersistedScalar) {
+			columns.push(property.name);
+		}
+		if (property.kind === ReferenceKind.MANY_TO_ONE) {
+			columns.push(String(property.joinColumn));
+		}
+	}
+
+	return columns.sort();
+}
+
+function mikroOrmReferences(entity: EntityClass): Record<string, string | undefined> {
+	const manyToOne = mikroOrmProperties(entity).filter((property) => property.kind === ReferenceKind.MANY_TO_ONE);
+
+	return Object.fromEntries(manyToOne.map((property) => [property.name, property.deleteRule]));
+}
+
+function lowerCaseRules(references: Readonly<Record<string, string>>): Record<string, string> {
+	return Object.fromEntries(Object.entries(references).map(([name, rule]) => [name, rule.toLowerCase()]));
+}
+
+describe('the item master entities', () => {
+	const previousOrm = process.env.DB_ORM;
+	let entities: Awaited<ReturnType<typeof loadEntities>>;
+	let expected: Array<[string, EntityClass, IExpectedEntity]>;
+
+	beforeAll(async () => {
+		entities = await loadEntities();
+		expected = [
+			[
+				'Brand',
+				entities.Brand,
+				{
+					table: 'brand',
+					columns: ['code', 'name', 'description', 'website', 'logoId'],
+					references: { logo: 'SET NULL' },
+					unique: { UQ_brand_org_code: { columns: ['organizationId', 'code'], where: LIVE } }
+				}
+			],
+			[
+				'BrandTranslation',
+				entities.BrandTranslation,
+				{
+					table: 'brand_translation',
+					columns: ['languageCode', 'name', 'description', 'referenceId'],
+					references: { reference: 'CASCADE' },
+					unique: {
+						UQ_brand_translation_language: { columns: ['referenceId', 'languageCode'], where: LIVE }
+					}
+				}
+			]
+		];
+	});
+
+	afterAll(() => {
+		if (previousOrm === undefined) {
+			delete process.env.DB_ORM;
+			return;
+		}
+		process.env.DB_ORM = previousOrm;
+	});
+
+	it('maps each entity to its table on both ORMs', () => {
+		for (const [name, entity, entry] of expected) {
+			expect({ name, typeOrm: typeOrmTable(entity) }).toEqual({ name, typeOrm: entry.table });
+			const mikroOrmTable = MetadataStorage.getMetadataFromDecorator(entity as never).tableName;
+			expect({ name, mikroOrm: mikroOrmTable }).toEqual({ name, mikroOrm: entry.table });
+		}
+	});
+
+	it('maps the same columns on both ORMs, the ones the migration creates', () => {
+		for (const [name, entity, entry] of expected) {
+			const columns = [...entry.columns].sort();
+			expect({ name, typeOrm: typeOrmColumns(entity) }).toEqual({ name, typeOrm: columns });
+			expect({ name, mikroOrm: mikroOrmColumns(entity) }).toEqual({ name, mikroOrm: columns });
+		}
+	});
+
+	it('gives each reference the delete rule of its foreign key on both ORMs', () => {
+		for (const [name, entity, entry] of expected) {
+			expect({ name, typeOrm: typeOrmReferences(entity) }).toEqual({ name, typeOrm: entry.references });
+			const mikroOrm = mikroOrmReferences(entity);
+			expect({ name, mikroOrm }).toEqual({ name, mikroOrm: lowerCaseRules(entry.references) });
+		}
+	});
+
+	it('declares the unique rules of the migration, among the rows that are not deleted', () => {
+		for (const [name, entity, entry] of expected) {
+			expect({ name, unique: typeOrmUniqueRules(entity) }).toEqual({ name, unique: entry.unique });
+		}
+	});
+});
