@@ -17,6 +17,7 @@ import {
 	EntitySchema as MikroOrmEntitySchema,
 	LockMode,
 	MikroORM,
+	RequestContext as MikroOrmRequestContext,
 	Type
 } from '@mikro-orm/core';
 import { BetterSqliteDriver } from '@mikro-orm/better-sqlite';
@@ -178,12 +179,19 @@ const MikroOrmSequence = new MikroOrmEntitySchema<any>({
 	} as any
 });
 
-/** A collaborator the service must never reach here: any member it is asked for fails the case. */
-function unreachable(name: string): any {
+/**
+ * A collaborator the service must never reach here: any member it is asked for fails the case, except the members
+ * `answered` states.
+ */
+function unreachable(name: string, answered: Record<string, unknown> = {}): any {
 	return new Proxy(
 		{},
 		{
 			get: (_target, property) => {
+				if (Object.hasOwn(answered, property)) {
+					return answered[property as string];
+				}
+
 				throw new Error(`The ${name} was reached (${String(property)}).`);
 			}
 		}
@@ -203,6 +211,11 @@ interface ISeriesStore {
 	locks(): Array<string | undefined>;
 	/** Runs work in a transaction of the store's ORM, handing it that transaction's manager. */
 	transaction<R>(work: (manager: any) => Promise<R>): Promise<R>;
+	/**
+	 * Runs work as one API request: under MikroORM, inside the request context its middleware opens, which a read
+	 * through the CRUD base needs because the manager refuses work outside one.
+	 */
+	request<R>(work: () => Promise<R>): Promise<R>;
 	close(): Promise<void>;
 }
 
@@ -264,6 +277,7 @@ async function typeOrmSeriesStore(): Promise<ISeriesStore> {
 		},
 		locks: () => locks,
 		transaction: (work) => dataSource.transaction((manager) => work(manager)),
+		request: (work) => work(),
 		close: () => dataSource.destroy()
 	};
 }
@@ -284,8 +298,10 @@ async function mikroOrmSeriesStore(): Promise<ISeriesStore> {
 		await connection.execute(statement, [], 'run');
 	}
 
+	// The CRUD base reads the TypeORM metadata under either ORM, for its column checks and an update's version
+	// column; answered as absent, it skips both.
 	const service = new SequenceService(
-		unreachable('TypeORM sequence repository'),
+		unreachable('TypeORM sequence repository', { metadata: undefined }),
 		new MikroOrmBaseEntityRepository<any>(orm.em as any, 'Sequence') as any,
 		unreachable('idempotency service')
 	);
@@ -341,6 +357,7 @@ async function mikroOrmSeriesStore(): Promise<ISeriesStore> {
 		},
 		locks: () => locks,
 		transaction: (work) => orm.em.fork().transactional((em) => work(em)),
+		request: (work) => MikroOrmRequestContext.create(orm.em, work),
 		close: () => orm.close(true)
 	};
 }
@@ -847,6 +864,57 @@ describe.each([
 			);
 			expect((await store.rows())[0]).toMatchObject({ nextValue: 77 });
 			expect(instantOf((await store.rows())[0].lastResetAt)).toBe('2026-02-01T00:00:00.000Z');
+		});
+	});
+
+	describe('reading and changing the configuration of a series', () => {
+		it('refuses reading or changing an organization’s series for a caller with no organization, as a miss', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', prefix: 'SO-' });
+			actAs('tenant-a', null);
+
+			await store.request(async () => {
+				await expect(store.service.findSeriesOrFail(series.id as ID)).rejects.toBeInstanceOf(NotFoundException);
+				await expect(
+					store.service.updateSeries(series.id as ID, { prefix: 'X-', padding: 2, isActive: false })
+				).rejects.toBeInstanceOf(NotFoundException);
+			});
+
+			const [row] = await store.rows();
+
+			expect(row).toMatchObject({ prefix: 'SO-', padding: 6 });
+			expect(Boolean(row.isActive)).toBe(true);
+		});
+
+		it('keeps the tenant’s own series reachable for any caller with no organization, and every series for a tenant admin, a job or its organization', async () => {
+			const organizationSeries = await store.service.ensure({ key: 'ORDER' });
+			actAs('tenant-a', null);
+			const tenantSeries = await store.service.ensure({ key: 'IMPORT' });
+
+			const renamePrefix = async (id: ID, prefix: string): Promise<string | undefined> => {
+				await store.request(() => store.service.updateSeries(id, { prefix }));
+
+				const read = await store.request(() => store.service.findSeriesOrFail(id));
+
+				return read.prefix;
+			};
+
+			expect(await renamePrefix(tenantSeries.id as ID, 'IMP-')).toBe('IMP-');
+
+			actAsTenantAdmin('tenant-a', RolesEnum.ADMIN);
+			expect(await renamePrefix(organizationSeries.id as ID, 'ADM-')).toBe('ADM-');
+
+			actAsTenantAdmin('tenant-a', RolesEnum.SUPER_ADMIN);
+			expect(await renamePrefix(organizationSeries.id as ID, 'SUP-')).toBe('SUP-');
+
+			actAs(null);
+			expect(await renamePrefix(organizationSeries.id as ID, 'JOB-')).toBe('JOB-');
+
+			actAs('tenant-a', 'org-a');
+			expect(await renamePrefix(organizationSeries.id as ID, 'ORG-')).toBe('ORG-');
+			expect((await store.rows()).map((row) => [row.key, row.prefix])).toEqual([
+				['IMPORT', 'IMP-'],
+				['ORDER', 'ORG-']
+			]);
 		});
 	});
 

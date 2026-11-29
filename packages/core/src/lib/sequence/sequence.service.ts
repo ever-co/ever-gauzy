@@ -551,9 +551,9 @@ export class SequenceService extends CrudService<Sequence> {
 	 *
 	 * @param id The series id.
 	 * @returns The series.
-	 * @throws NotFoundException when no series of that id is in the caller's scope — the same answer a
-	 * series that does not exist gets, because a caller is never told that another organization holds
-	 * the identifier it asked about.
+	 * @throws NotFoundException when no series of that id is in the caller's scope or organization boundary. A series
+	 * that does not exist gets the same answer, because a caller is never told that another organization holds the
+	 * identifier it asked about.
 	 */
 	async findSeriesOrFail(id: ID): Promise<Sequence> {
 		const tenantId = RequestContext.currentTenantId();
@@ -567,13 +567,7 @@ export class SequenceService extends CrudService<Sequence> {
 			} as any
 		} as any);
 
-		if (!series?.length) {
-			throw new NotFoundException(
-				`${ApiErrorCode.RESOURCE_NOT_FOUND}: no numbering series '${String(id)}' exists in this organization.`
-			);
-		}
-
-		return series[0];
+		return this.reachableSeriesOrFail(series?.[0], id, organizationId);
 	}
 
 	/**
@@ -1004,7 +998,7 @@ export class SequenceService extends CrudService<Sequence> {
 	 *
 	 * @param series The series the lookup found.
 	 * @param organizationId The organization of the request.
-	 * @returns True when the caller may move the series.
+	 * @returns True when the caller may read, change or move the series.
 	 */
 	private isInCallerOrganizationBoundary(series: Sequence, organizationId: ID | undefined): boolean {
 		if (organizationId) {
