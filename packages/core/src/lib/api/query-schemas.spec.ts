@@ -10,6 +10,7 @@ import {
 import { CORE_RECORD_TYPES } from '../record-type/core-record-types';
 import { ApiQuerySchema, isApiQuerySchema } from './query-schema';
 import { collectCoreApiQuerySchemas } from './query-schema.registry';
+import { taskQuerySchema } from '../tasks/task.query-schema';
 
 // The record types read the comment permissions of these two modules, whose policies load their services.
 jest.mock('../organization-contact/organization-contact.service', () => ({ OrganizationContactService: class {} }));
@@ -73,6 +74,15 @@ describe('the core query schemas', () => {
 		expect(inputs.files.map((file) => file.resource)).toEqual(
 			generated.flatMap((schema) => [schema.resource, schema.resource, schema.resource])
 		);
+	});
+
+	it('fails on a hand-written schema that leaves a filterable field without a kind', () => {
+		const kinds = Object.entries(taskQuerySchema.kinds ?? {}).filter(([field]) => field !== 'title');
+		const untitled: ApiQuerySchema = { ...taskQuerySchema, kinds: Object.fromEntries(kinds) };
+
+		expect(generateGraphqlInputs([untitled]).warnings).toEqual([
+			'"task.title" is filterable but declares no kind; it was generated as STRING.'
+		]);
 	});
 
 	it('generates no input type the loaded SDL already declares', () => {

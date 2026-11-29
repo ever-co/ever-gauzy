@@ -4,6 +4,7 @@ import {
 	assertGeneratedInputParity,
 	assertOperatorProjectionSupported,
 	assertUniqueInputTypeNames,
+	buildFilterInput,
 	declaresGraphqlInputsByHand,
 	GeneratedInputFile,
 	GeneratedInputs,
@@ -64,6 +65,8 @@ export function generateGraphqlInputs(
 	for (const schema of schemas) {
 		assertGeneratedInputParity(schema);
 		if (declaresGraphqlInputsByHand(schema)) {
+			// A field without a kind would be held to the guessed one, which the hand-written input may happen to match.
+			warnings.push(...buildFilterInput(schema).warnings);
 			continue;
 		}
 		const generated = generateResourceInputs(schema, limits, directory);

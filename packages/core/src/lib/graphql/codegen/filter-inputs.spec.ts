@@ -68,6 +68,14 @@ describe('generateGraphqlInputs', () => {
 		expect(generated.files.map((file) => file.resource)).toEqual(['role', 'role', 'role']);
 	});
 
+	it('warns about a filterable field without a kind on a resource that declares its inputs by hand', () => {
+		const unclassified: ApiQuerySchema = { ...PARTY_SCHEMA, kinds: { id: 'ID', kind: 'ENUM' } };
+
+		expect(generateGraphqlInputs([unclassified]).warnings).toEqual([
+			'"party.name" is filterable but declares no kind; it was generated as STRING.'
+		]);
+	});
+
 	it('still refuses a resource that declares its inputs by hand when its schema contradicts itself', () => {
 		const contradicting: ApiQuerySchema = { ...PARTY_SCHEMA, filterable: ['account.name'], expandable: [] };
 
