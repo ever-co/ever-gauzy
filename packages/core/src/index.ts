@@ -455,6 +455,12 @@ export {
  */
 export * from './lib/api';
 /**
+ * The record type registry: the one list of the kinds of record that fields, views, comments and links hang on.
+ * Exported because a plugin registers its own types there (`registerRecordTypes`) and a package that serves tenant
+ * types binds `RECORD_TYPE_SOURCE`.
+ */
+export * from './lib/record-type';
+/**
  * The kernel capabilities every domain builds on: exact money arithmetic, the generic rule engine,
  * the money-adjustment and tax ledgers, document numbering, the retry-safe request store, the
  * transactional outbox, the durable-operation runtime, outbound delivery, and platform search.
