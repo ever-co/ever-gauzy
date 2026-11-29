@@ -102,14 +102,26 @@ function formattedDay(day: Moment): CalendarDay | null {
 export class WorkingDayLine {
 	private readonly onOrAfterAnchor: CalendarDay[] = [];
 	private readonly beforeAnchor: CalendarDay[] = [];
+	private loading: Promise<void> = Promise.resolve();
 
 	constructor(
 		private readonly anchor: CalendarDay,
 		private readonly calendar: ITaskTemplateWorkingCalendar
 	) {}
 
-	/** Reads enough of the calendar to answer every index the spans name. */
-	async load(spans: ReadonlyArray<IWorkingDaySpan>): Promise<void> {
+	/**
+	 * Reads enough of the calendar to answer every index the spans name.
+	 *
+	 * Loads on one line run one after the other, in the order they are called: two at once would walk from the same
+	 * day and keep it twice. A load that fails leaves the days it read, and the next load goes on from there.
+	 */
+	load(spans: ReadonlyArray<IWorkingDaySpan>): Promise<void> {
+		const loaded = this.loading.then(() => this.loadNow(spans));
+		this.loading = loaded.catch(() => undefined);
+		return loaded;
+	}
+
+	private async loadNow(spans: ReadonlyArray<IWorkingDaySpan>): Promise<void> {
 		const highest = spans.reduce((reach, span) => Math.max(reach, span.end), 0);
 		const lowest = spans.reduce((reach, span) => Math.min(reach, span.start), 0);
 		await this.collect(this.onOrAfterAnchor, highest + 1, this.anchor, 1);

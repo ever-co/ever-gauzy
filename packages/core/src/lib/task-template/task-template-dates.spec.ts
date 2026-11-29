@@ -99,6 +99,37 @@ describe('WorkingDayLine', () => {
 		]);
 	});
 
+	it('runs two loads called at once one after the other, so each working day is kept once', async () => {
+		// Every day works.
+		const { calendar, windows } = calendarOff(() => false);
+		const line = new WorkingDayLine('2026-12-01', calendar);
+
+		const first = line.load([{ start: 0, end: 0 }]);
+		const second = line.load([{ start: 0, end: 1 }]);
+		await second;
+		await first;
+
+		expect([0, 1].map((index) => line.dayAt(index))).toEqual(['2026-12-01', '2026-12-02']);
+		expect(windows.map(([from]) => from)).toEqual(['2026-12-01', '2026-12-02']);
+	});
+
+	it('goes on with the next load after one that failed', async () => {
+		const { calendar } = calendarOff(() => false);
+		const failingOnce: ITaskTemplateWorkingCalendar = {
+			nonWorkingDays: jest
+				.fn(calendar.nonWorkingDays)
+				.mockRejectedValueOnce(new Error('The holidays could not be read'))
+		};
+		const line = new WorkingDayLine('2026-12-01', failingOnce);
+
+		const first = line.load([{ start: 0, end: 0 }]);
+		const second = line.load([{ start: 0, end: 1 }]);
+
+		await expect(first).rejects.toThrow('The holidays could not be read');
+		await second;
+		expect([0, 1].map((index) => line.dayAt(index))).toEqual(['2026-12-01', '2026-12-02']);
+	});
+
 	it('refuses an index no loaded span reaches, rather than answering no day', async () => {
 		const { calendar } = calendarOff(() => false);
 		const line = new WorkingDayLine('2026-12-01', calendar);
