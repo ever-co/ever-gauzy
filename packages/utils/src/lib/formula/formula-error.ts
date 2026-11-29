@@ -50,7 +50,9 @@ export enum FormulaErrorCode {
 	/** A value a function cannot use, such as a step of zero. */
 	INVALID_ARGUMENT = 'INVALID_ARGUMENT',
 	/** The formula took more steps than its budget allows and was stopped. */
-	STEP_BUDGET_EXCEEDED = 'STEP_BUDGET_EXCEEDED'
+	STEP_BUDGET_EXCEEDED = 'STEP_BUDGET_EXCEEDED',
+	/** A function threw instead of returning its result or a fault: a mistake in the function, not in the formula. */
+	FUNCTION_FAILED = 'FUNCTION_FAILED'
 }
 
 /**

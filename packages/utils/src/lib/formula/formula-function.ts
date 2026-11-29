@@ -65,7 +65,9 @@ export interface IFormulaEagerFunction extends IFormulaFunctionSignature {
 	/**
 	 * @param values The computed arguments, of the types the signature accepted.
 	 * @param context Today and the step budget.
-	 * @returns The result, or why it cannot be computed.
+	 * @returns The result, or why it cannot be computed. A function never throws for a value it cannot use; if it
+	 * throws all the same, the evaluator stops with a `FUNCTION_FAILED` error at the call rather than letting the
+	 * exception reach its caller.
 	 */
 	evaluate(values: readonly FormulaValue[], context: IFormulaCallContext): FormulaValue | IFormulaFault;
 }
@@ -82,7 +84,8 @@ export interface IFormulaLazyFunction extends IFormulaFunctionSignature {
 	/**
 	 * @param args The arguments, each computed when called. A fault an argument returns is returned as it is.
 	 * @param context Today and the step budget.
-	 * @returns The result, or why it cannot be computed.
+	 * @returns The result, or why it cannot be computed. As for an eager function, an exception it throws becomes a
+	 * `FUNCTION_FAILED` error at the call.
 	 */
 	evaluate(args: readonly FormulaArgument[], context: IFormulaCallContext): FormulaValue | IFormulaFault;
 }

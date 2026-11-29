@@ -300,6 +300,25 @@ function evaluateBinary(node: IFormulaBinaryNode, state: IEvaluationState): Eval
 }
 
 /**
+ * Runs a function of the catalogue. A function returns a fault for what it cannot compute; one that throws breaks
+ * that contract, and its exception is turned into a fault so that it never reaches the evaluator's caller.
+ *
+ * @param name The function's name, for the fault.
+ * @param run Runs the function.
+ * @returns What the function returned, or the fault for an exception it threw.
+ */
+function guarded(name: string, run: () => FormulaComputed): FormulaComputed {
+	try {
+		return run();
+	} catch {
+		return formulaFault(
+			FormulaErrorCode.FUNCTION_FAILED,
+			`The function "${name}" failed while computing its result.`
+		);
+	}
+}
+
+/**
  * @param node The call.
  * @param state The evaluator.
  * @returns The value the function computed, placed at the call when it faulted.
@@ -324,7 +343,10 @@ function evaluateCall(node: IFormulaCallNode, state: IEvaluationState): Evaluate
 					evaluateNode(argument, state)
 		);
 
-		return placed(definition.evaluate(args, state.context), node.position);
+		return placed(
+			guarded(node.name, () => definition.evaluate(args, state.context)),
+			node.position
+		);
 	}
 
 	const values: FormulaValue[] = [];
@@ -345,7 +367,10 @@ function evaluateCall(node: IFormulaCallNode, state: IEvaluationState): Evaluate
 		return null;
 	}
 
-	return placed(definition.evaluate(values, state.context), node.position);
+	return placed(
+		guarded(node.name, () => definition.evaluate(values, state.context)),
+		node.position
+	);
 }
 
 /**

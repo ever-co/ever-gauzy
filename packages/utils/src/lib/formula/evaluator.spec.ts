@@ -510,6 +510,37 @@ describe('evaluateFormula', () => {
 			});
 		});
 
+		it('stops at a function that throws with an error at its call, eager or lazy', () => {
+			const throwing = (lazy: boolean): FormulaFunction => {
+				const base = {
+					name: 'broken',
+					minArguments: 1,
+					maxArguments: 1,
+					resultType: () => FormulaTypes.number
+				};
+				const fail = (): never => {
+					throw new Error('the extension is broken');
+				};
+
+				if (lazy) {
+					return { ...base, lazy: true, evaluate: fail };
+				}
+
+				return { ...base, evaluate: fail };
+			};
+
+			for (const lazy of [false, true]) {
+				const broken = new Map([['broken', throwing(lazy)]]);
+				const outcome = evaluateFormula(unchecked('1 + broken(amount)'), values, { schema, functions: broken });
+
+				expect(outcome.ok === false && outcome.errors[0]).toEqual({
+					code: FormulaErrorCode.FUNCTION_FAILED,
+					message: 'The function "broken" failed while computing its result.',
+					position: { start: 4, end: 18 }
+				});
+			}
+		});
+
 		it('refuses an unknown function or a wrong count even when the formula was not checked', () => {
 			expect(failureOf(unchecked('thrice(1)'))).toMatchObject({ code: FormulaErrorCode.UNKNOWN_FUNCTION });
 			expect(failureOf(unchecked('twice(1, 2)'))).toMatchObject({
