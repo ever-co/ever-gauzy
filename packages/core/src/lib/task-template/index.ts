@@ -9,5 +9,5 @@ export * from './repository/mikro-orm-task-template-dependency.repository';
 export * from './task-template.service';
 export { OfficialHolidayWorkingCalendar, WorkingDayLine, workingDaySpanOf } from './task-template-dates';
 export type { IWorkingDaySpan } from './task-template-dates';
-export { planTemplate } from './task-template-plan';
+export { planTemplate, TASK_TEMPLATE_MAX_WORKING_DAYS } from './task-template-plan';
 export type { IPlannedTemplateLink, IPlannedTemplateTask, ITemplatePlan } from './task-template-plan';

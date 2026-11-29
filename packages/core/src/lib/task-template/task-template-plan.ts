@@ -28,11 +28,19 @@ export interface ITemplatePlan {
 const EVERY_TASK = (): boolean => true;
 
 /**
+ * The most working days a template task may lie from its anchor (either way) and the most it may last: ten years.
+ * Dating walks every calendar day up to the furthest one in one go, so a larger value would hold the server for
+ * seconds to minutes.
+ */
+export const TASK_TEMPLATE_MAX_WORKING_DAYS = 3650;
+
+/**
  * The tasks and links an instantiation creates, in the order it creates them: a parent before its children, so the
  * child can name it.
  *
  * @throws ApiException `TASK_TEMPLATE_INVALID` (422) when two tasks share a key, a parent or a dependency names a key
- * the template does not hold, a dependency ties a task to itself, or parents or dependencies form a cycle.
+ * the template does not hold, a dependency ties a task to itself, parents or dependencies form a cycle, or a task's
+ * offset or duration lies beyond {@link TASK_TEMPLATE_MAX_WORKING_DAYS}.
  */
 export function planTemplate(
 	tasks: ReadonlyArray<ITaskTemplateTask>,
@@ -40,6 +48,7 @@ export function planTemplate(
 	createTask: (task: ITaskTemplateTask) => boolean = EVERY_TASK
 ): ITemplatePlan {
 	const live = tasks.filter(isLive).sort(byTemplateOrder);
+	live.forEach(assertWithinWorkingDayCap);
 	const byKey = tasksByKey(live);
 	const ordered = parentsFirst(live, byKey);
 	const created = new Set(ordered.filter((task) => createTask(task)).map((task) => task.key));
@@ -56,6 +65,24 @@ export function planTemplate(
 
 function isLive(row: { deletedAt?: Date | null }): boolean {
 	return !row.deletedAt;
+}
+
+/** Refuses a task dated further from its anchor, or lasting longer, than {@link TASK_TEMPLATE_MAX_WORKING_DAYS}. */
+function assertWithinWorkingDayCap(task: ITaskTemplateTask): void {
+	const offsetDays = task.offsetDays ?? 0;
+	if (Math.abs(offsetDays) > TASK_TEMPLATE_MAX_WORKING_DAYS) {
+		throw invalidTemplate(
+			`The task "${task.key}" starts ${offsetDays} working days from the anchor, beyond the ${TASK_TEMPLATE_MAX_WORKING_DAYS} a template allows`,
+			{ key: task.key, offsetDays, max: TASK_TEMPLATE_MAX_WORKING_DAYS }
+		);
+	}
+	const durationDays = task.durationDays ?? 1;
+	if (durationDays > TASK_TEMPLATE_MAX_WORKING_DAYS) {
+		throw invalidTemplate(
+			`The task "${task.key}" lasts ${durationDays} working days, beyond the ${TASK_TEMPLATE_MAX_WORKING_DAYS} a template allows`,
+			{ key: task.key, durationDays, max: TASK_TEMPLATE_MAX_WORKING_DAYS }
+		);
+	}
 }
 
 function byTemplateOrder(left: ITaskTemplateTask, right: ITaskTemplateTask): number {

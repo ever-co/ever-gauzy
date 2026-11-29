@@ -1,11 +1,23 @@
 import { JoinColumn, RelationId } from 'typeorm';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import {
+	IsBoolean,
+	IsInt,
+	IsNotEmpty,
+	IsNumber,
+	IsOptional,
+	IsString,
+	IsUUID,
+	Max,
+	MaxLength,
+	Min
+} from 'class-validator';
 import { ID, IIssueType, IRole, ITaskTemplate, ITaskTemplateTask } from '@gauzy/contracts';
 import { IssueType, Role, TenantOrganizationBaseEntity } from '../core/entities/internal';
 import { ColumnIndex, MultiORMColumn, MultiORMEntity, MultiORMManyToOne } from '../core/decorators/entity';
 import { ColumnNumericTransformerPipe } from '../shared/pipes';
 import { TaskTemplate } from './task-template.entity';
+import { TASK_TEMPLATE_MAX_WORKING_DAYS } from './task-template-plan';
 import { MikroOrmTaskTemplateTaskRepository } from './repository/mikro-orm-task-template-task.repository';
 
 /** The longest task key: keys are short names a template author types, such as `design` or `qa-2`. */
@@ -52,14 +64,21 @@ export class TaskTemplateTask extends TenantOrganizationBaseEntity implements IT
 	@MultiORMColumn({ type: 'text', nullable: true })
 	description?: string | null;
 
-	@ApiProperty({ type: () => Number })
+	@ApiProperty({
+		type: () => Number,
+		minimum: -TASK_TEMPLATE_MAX_WORKING_DAYS,
+		maximum: TASK_TEMPLATE_MAX_WORKING_DAYS
+	})
 	@IsInt()
+	@Min(-TASK_TEMPLATE_MAX_WORKING_DAYS)
+	@Max(TASK_TEMPLATE_MAX_WORKING_DAYS)
 	@MultiORMColumn({ type: 'integer', default: 0 })
 	offsetDays: number;
 
-	@ApiProperty({ type: () => Number })
+	@ApiProperty({ type: () => Number, minimum: 0, maximum: TASK_TEMPLATE_MAX_WORKING_DAYS })
 	@IsInt()
 	@Min(0)
+	@Max(TASK_TEMPLATE_MAX_WORKING_DAYS)
 	@MultiORMColumn({ type: 'integer', default: 1 })
 	durationDays: number;
 

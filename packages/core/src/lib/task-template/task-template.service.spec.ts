@@ -6,6 +6,7 @@ import '../core/entities/internal';
 
 import { HttpStatus } from '@nestjs/common';
 import { CommandBus, ICommand } from '@nestjs/cqrs';
+import { validate } from 'class-validator';
 import { DataSource } from 'typeorm';
 import {
 	ITaskCreateInput,
@@ -36,6 +37,8 @@ import { OrganizationProjectService } from '../organization-project/organization
 import { TaskCreateCommand } from '../tasks/commands/task-create.command';
 import { TaskLinkedIssueCreateCommand } from '../tasks/linked-issue/commands/task-linked-issue-create.command';
 import { TaskTemplateService } from './task-template.service';
+import { WorkingDayLine } from './task-template-dates';
+import { TASK_TEMPLATE_MAX_WORKING_DAYS } from './task-template-plan';
 import { TypeOrmTaskTemplateRepository } from './repository/type-orm-task-template.repository';
 import { MikroOrmTaskTemplateRepository } from './repository/mikro-orm-task-template.repository';
 
@@ -476,6 +479,53 @@ describe('TaskTemplateService.instantiate', () => {
 		expect(execute).not.toHaveBeenCalled();
 	});
 
+	// Tuesday 1 December 2026: 3,650 working days of Monday to Friday are exactly 730 weeks, so the cap lands on a
+	// Tuesday, and the last day of a task that lasts the cap on the Monday before it.
+	it.each([
+		['an offset of the cap', { offsetDays: TASK_TEMPLATE_MAX_WORKING_DAYS }, ['2040-11-27', '2040-11-27']],
+		[
+			'an offset of the cap back from the anchor',
+			{ offsetDays: -TASK_TEMPLATE_MAX_WORKING_DAYS },
+			['2012-12-04', '2012-12-04']
+		],
+		['a duration of the cap', { durationDays: TASK_TEMPLATE_MAX_WORKING_DAYS }, ['2026-12-01', '2040-11-26']]
+	])(
+		'plans a task with %s of working days',
+		async (_case, fields, [startDay, dueDay]) => {
+			const { service } = serviceFor(template([templateTask('design', fields)]));
+
+			const plan = await service.instantiate(TEMPLATE, PROJECT, '2026-12-01', { preview: true });
+
+			expect(plan.tasks[0]).toMatchObject({ startDay, dueDay });
+		},
+		30 * 1000
+	);
+
+	it.each([
+		['an offset beyond the cap', { offsetDays: TASK_TEMPLATE_MAX_WORKING_DAYS + 1 }],
+		['an offset beyond the cap back from the anchor', { offsetDays: -TASK_TEMPLATE_MAX_WORKING_DAYS - 1 }],
+		['a duration beyond the cap', { durationDays: TASK_TEMPLATE_MAX_WORKING_DAYS + 1 }]
+	])('refuses a task with %s of working days before reading a single working day', async (_case, fields) => {
+		const load = jest.spyOn(WorkingDayLine.prototype, 'load');
+		const calendar: ITaskTemplateWorkingCalendar = { nonWorkingDays: jest.fn(async () => []) };
+		const { service, execute } = serviceFor(template([templateTask('design'), templateTask('build', fields)]));
+
+		try {
+			const error = await refusal(
+				service.instantiate(TEMPLATE, PROJECT, '2026-12-01', { preview: true, calendar })
+			);
+
+			expect(error.code).toBe(ApiErrorCode.TASK_TEMPLATE_INVALID);
+			expect(error.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
+			expect(error.details).toEqual({ key: 'build', ...fields, max: TASK_TEMPLATE_MAX_WORKING_DAYS });
+			expect(load).not.toHaveBeenCalled();
+			expect(calendar.nonWorkingDays).not.toHaveBeenCalled();
+			expect(execute).not.toHaveBeenCalled();
+		} finally {
+			load.mockRestore();
+		}
+	});
+
 	it('plans and links dependencies that meet again without a cycle', async () => {
 		const { service, linkInputs } = serviceFor(
 			template(
@@ -532,6 +582,32 @@ describe('TaskTemplateService.instantiate', () => {
 		expect(linkInputs()).toHaveLength(499);
 		expect(result.tasks.every((task) => task.taskId !== null)).toBe(true);
 		expect(elapsed).toBeLessThan(3000);
+	});
+});
+
+describe('TaskTemplateTask validation of its working days', () => {
+	async function invalidDayFieldsOf(fields: Partial<ITaskTemplateTask>): Promise<string[]> {
+		const errors = await validate(Object.assign(new TaskTemplateTask(), templateTask('design', fields)));
+		return errors
+			.map((error) => error.property)
+			.filter((property) => property === 'offsetDays' || property === 'durationDays');
+	}
+
+	it('accepts an offset either way and a duration up to the cap', async () => {
+		const max = TASK_TEMPLATE_MAX_WORKING_DAYS;
+
+		expect(await invalidDayFieldsOf({ offsetDays: max, durationDays: max })).toEqual([]);
+		expect(await invalidDayFieldsOf({ offsetDays: -max, durationDays: 0 })).toEqual([]);
+	});
+
+	it('rejects an offset either way, or a duration, beyond the cap', async () => {
+		const max = TASK_TEMPLATE_MAX_WORKING_DAYS;
+
+		expect(await invalidDayFieldsOf({ offsetDays: max + 1, durationDays: max + 1 })).toEqual([
+			'offsetDays',
+			'durationDays'
+		]);
+		expect(await invalidDayFieldsOf({ offsetDays: -max - 1 })).toEqual(['offsetDays']);
 	});
 });
 
