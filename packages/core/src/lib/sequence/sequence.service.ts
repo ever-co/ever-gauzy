@@ -18,6 +18,7 @@ import {
 import { isMySQL, isPostgres } from '@gauzy/config';
 import { IAllocatedNumber, ID, ISequence, IdempotencyOutcome, JsonData, SequenceResetPolicy } from '@gauzy/contracts';
 import { CrudService } from '../core/crud/crud.service';
+import { isWithinOrganizationBoundary } from '../core/crud/organization-boundary';
 import { RequestContext } from '../core/context/request-context';
 import { MultiORMEnum } from '../core/utils';
 import { readAffectedRows } from '../database/database.helper';
@@ -952,7 +953,7 @@ export class SequenceService extends CrudService<Sequence> {
 	 * @param tenantId The caller's tenant.
 	 * @param organizationId The caller's organization.
 	 * @returns The series.
-	 * @throws NotFoundException when no series of that id is in the caller's scope.
+	 * @throws NotFoundException when no series of that id is in the caller's scope or organization boundary.
 	 */
 	private async lockScopedSeriesOrFail(
 		manager: SeriesManager,
@@ -966,13 +967,33 @@ export class SequenceService extends CrudService<Sequence> {
 			...(organizationId ? { organizationId } : {})
 		});
 
-		if (!series) {
+		if (!series || !this.isInCallerOrganizationBoundary(series, organizationId)) {
 			throw new NotFoundException(
 				`${ApiErrorCode.RESOURCE_NOT_FOUND}: no numbering series '${String(id)}' exists in this organization.`
 			);
 		}
 
 		return series;
+	}
+
+	/**
+	 * Whether a series found by id lies inside the caller's organization boundary.
+	 *
+	 * A lookup made with the request's organization finds only that organization's series. A request with no
+	 * organization leaves it out of the lookup, and then the platform's boundary decides: a tenant admin, or a call
+	 * with no signed-in user, reaches every series of the tenant; anyone else reaches only the series stored without
+	 * an organization.
+	 *
+	 * @param series The series the lookup found.
+	 * @param organizationId The organization of the request.
+	 * @returns True when the caller may move the series.
+	 */
+	private isInCallerOrganizationBoundary(series: Sequence, organizationId: ID | undefined): boolean {
+		if (organizationId) {
+			return true;
+		}
+
+		return isWithinOrganizationBoundary(series.organizationId);
 	}
 
 	/**

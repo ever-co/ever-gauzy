@@ -21,7 +21,7 @@ import {
 } from '@mikro-orm/core';
 import { BetterSqliteDriver } from '@mikro-orm/better-sqlite';
 import * as gauzyConfig from '@gauzy/config';
-import { ID, SequenceResetPolicy } from '@gauzy/contracts';
+import { ID, RolesEnum, SequenceResetPolicy } from '@gauzy/contracts';
 import { RequestContext } from '../core/context/request-context';
 import { MikroOrmBaseEntityRepository } from '../core/repository/mikro-orm-base-entity.repository';
 import { MultiORMEnum } from '../core/utils';
@@ -354,6 +354,14 @@ function actAs(tenantId: string | null, organizationId: string | null = null): v
 	jest.spyOn(RequestContext, 'currentOrganizationId').mockReturnValue(organizationId as never);
 }
 
+/** Acts as a signed-in tenant admin of a tenant, with no organization selected. */
+function actAsTenantAdmin(tenantId: string, role: RolesEnum): void {
+	actAs(tenantId, null);
+	jest
+		.spyOn(RequestContext, 'currentUser')
+		.mockReturnValue({ id: `admin-of-${tenantId}`, tenantId, lastOrganizationId: null, role: { name: role } } as never);
+}
+
 /** The instant a stored `datetime` names: both stores keep TypeORM's zone-less UTC text. */
 const instantOf = (stored: string | null): string | null => (stored ? `${stored.replace(' ', 'T')}Z` : null);
 
@@ -597,6 +605,46 @@ describe.each([
 			actAs('tenant-a', 'org-b');
 
 			await expect(store.service.advanceSeries(series.id as ID, 90)).rejects.toBeInstanceOf(NotFoundException);
+		});
+
+		it('refuses moving or restarting an organization’s series for a caller with no organization, as a miss', async () => {
+			const series = await store.service.ensure({
+				key: 'ORDER',
+				resetPolicy: SequenceResetPolicy.MONTHLY,
+				nextValue: 77,
+				lastResetAt: new Date('2026-02-01T00:00:00.000Z')
+			});
+			const march = new Date('2026-03-10T09:00:00.000Z');
+			actAs('tenant-a', null);
+
+			await expect(store.service.advanceSeries(series.id as ID, 90, { at: march })).rejects.toBeInstanceOf(
+				NotFoundException
+			);
+			await expect(store.service.resetSeries(series.id as ID, { at: march })).rejects.toBeInstanceOf(
+				NotFoundException
+			);
+
+			const [row] = await store.rows();
+
+			expect(row.nextValue).toBe(77);
+			expect(instantOf(row.lastResetAt)).toBe('2026-02-01T00:00:00.000Z');
+		});
+
+		it('keeps the tenant’s own series reachable for any caller with no organization, and every series for a tenant admin or a job', async () => {
+			const organizationSeries = await store.service.ensure({ key: 'ORDER' });
+			actAs('tenant-a', null);
+			const tenantSeries = await store.service.ensure({ key: 'IMPORT' });
+
+			expect((await store.service.advanceSeries(tenantSeries.id as ID, 10)).nextValue).toBe(10);
+
+			actAsTenantAdmin('tenant-a', RolesEnum.ADMIN);
+			expect((await store.service.advanceSeries(organizationSeries.id as ID, 20)).nextValue).toBe(20);
+
+			actAsTenantAdmin('tenant-a', RolesEnum.SUPER_ADMIN);
+			expect((await store.service.advanceSeries(organizationSeries.id as ID, 30)).nextValue).toBe(30);
+
+			actAs(null);
+			expect((await store.service.advanceSeries(organizationSeries.id as ID, 40)).nextValue).toBe(40);
 		});
 
 		it('refuses moving or restarting a series its feature guards, with the feature’s reason, and moves no counter', async () => {
