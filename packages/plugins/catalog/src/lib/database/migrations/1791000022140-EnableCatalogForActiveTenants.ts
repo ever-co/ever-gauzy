@@ -54,7 +54,12 @@ const SQLITE_SQL: IMigrationSql = {
  * off for a missing row), still used every catalogue route. For each tenant with a row in one of the catalogue
  * tables, soft-deleted rows included, this gives the tenant a live tenant-wide toggle row and switches on every
  * live `FEATURE_CATALOG` row it has, organization rows included, so every organization keeps the routes it has
- * today. A tenant without catalogue rows keeps its toggles as they are. Running it again changes nothing.
+ * today. A tenant without catalogue rows keeps the toggles it has.
+ *
+ * `FEATURE_CATALOG` is on by default, yet a tenant with no tenant-wide row is answered from the deployment
+ * configuration, which does not name the code, so the guard would refuse it. Every live tenant without a live
+ * tenant-wide row therefore gets one, on, which is what a tenant created today is given. A row that exists and is
+ * off, on a tenant without catalogue rows, stays off. Running it again changes nothing.
  */
 export class EnableCatalogForActiveTenants1791000022140 implements MigrationInterface {
 	name = 'EnableCatalogForActiveTenants1791000022140';
@@ -106,6 +111,11 @@ export class EnableCatalogForActiveTenants1791000022140 implements MigrationInte
 		const tenantIds = await findTenantsHoldingCatalogRows(queryRunner, sql);
 		for (const tenantId of tenantIds) {
 			await enableCatalogForTenant(queryRunner, sql, featureId, tenantId);
+		}
+
+		const untoggledTenantIds = await findLiveTenantsWithoutTenantWideToggle(queryRunner, sql, featureId);
+		for (const tenantId of untoggledTenantIds) {
+			await insertEnabledTenantWideToggle(queryRunner, sql, featureId, tenantId);
 		}
 	}
 }
@@ -166,6 +176,29 @@ async function enableCatalogForTenant(
 		`UPDATE ${toggles} SET ${quote('isEnabled')} = ${enabled} WHERE ${ofTenant} AND ${isLive} AND ${quote('isEnabled')} <> ${enabled}`,
 		[featureId, tenantId]
 	);
+}
+
+/** Every live tenant that has no live tenant-wide `FEATURE_CATALOG` row. */
+async function findLiveTenantsWithoutTenantWideToggle(
+	queryRunner: QueryRunner,
+	sql: IMigrationSql,
+	featureId: string
+): Promise<string[]> {
+	const { quote, parameter } = sql;
+	const tenantId = `${quote('tenant')}.${quote('id')}`;
+	const toggles = quote('feature_organization');
+	const tenantWideToggle = [
+		`${toggles}.${quote('featureId')} = ${parameter(1)}`,
+		`${toggles}.${quote('tenantId')} = ${tenantId}`,
+		`${toggles}.${quote('organizationId')} IS NULL`,
+		`${toggles}.${quote('deletedAt')} IS NULL`
+	].join(' AND ');
+	const rows: Array<{ id: string }> = await queryRunner.query(
+		`SELECT ${tenantId} FROM ${quote('tenant')} WHERE ${quote('tenant')}.${quote('deletedAt')} IS NULL AND NOT EXISTS (SELECT 1 FROM ${toggles} WHERE ${tenantWideToggle})`,
+		[featureId]
+	);
+
+	return rows.map((row) => row.id);
 }
 
 /** Writes the tenant's tenant-wide `FEATURE_CATALOG` row, on. */

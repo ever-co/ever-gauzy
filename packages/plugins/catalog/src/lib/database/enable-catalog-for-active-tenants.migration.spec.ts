@@ -200,7 +200,7 @@ describe('EnableCatalogForActiveTenants1791000022140 (SQLite)', () => {
 		]);
 	});
 
-	it('leaves a tenant without catalogue rows exactly as it is', async () => {
+	it('leaves the toggle that is off on a tenant without catalogue rows exactly as it is', async () => {
 		await insertCatalogRow('collection', GLOBEX);
 		await insertToggle(BLUEBELL, CATALOG_FEATURE, false);
 
@@ -211,10 +211,37 @@ describe('EnableCatalogForActiveTenants1791000022140 (SQLite)', () => {
 		]);
 	});
 
-	it('writes no toggle for a tenant that has none and holds no catalogue rows', async () => {
+	it('gives a live tenant without catalogue rows and without a tenant-wide toggle the default, on', async () => {
 		await run('up', new EnableCatalogForActiveTenants1791000022140());
 
-		await expect(allToggles()).resolves.toEqual([]);
+		await expect(togglesOf(BLUEBELL)).resolves.toEqual([
+			{ tenantId: BLUEBELL, organizationId: null, featureId: CATALOG_FEATURE, isEnabled: 1, deletedAt: null }
+		]);
+	});
+
+	it('keeps the organization toggle that is off beside the tenant-wide default it writes', async () => {
+		await insertToggle(BLUEBELL, CATALOG_FEATURE, false, { organizationId: ACME_STORE });
+
+		await run('up', new EnableCatalogForActiveTenants1791000022140());
+
+		await expect(togglesOf(BLUEBELL)).resolves.toEqual([
+			{ tenantId: BLUEBELL, organizationId: null, featureId: CATALOG_FEATURE, isEnabled: 1, deletedAt: null },
+			{
+				tenantId: BLUEBELL,
+				organizationId: ACME_STORE,
+				featureId: CATALOG_FEATURE,
+				isEnabled: 0,
+				deletedAt: null
+			}
+		]);
+	});
+
+	it('writes no toggle for a soft-deleted tenant without catalogue rows', async () => {
+		await dataSource.query(`UPDATE "tenant" SET "deletedAt" = ? WHERE "id" = ?`, ['2026-01-01 00:00:00', BLUEBELL]);
+
+		await run('up', new EnableCatalogForActiveTenants1791000022140());
+
+		await expect(togglesOf(BLUEBELL)).resolves.toEqual([]);
 	});
 
 	it('leaves the toggles of other feature codes alone', async () => {
