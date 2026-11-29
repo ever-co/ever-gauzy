@@ -95,6 +95,14 @@ const ALLOWED_SCOPES: Record<RuleOwnerType, readonly RuleScope[]> = {
 	[RuleOwnerType.SELLER]: [RuleScope.CONTEXT, RuleScope.ITEM, RuleScope.ORDER],
 	[RuleOwnerType.DOCUMENT_SERIES]: [RuleScope.ORDER, RuleScope.CUSTOMER, RuleScope.CONTEXT],
 	[RuleOwnerType.DOCUMENT_RECURRENCE_SKIP]: [RuleScope.ORDER, RuleScope.CUSTOMER, RuleScope.CONTEXT],
+	[RuleOwnerType.TAX_REGIME]: [
+		RuleScope.ORDER,
+		RuleScope.ITEM,
+		RuleScope.SHIPPING,
+		RuleScope.CUSTOMER,
+		RuleScope.CONTEXT
+	],
+	[RuleOwnerType.TAX_ITEM_OVERRIDE]: [RuleScope.ORDER, RuleScope.SHIPPING],
 	[RuleOwnerType.WEBHOOK_SUBSCRIPTION]: [RuleScope.EVENT]
 };
 

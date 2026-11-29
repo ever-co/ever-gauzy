@@ -41,6 +41,10 @@ export enum RuleOwnerType {
 	DOCUMENT_SERIES = 'DOCUMENT_SERIES',
 	/** Conditions that skip one occurrence of a document recurrence, such as a party on hold. */
 	DOCUMENT_RECURRENCE_SKIP = 'DOCUMENT_RECURRENCE_SKIP',
+	/** Determination rules that select a tax regime for a document. */
+	TAX_REGIME = 'TAX_REGIME',
+	/** The regime and place conditions under which an item tax override applies. */
+	TAX_ITEM_OVERRIDE = 'TAX_ITEM_OVERRIDE',
 	/** Conditions on an event's payload that a webhook subscription receives the event under. */
 	WEBHOOK_SUBSCRIPTION = 'WEBHOOK_SUBSCRIPTION'
 }

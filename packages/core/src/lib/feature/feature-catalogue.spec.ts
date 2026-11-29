@@ -169,11 +169,12 @@ describe('the commerce feature catalogue', () => {
 		catalogueCodes.forEach((code) => expect(code).toMatch(/^FEATURE_[A-Z0-9_]+$/));
 	});
 
-	it('marks exactly eight codes enabled by default', () => {
+	it('marks exactly nine codes enabled by default', () => {
 		expect([...defaultOnCodes].sort()).toEqual(
 			[
 				'FEATURE_CART',
 				'FEATURE_CATALOG',
+				'FEATURE_FULFILLMENT',
 				'FEATURE_GRAPHQL',
 				'FEATURE_INVENTORY',
 				'FEATURE_ORDER',

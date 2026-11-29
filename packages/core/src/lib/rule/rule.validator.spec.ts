@@ -73,6 +73,23 @@ describe('the operator and scope tables', () => {
 		}
 	});
 
+	it('lets a regime determination rule read the document, its lines, its addresses, its party and the request', () => {
+		const scopes = [RuleScope.ORDER, RuleScope.ITEM, RuleScope.SHIPPING, RuleScope.CUSTOMER, RuleScope.CONTEXT];
+
+		for (const scope of scopes) {
+			expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_REGIME, scope)).toBe(true);
+		}
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_REGIME, RuleScope.BUY)).toBe(false);
+	});
+
+	it('lets an item tax override condition read only the document regime and the destination', () => {
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_ITEM_OVERRIDE, RuleScope.ORDER)).toBe(true);
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_ITEM_OVERRIDE, RuleScope.SHIPPING)).toBe(true);
+		// The override already names its item, and its dates are columns of its own.
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_ITEM_OVERRIDE, RuleScope.ITEM)).toBe(false);
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_ITEM_OVERRIDE, RuleScope.CUSTOMER)).toBe(false);
+	});
+
 	it('lets a webhook subscription filter read the event payload, and only it', () => {
 		const scopes = Object.values(RuleScope);
 		const allowed = scopes.filter((scope) => isScopeAllowedForOwnerType(RuleOwnerType.WEBHOOK_SUBSCRIPTION, scope));
