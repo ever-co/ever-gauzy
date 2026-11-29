@@ -59,7 +59,8 @@ async function loadEntities() {
 		...(await import('./item-attribute/item-attribute.entity')),
 		...(await import('./item-attribute/item-attribute-translation.entity')),
 		...(await import('./item-attribute-value/item-attribute-value.entity')),
-		...(await import('./item-attribute-value/item-attribute-value-translation.entity'))
+		...(await import('./item-attribute-value/item-attribute-value-translation.entity')),
+		...(await import('./item-variant-attribute/item-variant-attribute.entity'))
 	};
 }
 
@@ -249,6 +250,16 @@ describe('the item master entities', () => {
 							where: LIVE
 						}
 					}
+				}
+			],
+			[
+				'ItemVariantAttribute',
+				entities.ItemVariantAttribute,
+				{
+					table: 'item_variant_attribute',
+					columns: ['variantId', 'attributeId', 'numericValue', 'textValue'],
+					references: { variant: 'CASCADE', attribute: 'RESTRICT' },
+					unique: { UQ_item_variant_attribute: { columns: ['variantId', 'attributeId'], where: LIVE } }
 				}
 			]
 		];
