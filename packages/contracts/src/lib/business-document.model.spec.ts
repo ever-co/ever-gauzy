@@ -23,6 +23,7 @@ import {
 	IBusinessDocumentSnapshot,
 	IBusinessDocumentTypeRegistration,
 	IDocumentActionResult,
+	IDocumentActor,
 	IDocumentRecurrence,
 	IDocumentRef,
 	IRecurrenceRule,
@@ -169,6 +170,24 @@ describe('business document contract', () => {
 		};
 
 		expect(event.links).toHaveLength(1);
+	});
+});
+
+describe('business document actor', () => {
+	it('requires the account an agent acts through, and lets the platform act without one', () => {
+		const agent: IDocumentActor = { kind: DocumentActorKind.AGENT, userId: 'user-marie' };
+		const system: IDocumentActor = { kind: DocumentActorKind.SYSTEM };
+		// @ts-expect-error an agent action names the user or service account behind it
+		const anonymousAgent: IDocumentActor = { kind: DocumentActorKind.AGENT };
+		// @ts-expect-error a user action names its user
+		const anonymousUser: IDocumentActor = { kind: DocumentActorKind.USER };
+
+		expect([agent, system, anonymousAgent, anonymousUser].map((actor) => actor.kind)).toEqual([
+			'AGENT',
+			'SYSTEM',
+			'AGENT',
+			'USER'
+		]);
 	});
 });
 

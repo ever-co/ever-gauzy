@@ -306,10 +306,24 @@ export interface IDocumentParty {
 	id: ID;
 }
 
-export interface IDocumentActor {
-	kind: DocumentActorKind;
-	userId?: ID;
+export interface IDocumentUserActor {
+	kind: DocumentActorKind.USER;
+	userId: ID;
 }
+
+/** An agent acting through a user or service account, which the action is recorded against. */
+export interface IDocumentAgentActor {
+	kind: DocumentActorKind.AGENT;
+	userId: ID;
+}
+
+/** The platform acting on its own, for a schedule or a consumer: no account. */
+export interface IDocumentSystemActor {
+	kind: DocumentActorKind.SYSTEM;
+	userId?: never;
+}
+
+export type IDocumentActor = IDocumentUserActor | IDocumentAgentActor | IDocumentSystemActor;
 
 export interface IDocumentFinding {
 	/** A `DocumentFindingCode`, or a code of the owner or check that raised it. */
