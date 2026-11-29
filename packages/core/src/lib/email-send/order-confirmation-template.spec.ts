@@ -18,7 +18,7 @@ const TEMPLATE_FOLDER = path.join(
 	'default-email-templates',
 	'order-confirmation'
 );
-const LANGUAGES = ['en'];
+const LANGUAGES = ['en', 'bg', 'he', 'ru'];
 
 const CONFIRMATION: IOrderConfirmationEmail = {
 	languageCode: LanguagesEnum.ENGLISH,
