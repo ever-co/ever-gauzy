@@ -69,11 +69,22 @@ export interface IUsageMeterAddOptions {
 	/**
 	 * The entity manager of the caller's transaction, TypeORM's or MikroORM's (the configured ORM's). The counters are
 	 * then written in that transaction and committed or rolled back with it.
+	 *
+	 * Concurrent adds of counters that share a window can deadlock on MySQL. Without a manager, the meter runs a
+	 * deadlocked add again, up to five times in all. With one, it throws the deadlock at once: on MySQL the deadlock
+	 * has then rolled back the caller's whole transaction, not the add alone (PostgreSQL aborts it), so the caller
+	 * retries its transaction.
 	 */
 	manager?: unknown;
 }
 
-/** Which counters to read: one subject kind, metric and grain, over the windows from `from` to `to`. */
+/**
+ * Which counters to read: one subject kind, metric and grain, over the windows from `from` to `to`.
+ *
+ * The meter checks no permission: it reads the tenant it is given and, with `organizationId` left out, the counters
+ * of every organization of that tenant. Callers enforce organization scoping: someone who is not an administrator
+ * reads only the organization of their token.
+ */
 export interface IUsageMeterReadInput {
 	/** The tenant read. Defaults to the tenant of the current request. */
 	tenantId?: ID;

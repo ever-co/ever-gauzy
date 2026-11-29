@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { EntityManager as TypeOrmEntityManager } from 'typeorm';
 import { EntityManager as MikroOrmEntityManager } from '@mikro-orm/knex';
 import { isMySQL, isPostgres } from '@gauzy/config';
@@ -63,6 +63,17 @@ const POSTGRES_INCREMENT = ` ON CONFLICT (${COUNTER_KEY}) DO UPDATE SET "value" 
 const MYSQL_INCREMENT = ` ON DUPLICATE KEY UPDATE "value" = "value" + VALUES("value"), "firstAt" = LEAST("firstAt", VALUES("firstAt")), "lastAt" = GREATEST("lastAt", VALUES("lastAt")), "updatedAt" = CURRENT_TIMESTAMP(6)`;
 const SQLITE_INCREMENT = ` ON CONFLICT (${COUNTER_KEY}) DO UPDATE SET "value" = "usage_counter"."value" + excluded."value", "firstAt" = MIN("usage_counter"."firstAt", excluded."firstAt"), "lastAt" = MAX("usage_counter"."lastAt", excluded."lastAt"), "updatedAt" = datetime('now')`;
 
+/** How many times an add runs its statement when the database ends it in a deadlock, the first run included. */
+const DEADLOCK_ATTEMPTS = 5;
+
+/** The pause before an add runs a deadlocked statement again: a random 5 to 50 ms, times the runs that deadlocked. */
+const DEADLOCK_PAUSE_MIN_MS = 5;
+const DEADLOCK_PAUSE_MAX_MS = 50;
+
+/** How the database says it ended a statement in a deadlock: MySQL's errno or code, or PostgreSQL's SQLSTATE. */
+const MYSQL_DEADLOCK_ERRNO = 1213;
+const DEADLOCK_CODES: readonly string[] = ['ER_LOCK_DEADLOCK', '40P01'];
+
 /**
  * The columns a read answers. The dates and timestamps are read as text on every dialect, so no driver turns them
  * into a local-time `Date`.
@@ -78,6 +89,13 @@ interface INamedStatement {
 
 /** Runs a statement on one connection: TypeORM's or MikroORM's, a transaction's or the pool's. */
 type RunStatement = (statement: INamedStatement, method: 'all' | 'run') => Promise<unknown>;
+
+/** The error a failed statement throws, as far as the meter reads it: TypeORM's, its driver's, or MikroORM's. */
+interface IStatementFailure {
+	code?: unknown;
+	errno?: unknown;
+	driverError?: IStatementFailure;
+}
 
 /** A counter row, as a read answers it. */
 interface IUsageCounterRow {
@@ -100,6 +118,11 @@ interface IUsageCounterRow {
  * Every add counts in three counters, the day, the ISO week and the month (UTC) of the usage, with one statement that
  * inserts each counter or adds to the one there. Two processes adding to one counter at the same time therefore end
  * in one row holding both figures, on every dialect; no add reads a counter before writing it.
+ *
+ * Concurrent adds of counters that share a window can still deadlock on MySQL, whose upsert takes next-key locks.
+ * InnoDB then rolls back the whole statement of one of them, so an add that writes outside any transaction runs it
+ * again, up to five times in all; an add in a transaction throws the deadlock to its caller, whose whole transaction
+ * the deadlock has rolled back (MySQL) or aborted (PostgreSQL).
  *
  * Every column of a counter's key has one spelling: ids in lower case, metric names and subject ids that are not
  * UUIDs in lower-case ASCII, units in upper case. MySQL's default collation ignores case and accents where PostgreSQL
@@ -124,6 +147,8 @@ export class UsageMeterService implements IUsageMeter {
 	 * @param input The figure, and who and what it counts for.
 	 * @param options `manager`: the entity manager of the caller's transaction, to write the counters in it.
 	 * @throws BadRequestException when the input cannot be counted, or names no tenant outside a request.
+	 * @throws The database's error, unchanged, when the statement fails: at once in a transaction, otherwise when it
+	 * fails other than in a deadlock or deadlocks five times.
 	 */
 	async add(input: IUsageMeterAddInput, options: IUsageMeterAddOptions = {}): Promise<void> {
 		assertCountable(input);
@@ -133,7 +158,13 @@ export class UsageMeterService implements IUsageMeter {
 		const counter = inCanonicalSpelling(input, tenantId);
 		const statement = incrementStatement(counter, tenantId, at);
 		const run = this.statementRunner(options.manager);
-		await run(statement, 'run');
+		const runOnce = () => run(statement, 'run');
+		if (this.writesInTransaction(options.manager)) {
+			// A deadlock rolls back the whole transaction, not this statement alone: only its caller can run it again.
+			await runOnce();
+			return;
+		}
+		await runAgainOnDeadlock(runOnce);
 	}
 
 	/**
@@ -170,6 +201,59 @@ export class UsageMeterService implements IUsageMeter {
 		}
 		return typeOrmStatementRunner(this.typeOrmUsageCounterRepository.manager);
 	}
+
+	/**
+	 * Whether an add writes in a transaction: the caller's, handed over, or one the configured ORM's own manager is
+	 * in. MikroORM's manager joins the transaction its context has open without being handed it.
+	 */
+	private writesInTransaction(manager: unknown): boolean {
+		const isHandedOver = manager !== undefined && manager !== null;
+		if (isHandedOver) {
+			return true;
+		}
+		if (this.ormType === MultiORMEnum.MikroORM) {
+			return this.mikroOrmUsageCounterRepository.getEntityManager().isInTransaction();
+		}
+		return this.typeOrmUsageCounterRepository.manager.queryRunner?.isTransactionActive === true;
+	}
+}
+
+/**
+ * Runs a statement, and runs it again when the database ends it in a deadlock, up to five runs in all, each after a
+ * short random pause that grows with every deadlock so the statements that collided start apart. The database rolls
+ * back the whole statement it picks as a deadlock's victim, so running it again cannot count it twice. Any other
+ * error, and the fifth deadlock, is thrown as it came.
+ */
+async function runAgainOnDeadlock(runOnce: () => Promise<unknown>): Promise<void> {
+	for (let attempt = 1; attempt < DEADLOCK_ATTEMPTS; attempt++) {
+		try {
+			await runOnce();
+			return;
+		} catch (error) {
+			if (!isDeadlock(error)) {
+				throw error;
+			}
+			await pause(randomInt(DEADLOCK_PAUSE_MIN_MS, DEADLOCK_PAUSE_MAX_MS + 1) * attempt);
+		}
+	}
+	await runOnce();
+}
+
+/**
+ * Whether the database ended a statement in a deadlock: MySQL's errno 1213 or `ER_LOCK_DEADLOCK`, or PostgreSQL's
+ * `40P01`, on the error itself (TypeORM's `QueryFailedError` and MikroORM's `DeadlockException` copy them from the
+ * driver's) or on the driver's error it wraps.
+ */
+function isDeadlock(error: unknown): boolean {
+	const failure = error as IStatementFailure | null | undefined;
+	return [failure, failure?.driverError].some(
+		(candidate) => candidate?.errno === MYSQL_DEADLOCK_ERRNO || DEADLOCK_CODES.includes(String(candidate?.code))
+	);
+}
+
+/** Resolves after `milliseconds`. */
+function pause(milliseconds: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
 /** Runs statements through a TypeORM manager, which binds `$1` on PostgreSQL and `?` elsewhere. */

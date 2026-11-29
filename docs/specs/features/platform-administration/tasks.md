@@ -54,7 +54,7 @@
       `packages/core/src/lib/database/usage-counter-migration.spec.ts` (SQLite, up twice);
       `packages/core/src/lib/stats/usage-meter.service.spec.ts`: meter adds and reads per subject, metric and window;
       concurrent increments of a tenant-wide counter (no organization, no subject) end in one row holding their sum on
-      PostgreSQL, MySQL and SQLite. (Core part: PR #12235, 9d1cb22246, with a global `usage-meter.module.ts` imported by `stats.module.ts`; the PostgreSQL and MySQL concurrency cases need a test database URL and were not run; the three `admin-console` migrations follow T2 and T3)
+      PostgreSQL, MySQL and SQLite. (Core part: PR #12235, 9d1cb22246, with a global `usage-meter.module.ts` imported by `stats.module.ts`; the PostgreSQL and MySQL concurrency cases, which run when a test database URL is given, pass on PostgreSQL 18 and MySQL 8.0, contention across days and subjects included (a deadlocked add outside a transaction is run again); the three `admin-console` migrations follow T2 and T3)
 - [ ] **T6**. Default health thresholds seed; default grants through `defaultFor` on the permission contributions (no
       permission seed). Files: `packages/plugins/admin-console/src/lib/database/migrations/1791000029160-SeedAdminDefaultThresholds.ts`,
       `admin-console.permissions.ts`. Test: grants for the default roles on a new tenant and after the permission
