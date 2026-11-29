@@ -403,15 +403,12 @@ export interface IOrganizationTreeReader {
 
 // ------------------------------------------------------------------ defaults
 
-/** A default a feature declares, listed on the defaults page of every organization. */
-export interface IOrganizationDefaultDeclaration {
+/** What every default declaration states, whatever its value type. */
+export interface IOrganizationDefaultDeclarationBase {
 	/** Dot separated, namespaced by concern, e.g. `selling.settlementTerm`. */
 	key: string;
 	area: OrganizationDefaultArea;
 	labelKey: string;
-	type: OrganizationDefaultValueType;
-	/** The record type a `RECORD` default picks from. */
-	recordType?: string;
 	/** A missing value is a readiness finding. */
 	required?: boolean;
 	/** Whether a group may set it for its descendants; on unless stated. */
@@ -421,6 +418,22 @@ export interface IOrganizationDefaultDeclaration {
 	/** The reason a value is refused, or nothing to accept it. */
 	validate?(value: unknown, scope: IOrganizationStructureScope): Promise<string | undefined>;
 }
+
+/** A default whose value is the id of a record, picked from the record type it names. */
+export interface IOrganizationRecordDefaultDeclaration extends IOrganizationDefaultDeclarationBase {
+	type: OrganizationDefaultValueType.RECORD;
+	recordType: string;
+}
+
+/** A default whose value is a string, a number, a boolean, a list of strings or JSON. */
+export interface IOrganizationValueDefaultDeclaration extends IOrganizationDefaultDeclarationBase {
+	type: Exclude<OrganizationDefaultValueType, OrganizationDefaultValueType.RECORD>;
+	recordType?: never;
+}
+
+/** A default a feature declares, listed on the defaults page of every organization. */
+export type IOrganizationDefaultDeclaration =
+	IOrganizationRecordDefaultDeclaration | IOrganizationValueDefaultDeclaration;
 
 /** The value a default resolves to, and where it comes from. */
 export interface IOrganizationDefaultResolution {

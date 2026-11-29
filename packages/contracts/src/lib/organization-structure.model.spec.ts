@@ -240,6 +240,42 @@ describe('organization structure contracts', () => {
 		expect(term.source).toBe('ENFORCED');
 	});
 
+	it('requires the record type of a record default, and of no other default', () => {
+		const settlementTerm: IOrganizationDefaultDeclaration = {
+			key: 'selling.settlementTerm',
+			area: OrganizationDefaultArea.SELLING,
+			labelKey: 'SELLING.SETTLEMENT_TERM',
+			type: OrganizationDefaultValueType.RECORD,
+			recordType: 'payment_term'
+		};
+		const reminderDays: IOrganizationDefaultDeclaration = {
+			key: 'selling.reminderDays',
+			area: OrganizationDefaultArea.SELLING,
+			labelKey: 'SELLING.REMINDER_DAYS',
+			type: OrganizationDefaultValueType.NUMBER
+		};
+		// @ts-expect-error A record default names the record type its picker offers.
+		const withoutRecordType: IOrganizationDefaultDeclaration = {
+			key: 'selling.priceList',
+			area: OrganizationDefaultArea.SELLING,
+			labelKey: 'SELLING.PRICE_LIST',
+			type: OrganizationDefaultValueType.RECORD
+		};
+		// @ts-expect-error A value default picks no record.
+		const valueWithRecordType: IOrganizationDefaultDeclaration = {
+			key: 'selling.roundTotals',
+			area: OrganizationDefaultArea.SELLING,
+			labelKey: 'SELLING.ROUND_TOTALS',
+			type: OrganizationDefaultValueType.BOOLEAN,
+			recordType: 'payment_term'
+		};
+
+		expect(settlementTerm.recordType).toBe('payment_term');
+		expect(reminderDays.recordType).toBeUndefined();
+		expect(withoutRecordType.type).toBe('record');
+		expect(valueWithRecordType.type).toBe('boolean');
+	});
+
 	it('types the contributions other features declare and the readers they call', async () => {
 		const declaration: IOrganizationDefaultDeclaration = {
 			key: 'stock.valuationMethod',
