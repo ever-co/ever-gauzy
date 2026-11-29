@@ -2565,6 +2565,8 @@
 		"GOAL_TEMPLATES": "Zielvorlagen",
 		"CREATE_NEW_MENU": "Erstellen Sie neu",
 		"CREATE_FROM_PRESET": "Erstellen aus Vorlage",
+		"SEARCH_PLACEHOLDER": "Ziele und Schlüsselergebnisse durchsuchen",
+		"NO_MATCHING_OBJECTIVES": "Keine Ziele entsprechen Ihrer Suche.",
 		"SELECT_A_PRESET": "Vorlage auswählen",
 		"ADDITIONAL_DETAILS": "Weitere Details",
 		"OWNERSHIP": {
@@ -2602,7 +2604,7 @@
 		},
 		"LEVELS": {
 			"ORGANIZATION": "Organisation",
-			"TEAM": "The translation for the English word \"Team\" in German is \"Mannschaft\" or \"Team\". Both \"Mannschaft\" and \"Team\" are commonly used in German to refer to a group of individuals working together towards a common goal or objective.",
+			"TEAM": "Team",
 			"EMPLOYEE": "Mitarbeiter"
 		},
 		"TIME_FRAME_STATUS": {
@@ -4178,7 +4180,11 @@
 			"STATUS": "Status",
 			"JOB_POST_CONTENT": "Stellenangebot-Inhalt",
 			"PROPOSAL_CONTENT": "Inhaltsvorschlag",
-			"VIEW_JOB_POST": "Stellenbeschreibung ansehen"
+			"VIEW_JOB_POST": "Stellenbeschreibung ansehen",
+			"PROJECT_PROPOSAL": "Projektangebot",
+			"ACCEPTED_BY": "Angenommen von",
+			"PREPARED_FOR": "Erstellt für",
+			"PREPARED_BY": "Erstellt von"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "Änderungsvorschlag bearbeiten",

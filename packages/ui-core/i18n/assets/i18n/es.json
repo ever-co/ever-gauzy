@@ -2567,6 +2567,8 @@
 		"GOAL_TEMPLATES": "Plantillas de objetivos",
 		"CREATE_NEW_MENU": "Crear nuevo",
 		"CREATE_FROM_PRESET": "Crear a partir de un preajuste",
+		"SEARCH_PLACEHOLDER": "Buscar objetivos y resultados clave",
+		"NO_MATCHING_OBJECTIVES": "Ningún objetivo coincide con tu búsqueda.",
 		"SELECT_A_PRESET": "Seleccionar un preajuste",
 		"ADDITIONAL_DETAILS": "Detalles adicionales",
 		"OWNERSHIP": {
@@ -4184,7 +4186,11 @@
 			"STATUS": "Estado",
 			"JOB_POST_CONTENT": "Contenido del puesto de trabajo",
 			"PROPOSAL_CONTENT": "Contenido de la propuesta",
-			"VIEW_JOB_POST": "Ver oferta de empleo"
+			"VIEW_JOB_POST": "Ver oferta de empleo",
+			"PROJECT_PROPOSAL": "Propuesta de proyecto",
+			"ACCEPTED_BY": "Aceptado por",
+			"PREPARED_FOR": "Preparado para",
+			"PREPARED_BY": "Preparado por"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "Editar propuesta.",

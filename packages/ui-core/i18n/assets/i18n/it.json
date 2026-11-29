@@ -2565,6 +2565,8 @@
 		"GOAL_TEMPLATES": "Modelli di obiettivi",
 		"CREATE_NEW_MENU": "Creare Nuovo",
 		"CREATE_FROM_PRESET": "Crea da preset",
+		"SEARCH_PLACEHOLDER": "Cerca obiettivi e risultati chiave",
+		"NO_MATCHING_OBJECTIVES": "Nessun obiettivo corrisponde alla ricerca.",
 		"SELECT_A_PRESET": "Seleziona un preset",
 		"ADDITIONAL_DETAILS": "Dettagli aggiuntivi",
 		"OWNERSHIP": {
@@ -4182,7 +4184,11 @@
 			"STATUS": "Stato",
 			"JOB_POST_CONTENT": "Contenuto del post di lavoro",
 			"PROPOSAL_CONTENT": "Contenuto della proposta",
-			"VIEW_JOB_POST": "Visualizza l'annuncio di lavoro"
+			"VIEW_JOB_POST": "Visualizza l'annuncio di lavoro",
+			"PROJECT_PROPOSAL": "Proposta di progetto",
+			"ACCEPTED_BY": "Accettato da",
+			"PREPARED_FOR": "Preparato per",
+			"PREPARED_BY": "Preparato da"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "Modifica Proposta",

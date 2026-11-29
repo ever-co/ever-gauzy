@@ -51,6 +51,7 @@ import { LauncherOriginGuard } from './launcher/launcher-origin.guard';
 import { LauncherReads } from './launcher/launcher-reads';
 import { LauncherTokenVault } from './launcher/launcher-token-vault';
 import { membershipSyncProviders } from './membership/membership-sync.handler';
+import { usageReportingProviders } from './usage/usage-reporting.handler';
 
 /**
  * Lists "Ever Platform" among the integrations, pins the operator of a single-tenant installation,
@@ -99,7 +100,9 @@ export class EverConnectLifecycle implements OnApplicationBootstrap {
  * and the Ever Platform connection loaded): otherwise they are not registered at all, so their routes
  * answer 404 and no token encryption is exported. The membership sync's handler is registered only with
  * `EVER_CONNECT_MEMBERSHIP_SYNC_ENABLED=true` (and Ever ID sign-in): otherwise the feed acknowledges membership
- * changes and nothing reads or writes for them.
+ * changes and nothing reads or writes for them. The usage report's handler is registered only with
+ * `EVER_CONNECT_USAGE_REPORTING_ENABLED=true`: otherwise `usage_reporting` reads "coming soon" and nothing is
+ * counted or sent.
  *
  * Global so that the Ever ID sign-in plugin finds `EVER_CONNECT_CONFIG` (Sign in with Ever ID's
  * client) and, with the App Launcher on, `EVER_ID_TOKEN_VAULT`, which it asks optionally; the module's
@@ -118,6 +121,8 @@ export class EverConnectModule {
 		);
 		// The membership sync's handler, only with EVER_CONNECT_MEMBERSHIP_SYNC_ENABLED=true (and Ever ID sign-in).
 		const membershipProviders = membershipSyncProviders(env, (message) => logger.warn(message));
+		// The usage report's handler, only with EVER_CONNECT_USAGE_REPORTING_ENABLED=true.
+		const usageProviders = usageReportingProviders(env, (message) => logger.warn(message));
 		const launcherProviders = launcher.enabled
 			? [
 					{ provide: EVER_CONNECT_LAUNCHER_SETTINGS, useValue: launcher },
@@ -187,6 +192,7 @@ export class EverConnectModule {
 				EverConnectEnabledGuard,
 				EverConnectLifecycle,
 				...membershipProviders,
+				...usageProviders,
 				...launcherProviders
 			],
 			exports: [

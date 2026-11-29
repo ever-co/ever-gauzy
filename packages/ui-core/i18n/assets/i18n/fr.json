@@ -2566,6 +2566,8 @@
 		"GOAL_TEMPLATES": "Modèles d'objectifs",
 		"CREATE_NEW_MENU": "Créer Nouveau",
 		"CREATE_FROM_PRESET": "Créer à partir d'un préréglage",
+		"SEARCH_PLACEHOLDER": "Rechercher des objectifs et des résultats clés",
+		"NO_MATCHING_OBJECTIVES": "Aucun objectif ne correspond à votre recherche.",
 		"SELECT_A_PRESET": "Sélectionner un préréglage",
 		"ADDITIONAL_DETAILS": "Détails supplémentaires",
 		"OWNERSHIP": {
@@ -4183,7 +4185,11 @@
 			"STATUS": "Statut",
 			"JOB_POST_CONTENT": "Contenu de l'offre d'emploi",
 			"PROPOSAL_CONTENT": "Contenu de la proposition",
-			"VIEW_JOB_POST": "Afficher l'offre d'emploi"
+			"VIEW_JOB_POST": "Afficher l'offre d'emploi",
+			"PROJECT_PROPOSAL": "Proposition de projet",
+			"ACCEPTED_BY": "Accepté par",
+			"PREPARED_FOR": "Préparé pour",
+			"PREPARED_BY": "Préparé par"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "Modifier la proposition",
