@@ -1,8 +1,15 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 import * as chalk from 'chalk';
-import { randomUUID } from 'node:crypto';
 import { lockMigrations, migrationDialect } from '@gauzy/core';
-import { hasFeatureTables, IMigrationSql, MYSQL_SQL, POSTGRES_SQL, SQLITE_SQL } from '../migration-support';
+import {
+	findLiveTenantsWithoutTenantWideToggle,
+	hasFeatureTables,
+	IMigrationSql,
+	insertTenantWideToggle,
+	MYSQL_SQL,
+	POSTGRES_SQL,
+	SQLITE_SQL
+} from '../migration-support';
 
 /** The feature code the catalogue controllers start reading with this release. */
 export const CATALOG_FEATURE_CODE = 'FEATURE_CATALOG';
@@ -88,7 +95,7 @@ export class EnableCatalogForActiveTenants1791000022140 implements MigrationInte
 
 		const untoggledTenantIds = await findLiveTenantsWithoutTenantWideToggle(queryRunner, sql, featureId);
 		for (const tenantId of untoggledTenantIds) {
-			await insertEnabledTenantWideToggle(queryRunner, sql, featureId, tenantId);
+			await insertTenantWideToggle(queryRunner, sql, { featureId, tenantId, state: sql.enabled });
 		}
 	}
 }
@@ -141,50 +148,11 @@ async function enableCatalogForTenant(
 	);
 
 	if (tenantWideRows.length === 0) {
-		await insertEnabledTenantWideToggle(queryRunner, sql, featureId, tenantId);
+		await insertTenantWideToggle(queryRunner, sql, { featureId, tenantId, state: enabled });
 	}
 
 	await queryRunner.query(
 		`UPDATE ${toggles} SET ${quote('isEnabled')} = ${enabled} WHERE ${ofTenant} AND ${isLive} AND ${quote('isEnabled')} <> ${enabled}`,
 		[featureId, tenantId]
-	);
-}
-
-/** Every live tenant that has no live tenant-wide `FEATURE_CATALOG` row. */
-async function findLiveTenantsWithoutTenantWideToggle(
-	queryRunner: QueryRunner,
-	sql: IMigrationSql,
-	featureId: string
-): Promise<string[]> {
-	const { quote, parameter } = sql;
-	const tenantId = `${quote('tenant')}.${quote('id')}`;
-	const toggles = quote('feature_organization');
-	const tenantWideToggle = [
-		`${toggles}.${quote('featureId')} = ${parameter(1)}`,
-		`${toggles}.${quote('tenantId')} = ${tenantId}`,
-		`${toggles}.${quote('organizationId')} IS NULL`,
-		`${toggles}.${quote('deletedAt')} IS NULL`
-	].join(' AND ');
-	const rows: Array<{ id: string }> = await queryRunner.query(
-		`SELECT ${tenantId} FROM ${quote('tenant')} WHERE ${quote('tenant')}.${quote('deletedAt')} IS NULL AND NOT EXISTS (SELECT 1 FROM ${toggles} WHERE ${tenantWideToggle})`,
-		[featureId]
-	);
-
-	return rows.map((row) => row.id);
-}
-
-/** Writes the tenant's tenant-wide `FEATURE_CATALOG` row, on. */
-async function insertEnabledTenantWideToggle(
-	queryRunner: QueryRunner,
-	sql: IMigrationSql,
-	featureId: string,
-	tenantId: string
-): Promise<void> {
-	const { quote, parameter, enabled } = sql;
-	const columns = ['id', 'tenantId', 'featureId', 'isEnabled'].map(quote).join(', ');
-
-	await queryRunner.query(
-		`INSERT INTO ${quote('feature_organization')} (${columns}) VALUES (${parameter(1)}, ${parameter(2)}, ${parameter(3)}, ${enabled})`,
-		[randomUUID(), tenantId, featureId]
 	);
 }

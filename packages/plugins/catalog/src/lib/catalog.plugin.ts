@@ -10,6 +10,7 @@ import { CollectionVariant } from './collection-variant/collection-variant.entit
 import { CreateCatalogTables1791000000100 } from './database/migrations/1791000000100-CreateCatalogTables';
 import { ScopeCollectionOrgSlugToMerchandising1791000000627 } from './database/migrations/1791000000627-ScopeCollectionOrgSlugToMerchandising';
 import { EnableCatalogForActiveTenants1791000022140 } from './database/migrations/1791000022140-EnableCatalogForActiveTenants';
+import { SeedItemMasterFeature1791000022150 } from './database/migrations/1791000022150-SeedItemMasterFeature';
 import { resolvers } from './graphql/resolvers';
 import { schemaExtensions } from './graphql/schema-extensions';
 import { ProductChannel } from './product-channel/product-channel.entity';
@@ -57,7 +58,8 @@ import { TagProductVariant } from './tag-product-variant/tag-product-variant.ent
 	migrations: [
 		CreateCatalogTables1791000000100,
 		ScopeCollectionOrgSlugToMerchandising1791000000627,
-		EnableCatalogForActiveTenants1791000022140
+		EnableCatalogForActiveTenants1791000022140,
+		SeedItemMasterFeature1791000022150
 	],
 	/**
 	 * The permissions this plugin contributes to the platform role model.
