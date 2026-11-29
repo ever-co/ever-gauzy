@@ -5494,6 +5494,7 @@
 		"PURCHASING": "المشتريات",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "الاستحقاقات والتفعيلات ومفاتيح الترخيص",
 		"MARKETPLACE": "السوق الإلكتروني",
+		"INTEGRATION_HUB": "مركز التكاملات",
 		"GLOBAL_SEARCH": "البحث الشامل",
 		"BUSINESS_DOCUMENTS": "المستندات التجارية",
 		"MULTI-CURRENCY_PRICING": "التسعير متعدد العملات",
@@ -5656,6 +5657,9 @@
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "البائعون والعروض والعمولات والمدفوعات والتسويات."
+		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "شاشات خطافات الويب، وفهارس الأحداث وواجهة البرمجة، ونقاط الاستقبال الواردة، والحسابات المتصلة، وسجل الطلبات."
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "نقاط نهاية البحث والاقتراحات والتصفية وتعريفات الفهارس التي تقرأ منها."
@@ -7055,6 +7059,7 @@
 			"organization-team-join-request": "طلب انضمام فريق المنظمة",
 			"payment-receipt": "إيصال الدفع",
 			"invoice-reminder": "تذكير بالفاتورة",
+			"order-confirmation": "تأكيد الطلب",
 			"reject-candidate": "رفض المرشح"
 		},
 		"HTML_EDITOR": "محرر HTML",

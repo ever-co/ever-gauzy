@@ -341,11 +341,12 @@ describe('tax engine enums', () => {
 		}
 	});
 
-	it('fits every tax line owner in the owner column, except the purchase order line its widening has to make room for', () => {
-		// `tax_line.ownerType` is `varchar(16)` today; no purchase order tax line may be written before it is widened.
-		const tooLong = Object.values(TaxLineOwnerType).filter((value) => value.length > 16);
+	it('fits every tax line owner in the owner column as the tax engine widens it', () => {
+		// `AddTaxEngineColumns` (T8) widens `tax_line.ownerType` from `varchar(16)` to `varchar(24)`, so that
+		// `PURCHASE_ORDER_LINE` (19 characters) fits.
+		const tooLong = Object.values(TaxLineOwnerType).filter((value) => value.length > 24);
 
-		expect(tooLong).toEqual(['PURCHASE_ORDER_LINE']);
+		expect(tooLong).toEqual([]);
 	});
 
 	it('names the defaults the plan gives the new columns', () => {

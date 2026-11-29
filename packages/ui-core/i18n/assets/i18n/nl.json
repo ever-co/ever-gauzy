@@ -5496,6 +5496,7 @@
 		"PURCHASING": "Inkoop",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Gebruiksrechten, activeringen en licentiesleutels",
 		"MARKETPLACE": "Marktplaats",
+		"INTEGRATION_HUB": "Integratiehub",
 		"GLOBAL_SEARCH": "Globaal zoeken",
 		"BUSINESS_DOCUMENTS": "Zakelijke documenten",
 		"MULTI-CURRENCY_PRICING": "Prijzen in meerdere valuta's",
@@ -5658,6 +5659,9 @@
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Verkopers, aanbiedingen, commissies, uitbetalingen en afrekeningen."
+		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Webhookschermen, gebeurtenis- en API-catalogi, inkomende eindpunten, gekoppelde accounts en het aanroeplogboek."
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "De zoek-, suggestie- en facet-endpoints en de indexdefinities die ze lezen."
@@ -7057,6 +7061,7 @@
 			"organization-team-join-request": "Verzoek tot toetreding tot het organisatieteam",
 			"payment-receipt": "Betalingsbewijs",
 			"invoice-reminder": "Factuurherinnering",
+			"order-confirmation": "Orderbevestiging",
 			"reject-candidate": "Kandidaat Afwijzen"
 		},
 		"HTML_EDITOR": "HTML-editor",

@@ -90,6 +90,31 @@ describe('the operator and scope tables', () => {
 		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_ITEM_OVERRIDE, RuleScope.CUSTOMER)).toBe(false);
 	});
 
+	it('lets a webhook subscription filter read the event payload, and only it', () => {
+		const scopes = Object.values(RuleScope);
+		const allowed = scopes.filter((scope) => isScopeAllowedForOwnerType(RuleOwnerType.WEBHOOK_SUBSCRIPTION, scope));
+
+		expect(allowed).toEqual([RuleScope.EVENT]);
+		const othersReadingEvents = Object.values(RuleOwnerType).filter(
+			(ownerType) =>
+				ownerType !== RuleOwnerType.WEBHOOK_SUBSCRIPTION &&
+				isScopeAllowedForOwnerType(ownerType, RuleScope.EVENT)
+		);
+		expect(othersReadingEvents).toEqual([]);
+	});
+
+	it('accepts a filter on an event payload field', () => {
+		const filter = rule({
+			ownerType: RuleOwnerType.WEBHOOK_SUBSCRIPTION,
+			scope: RuleScope.EVENT,
+			attribute: 'data.organizationId',
+			value: '5b0e7c10-0000-4000-8000-000000000002'
+		});
+
+		expect(codesOf(filter)).toEqual([]);
+		expect(codesOf({ ...filter, scope: RuleScope.ORDER })).toEqual([RuleValidationCode.RULE_SCOPE_NOT_ALLOWED]);
+	});
+
 	it('accepts a pattern that is a full match, and refuses one whose cost depends on its input', () => {
 		expect(isSafePattern('[A-Z]{2}[0-9]{4}')).toBe(true);
 		expect(isSafePattern('(a)\\1')).toBe(false);

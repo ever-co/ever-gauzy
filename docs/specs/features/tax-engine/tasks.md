@@ -54,15 +54,32 @@
   permission catalogue spec.
   T1, T2 and T6 done in PR #12260 (4c243da460). T1 also needed
   packages/core/src/lib/rule/rule.validator.ts (scopes for the two new rule
-  owners). tax_line.ownerType is varchar(16) and PURCHASE_ORDER_LINE has 19
-  characters, so T7 or T8 widens it. The defaultFor grants of T13 for the
-  nineteen new values landed with T6.
-- [ ] **T7**. Entity changes: columns on `tax/tax-rate/tax-rate.entity.ts`, `tax/tax-rate-part/tax-rate-part.entity.ts`,
+  owners). tax_line.ownerType was varchar(16) and PURCHASE_ORDER_LINE has 19
+  characters; T8 (PR #12264) widens it to varchar(24). The defaultFor grants of
+  T13 for the nineteen new values landed with T6.
+- [x] **T7**. Entity changes: columns on `tax/tax-rate/tax-rate.entity.ts`,
+  `tax/tax-rate-part/tax-rate-part.entity.ts`,
   `tax/tax-regime/tax-regime.entity.ts`, `packages/core/src/lib/tax-line/tax-line.entity.ts`. Test: dual-ORM mapping
   parity spec.
-- [ ] **T8**. Migration `AddTaxEngineColumns` in `tax/database/migrations/` (three dialects, backfill of
-  `calculationBasis`). Files: `tax/database/migrations/1791000078110-AddTaxEngineColumns.ts`. Test: migration spec on
-  SQLite; PostgreSQL and MySQL in the migration smoke suite.
+- [x] **T8**. Migration `AddTaxEngineColumns` in `tax/database/migrations/`
+  (three dialects, backfill of
+  `calculationBasis`). Files:
+  `tax/database/migrations/1791000078110-AddTaxEngineColumns.ts`. Test:
+  migration spec, run on SQLite. On PostgreSQL and MySQL the spec checks the
+  statements the migration sends, recorded without a server; no run on a real
+  PostgreSQL or MySQL server covers it yet.
+  T7 and T8 done in PR #12264 (7c13f84ae3). The migration also widens
+  tax_line.ownerType from 16 to 24 so PURCHASE_ORDER_LINE fits. Regime pack
+  columns are sourcePackKey, sourcePackVersion and isLocallyModified.
+  TaxRateService keeps calculationBasis in step with isCompound and amountType
+  on every create and on every update that writes either of them, by the
+  backfill's rule (`calculationBasisOf`). Nothing reads calculationBasis yet.
+  **Precondition for T14:** before any reader of calculationBasis ships, a
+  migration re-derives it from isCompound and amountType for every tax_rate row,
+  soft-deleted ones too, not only the rows still at `NET`: a row written before
+  the service kept it in step, or written outside the service, can hold a basis
+  its flags no longer state (a compound rate created after the backfill got
+  `NET`; a backfilled compound rate made non-compound kept `RUNNING_TOTAL`).
 - [ ] **T9**. Entities and repositories `tax/tax-document` (tax state only; totals stay in `business_document_totals`),
   `tax/tax-item-override` (target, action, dates; conditions as `rule` rows), `tax/tax-charge-rule`; migration
   `CreateTaxDocumentTables`. Files: `tax/tax-document/tax-document.entity.ts`,
@@ -96,7 +113,7 @@
 - [ ] **T14**. Calculator (pure): `tax/calculator/` — bases (net, running total, prior tax, per unit, lump sum),
   ordering and cycle check, distribution with remainder. Files: `tax/calculator/calculation-bases.ts`,
   `tax/calculator/rate-ordering.ts`, `tax/calculator/distribution.ts`. Test: unit specs and property tests (parts sum
-  to the whole).
+  to the whole). Precondition: the re-derivation of `calculationBasis` the T8 note states.
 - [ ] **T15**. Calculator: prices including tax (net = entered price less rounded tax; per document, each rate's tax
   the rounded sum of its lines' unrounded taxes from each line's full chain, distributed by largest remainder with the
   rates of a document distributed together so no line's taxes exceed its price, spec FR-35), rounding modes, rounded
