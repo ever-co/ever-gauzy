@@ -32,8 +32,10 @@
   purpose and owner fields on `IWarehouse` (`packages/contracts/src/lib/product.model.ts`); exports in
   `packages/contracts/src/index.ts`. Test: contracts build and the type-only spec
   `packages/contracts/src/lib/stock-document.model.spec.ts`. Shared core part, built first: `offline-sync.model.ts` with its export
-  needs none of the other contracts and can be built and merged first, on its own, before T59 and T61. That shared
-  core part is delivered with T59 and T61 (PR #12243, 68309229e8); the rest of T1 stays open.
+  needs none of the other contracts and can be built and merged first, on its
+  own, before T59 and T61. That shared
+  core part is delivered with T59 and T61 (PR #12243, 68309229e8); the rest of
+  T1 stays open.
 - [ ] **T2**. Feature wiring: `FeatureFlagGuard` + `@FeatureFlag(FEATURE_INVENTORY)` on every controller under
   `packages/plugins/inventory/src/lib/**/**.controller.ts` and resolvers; menu entries read the code; data step
   `EnableInventoryForActiveTenants` switching the code on for tenants holding inventory rows. Files: the controllers
@@ -83,7 +85,8 @@
   `inventory.settings.ts` and `warehouse.settings.ts`. Files: `INV/inventory.permissions.ts`, `WH/warehouse.permissions.ts`,
   `INV/inventory.settings.ts`, `WH/warehouse.settings.ts`. Test: `INV/inventory.permissions.spec.ts` and
   `WH/warehouse.permissions.spec.ts` (default roles; existing keys keep their meaning).
-- [x] **T59**. Core offline-sync module `packages/core/src/lib/offline-sync/`, entities and migration: the
+- [x] **T59**. Core offline-sync module `packages/core/src/lib/offline-sync/`,
+  entities and migration: the
   `offline_operation` log and `offline_exception` queue with their repositories, the core migration
   `AddOfflineSyncTables` and the kind registry (`OFFLINE_OPERATION_KINDS` contributions), on the contract of T1; no
   dependency on this plugin or its flag. Files: `packages/core/src/lib/database/migrations/1791000085920-AddOfflineSyncTables.ts`,
@@ -91,13 +94,15 @@
   `packages/core/src/lib/offline-sync/offline-operation-kinds.registry.ts`, `packages/core/src/lib/offline-sync/offline-sync.module.ts`.
   Test: `packages/core/src/lib/offline-sync/offline-sync.migration.spec.ts` (SQLite: tables and the unique client
   operation id; up twice is a no-op). (PR #12243, 68309229e8)
-- [x] **T61**. Core offline-sync service and routes: `OfflineSyncService` applying each operation of a batch in sequence
+- [x] **T61**. Core offline-sync service and routes: `OfflineSyncService`
+  applying each operation of a batch in sequence
   through `IdempotencyService.claim`, per-operation results, exceptions instead of loss, `/offline-sync/batches` and
   `/offline-sync/exceptions`, over the tables and kind registry of T59; no dependency on this plugin or its flag.
   Files: `packages/core/src/lib/offline-sync/offline-sync.service.ts`, `packages/core/src/lib/offline-sync/offline-sync.controller.ts`,
   `packages/core/src/lib/offline-sync/offline-sync.module.ts`. Test:
   `packages/core/src/lib/offline-sync/offline-sync.service.sqlite.spec.ts` (replayed batch, conflicting operation kept
-  as an exception, per-kind permission refusal) with a fake kind. (PR #12243, 68309229e8)
+  as an exception, per-kind permission refusal) with a fake kind. (PR #12243,
+  68309229e8)
 
 ## Phase 2 — Services, endpoints, events
 
