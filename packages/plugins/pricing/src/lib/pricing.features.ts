@@ -13,6 +13,9 @@ import { PluginFeatureContribution } from '@gauzy/plugin';
  * - `FEATURE_MULTI_CURRENCY` and `FEATURE_PRICE_TIERS` are off by default because each one changes
  *   what a caller must send and what a quantity selector returns: a single-currency, single-price
  *   tenant must never reach the conversion path or be offered a tier it does not use.
+ * - `FEATURE_PRICING_RULES` is off by default and needs both modules: every pricing rule, list chain,
+ *   guard and quote is built on the price lists and on the promotion engine, and with it off price
+ *   resolution answers exactly as it does without it.
  */
 export const PRICING_FEATURES: PluginFeatureContribution[] = [
 	{
@@ -40,5 +43,13 @@ export const PRICING_FEATURES: PluginFeatureContribution[] = [
 		icon: 'layers-outline',
 		defaultEnabled: false,
 		dependsOn: ['FEATURE_PRICING']
+	},
+	{
+		code: 'FEATURE_PRICING_RULES',
+		name: 'Pricing rules',
+		description: 'Pricing rules, list chains, price guards and the basket quote on selling and buying documents.',
+		icon: 'options-2-outline',
+		defaultEnabled: false,
+		dependsOn: ['FEATURE_PRICING', 'FEATURE_PROMOTION']
 	}
 ];
