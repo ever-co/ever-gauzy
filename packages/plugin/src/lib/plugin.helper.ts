@@ -237,7 +237,7 @@ function pluginClassName(plugin: Type<unknown> | DynamicModule): string {
 		return plugin.module.name;
 	}
 
-	return plugin?.name ?? 'unknown';
+	return plugin.name || 'unknown';
 }
 
 /**

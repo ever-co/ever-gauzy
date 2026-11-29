@@ -182,6 +182,17 @@ describe('PluginReportRegistry', () => {
 		]);
 	});
 
+	it('reports a plugin class without a name as unknown', () => {
+		const anonymousPlugin: Type<unknown> = [class {}][0];
+		GauzyCorePlugin({ reports: { datasets: registerReportDatasets([{ key: 'notes.pages' }]) } })(anonymousPlugin);
+
+		const registry = bootWith(anonymousPlugin);
+
+		expect(registry.report().accepted).toEqual([
+			{ kind: 'reports.datasets', key: 'notes.pages', plugin: 'unknown' }
+		]);
+	});
+
 	it('logs every refusal at boot with the plugin that holds the key', () => {
 		bootWith(AcmeSalesPlugin, AcmeStockPlugin);
 
