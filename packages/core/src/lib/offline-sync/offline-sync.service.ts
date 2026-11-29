@@ -538,7 +538,21 @@ export class OfflineSyncService {
 			await this.completeKeyQuietly(key, answerCompletion(stored.result));
 			return duplicateOf(stored.result);
 		}
+		// The stored operation keeps its place in its queue, whatever device or sequence the resend names.
+		const isHeld = await this.operationService.hasUnsettledBefore(stored);
+		if (isHeld) {
+			return this.waitInQueue(operation, key);
+		}
 		return this.resumeAndSettle(kind, stored, scope, key);
+	}
+
+	/** Releases the operation's key, so the upload after the earlier operations settle can apply it at once. */
+	private async waitInQueue(
+		operation: IOfflineOperationInput,
+		key: IIdempotencyKey
+	): Promise<IOfflineOperationResult> {
+		await this.discardKeyQuietly(key);
+		return retryOf(operation, IdempotencyService.DEFAULT_STALE_LOCK_MS);
 	}
 
 	/**

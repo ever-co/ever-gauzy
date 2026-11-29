@@ -220,6 +220,30 @@ describe('OfflineSyncService on SQLite', () => {
 	const storedOperations = (): Promise<Array<{ clientOperationId: string; outcome: string }>> =>
 		dataSource.query(`SELECT "clientOperationId", "outcome" FROM "offline_operation" ORDER BY "sequence"`);
 
+	/** Lets the lease of every retry key still held go stale, as when the upload holding it was interrupted. */
+	const letLeasesGoStale = () =>
+		dataSource.query(
+			`UPDATE "idempotency_key" SET "lockedAt" = '2000-01-01 00:00:00' WHERE "status" = 'IN_PROGRESS'`
+		);
+
+	/** Makes the next write that settles an operation with `outcome` fail, as when the database goes away. */
+	function failSettlingOnce(outcome: OfflineOperationOutcome): void {
+		const update = OfflineOperationService.prototype.update;
+		let hasFailed = false;
+		jest.spyOn(OfflineOperationService.prototype, 'update').mockImplementation(async function (
+			this: OfflineOperationService,
+			...args: Parameters<OfflineOperationService['update']>
+		) {
+			const [, patch] = args;
+			const settlesWithOutcome = (patch as { outcome?: string }).outcome === outcome;
+			if (settlesWithOutcome && !hasFailed) {
+				hasFailed = true;
+				throw new Error('the database went away');
+			}
+			return update.apply(this, args);
+		});
+	}
+
 	/** Inserts a row with the columns given and a placeholder in every other NOT NULL column without a default. */
 	async function insertRow(entity: EntityTarget<ObjectLiteral>, row: Record<string, unknown>): Promise<void> {
 		const metadata = dataSource.getMetadata(entity);
@@ -876,21 +900,7 @@ describe('OfflineSyncService on SQLite', () => {
 		'settles an interrupted pick with the exception it already raised, without picking again',
 		inRequest(async () => {
 			const take = operation('floor.pick', { binId: 'BIN-B2', quantity: 1 });
-			const update = OfflineOperationService.prototype.update;
-			let hasFailed = false;
-			jest.spyOn(OfflineOperationService.prototype, 'update').mockImplementation(async function (
-				this: OfflineOperationService,
-				...args: Parameters<OfflineOperationService['update']>
-			) {
-				const [, patch] = args;
-				const settlesAnException =
-					(patch as { outcome?: string }).outcome === OfflineOperationOutcome.EXCEPTION;
-				if (settlesAnException && !hasFailed) {
-					hasFailed = true;
-					throw new Error('the database went away');
-				}
-				return update.apply(this, args);
-			});
+			failSettlingOnce(OfflineOperationOutcome.EXCEPTION);
 
 			expect(outcomes(await sync([take]))).toEqual(['RETRY']);
 			const [raised] = await dataSource.query(`SELECT "id" FROM "offline_exception"`);
@@ -908,6 +918,27 @@ describe('OfflineSyncService on SQLite', () => {
 			expect(stock.get('BIN-B2')).toBe(5);
 			expect(await dataSource.query(`SELECT "id" FROM "offline_exception"`)).toHaveLength(1);
 			expect((await storedOperations()).map((row) => row.outcome)).toEqual(['EXCEPTION']);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'holds a resent operation in the place it was stored in, whatever sequence the resend names',
+		inRequest(async () => {
+			const failing = operation('floor.flaky', { binId: 'BIN-A1', quantity: 0 });
+			const behind = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			failSettlingOnce(OfflineOperationOutcome.APPLIED);
+			expect(outcomes(await sync([behind]))).toEqual(['RETRY']);
+			expect(outcomes(await sync([failing]))).toEqual(['RETRY']);
+			await letLeasesGoStale();
+
+			const unchanged = await sync([behind]);
+			const renumbered = await sync([{ ...behind, sequence: 0 }]);
+
+			expect(outcomes(unchanged)).toEqual(['RETRY']);
+			expect(outcomes(renumbered)).toEqual(['RETRY']);
+			expect(picked).toHaveLength(1);
+			expect((await storedOperations()).map((row) => row.outcome)).toEqual([null, null]);
 		}),
 		TIMEOUT
 	);
