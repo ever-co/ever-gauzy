@@ -74,23 +74,39 @@ export function parseScopes(value: string | undefined | null): Set<string> | nul
 	return scopes.length ? new Set(scopes) : null;
 }
 
+/** The scopes recorded on a session's `metadata.oauthScopes`, when something recorded them there. */
+const recordedSessionScopes = (id: string): unknown => sessionManager.getSession(id)?.metadata?.['oauthScopes'];
+
 /**
- * The scopes of a caller without a bearer token (stdio, a loopback caller, a server with authorization off), in this
- * order: its session's `metadata.oauthScopes` when something recorded them there (no transport does: a caller with a
- * token is served under the token's own scopes, see {@link requestScopes}); else the deployment's
- * `GAUZY_MCP_TOOLS_SCOPES`; else every scope of the enabled groups — a local server speaks for its one signed-in user.
+ * The scope list a caller without a bearer token is configured with, in this order: its session's
+ * `metadata.oauthScopes` when something recorded them there (no transport does: a caller with a token is served under
+ * the token's own scopes, see {@link requestScopes}); else the deployment's `GAUZY_MCP_TOOLS_SCOPES`. Nothing when
+ * neither states a list.
  */
-export function collaborationScopesOf(
+export function configuredScopesOf(
 	sessionId: string | undefined,
 	env: Record<string, string | undefined> = process.env,
-	sessionScopes: (id: string) => unknown = (id) => sessionManager.getSession(id)?.metadata?.['oauthScopes']
-): Set<string> {
+	sessionScopes: (id: string) => unknown = recordedSessionScopes
+): Set<string> | null {
 	if (sessionId) {
 		const recorded = sessionScopes(sessionId);
 		const scopes = Array.isArray(recorded) ? new Set(recorded.map(String)) : parseScopes(typeof recorded === 'string' ? recorded : null);
 		if (scopes) return scopes;
 	}
-	return parseScopes(env[COLLABORATION_SCOPES_ENV]) ?? allScopesOf(enabledCollaborationGroups(env));
+	return parseScopes(env[COLLABORATION_SCOPES_ENV]);
+}
+
+/**
+ * The scopes of a caller without a bearer token (stdio, a loopback caller, a server with authorization off): the list
+ * it is configured with (see {@link configuredScopesOf}); else every scope of the enabled groups — a local server speaks
+ * for its one signed-in user.
+ */
+export function collaborationScopesOf(
+	sessionId: string | undefined,
+	env: Record<string, string | undefined> = process.env,
+	sessionScopes: (id: string) => unknown = recordedSessionScopes
+): Set<string> {
+	return configuredScopesOf(sessionId, env, sessionScopes) ?? allScopesOf(enabledCollaborationGroups(env));
 }
 
 /**

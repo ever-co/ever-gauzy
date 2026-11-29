@@ -35,6 +35,7 @@ import {
 	ExistingToolGroupKey,
 	GROUPS_GRANTED_WITH_OPT_IN,
 	McpToolGroup,
+	McpToolGroupAccess,
 	OPT_IN_TOOL_GROUPS,
 	OptInToolGroupKey,
 	registerToolGroup,
@@ -91,17 +92,16 @@ function sessionScopesOf(sessionId: string | undefined): ReadonlySet<string> | u
 	return collaborationScopesOf(sessionId);
 }
 
-/** Registers each group the deployment enables, under what the session's scopes allow among `grantedAmong`. */
+/** Registers each group the deployment enables, under what `accessOf` allows the session for it. */
 function registerGroups<K extends string>(
 	server: McpServer,
 	groups: ReadonlyArray<McpToolGroup & { key: K }>,
 	registerOf: Readonly<Record<K, RegisterGroup>>,
-	grantedAmong: readonly McpToolGroup[],
-	scopes: ReadonlySet<string> | undefined,
+	accessOf: (group: McpToolGroup) => McpToolGroupAccess,
 	sessionId: string | undefined
 ): void {
 	for (const group of groups) {
-		const access = toolGroupAccess(group, scopes, grantedAmong);
+		const access = accessOf(group);
 		const register = (target: McpServer) => registerOf[group.key](target, sessionId);
 		registerToolGroup(server, group, register, access);
 	}
@@ -115,10 +115,12 @@ export function registerAllMcpTools(server: McpServer, sessionId?: string): void
 	// The groups that exist today: each on unless its switch (GAUZY_MCP_TOOLS_<GROUP>) is exactly `false`, and all of
 	// them for a session whose scopes name none of their `<group>:read|write` scopes.
 	const scopes = sessionScopesOf(sessionId);
-	registerGroups(server, EXISTING_TOOL_GROUPS, REGISTER_EXISTING_GROUP, EXISTING_TOOL_GROUPS, scopes, sessionId);
+	const existingAccessOf = (group: McpToolGroup) => toolGroupAccess(group, scopes, EXISTING_TOOL_GROUPS);
+	registerGroups(server, EXISTING_TOOL_GROUPS, REGISTER_EXISTING_GROUP, existingAccessOf, sessionId);
 	// The collaboration groups (chat, docs, inbox): each enabled per deployment, each under the session's scopes.
 	registerCollaborationTools(server, sessionId);
 	// The groups added since: each registered only once its switch is exactly `true`. A session whose scopes name
 	// only groups of today does not get them; the groups of today are granted as before, whatever these scopes say.
-	registerGroups(server, OPT_IN_TOOL_GROUPS, REGISTER_OPT_IN_GROUP, GROUPS_GRANTED_WITH_OPT_IN, scopes, sessionId);
+	const optInAccessOf = (group: McpToolGroup) => toolGroupAccess(group, scopes, GROUPS_GRANTED_WITH_OPT_IN);
+	registerGroups(server, OPT_IN_TOOL_GROUPS, REGISTER_OPT_IN_GROUP, optInAccessOf, sessionId);
 }
