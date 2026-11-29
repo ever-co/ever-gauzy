@@ -1,12 +1,16 @@
 import { ITaskTemplateWorkingCalendar } from '@gauzy/contracts';
 import {
 	calendarDayIn,
+	MAX_CALENDAR_DAYS_SCANNED,
 	MAX_NON_WORKING_DAYS_IN_A_ROW,
 	OfficialHolidayWorkingCalendar,
 	startOfCalendarDay,
 	WorkingDayLine,
 	workingDaySpanOf
 } from './task-template-dates';
+import { TASK_TEMPLATE_MAX_WORKING_DAYS } from './task-template-plan';
+
+const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 /** A calendar where every day the predicate names is off, recording the windows it was asked for. */
 function calendarOff(isOff: (day: string) => boolean) {
@@ -29,6 +33,20 @@ function calendarOff(isOff: (day: string) => boolean) {
 		}
 	};
 	return { calendar, windows };
+}
+
+function dayNumberOf(day: string): number {
+	return Date.parse(`${day}T00:00:00Z`) / DAY_IN_MILLISECONDS;
+}
+
+function isWeekend(day: string): boolean {
+	const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+	return weekday === 0 || weekday === 6;
+}
+
+/** How many calendar days the windows a calendar was asked for hold together. */
+function calendarDaysOf(windows: ReadonlyArray<[string, string]>): number {
+	return windows.reduce((total, [from, to]) => total + dayNumberOf(to) - dayNumberOf(from) + 1, 0);
 }
 
 describe('workingDaySpanOf', () => {
@@ -79,6 +97,40 @@ describe('WorkingDayLine', () => {
 		await expect(line.load([{ start: 0, end: 0 }])).rejects.toThrow(
 			`no working day in ${MAX_NON_WORKING_DAYS_IN_A_ROW} days`
 		);
+	});
+
+	it('stops with an error once it has read its calendar-day budget, on a calendar with one working day a year', async () => {
+		// One day in 366 works.
+		const { calendar, windows } = calendarOff((day) => dayNumberOf(day) % 366 !== 0);
+		const line = new WorkingDayLine('2026-01-01', calendar);
+
+		await expect(line.load([{ start: 0, end: 199 }])).rejects.toThrow(
+			`within ${MAX_CALENDAR_DAYS_SCANNED} calendar days`
+		);
+		expect(calendarDaysOf(windows)).toBe(MAX_CALENDAR_DAYS_SCANNED);
+	});
+
+	it('reads less than half its calendar-day budget at the furthest a template reaches on a Monday to Friday calendar', async () => {
+		const { calendar, windows } = calendarOff(isWeekend);
+		const line = new WorkingDayLine('2026-12-01', calendar);
+		const furthest = { start: -TASK_TEMPLATE_MAX_WORKING_DAYS, end: 2 * TASK_TEMPLATE_MAX_WORKING_DAYS - 1 };
+
+		await line.load([furthest]);
+
+		expect(isWeekend(line.dayAt(furthest.start))).toBe(false);
+		expect(isWeekend(line.dayAt(furthest.end))).toBe(false);
+		expect(calendarDaysOf(windows)).toBeLessThan(MAX_CALENDAR_DAYS_SCANNED / 2);
+	});
+
+	it('reads less than half its calendar-day budget for ten years of a calendar with one working day a month', async () => {
+		// Only the 1st of each month works.
+		const { calendar, windows } = calendarOff((day) => !day.endsWith('-01'));
+		const line = new WorkingDayLine('2026-01-01', calendar);
+
+		await line.load([{ start: 0, end: 119 }]);
+
+		expect(line.dayAt(119)).toBe('2035-12-01');
+		expect(calendarDaysOf(windows)).toBeLessThan(MAX_CALENDAR_DAYS_SCANNED / 2);
 	});
 
 	it('goes on after the days it already holds when it is loaded again with a wider span', async () => {
