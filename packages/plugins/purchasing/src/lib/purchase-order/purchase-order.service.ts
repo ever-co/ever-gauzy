@@ -473,10 +473,7 @@ export class PurchaseOrderService extends PurchasingCrudService<PurchaseOrder> {
 	 * @returns The header totals.
 	 */
 	private async totalsOn(manager: EntityManager, purchaseOrder: PurchaseOrder): Promise<Record<string, unknown>> {
-		const lines = (await manager.find(PurchaseOrderLine, {
-			where: { purchaseOrderId: purchaseOrder.id, ...this.writeScope } as never,
-			order: { createdAt: 'ASC' } as never
-		})) as PurchaseOrderLine[];
+		const lines = await this.linesOn(manager, purchaseOrder.id);
 
 		for (const line of lines) {
 			line.total = this.lineService.computeLineAmounts(
@@ -487,6 +484,18 @@ export class PurchaseOrderService extends PurchasingCrudService<PurchaseOrder> {
 		}
 
 		return { ...this.lineService.computeTotalsForLines(lines, purchaseOrder.currency, purchaseOrder.shippingTotal) };
+	}
+
+	/**
+	 * @param manager The open transaction.
+	 * @param purchaseOrderId The order.
+	 * @returns Its live lines as the transaction sees them, oldest first.
+	 */
+	private async linesOn(manager: EntityManager, purchaseOrderId: ID): Promise<PurchaseOrderLine[]> {
+		return (await manager.find(PurchaseOrderLine, {
+			where: { purchaseOrderId, ...this.writeScope } as never,
+			order: { createdAt: 'ASC' } as never
+		})) as PurchaseOrderLine[];
 	}
 
 	/*
@@ -860,19 +869,33 @@ export class PurchaseOrderService extends PurchasingCrudService<PurchaseOrder> {
 		const locked = new Map<ID, PurchaseOrder>();
 
 		for (const id of [...new Set(ids.map((one) => String(one)))].sort()) {
-			const purchaseOrder = (await manager.findOne(PurchaseOrder, {
-				where: { id, ...this.writeScope } as never,
-				...(this.takesRowLocks(manager) ? { lock: { mode: 'pessimistic_write' as const } } : {})
-			})) as PurchaseOrder | null;
-
-			if (!purchaseOrder) {
-				throw new NotFoundException(`PURCHASE_ORDER_NOT_FOUND: purchase order '${id}' could not be found.`);
-			}
+			const purchaseOrder = await this.lockOrder(manager, id);
 
 			locked.set(purchaseOrder.id, purchaseOrder);
 		}
 
 		return locked;
+	}
+
+	/**
+	 * Reads one order of the caller's on a transaction and holds its row until the transaction ends.
+	 *
+	 * @param manager The open transaction.
+	 * @param id The order.
+	 * @returns The order, read under its lock.
+	 * @throws NotFoundException when the order is not the caller's.
+	 */
+	private async lockOrder(manager: EntityManager, id: ID): Promise<PurchaseOrder> {
+		const purchaseOrder = (await manager.findOne(PurchaseOrder, {
+			where: { id, ...this.writeScope } as never,
+			...(this.takesRowLocks(manager) ? { lock: { mode: 'pessimistic_write' as const } } : {})
+		})) as PurchaseOrder | null;
+
+		if (!purchaseOrder) {
+			throw new NotFoundException(`PURCHASE_ORDER_NOT_FOUND: purchase order '${id}' could not be found.`);
+		}
+
+		return purchaseOrder;
 	}
 
 	/**
