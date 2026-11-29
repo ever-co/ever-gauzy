@@ -250,6 +250,17 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		defaultEnabled: false
 	},
 	{
+		name: 'Administration console',
+		code: 'FEATURE_ADMIN_CONSOLE',
+		description:
+			'Setup, onboarding, translations and backups for tenants, and jobs, errors and health for the operator.',
+		image: null,
+		link: 'pages/settings/administration',
+		status: 'info',
+		icon: 'settings-2-outline',
+		defaultEnabled: false
+	},
+	{
 		name: 'Global search',
 		code: 'FEATURE_SEARCH',
 		description: 'The search, suggest and facet endpoints and the index definitions they read.',
@@ -277,6 +288,16 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		link: 'pages/settings/numbering',
 		status: 'info',
 		icon: 'file-text-outline',
+		defaultEnabled: false
+	},
+	{
+		name: 'Organization structure',
+		code: 'FEATURE_ORGANIZATION_STRUCTURE',
+		description: 'Company profiles, group trees, inherited defaults and records shared across organizations.',
+		image: null,
+		link: 'pages/organizations/tree',
+		status: 'info',
+		icon: 'layers-outline',
 		defaultEnabled: false
 	}
 ];
@@ -468,10 +489,20 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 		status: 'info',
 		icon: 'grid-outline',
 		defaultEnabled: false
+	},
+	{
+		name: 'Pricing rules',
+		code: 'FEATURE_PRICING_RULES',
+		description: 'Pricing rules, list chains, price guards and the basket quote on selling and buying documents.',
+		image: null,
+		link: 'settings/features',
+		status: 'info',
+		icon: 'options-2-outline',
+		defaultEnabled: false
 	}
 ];
 
-/** The 38 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 41 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */

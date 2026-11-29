@@ -4083,6 +4083,9 @@
 				"OPERATIONS_CANCEL": "Cancel background operations; cancelling can undo work they already did.",
 				"EVENT_OUTBOX_RETRY": "Retry platform events whose delivery failed.",
 				"IDEMPOTENCY_KEYS_DELETE": "Delete idempotency keys, so that a request can run again.",
+				"OFFLINE_OPERATIONS_SYNC": "Send the work captured on a device while it was offline, so it is applied in the order it was captured.",
+				"OFFLINE_EXCEPTIONS_VIEW": "See the offline actions that could no longer apply, with the choices left for each.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Pick one of the choices left for an offline action that could no longer apply.",
 				"UNITS_EDIT": "Create, edit and delete units of measure and their categories.",
 				"PAYMENT_TERMS_EDIT": "Create, edit and delete payment terms.",
 				"PRODUCTS_BULK_IMPORT": "Create or update many catalog products at once from a file.",
@@ -4369,6 +4372,9 @@
 			"EVENT_OUTBOX_RETRY": "Retry Event Outbox Messages",
 			"IDEMPOTENCY_KEYS_VIEW": "View Idempotency Keys",
 			"IDEMPOTENCY_KEYS_DELETE": "Delete Idempotency Keys",
+			"OFFLINE_OPERATIONS_SYNC": "Sync Offline Work",
+			"OFFLINE_EXCEPTIONS_VIEW": "View Offline Exceptions",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Resolve Offline Exceptions",
 			"WEBHOOKS_VIEW": "View Webhooks",
 			"WEBHOOKS_CREATE": "Create Webhooks",
 			"WEBHOOKS_EDIT": "Edit Webhooks",
@@ -6058,12 +6064,14 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Returns, claims and exchanges",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Subscriptions and recurring billing",
 		"PURCHASING": "Purchasing",
+		"ADMINISTRATION_CONSOLE": "Administration console",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Entitlements, activations and licence keys",
 		"REPORT_BUILDER": "Report builder",
 		"MARKETPLACE": "Marketplace",
 		"INTEGRATION_HUB": "Integration hub",
 		"GLOBAL_SEARCH": "Global search",
 		"BUSINESS_DOCUMENTS": "Business documents",
+		"ORGANIZATION_STRUCTURE": "Organization structure",
 		"MULTI-CURRENCY_PRICING": "Multi-currency pricing",
 		"MULTI-REGION_PRICING": "Multi-region pricing",
 		"MULTI-LOCATION_ALLOCATION": "Multi-location allocation",
@@ -6082,6 +6090,7 @@
 		"MARKETPLACE_PAYOUTS": "Marketplace payouts",
 		"SCHEDULED_SELLER_PAYOUTS": "Scheduled seller payouts",
 		"ITEM_MASTER": "Item master",
+		"PRICING_RULES": "Pricing rules",
 		"DOCUMENTS": "Documents"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -6223,6 +6232,9 @@
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Purchase orders, vendor terms and goods receipts."
 		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Setup, onboarding, translations and backups for tenants, and jobs, errors and health for the operator."
+		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Entitlements, their activations and the keys issued against them."
 		},
@@ -6240,6 +6252,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Numbering series, document flow, change sets, recurrence and bulk runs for business documents."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Company profiles, group trees, inherited defaults and records shared across organizations."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "More than one currency on a channel: exchange-rate use, currency overrides and FX conversion."
@@ -6294,6 +6309,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Item kinds, brands, inherited defaults, barcodes, attributes and bundles."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Pricing rules, list chains, price guards and the basket quote on selling and buying documents."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Central hub for company documents: uploads, wiki pages, review, and AI knowledge"

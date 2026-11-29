@@ -3616,6 +3616,9 @@
 				"OPERATIONS_CANCEL": "Отмена фоновых операций; отмена может откатить уже выполненную ими работу.",
 				"EVENT_OUTBOX_RETRY": "Повторная отправка событий платформы, доставка которых не удалась.",
 				"IDEMPOTENCY_KEYS_DELETE": "Удаление ключей идемпотентности, чтобы запрос можно было выполнить снова.",
+				"OFFLINE_OPERATIONS_SYNC": "Отправка работы, записанной на устройстве без связи, чтобы она применялась в том порядке, в котором была записана.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Просмотр офлайн-действий, которые больше нельзя применить, с оставшимися вариантами для каждого.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Выбор одного из оставшихся вариантов для офлайн-действия, которое больше нельзя применить.",
 				"UNITS_EDIT": "Создание, изменение и удаление единиц измерения и их категорий.",
 				"PAYMENT_TERMS_EDIT": "Создание, изменение и удаление условий оплаты.",
 				"PRODUCTS_BULK_IMPORT": "Создание или обновление множества товаров каталога сразу из файла.",
@@ -3874,6 +3877,9 @@
 			"EVENT_OUTBOX_RETRY": "Повторная отправка сообщений исходящей очереди событий",
 			"IDEMPOTENCY_KEYS_VIEW": "Просмотр ключей идемпотентности",
 			"IDEMPOTENCY_KEYS_DELETE": "Удаление ключей идемпотентности",
+			"OFFLINE_OPERATIONS_SYNC": "Синхронизация офлайн-работы",
+			"OFFLINE_EXCEPTIONS_VIEW": "Просмотр офлайн-исключений",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Разрешение офлайн-исключений",
 			"WEBHOOKS_VIEW": "Просмотр вебхуков",
 			"WEBHOOKS_CREATE": "Создание вебхуков",
 			"WEBHOOKS_EDIT": "Редактирование вебхуков",
@@ -5520,12 +5526,14 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Возвраты, претензии и обмены",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Подписки и регулярное выставление счетов",
 		"PURCHASING": "Закупки",
+		"ADMINISTRATION_CONSOLE": "Консоль администрирования",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Лицензионные права, активации и ключи",
 		"REPORT_BUILDER": "Конструктор отчётов",
 		"MARKETPLACE": "Маркетплейс",
 		"INTEGRATION_HUB": "Центр интеграций",
 		"GLOBAL_SEARCH": "Глобальный поиск",
 		"BUSINESS_DOCUMENTS": "Деловые документы",
+		"ORGANIZATION_STRUCTURE": "Структура организаций",
 		"MULTI-CURRENCY_PRICING": "Мультивалютные цены",
 		"MULTI-REGION_PRICING": "Цены по нескольким регионам",
 		"MULTI-LOCATION_ALLOCATION": "Распределение по нескольким складам",
@@ -5544,6 +5552,7 @@
 		"MARKETPLACE_PAYOUTS": "Выплаты маркетплейса",
 		"SCHEDULED_SELLER_PAYOUTS": "Плановые выплаты продавцам",
 		"ITEM_MASTER": "Справочник товаров",
+		"PRICING_RULES": "Правила ценообразования",
 		"DOCUMENTS": "Документы"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5685,6 +5694,9 @@
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Заказы поставщикам, условия поставщиков и поступления товаров."
 		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Настройка, ввод в работу, переводы и резервные копии для арендаторов, а также задания, ошибки и состояние системы для оператора."
+		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Лицензионные права, их активации и выданные для них ключи."
 		},
@@ -5702,6 +5714,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Серии нумерации, поток документов, наборы изменений, повторение и массовые запуски для деловых документов."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Профили компаний, деревья групп, наследуемые значения по умолчанию и записи, общие для нескольких организаций."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Несколько валют в канале: использование курсов, переопределение валют и конвертация."
@@ -5756,6 +5771,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Виды товаров, бренды, наследуемые значения по умолчанию, штрихкоды, атрибуты и комплекты."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Правила ценообразования, цепочки прайс-листов, контроль цен и расчёт корзины в документах продажи и закупки."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Единый центр документов компании: загрузки, вики-страницы, проверка и знания для ИИ"

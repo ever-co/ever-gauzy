@@ -85,6 +85,8 @@ import { EntitlementPlugin } from '@gauzy/plugin-entitlement';
 import { MarketplacePlugin } from '@gauzy/plugin-marketplace';
 import { SearchPlugin } from '@gauzy/plugin-search';
 import { BusinessDocumentsPlugin } from '@gauzy/plugin-business-documents';
+import { OrganizationStructurePlugin } from '@gauzy/plugin-organization-structure';
+import { AdminConsolePlugin } from '@gauzy/plugin-admin-console';
 
 import { SentryTracing as SentryPlugin } from './sentry';
 import { PosthogAnalytics as PosthogPlugin } from './posthog';
@@ -356,6 +358,13 @@ export const plugins = [
 	// registers). Loaded everywhere and switched per tenant: routes answer only for tenants whose
 	// FEATURE_BUSINESS_DOCUMENTS toggle is on, and owners keep their own numbering and statuses until then.
 	BusinessDocumentsPlugin,
+
+	// Organization structure (profiles, group trees, inherited defaults, shared records). Loaded on every
+	// installation; its routes answer only tenants whose FEATURE_ORGANIZATION_STRUCTURE toggle is on, off by default.
+	OrganizationStructurePlugin,
+	// Administration console (operator and tenant administrator pages). Loaded on every installation; its routes
+	// answer only tenants whose FEATURE_ADMIN_CONSOLE toggle is on, which is off by default.
+	AdminConsolePlugin,
 
 	// Not a plugin: this installation's composition point, and the one entry here that carries no
 	// plugin metadata. It declares no table, migration or route — it is what binds the capabilities

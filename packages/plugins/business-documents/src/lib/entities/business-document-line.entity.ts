@@ -3,8 +3,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsDateString, IsEnum, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 import { BusinessDocumentLineState, DecimalString, IBusinessDocumentLine, ID } from '@gauzy/contracts';
 import {
+	ColumnDecimalStringTransformerPipe,
 	ColumnIndex,
-	ColumnNumericTransformerPipe,
 	MultiORMColumn,
 	MultiORMEntity,
 	MultiORMManyToOne,
@@ -59,7 +59,7 @@ export class BusinessDocumentLine extends TenantOrganizationBaseEntity implement
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	quantity?: DecimalString;
 
@@ -82,7 +82,7 @@ export class BusinessDocumentLine extends TenantOrganizationBaseEntity implement
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	unitPrice?: DecimalString;
 
@@ -92,7 +92,7 @@ export class BusinessDocumentLine extends TenantOrganizationBaseEntity implement
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	netAmount?: DecimalString;
 
@@ -103,7 +103,7 @@ export class BusinessDocumentLine extends TenantOrganizationBaseEntity implement
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	orgNetAmount?: DecimalString;
 

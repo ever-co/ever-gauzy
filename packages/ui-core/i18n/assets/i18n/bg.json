@@ -3641,6 +3641,9 @@
 				"OPERATIONS_CANCEL": "Отмяна на фонови операции; отмяната може да анулира вече извършена от тях работа.",
 				"EVENT_OUTBOX_RETRY": "Повторен опит за доставка на събития на платформата, чиято доставка е неуспешна.",
 				"IDEMPOTENCY_KEYS_DELETE": "Изтриване на ключове за идемпотентност, така че заявката да може да се изпълни отново.",
+				"OFFLINE_OPERATIONS_SYNC": "Изпращане на работата, записана на устройство без връзка, така че да се приложи в реда, в който е записана.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Преглед на офлайн действията, които вече не могат да се приложат, с оставащите възможности за всяко.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Избор на една от оставащите възможности за офлайн действие, което вече не може да се приложи.",
 				"UNITS_EDIT": "Създаване, редактиране и изтриване на мерни единици и техните категории.",
 				"PAYMENT_TERMS_EDIT": "Създаване, редактиране и изтриване на условия за плащане.",
 				"PRODUCTS_BULK_IMPORT": "Създаване или обновяване на много продукти в каталога наведнъж от файл.",
@@ -3900,6 +3903,9 @@
 			"EVENT_OUTBOX_RETRY": "Повторно изпращане на съобщения от изходящата опашка на събития",
 			"IDEMPOTENCY_KEYS_VIEW": "Преглед на ключове за идемпотентност",
 			"IDEMPOTENCY_KEYS_DELETE": "Изтриване на ключове за идемпотентност",
+			"OFFLINE_OPERATIONS_SYNC": "Синхронизиране на офлайн работа",
+			"OFFLINE_EXCEPTIONS_VIEW": "Преглед на офлайн изключения",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Разрешаване на офлайн изключения",
 			"WEBHOOKS_VIEW": "Преглед на уебхукове",
 			"WEBHOOKS_CREATE": "Създаване на уебхукове",
 			"WEBHOOKS_EDIT": "Редактиране на уебхукове",
@@ -5546,12 +5552,14 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Връщания, рекламации и замени",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Абонаменти и периодично таксуване",
 		"PURCHASING": "Покупки",
+		"ADMINISTRATION_CONSOLE": "Административна конзола",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Права за ползване, активации и лицензни ключове",
 		"REPORT_BUILDER": "Конструктор на отчети",
 		"MARKETPLACE": "Маркетплейс",
 		"INTEGRATION_HUB": "Център за интеграции",
 		"GLOBAL_SEARCH": "Глобално търсене",
 		"BUSINESS_DOCUMENTS": "Бизнес документи",
+		"ORGANIZATION_STRUCTURE": "Структура на организацията",
 		"MULTI-CURRENCY_PRICING": "Ценообразуване в няколко валути",
 		"MULTI-REGION_PRICING": "Ценообразуване в няколко региона",
 		"MULTI-LOCATION_ALLOCATION": "Разпределение в няколко локации",
@@ -5570,6 +5578,7 @@
 		"MARKETPLACE_PAYOUTS": "Изплащания в маркетплейса",
 		"SCHEDULED_SELLER_PAYOUTS": "Планирани изплащания към продавачи",
 		"ITEM_MASTER": "Номенклатура на артикулите",
+		"PRICING_RULES": "Ценови правила",
 		"DOCUMENTS": "Документи"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5711,6 +5720,9 @@
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Поръчки за покупка, условия на доставчици и приемания на стоки."
 		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Настройка, въвеждане, преводи и резервни копия за наемателите, както и задачи, грешки и състояние на системата за оператора."
+		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Права за ползване, техните активации и издадените за тях ключове."
 		},
@@ -5728,6 +5740,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Серии за номериране, поток на документите, набори от промени, повторение и масови изпълнения за бизнес документите."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Профили на компании, дървета на групи, наследени стойности по подразбиране и записи, споделени между организациите."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Повече от една валута в канал: използване на валутни курсове, заместване на валути и валутно преобразуване."
@@ -5782,6 +5797,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Видове артикули, марки, наследени стойности по подразбиране, баркодове, атрибути и пакети."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Ценови правила, вериги от ценови листи, ценови проверки и офертата за кошница в документите за продажба и покупка."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Централно място за фирмените документи: качване, уики страници, преглед и знания за ИИ"

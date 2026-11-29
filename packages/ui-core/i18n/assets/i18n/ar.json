@@ -3581,6 +3581,9 @@
 				"OPERATIONS_CANCEL": "إلغاء عمليات الخلفية؛ وقد يؤدي الإلغاء إلى التراجع عما أنجزته بالفعل.",
 				"EVENT_OUTBOX_RETRY": "إعادة محاولة تسليم أحداث المنصة التي فشل تسليمها.",
 				"IDEMPOTENCY_KEYS_DELETE": "حذف مفاتيح عدم التكرار حتى يمكن تنفيذ الطلب مرة أخرى.",
+				"OFFLINE_OPERATIONS_SYNC": "إرسال العمل المسجل على جهاز أثناء عدم الاتصال، ليُطبَّق بالترتيب الذي سُجِّل به.",
+				"OFFLINE_EXCEPTIONS_VIEW": "عرض الإجراءات المسجلة دون اتصال التي لم يعد بالإمكان تطبيقها، مع الخيارات المتبقية لكل منها.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "اختيار أحد الخيارات المتبقية لإجراء مسجل دون اتصال لم يعد بالإمكان تطبيقه.",
 				"UNITS_EDIT": "إنشاء وحدات القياس وفئاتها وتعديلها وحذفها.",
 				"PAYMENT_TERMS_EDIT": "إنشاء شروط الدفع وتعديلها وحذفها.",
 				"PRODUCTS_BULK_IMPORT": "إنشاء العديد من منتجات الكتالوج أو تحديثها دفعة واحدة من ملف.",
@@ -3830,6 +3833,9 @@
 			"EVENT_OUTBOX_RETRY": "إعادة محاولة رسائل صندوق صادر الأحداث",
 			"IDEMPOTENCY_KEYS_VIEW": "عرض مفاتيح عدم التكرار",
 			"IDEMPOTENCY_KEYS_DELETE": "حذف مفاتيح عدم التكرار",
+			"OFFLINE_OPERATIONS_SYNC": "مزامنة العمل دون اتصال",
+			"OFFLINE_EXCEPTIONS_VIEW": "عرض استثناءات العمل دون اتصال",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "حل استثناءات العمل دون اتصال",
 			"WEBHOOKS_VIEW": "عرض خطافات الويب",
 			"WEBHOOKS_CREATE": "إنشاء خطافات الويب",
 			"WEBHOOKS_EDIT": "تعديل خطافات الويب",
@@ -5493,12 +5499,14 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "المرتجعات والمطالبات والاستبدالات",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "الاشتراكات والفوترة المتكررة",
 		"PURCHASING": "المشتريات",
+		"ADMINISTRATION_CONSOLE": "وحدة تحكم الإدارة",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "الاستحقاقات والتفعيلات ومفاتيح الترخيص",
 		"REPORT_BUILDER": "منشئ التقارير",
 		"MARKETPLACE": "السوق الإلكتروني",
 		"INTEGRATION_HUB": "مركز التكاملات",
 		"GLOBAL_SEARCH": "البحث الشامل",
 		"BUSINESS_DOCUMENTS": "المستندات التجارية",
+		"ORGANIZATION_STRUCTURE": "هيكل المؤسسة",
 		"MULTI-CURRENCY_PRICING": "التسعير متعدد العملات",
 		"MULTI-REGION_PRICING": "التسعير متعدد المناطق",
 		"MULTI-LOCATION_ALLOCATION": "التخصيص متعدد المواقع",
@@ -5517,6 +5525,7 @@
 		"MARKETPLACE_PAYOUTS": "مدفوعات السوق الإلكتروني",
 		"SCHEDULED_SELLER_PAYOUTS": "مدفوعات البائعين المجدولة",
 		"ITEM_MASTER": "سجل الأصناف",
+		"PRICING_RULES": "قواعد التسعير",
 		"DOCUMENTS": "المستندات"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5658,6 +5667,9 @@
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "أوامر الشراء وشروط الموردين وإيصالات استلام البضائع."
 		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "الإعداد والتهيئة والترجمات والنسخ الاحتياطية للمستأجرين، والمهام والأخطاء وسلامة النظام للمشغّل."
+		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "الاستحقاقات وتفعيلاتها والمفاتيح الصادرة لها."
 		},
@@ -5675,6 +5687,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "سلاسل الترقيم وتدفق المستندات ومجموعات التغييرات والتكرار والتشغيل المجمّع للمستندات التجارية."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "ملفات الشركات وأشجار المجموعات والقيم الافتراضية الموروثة والسجلات المشتركة بين المؤسسات."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "أكثر من عملة واحدة في القناة: استخدام أسعار الصرف وتجاوزات العملة وتحويل العملات."
@@ -5729,6 +5744,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "أنواع الأصناف والعلامات التجارية والقيم الافتراضية الموروثة والرموز الشريطية والسمات والحزم."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "قواعد التسعير وسلاسل قوائم الأسعار وضوابط الأسعار وتسعير السلة في مستندات البيع والشراء."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "مركز موحّد لمستندات الشركة: التحميلات وصفحات الويكي والمراجعة ومعرفة الذكاء الاصطناعي"

@@ -3585,6 +3585,9 @@
 				"OPERATIONS_CANCEL": "Cancelar operaciones en segundo plano; cancelar puede deshacer trabajo que ya hicieron.",
 				"EVENT_OUTBOX_RETRY": "Reintentar eventos de la plataforma cuya entrega falló.",
 				"IDEMPOTENCY_KEYS_DELETE": "Eliminar claves de idempotencia, de modo que una solicitud pueda ejecutarse de nuevo.",
+				"OFFLINE_OPERATIONS_SYNC": "Enviar el trabajo registrado en un dispositivo sin conexión, para que se aplique en el orden en que se registró.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Ver las acciones sin conexión que ya no se pudieron aplicar, con las opciones que quedan para cada una.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Elegir una de las opciones que quedan para una acción sin conexión que ya no se pudo aplicar.",
 				"UNITS_EDIT": "Crear, editar y eliminar unidades de medida y sus categorías.",
 				"PAYMENT_TERMS_EDIT": "Crear, editar y eliminar condiciones de pago.",
 				"PRODUCTS_BULK_IMPORT": "Crear o actualizar muchos productos del catálogo a la vez desde un archivo.",
@@ -3847,6 +3850,9 @@
 			"EVENT_OUTBOX_RETRY": "Reintentar mensajes de la bandeja de salida de eventos",
 			"IDEMPOTENCY_KEYS_VIEW": "Ver claves de idempotencia",
 			"IDEMPOTENCY_KEYS_DELETE": "Eliminar claves de idempotencia",
+			"OFFLINE_OPERATIONS_SYNC": "Sincronizar trabajo sin conexión",
+			"OFFLINE_EXCEPTIONS_VIEW": "Ver excepciones sin conexión",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Resolver excepciones sin conexión",
 			"WEBHOOKS_VIEW": "Ver webhooks",
 			"WEBHOOKS_CREATE": "Crear webhooks",
 			"WEBHOOKS_EDIT": "Editar webhooks",
@@ -5497,12 +5503,14 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Devoluciones, reclamaciones y cambios",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Suscripciones y facturación recurrente",
 		"PURCHASING": "Compras",
+		"ADMINISTRATION_CONSOLE": "Consola de administración",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Derechos de uso, activaciones y claves de licencia",
 		"REPORT_BUILDER": "Generador de informes",
 		"MARKETPLACE": "Marketplace",
 		"INTEGRATION_HUB": "Centro de integraciones",
 		"GLOBAL_SEARCH": "Búsqueda global",
 		"BUSINESS_DOCUMENTS": "Documentos comerciales",
+		"ORGANIZATION_STRUCTURE": "Estructura organizativa",
 		"MULTI-CURRENCY_PRICING": "Precios en varias monedas",
 		"MULTI-REGION_PRICING": "Precios en varias regiones",
 		"MULTI-LOCATION_ALLOCATION": "Asignación multiubicación",
@@ -5521,6 +5529,7 @@
 		"MARKETPLACE_PAYOUTS": "Pagos del marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Pagos programados a vendedores",
 		"ITEM_MASTER": "Maestro de artículos",
+		"PRICING_RULES": "Reglas de precios",
 		"DOCUMENTS": "Documentos"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5662,6 +5671,9 @@
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Órdenes de compra, condiciones de proveedores y recepciones de mercancía."
 		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Configuración, incorporación, traducciones y copias de seguridad para los inquilinos, y tareas, errores y estado del sistema para el operador."
+		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Derechos de uso, sus activaciones y las claves emitidas para ellos."
 		},
@@ -5679,6 +5691,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Series de numeración, flujo de documentos, conjuntos de cambios, recurrencia y ejecuciones masivas para documentos comerciales."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Perfiles de empresa, árboles de grupos, valores predeterminados heredados y registros compartidos entre organizaciones."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Más de una moneda por canal: uso de tipos de cambio, monedas forzadas y conversión de divisas."
@@ -5733,6 +5748,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Tipos de artículo, marcas, valores predeterminados heredados, códigos de barras, atributos y paquetes."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Reglas de precios, cadenas de listas de precios, controles de precios y la cotización de la cesta en documentos de venta y de compra."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Centro de documentos de la empresa: cargas, páginas wiki, revisión y conocimiento de IA"

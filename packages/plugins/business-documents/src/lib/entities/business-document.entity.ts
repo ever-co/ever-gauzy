@@ -10,8 +10,8 @@ import {
 	IDocumentProgress
 } from '@gauzy/contracts';
 import {
+	ColumnDecimalStringTransformerPipe,
 	ColumnIndex,
-	ColumnNumericTransformerPipe,
 	JsonColumn,
 	MultiORMColumn,
 	MultiORMEntity,
@@ -142,7 +142,7 @@ export class BusinessDocument extends TenantOrganizationBaseEntity implements IB
 		precision: 20,
 		scale: 10,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 10)
 	})
 	rate?: DecimalString;
 
@@ -152,7 +152,7 @@ export class BusinessDocument extends TenantOrganizationBaseEntity implements IB
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	netAmount?: DecimalString;
 
@@ -162,7 +162,7 @@ export class BusinessDocument extends TenantOrganizationBaseEntity implements IB
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	taxAmount?: DecimalString;
 
@@ -172,7 +172,7 @@ export class BusinessDocument extends TenantOrganizationBaseEntity implements IB
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	grandTotal?: DecimalString;
 
@@ -183,7 +183,7 @@ export class BusinessDocument extends TenantOrganizationBaseEntity implements IB
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	orgGrandTotal?: DecimalString;
 

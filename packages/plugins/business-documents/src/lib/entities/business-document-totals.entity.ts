@@ -3,8 +3,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 import { CurrencyCode, DecimalString, ID, ITotalsSnapshot, ITotalsStageResult } from '@gauzy/contracts';
 import {
+	ColumnDecimalStringTransformerPipe,
 	ColumnIndex,
-	ColumnNumericTransformerPipe,
 	JsonColumn,
 	MultiORMColumn,
 	MultiORMEntity,
@@ -39,7 +39,7 @@ export class BusinessDocumentTotals extends TenantOrganizationBaseEntity impleme
 		precision: 20,
 		scale: 10,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 10)
 	})
 	rate?: DecimalString;
 
@@ -49,37 +49,77 @@ export class BusinessDocumentTotals extends TenantOrganizationBaseEntity impleme
 	stages!: ITotalsStageResult[];
 
 	@ApiProperty({ type: () => String })
-	@MultiORMColumn({ type: 'numeric', precision: 20, scale: 6, transformer: new ColumnNumericTransformerPipe() })
+	@MultiORMColumn({
+		type: 'numeric',
+		precision: 20,
+		scale: 6,
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
+	})
 	netAmount!: DecimalString;
 
 	@ApiProperty({ type: () => String })
-	@MultiORMColumn({ type: 'numeric', precision: 20, scale: 6, transformer: new ColumnNumericTransformerPipe() })
+	@MultiORMColumn({
+		type: 'numeric',
+		precision: 20,
+		scale: 6,
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
+	})
 	discountAmount!: DecimalString;
 
 	@ApiProperty({ type: () => String })
-	@MultiORMColumn({ type: 'numeric', precision: 20, scale: 6, transformer: new ColumnNumericTransformerPipe() })
+	@MultiORMColumn({
+		type: 'numeric',
+		precision: 20,
+		scale: 6,
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
+	})
 	taxAmount!: DecimalString;
 
 	@ApiProperty({ type: () => String })
-	@MultiORMColumn({ type: 'numeric', precision: 20, scale: 6, transformer: new ColumnNumericTransformerPipe() })
+	@MultiORMColumn({
+		type: 'numeric',
+		precision: 20,
+		scale: 6,
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
+	})
 	chargesAmount!: DecimalString;
 
 	/** The organization's cash rounding, kept apart from the amounts it rounds. */
 	@ApiProperty({ type: () => String })
-	@MultiORMColumn({ type: 'numeric', precision: 20, scale: 6, transformer: new ColumnNumericTransformerPipe() })
+	@MultiORMColumn({
+		type: 'numeric',
+		precision: 20,
+		scale: 6,
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
+	})
 	roundingAdjustment!: DecimalString;
 
 	@ApiProperty({ type: () => String })
-	@MultiORMColumn({ type: 'numeric', precision: 20, scale: 6, transformer: new ColumnNumericTransformerPipe() })
+	@MultiORMColumn({
+		type: 'numeric',
+		precision: 20,
+		scale: 6,
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
+	})
 	grandTotal!: DecimalString;
 
 	/** The advances deducted from the grand total. */
 	@ApiProperty({ type: () => String })
-	@MultiORMColumn({ type: 'numeric', precision: 20, scale: 6, transformer: new ColumnNumericTransformerPipe() })
+	@MultiORMColumn({
+		type: 'numeric',
+		precision: 20,
+		scale: 6,
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
+	})
 	advanceAmount!: DecimalString;
 
 	@ApiProperty({ type: () => String })
-	@MultiORMColumn({ type: 'numeric', precision: 20, scale: 6, transformer: new ColumnNumericTransformerPipe() })
+	@MultiORMColumn({
+		type: 'numeric',
+		precision: 20,
+		scale: 6,
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
+	})
 	amountDue!: DecimalString;
 
 	@ApiPropertyOptional({ type: () => String })
@@ -88,7 +128,7 @@ export class BusinessDocumentTotals extends TenantOrganizationBaseEntity impleme
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	orgGrandTotal?: DecimalString;
 
@@ -105,7 +145,7 @@ export class BusinessDocumentTotals extends TenantOrganizationBaseEntity impleme
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	netWeight?: DecimalString;
 
