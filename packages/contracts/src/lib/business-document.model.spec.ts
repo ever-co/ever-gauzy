@@ -19,6 +19,7 @@ import {
 	DocumentRecurrenceState,
 	DocumentRollUp,
 	IBusinessDocumentAdapter,
+	IBusinessDocumentEngine,
 	IBusinessDocumentEvent,
 	IBusinessDocumentSnapshot,
 	IBusinessDocumentTypeRegistration,
@@ -33,6 +34,8 @@ import {
 	RecurrenceFrequency,
 	RecurrenceHolidayPolicy,
 	RuleOwnerType,
+	ITotalsSnapshot,
+	ITotalsSummary,
 	ToleranceSubjectType,
 	TotalsStage
 } from '../index';
@@ -170,6 +173,39 @@ describe('business document contract', () => {
 		};
 
 		expect(event.links).toHaveLength(1);
+	});
+});
+
+describe('business document totals', () => {
+	const SUMMARY: ITotalsSummary = {
+		currency: 'EUR',
+		stages: [],
+		netAmount: '980.00',
+		discountAmount: '0.00',
+		taxAmount: '196.00',
+		chargesAmount: '0.00',
+		roundingAdjustment: '0.00',
+		grandTotal: '1176.00',
+		advanceAmount: '0.00',
+		amountDue: '1176.00'
+	};
+
+	it('answers totals without a version from the pure call, and the snapshot adds the frozen version', async () => {
+		const totals: IBusinessDocumentEngine['totals'] = async () => SUMMARY;
+		const summary = await totals({
+			documentType: 'acme_order',
+			organizationId: 'organization-1',
+			currency: 'EUR',
+			documentDate: '2026-11-29',
+			lines: []
+		});
+		const snapshot: ITotalsSnapshot = { ...summary, version: 2 };
+		// @ts-expect-error a snapshot is frozen for one version
+		const unversioned: ITotalsSnapshot = SUMMARY;
+
+		expect(summary).not.toHaveProperty('version');
+		expect(snapshot.version).toBe(2);
+		expect(unversioned.grandTotal).toBe('1176.00');
 	});
 });
 

@@ -713,8 +713,11 @@ export interface IBusinessDocumentEngine<TManager = unknown> {
 	closeLines(manager: TManager, ref: IDocumentRef, lineIds: ID[], reason: string): Promise<IDocumentActionResult>;
 	reopenLines(manager: TManager, ref: IDocumentRef, lineIds: ID[], reason: string): Promise<IDocumentActionResult>;
 	remaining(line: IDocumentLineRef, rollUp: DocumentRollUp): Promise<IDocumentRemaining>;
-	/** Pure: a preview and a confirmation share it. */
-	totals(input: ITotalsInput): Promise<ITotalsSnapshot>;
+	/**
+	 * Pure: a preview and a confirmation share it. It knows no version; the engine sets the version when it freezes
+	 * the result as the snapshot of the confirmed document.
+	 */
+	totals(input: ITotalsInput): Promise<ITotalsSummary>;
 	preview(ref: IDocumentRef, action: DocumentAction, payload?: Record<string, unknown>): Promise<IDocumentEffects>;
 	proposeChangeSet(
 		manager: TManager,
@@ -906,7 +909,7 @@ export interface IChangeSetDiff {
 	fields: IChangeSetFieldDiff[];
 	lines: IChangeSetLineDiff[];
 	totalsBefore?: ITotalsSnapshot;
-	totalsAfter?: ITotalsSnapshot;
+	totalsAfter?: ITotalsSummary;
 	effects?: IDocumentEffects;
 }
 
@@ -964,9 +967,8 @@ export interface ITotalsStageResult {
 	warnings?: IDocumentFinding[];
 }
 
-/** The frozen totals of one document version. */
-export interface ITotalsSnapshot {
-	version: number;
+/** The totals the pipeline computes for one input. */
+export interface ITotalsSummary {
 	currency: CurrencyCode;
 	rate?: DecimalString;
 	stages: ITotalsStageResult[];
@@ -982,6 +984,11 @@ export interface ITotalsSnapshot {
 	amountInWords?: string;
 	netWeight?: DecimalString;
 	weightUnit?: string;
+}
+
+/** The frozen totals of one document version. */
+export interface ITotalsSnapshot extends ITotalsSummary {
+	version: number;
 }
 
 /* -------------------------------------------------------------------------------------------------
