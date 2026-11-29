@@ -431,14 +431,21 @@ async function harness(options: { withOutbox?: boolean } = {}): Promise<IHarness
 }
 
 /**
- * 4 good and 1 damaged of line A. One order line per delivery: the line lookup a receipt starts from
- * (`PurchaseOrderLineService.findIndexedByIds`) states its ids as a plain list rather than `In`, which TypeORM binds to a
- * single placeholder, so a delivery naming several lines is not run here; the facts of several lines and of a
- * consolidated delivery are pinned by `purchasing.events.spec.ts`.
+ * 4 good and 1 damaged of line A. The facts of a consolidated delivery, across orders, are pinned by
+ * `purchasing.events.spec.ts`.
  */
 const delivery = () => ({
 	purchaseOrderId: ORDER,
 	lines: [{ purchaseOrderLineId: LINE_A, quantity: '4', damagedQuantity: '1' }]
+});
+
+/** Line A as in `delivery`, and all 5 of line B. */
+const twoLineDelivery = () => ({
+	purchaseOrderId: ORDER,
+	lines: [
+		{ purchaseOrderLineId: LINE_A, quantity: '4', damagedQuantity: '1' },
+		{ purchaseOrderLineId: LINE_B, quantity: '5' }
+	]
 });
 
 describe('the purchasing facts each lifecycle step appends to the outbox (DB-backed)', () => {
@@ -628,6 +635,48 @@ describe('the purchasing facts each lifecycle step appends to the outbox (DB-bac
 					variantId: VARIANT_A,
 					warehouseId: WAREHOUSE,
 					incomingQuantity: '5.000000',
+					incomingChange: '-5.000000'
+				})
+			]);
+		});
+
+		it('receives every line of a delivery that names two lines of the order', async () => {
+			const posting = await h.receipts.receive(twoLineDelivery());
+			const lineA = await h.row('purchase_order_line', LINE_A);
+			const lineB = await h.row('purchase_order_line', LINE_B);
+
+			expect(posting.purchaseOrderStatus).toBe(PurchaseOrderStatus.PARTIALLY_RECEIVED);
+			expect(Number(posting.outstandingQuantity)).toBe(5);
+			expect(Number(lineA?.receivedQuantity)).toBe(4);
+			expect(Number(lineA?.damagedQuantity)).toBe(1);
+			expect(Number(lineB?.receivedQuantity)).toBe(5);
+			expect(Number(lineB?.damagedQuantity)).toBe(0);
+			expect(await h.rows('goods_receipt_line')).toHaveLength(2);
+		});
+
+		it('appends one posted fact naming both lines of a two-line delivery and what each still waits for', async () => {
+			await h.receipts.receive(twoLineDelivery());
+
+			const [event, ...others] = await h.events();
+
+			expect(others).toEqual([]);
+			expect(event.payload.lines).toEqual([
+				expect.objectContaining({
+					purchaseOrderLineId: LINE_A,
+					quantity: '4.000000',
+					damagedQuantity: '1.000000'
+				}),
+				expect.objectContaining({ purchaseOrderLineId: LINE_B, quantity: '5.000000' })
+			]);
+			expect(event.payload.incoming).toEqual([
+				expect.objectContaining({
+					purchaseOrderLineId: LINE_A,
+					incomingQuantity: '5.000000',
+					incomingChange: '-5.000000'
+				}),
+				expect.objectContaining({
+					purchaseOrderLineId: LINE_B,
+					incomingQuantity: '0.000000',
 					incomingChange: '-5.000000'
 				})
 			]);
