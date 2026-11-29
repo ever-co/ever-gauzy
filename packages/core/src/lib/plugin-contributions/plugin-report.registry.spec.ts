@@ -1,6 +1,6 @@
 jest.mock('@gauzy/config', () => ({ getConfig: jest.fn() }));
 
-import { Logger, Type } from '@nestjs/common';
+import { DynamicModule, Logger, Type } from '@nestjs/common';
 import { getConfig } from '@gauzy/config';
 import {
 	GauzyCorePlugin,
@@ -42,7 +42,7 @@ class AcmeNotesPlugin {}
 @GauzyCorePlugin({ reports: { datasets: [{ key: '' }, null] } })
 class AcmeBrokenPlugin {}
 
-function bootWith(...plugins: Type<unknown>[]): PluginReportRegistry {
+function bootWith(...plugins: Array<Type<unknown> | DynamicModule>): PluginReportRegistry {
 	(getConfig as jest.Mock).mockReturnValue({ plugins });
 	const registry = new PluginReportRegistry();
 	registry.onModuleInit();
@@ -187,6 +187,17 @@ describe('PluginReportRegistry', () => {
 		GauzyCorePlugin({ reports: { datasets: registerReportDatasets([{ key: 'notes.pages' }]) } })(anonymousPlugin);
 
 		const registry = bootWith(anonymousPlugin);
+
+		expect(registry.report().accepted).toEqual([
+			{ kind: 'reports.datasets', key: 'notes.pages', plugin: 'unknown' }
+		]);
+	});
+
+	it('reports a dynamic module whose class has no name as unknown', () => {
+		const anonymousPlugin: Type<unknown> = [class {}][0];
+		GauzyCorePlugin({ reports: { datasets: registerReportDatasets([{ key: 'notes.pages' }]) } })(anonymousPlugin);
+
+		const registry = bootWith({ module: anonymousPlugin });
 
 		expect(registry.report().accepted).toEqual([
 			{ kind: 'reports.datasets', key: 'notes.pages', plugin: 'unknown' }

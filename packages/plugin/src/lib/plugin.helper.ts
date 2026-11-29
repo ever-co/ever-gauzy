@@ -233,11 +233,21 @@ function resolveContributionMember<T extends object>(value: T | (() => T) | unde
  * @returns Its class name, or `unknown` when it has none.
  */
 function pluginClassName(plugin: Type<unknown> | DynamicModule): string {
+	return pluginClassOf(plugin).name || 'unknown';
+}
+
+/**
+ * The class a configured plugin is: the module of a dynamic module, or the plugin itself.
+ *
+ * @param plugin A configured plugin.
+ * @returns Its class.
+ */
+function pluginClassOf(plugin: Type<unknown> | DynamicModule): Type<unknown> {
 	if (isDynamicModule(plugin)) {
-		return plugin.module.name;
+		return plugin.module;
 	}
 
-	return plugin.name || 'unknown';
+	return plugin;
 }
 
 /**
