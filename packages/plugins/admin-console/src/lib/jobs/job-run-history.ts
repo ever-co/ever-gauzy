@@ -1,4 +1,4 @@
-import { IJobExecution, JobExecutionStatus, JobTrigger } from '@gauzy/contracts';
+import { JobExecutionStatus, JobTrigger } from '@gauzy/contracts';
 
 /**
  * How the ledger's attempts add up to runs.
@@ -39,32 +39,4 @@ export const FIRST_ATTEMPT_TRIGGERS: readonly JobTrigger[] = [
  */
 export function failedRunsOf(failedAttempts: number, retries: number): number {
 	return Math.max(0, failedAttempts - retries);
-}
-
-/**
- * How many runs failed one after another, newest first, before the last run that succeeded. A run still in flight
- * or cancelled neither counts nor ends the streak.
- *
- * @param attempts The job's latest attempts, newest first, skipped ticks left out.
- */
-export function consecutiveFailedRuns(attempts: readonly Pick<IJobExecution, 'status' | 'trigger'>[]): number {
-	let failed = 0;
-	let outcome: JobExecutionStatus | null = null;
-	for (const attempt of attempts) {
-		if (outcome === null) {
-			outcome = attempt.status;
-		}
-		const startsRun = attempt.trigger !== JobTrigger.RETRY;
-		if (!startsRun) {
-			continue;
-		}
-		if (outcome === JobExecutionStatus.SUCCEEDED) {
-			return failed;
-		}
-		if (outcome === JobExecutionStatus.FAILED) {
-			failed += 1;
-		}
-		outcome = null;
-	}
-	return failed;
 }

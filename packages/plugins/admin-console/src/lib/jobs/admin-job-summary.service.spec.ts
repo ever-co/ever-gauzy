@@ -11,7 +11,7 @@ const OTHER_JOB = 'outbox-dispatch';
 const ACME = '7d4c1b20-0000-4000-8000-0000000000a1';
 const NOW = new Date('2026-11-30T12:00:00.000Z');
 
-const { SUCCEEDED, FAILED, SKIPPED_OVERLAP } = JobExecutionStatus;
+const { SUCCEEDED, FAILED, CANCELLED, RUNNING, SKIPPED_OVERLAP } = JobExecutionStatus;
 const { SCHEDULED, RETRY } = JobTrigger;
 
 function minutesAgo(minutes: number): Date {
@@ -67,6 +67,56 @@ describe('AdminJobSummaryService', () => {
 		);
 		expect(summaries.rows).toHaveLength(1);
 		expect(summaries.rows[0]).toEqual(expect.objectContaining({ tenantId: null, organizationId: null }));
+	});
+
+	it('counts a run by its own attempts when it straddles the start of the 14 days', async () => {
+		// One run failed just before the 14 days and its retry succeeded just after; another failed inside them.
+		const windowStart = 14 * 24 * 60;
+		const { service } = summariesOver(
+			attempt(windowStart + 1, FAILED),
+			attempt(windowStart - 1, SUCCEEDED, RETRY),
+			attempt(60, FAILED)
+		);
+
+		const summary = await service.refresh(JOB, undefined, NOW);
+
+		expect(summary).toEqual(expect.objectContaining({ runs14d: 1, failures14d: 1 }));
+	});
+
+	it('counts every failed run since the last success, past a hundred', async () => {
+		const failedRuns = Array.from({ length: 101 }, (_value, index) => attempt(index + 1, FAILED));
+		const { service } = summariesOver(attempt(500, SUCCEEDED), ...failedRuns);
+
+		const summary = await service.refresh(JOB, undefined, NOW);
+
+		expect(summary.consecutiveFailures).toBe(101);
+	});
+
+	it('neither counts nor ends the streak at a run in flight or cancelled', async () => {
+		const { service } = summariesOver(
+			attempt(1, RUNNING, RETRY),
+			attempt(2, FAILED),
+			attempt(3, CANCELLED),
+			attempt(4, FAILED),
+			attempt(5, SUCCEEDED),
+			attempt(6, FAILED)
+		);
+
+		const summary = await service.refresh(JOB, undefined, NOW);
+
+		expect(summary.consecutiveFailures).toBe(1);
+	});
+
+	it('counts a long streak by runs, each once whatever its retries, when the job never succeeded', async () => {
+		const failedRuns = Array.from({ length: 60 }, (_value, index) => [
+			attempt(2 * index + 2, FAILED),
+			attempt(2 * index + 1, FAILED, RETRY)
+		]).flat();
+		const { service } = summariesOver(...failedRuns);
+
+		const summary = await service.refresh(JOB, undefined, NOW);
+
+		expect(summary.consecutiveFailures).toBe(60);
 	});
 
 	it('keeps what the declaring process stated until it states something else', async () => {

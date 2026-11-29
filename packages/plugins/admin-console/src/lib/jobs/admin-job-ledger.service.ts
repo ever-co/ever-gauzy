@@ -10,9 +10,13 @@ import {
 	TypeOrmJobExecutionRepository
 } from '@gauzy/core';
 import { IAdminJobRun, IAdminJobRunsFilter } from './admin-jobs.types';
-import { ATTEMPT_STATUSES, FINISHED_STATUSES, FIRST_ATTEMPT_TRIGGERS } from './job-run-history';
+import { ATTEMPT_STATUSES, failedRunsOf, FINISHED_STATUSES, FIRST_ATTEMPT_TRIGGERS } from './job-run-history';
 
 const NEWEST_FIRST = { startedAt: 'DESC' } as FindOptionsOrder<JobExecution>;
+const OLDEST_FIRST = { startedAt: 'ASC' } as FindOptionsOrder<JobExecution>;
+
+/** The oldest instant, for a job that never succeeded. */
+const EPOCH = new Date(0);
 
 /** A page size inside the ledger's own bounds. */
 function pageSizeOf(limit?: number): number {
@@ -127,6 +131,49 @@ export class AdminJobLedgerService extends CrudService<JobExecution> {
 	/** The job's retries that ran, or are running, since the instant. */
 	async countRetriesSince(jobId: string, since: Date): Promise<number> {
 		return this.countSince(jobId, since, { status: In([...ATTEMPT_STATUSES]), trigger: JobTrigger.RETRY });
+	}
+
+	/**
+	 * How many of the job's runs that started at or after the instant ended failed: each run once, by its last
+	 * attempt.
+	 *
+	 * The ledger links no attempt to its run, so the count rests on two facts. The runs of a job do not overlap, as
+	 * the ledger keeps one live run per job and scope; so every attempt from the first run that starts at or after
+	 * the instant belongs to a run that started there, and the retries of a run that started earlier are left out.
+	 * And every attempt of a run but its last failed, so a run ended failed when its failed attempts outnumber its
+	 * retries.
+	 *
+	 * @param jobId The job.
+	 * @param since The instant the runs started at or after.
+	 */
+	async countFailedRunsSince(jobId: string, since: Date): Promise<number> {
+		const [firstRun] = await this.find({
+			where: {
+				jobId,
+				startedAt: MoreThanOrEqual(since),
+				status: In([...ATTEMPT_STATUSES]),
+				trigger: In([...FIRST_ATTEMPT_TRIGGERS])
+			},
+			order: OLDEST_FIRST,
+			take: 1
+		});
+		if (!firstRun) {
+			return 0;
+		}
+		const failedAttempts = await this.countFailedAttemptsSince(jobId, firstRun.startedAt);
+		const retries = await this.countRetriesSince(jobId, firstRun.startedAt);
+		return failedRunsOf(failedAttempts, retries);
+	}
+
+	/** How many of the job's runs failed one after another since its last attempt that succeeded, or ever. */
+	async countFailedRunsSinceLastSuccess(jobId: string): Promise<number> {
+		const [lastSuccess] = await this.find({
+			where: { jobId, status: JobExecutionStatus.SUCCEEDED },
+			order: NEWEST_FIRST,
+			take: 1
+		});
+		const since = lastSuccess?.startedAt ?? EPOCH;
+		return this.countFailedRunsSince(jobId, since);
 	}
 
 	/**

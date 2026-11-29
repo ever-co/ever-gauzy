@@ -5,15 +5,11 @@ import { CrudService } from '@gauzy/core';
 import { AdminJobLedgerService } from './admin-job-ledger.service';
 import { AdminJobSummary } from './admin-job-summary.entity';
 import { IAdminDeclaredJob, IAdminJobSummaryView } from './admin-jobs.types';
-import { consecutiveFailedRuns, failedRunsOf } from './job-run-history';
 import { MikroOrmAdminJobSummaryRepository } from './repository/mikro-orm-admin-job-summary.repository';
 import { TypeOrmAdminJobSummaryRepository } from './repository/type-orm-admin-job-summary.repository';
 
 /** The period the runs and failures of a summary are counted over. */
 export const JOB_SUMMARY_WINDOW_DAYS = 14;
-
-/** How many of a job's latest attempts the failure streak is read from. */
-export const JOB_SUMMARY_STREAK_ATTEMPTS = 100;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NAME_LENGTH = 128;
@@ -166,15 +162,11 @@ export class AdminJobSummaryService extends CrudService<AdminJobSummary> {
 
 	private async readLedgerFacts(jobId: string, now: Date): Promise<ILedgerFacts> {
 		const since = new Date(now.getTime() - JOB_SUMMARY_WINDOW_DAYS * DAY_MS);
-		const recent = await this.ledger.listRecentAttempts(jobId, JOB_SUMMARY_STREAK_ATTEMPTS);
-		const runs = await this.ledger.countRunsSince(jobId, since);
-		const failedAttempts = await this.ledger.countFailedAttemptsSince(jobId, since);
-		const retries = await this.ledger.countRetriesSince(jobId, since);
 		return {
-			latest: recent[0] ?? null,
-			runs,
-			failures: failedRunsOf(failedAttempts, retries),
-			consecutiveFailures: consecutiveFailedRuns(recent)
+			latest: await this.ledger.findLatestAttempt(jobId),
+			runs: await this.ledger.countRunsSince(jobId, since),
+			failures: await this.ledger.countFailedRunsSince(jobId, since),
+			consecutiveFailures: await this.ledger.countFailedRunsSinceLastSuccess(jobId)
 		};
 	}
 
