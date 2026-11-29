@@ -1,0 +1,392 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import type { DataSource } from 'typeorm';
+
+/**
+ * The record-change events of one set of changes, written once through TypeORM and once through MikroORM, on one
+ * SQLite database with the tables TypeORM builds from the platform's entities: the employee is created, changed and
+ * deleted, a team and a project membership are added and removed, and a time-off request, an expense and a candidate
+ * are created. Both ORMs must append the same rows, payloads included. MikroORM removes these records by setting
+ * `deletedAt`, TypeORM's `remove` deletes the row: both are a `.deleted` event.
+ *
+ * The entities are imported under `DB_ORM=mikro-orm` in a registry kept open while both ORMs build their metadata and
+ * write (see `time-log.service.reports.dual-orm.spec.ts`); everything is measured in `beforeAll` and asserted below.
+ * Foreign keys are off on both connections: the rows a record points at are not what is under test.
+ */
+
+const TIMEOUT = 15 * 60 * 1000;
+
+const TENANT = '7b000000-0000-4000-8000-0000000000a1';
+const ORGANIZATION = '7b000000-0000-4000-8000-0000000000b1';
+const MARIE_USER = '7b000000-0000-4000-8000-0000000000c1';
+const PAUL_USER = '7b000000-0000-4000-8000-0000000000c2';
+const MARIE = '7b000000-0000-4000-8000-0000000000d1';
+const PAUL = '7b000000-0000-4000-8000-0000000000d2';
+const TEAM = '7b000000-0000-4000-8000-0000000000e1';
+const PROJECT = '7b000000-0000-4000-8000-0000000000e2';
+const TEAM_MEMBERSHIP = '7b000000-0000-4000-8000-0000000000f1';
+const PROJECT_MEMBERSHIP = '7b000000-0000-4000-8000-0000000000f2';
+const TIME_OFF = '7b000000-0000-4000-8000-000000000101';
+const POLICY = '7b000000-0000-4000-8000-000000000102';
+const EXPENSE = '7b000000-0000-4000-8000-000000000103';
+const VENDOR = '7b000000-0000-4000-8000-000000000104';
+const CATEGORY = '7b000000-0000-4000-8000-000000000105';
+const CANDIDATE = '7b000000-0000-4000-8000-000000000106';
+const CANDIDATE_USER = '7b000000-0000-4000-8000-000000000107';
+const TIME_LOG = '7b000000-0000-4000-8000-000000000108';
+
+const ACME = { tenantId: TENANT, organizationId: ORGANIZATION };
+
+/** The tables the changes write, emptied between the two ORMs. */
+const TABLES = [
+	'event_outbox',
+	'employee',
+	'organization_team_employee',
+	'organization_project_employee',
+	'time_off_request',
+	'expense',
+	'candidate',
+	'time_log'
+];
+
+/** An outbox row as the database holds it. */
+interface IStoredEvent {
+	eventName: string;
+	aggregateType: string;
+	aggregateId: string;
+	tenantId: string;
+	organizationId: string;
+	sequence: number;
+	payload: Record<string, unknown>;
+}
+
+interface IMeasurement {
+	typeOrm: IStoredEvent[];
+	mikroOrm: IStoredEvent[];
+	/** What MikroORM appended for an employee created, changed and deleted with nothing registered or bound. */
+	mikroOrmUnwanted: IStoredEvent[];
+	/** The statements MikroORM sent for those writes. */
+	mikroOrmUnwantedStatements: string[];
+}
+
+/** The relations a change points at, by relation name: TypeORM writes the id columns, MikroORM the relations. */
+type References = Record<string, string>;
+
+async function measure(): Promise<IMeasurement> {
+	const previous = { DB_ORM: process.env.DB_ORM, DB_TYPE: process.env.DB_TYPE };
+	process.env.DB_ORM = 'mikro-orm';
+	// Whatever database the machine's environment names: both ORMs write the one SQLite file below
+	process.env.DB_TYPE = 'better-sqlite3';
+	const file = path.join(os.tmpdir(), `gauzy-record-change-parity-${process.pid}-${Date.now()}.sqlite3`);
+	const measurement = {} as IMeasurement;
+	let dataSource: DataSource | undefined;
+
+	try {
+		await jest.isolateModulesAsync(async () => {
+			const { coreEntities } = require('../core/entities');
+			const entities = require('../core/entities/internal');
+			const { dbMikroOrmConnectionConfig } = require('@gauzy/config');
+			const { DataSource: TypeOrmDataSource } = require('typeorm');
+			const { MikroORM } = require('@mikro-orm/core');
+			const { rowWithPlaceholders } = require('../database/testing/insert-row');
+			const { EventOutbox } = require('./event-outbox.entity');
+			const { EventDelivery } = require('./event-delivery.entity');
+			const { EventOutboxService } = require('./event-outbox.service');
+			const { EventConsumerRegistry } = require('./event-consumer.registry');
+			const { RecordChangeEventsGate } = require('./record-change-events.policy');
+			const { RecordChangeSubscriber } = require('./record-change.subscriber');
+			const { RecordChangeMikroOrmSubscriber } = require('./record-change.mikro-orm.subscriber');
+			const { RECORD_CHANGE_TYPES, RecordChangeAction, recordChangeEventName } = require('./record-change-types');
+			const { TypeOrmEventOutboxRepository } = require('./repository/type-orm-event-outbox.repository');
+			const { TypeOrmEventDeliveryRepository } = require('./repository/type-orm-event-delivery.repository');
+
+			// The tables TypeORM creates, as the migrations create them for the running platform.
+			const database: DataSource = new TypeOrmDataSource({
+				type: 'better-sqlite3',
+				database: file,
+				entities: coreEntities,
+				synchronize: true
+			});
+			dataSource = database;
+			await database.initialize();
+			await database.query('PRAGMA foreign_keys = OFF');
+
+			// The custom-fields placeholder column the migrations add (`AlterCustomFieldsDefaultColumn`), which
+			// synchronize leaves out because the bootstrap registers custom fields with TypeORM, not the decorators.
+			for (const table of TABLES) {
+				const columns: Array<{ name: string }> = await database.query(`PRAGMA table_info("${table}")`);
+				if (!columns.some((column) => column.name === 'fix_relational_custom_fields')) {
+					await database.query(`ALTER TABLE "${table}" ADD COLUMN "fix_relational_custom_fields" boolean`);
+				}
+			}
+
+			const everyRecordChange: string[] = RECORD_CHANGE_TYPES.flatMap((type: { recordType: string }) =>
+				Object.values(RecordChangeAction).map((action) => recordChangeEventName(type.recordType, action))
+			);
+			const consumer = { key: 'membership-sync', events: everyRecordChange, handle: async () => undefined };
+
+			const storedEvents = async (): Promise<IStoredEvent[]> => {
+				const rows: Array<Record<string, unknown>> = await database.query(
+					`SELECT * FROM "event_outbox" ORDER BY "rowid" ASC`
+				);
+				return rows.map((row) => ({
+					eventName: String(row.eventName),
+					aggregateType: String(row.aggregateType),
+					aggregateId: String(row.aggregateId),
+					tenantId: String(row.tenantId),
+					organizationId: String(row.organizationId),
+					sequence: Number(row.sequence),
+					payload: JSON.parse(String(row.payload))
+				}));
+			};
+			const emptyTables = async (): Promise<void> => {
+				for (const table of TABLES) {
+					await database.query(`DELETE FROM "${table}"`);
+				}
+			};
+			const row = (entity: unknown, values: Record<string, unknown>) =>
+				rowWithPlaceholders(database, entity, { ...ACME, ...values });
+
+			// TypeORM: the changes of the TypeORM suite, through the data source's manager.
+			const typeOrmOutbox = new EventOutboxService(
+				new TypeOrmEventOutboxRepository(database.getRepository(EventOutbox)),
+				{} as never,
+				new TypeOrmEventDeliveryRepository(database.getRepository(EventDelivery)),
+				{} as never
+			);
+			const typeOrmRegistry = new EventConsumerRegistry(typeOrmOutbox);
+			typeOrmRegistry.register(consumer);
+			const typeOrmSubscriber = new RecordChangeSubscriber(
+				typeOrmOutbox,
+				new RecordChangeEventsGate(typeOrmRegistry),
+				database
+			);
+			const manager = database.manager;
+			const typeOrmSave = async (
+				entity: unknown,
+				values: Record<string, unknown>,
+				references: References = {}
+			) => {
+				const ids = Object.fromEntries(Object.entries(references).map(([name, id]) => [`${name}Id`, id]));
+				return manager.save(
+					entity as never,
+					manager.create(entity as never, row(entity, { ...values, ...ids }))
+				);
+			};
+
+			await typeOrmSave(entities.Employee, { id: MARIE, isActive: true }, { user: MARIE_USER });
+			const marie = await manager.findOneByOrFail(entities.Employee, { id: MARIE });
+			await manager.save(entities.Employee, Object.assign(marie, { isActive: false }));
+			const teamMembership = await typeOrmSave(
+				entities.OrganizationTeamEmployee,
+				{ id: TEAM_MEMBERSHIP },
+				{ organizationTeam: TEAM, employee: MARIE }
+			);
+			await manager.remove(entities.OrganizationTeamEmployee, teamMembership);
+			const projectMembership = await typeOrmSave(
+				entities.OrganizationProjectEmployee,
+				{ id: PROJECT_MEMBERSHIP },
+				{ organizationProject: PROJECT, employee: MARIE }
+			);
+			await manager.remove(entities.OrganizationProjectEmployee, projectMembership);
+			await typeOrmSave(entities.TimeOffRequest, { id: TIME_OFF }, { policy: POLICY });
+			await typeOrmSave(
+				entities.Expense,
+				{ id: EXPENSE },
+				{ employee: MARIE, vendor: VENDOR, category: CATEGORY }
+			);
+			await typeOrmSave(entities.Candidate, { id: CANDIDATE }, { user: CANDIDATE_USER });
+			await typeOrmSave(
+				entities.TimeLog,
+				{
+					id: TIME_LOG,
+					startedAt: new Date('2026-11-02T09:00:00Z'),
+					stoppedAt: new Date('2026-11-02T11:00:00Z'),
+					editedAt: new Date('2026-11-02T11:00:00Z')
+				},
+				{ employee: MARIE }
+			);
+			await manager.softRemove(entities.Employee, marie);
+			measurement.typeOrm = await storedEvents();
+
+			database.subscribers.splice(database.subscribers.indexOf(typeOrmSubscriber), 1);
+			await emptyTables();
+
+			// MikroORM: the same changes, through one context's flushes.
+			const statements: string[] = [];
+			const mikroOrm = await MikroORM.init({
+				...dbMikroOrmConnectionConfig,
+				dbName: file,
+				entities: coreEntities,
+				allowGlobalContext: true,
+				colors: false,
+				debug: ['query'],
+				logger: (message: string) => statements.push(message),
+				discovery: { warnWhenNoEntities: false }
+			});
+			try {
+				await mikroOrm.em.getConnection().execute('PRAGMA foreign_keys = OFF');
+				const mikroOrmOutbox = new EventOutboxService(
+					{} as never,
+					mikroOrm.em.getRepository(EventOutbox),
+					{} as never,
+					mikroOrm.em.getRepository(EventDelivery)
+				);
+				const mikroOrmRegistry = new EventConsumerRegistry(mikroOrmOutbox);
+				mikroOrmRegistry.register(consumer);
+				// Under `DB_ORM=mikro-orm`, as here, the subscriber listens to the ORM it is handed.
+				new RecordChangeMikroOrmSubscriber(
+					mikroOrmOutbox,
+					new RecordChangeEventsGate(mikroOrmRegistry),
+					mikroOrm
+				);
+
+				const em = mikroOrm.em.fork();
+				const mikroOrmCreate = async (
+					entity: unknown,
+					values: Record<string, unknown>,
+					references: References = {}
+				) => {
+					// The tenant and organization are relations under MikroORM, their ids mirrors it does not write.
+					const scope = { tenant: TENANT, organization: ORGANIZATION };
+					const data: Record<string, unknown> = { ...row(entity, values), ...scope, ...references };
+					// The custom fields are an embedded value under MikroORM, which a creation must state.
+					const metadata = mikroOrm.getMetadata().find((entity as { name: string }).name);
+					if (metadata?.properties?.customFields) {
+						data.customFields = {};
+					}
+					const created = em.create(entity as never, data as never);
+					await em.flush();
+					return created as Record<string, unknown>;
+				};
+
+				const mikroMarie = await mikroOrmCreate(
+					entities.Employee,
+					{ id: MARIE, isActive: true },
+					{ user: MARIE_USER }
+				);
+				mikroMarie.isActive = false;
+				await em.flush();
+				const mikroTeamMembership = await mikroOrmCreate(
+					entities.OrganizationTeamEmployee,
+					{ id: TEAM_MEMBERSHIP },
+					{ organizationTeam: TEAM, employee: MARIE }
+				);
+				em.remove(mikroTeamMembership);
+				await em.flush();
+				const mikroProjectMembership = await mikroOrmCreate(
+					entities.OrganizationProjectEmployee,
+					{ id: PROJECT_MEMBERSHIP },
+					{ organizationProject: PROJECT, employee: MARIE }
+				);
+				em.remove(mikroProjectMembership);
+				await em.flush();
+				await mikroOrmCreate(entities.TimeOffRequest, { id: TIME_OFF }, { policy: POLICY });
+				await mikroOrmCreate(
+					entities.Expense,
+					{ id: EXPENSE },
+					{ employee: MARIE, vendor: VENDOR, category: CATEGORY }
+				);
+				await mikroOrmCreate(entities.Candidate, { id: CANDIDATE }, { user: CANDIDATE_USER });
+				await mikroOrmCreate(
+					entities.TimeLog,
+					{
+						id: TIME_LOG,
+						startedAt: new Date('2026-11-02T09:00:00Z'),
+						stoppedAt: new Date('2026-11-02T11:00:00Z'),
+						editedAt: new Date('2026-11-02T11:00:00Z')
+					},
+					{ employee: MARIE }
+				);
+				// Read back as a service reads it: removed from a context that holds her time entry, MikroORM would
+				// also clear the entry's employee.
+				em.clear();
+				em.remove(await em.findOneOrFail(entities.Employee, { id: mikroMarie.id }));
+				await em.flush();
+				measurement.mikroOrm = await storedEvents();
+
+				// Nothing registered and nothing bound: Paul is created, changed and deleted.
+				await emptyTables();
+				mikroOrmRegistry.unregister(consumer.key);
+				statements.length = 0;
+				const paul = await mikroOrmCreate(entities.Employee, { id: PAUL, isActive: true }, { user: PAUL_USER });
+				paul.isActive = false;
+				await em.flush();
+				em.remove(paul);
+				await em.flush();
+				measurement.mikroOrmUnwantedStatements = [...statements];
+				measurement.mikroOrmUnwanted = await storedEvents();
+			} finally {
+				await mikroOrm.close(true);
+			}
+		});
+	} finally {
+		if (dataSource?.isInitialized) await dataSource.destroy();
+		for (const [name, value] of Object.entries(previous)) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+		fs.rmSync(file, { force: true });
+	}
+
+	return measurement;
+}
+
+describe('Record-change events, the same through both ORMs, on one database', () => {
+	let measured: IMeasurement;
+
+	beforeAll(async () => {
+		try {
+			measured = await measure();
+		} catch (error) {
+			// A MikroORM error carries the entity, which a test worker cannot hand back to the runner.
+			throw new Error(`${(error as Error)?.message}\n${(error as Error)?.stack}`);
+		}
+	}, TIMEOUT);
+
+	it('appends one event for each change through TypeORM', () => {
+		expect(measured.typeOrm.map((event) => `${event.eventName} ${event.aggregateId}`)).toEqual([
+			`employee.created ${MARIE}`,
+			`employee.updated ${MARIE}`,
+			`organization_team_employee.created ${TEAM_MEMBERSHIP}`,
+			`organization_team_employee.deleted ${TEAM_MEMBERSHIP}`,
+			`organization_project_employee.created ${PROJECT_MEMBERSHIP}`,
+			`organization_project_employee.deleted ${PROJECT_MEMBERSHIP}`,
+			`time_off_request.created ${TIME_OFF}`,
+			`expense.created ${EXPENSE}`,
+			`candidate.created ${CANDIDATE}`,
+			`employee.deleted ${MARIE}`
+		]);
+	});
+
+	it('appends the same events through MikroORM, payloads, scope and order included', () => {
+		expect(measured.mikroOrm).toEqual(measured.typeOrm);
+	});
+
+	it('names the changed fields alike: the update of the employee changed isActive alone', () => {
+		const updated = measured.mikroOrm.find((event) => event.eventName === 'employee.updated');
+		expect(updated?.payload).toEqual({
+			recordType: 'employee',
+			recordId: MARIE,
+			userId: MARIE_USER,
+			contactId: null,
+			organizationPositionId: null,
+			changedFields: ['isActive']
+		});
+	});
+
+	it('appends nothing through MikroORM when no policy is bound and no consumer is registered', () => {
+		expect(measured.mikroOrmUnwanted).toEqual([]);
+		const touchesTheOutbox = measured.mikroOrmUnwantedStatements.some((statement) =>
+			statement.includes('event_outbox')
+		);
+		const opensASavepoint = measured.mikroOrmUnwantedStatements.some((statement) =>
+			statement.toLowerCase().includes('savepoint')
+		);
+		expect(touchesTheOutbox).toBe(false);
+		expect(opensASavepoint).toBe(false);
+		// Control: the writes themselves were logged, so the two answers above are about real statements.
+		expect(measured.mikroOrmUnwantedStatements.some((statement) => statement.includes('employee'))).toBe(true);
+	});
+});

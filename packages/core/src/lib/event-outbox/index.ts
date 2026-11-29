@@ -16,6 +16,7 @@ export * from './event-outbox-inline-dispatch';
 export * from './record-change-types';
 export * from './record-change-events.policy';
 export * from './record-change.subscriber';
+export * from './record-change.mikro-orm.subscriber';
 export * from './dto';
 export * from './repository/type-orm-event-outbox.repository';
 export * from './repository/mikro-orm-event-outbox.repository';

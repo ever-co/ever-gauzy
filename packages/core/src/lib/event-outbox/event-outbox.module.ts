@@ -16,6 +16,7 @@ import { MikroOrmEventDeliveryRepository } from './repository/mikro-orm-event-de
 import { MikroOrmEventOutboxRepository } from './repository/mikro-orm-event-outbox.repository';
 import { RecordChangeEventsGate } from './record-change-events.policy';
 import { RecordChangeSubscriber } from './record-change.subscriber';
+import { RecordChangeMikroOrmSubscriber } from './record-change.mikro-orm.subscriber';
 
 /**
  * The transactional outbox and the per-consumer delivery records.
@@ -73,7 +74,8 @@ import { RecordChangeSubscriber } from './record-change.subscriber';
 		// The record-change events of the core record types that publish none of their own: appended with the
 		// write when a consumer or the policy wants them.
 		RecordChangeEventsGate,
-		RecordChangeSubscriber
+		RecordChangeSubscriber,
+		RecordChangeMikroOrmSubscriber
 	],
 	exports: [
 		EventOutboxService,
