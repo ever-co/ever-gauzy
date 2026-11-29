@@ -210,6 +210,7 @@ export * from './lib/task-template.model';
 export * from './lib/task-version.model';
 export * from './lib/task-view.model';
 export * from './lib/task.model';
+export * from './lib/tax-engine.model';
 export * from './lib/tax-line.model';
 export * from './lib/tenant-api-key.model';
 export * from './lib/tenant.model';
@@ -234,6 +235,7 @@ export * from './lib/user-organization.model';
 export * from './lib/user.model';
 export * from './lib/wakatime.model';
 export * from './lib/webhook.model';
+export * from './lib/withholding.model';
 export * from './lib/zapier.model';
 
 export {

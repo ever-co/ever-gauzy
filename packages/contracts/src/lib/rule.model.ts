@@ -40,7 +40,11 @@ export enum RuleOwnerType {
 	/** Conditions for a numbering series to number a document: channel, register, branch or field values. */
 	DOCUMENT_SERIES = 'DOCUMENT_SERIES',
 	/** Conditions that skip one occurrence of a document recurrence, such as a party on hold. */
-	DOCUMENT_RECURRENCE_SKIP = 'DOCUMENT_RECURRENCE_SKIP'
+	DOCUMENT_RECURRENCE_SKIP = 'DOCUMENT_RECURRENCE_SKIP',
+	/** Determination rules that select a tax regime for a document. */
+	TAX_REGIME = 'TAX_REGIME',
+	/** The regime and place conditions under which an item tax override applies. */
+	TAX_ITEM_OVERRIDE = 'TAX_ITEM_OVERRIDE'
 }
 
 /**
