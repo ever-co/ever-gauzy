@@ -35,9 +35,16 @@ import { Timesheet } from './timesheet/timesheet.entity';
 import { TimerService } from './timer/timer.service';
 import { TimesheetUpdateStatusCommand } from './timesheet/commands';
 import { TimesheetUpdateStatusHandler } from './timesheet/commands/handlers/timesheet-update-status.handler';
+import { TimeLogController } from './time-log/time-log.controller';
+import { ApiErrorCode } from '../core/errors/api-error-codes';
+import { ApiException } from '../core/errors/api-exception';
+import { applyAsSingleCreate } from '../api/bulk-create';
+import { BulkExecutor } from '../api/bulk-executor.service';
+import { bulkOptionsOf } from '../api/bulk.decorator';
 import {
 	assertWriteAllowed,
 	ITimeLogWriteGuard,
+	IWriteGuardRefusal,
 	TIME_LOG_WRITE_GUARD,
 	TimeLogUpdateKind,
 	WriteGuardRefusedException
@@ -49,7 +56,7 @@ import {
  * before. Unbound, nothing is asked: the existing suites of each write cover that path unchanged.
  */
 
-const LOCKED = { code: 'TIMESHEET_LOCKED', message: 'The timesheet of 2 November is approved and locked.' };
+const LOCKED = { code: ApiErrorCode.TIMESHEET_LOCKED, message: 'The timesheet of 2 November is approved and locked.' };
 
 /** What a refused call threw, or null when it went through. */
 async function refusalOf(call: Promise<unknown>): Promise<WriteGuardRefusedException | null> {
@@ -59,11 +66,23 @@ async function refusalOf(call: Promise<unknown>): Promise<WriteGuardRefusedExcep
 	);
 }
 
+/** Asserts a refusal carries the guard's code and message, in the platform's error envelope. */
+function expectRefusal(error: WriteGuardRefusedException | null, refusal: IWriteGuardRefusal): void {
+	expect(error).toBeInstanceOf(ApiException);
+	expect(error.code).toBe(refusal.code);
+	expect(error.message).toBe(refusal.message);
+	expect(error.getResponse()).toEqual({
+		statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+		error: 'Unprocessable Entity',
+		message: refusal.message
+	});
+}
+
 /** Asserts a 422 refusal with the guard's code and message. */
 function expectLockedRefusal(error: WriteGuardRefusedException | null): void {
 	expect(error).toBeInstanceOf(WriteGuardRefusedException);
 	expect(error.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
-	expect(error.getResponse()).toEqual(LOCKED);
+	expectRefusal(error, LOCKED);
 }
 
 describe('time-tracking write guards', () => {
@@ -284,6 +303,22 @@ describe('time-tracking write guards', () => {
 				'edited'
 			]);
 		});
+
+		it("keeps the guard's code on a refused item of a batch, and writes the other items", async () => {
+			guard.beforeCreate.mockResolvedValueOnce(LOCKED).mockResolvedValueOnce(null);
+			const executor = new BulkExecutor({ assertCanSee: jest.fn(), canSee: () => true } as never);
+
+			const result = await executor.execute<IManualTimeInput>(
+				{ items: [manualTime('10:00', '11:00'), manualTime('12:00', '13:00')], atomic: false },
+				(item, context) => applyAsSingleCreate(item, context, (body) => service.addManualTime(body)),
+				bulkOptionsOf(TimeLogController, 'bulk')
+			);
+
+			expect(result.failed).toEqual([
+				expect.objectContaining({ index: 0, code: LOCKED.code, message: LOCKED.message })
+			]);
+			expect(result.succeededCount).toBe(1);
+		});
 	});
 
 	describe('TIME_LOG_WRITE_GUARD on a split (TimeLogService)', () => {
@@ -430,7 +465,10 @@ describe('time-tracking write guards', () => {
 			parentId: 'epic-1',
 			members: []
 		};
-		const DEPENDENCY_OPEN = { code: 'TASK_PREDECESSOR_OPEN', message: 'Task ACM-3 still blocks this task.' };
+		const DEPENDENCY_OPEN = {
+			code: ApiErrorCode.TASK_PREDECESSOR_OPEN,
+			message: 'Task ACM-3 still blocks this task.'
+		};
 
 		let restore: () => void;
 		let save: jest.SpyInstance;
@@ -469,7 +507,7 @@ describe('time-tracking write guards', () => {
 
 			expect(error).toBeInstanceOf(WriteGuardRefusedException);
 			expect(error.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
-			expect(error.getResponse()).toEqual(DEPENDENCY_OPEN);
+			expectRefusal(error, DEPENDENCY_OPEN);
 			expect(save).not.toHaveBeenCalled();
 			expect(guard.beforeStatusChange).toHaveBeenCalledWith({
 				task: STORED,
@@ -561,7 +599,7 @@ describe('time-tracking write guards', () => {
 
 	describe('TASK_WRITE_GUARD on a link between two tasks (TaskLinkedIssueService)', () => {
 		const fixture = createTenantFixture({ user: { employeeId: 'employee-marie' } as IUser });
-		const CYCLE = { code: 'TASK_DEPENDENCY_CYCLE', message: 'ACM-1 blocks ACM-2, which blocks ACM-1.' };
+		const CYCLE = { code: ApiErrorCode.TASK_DEPENDENCY_CYCLE, message: 'ACM-1 blocks ACM-2, which blocks ACM-1.' };
 		const STORED_LINK = {
 			id: 'link-1',
 			action: TaskRelatedIssuesRelationEnum.RELATES_TO,
@@ -601,7 +639,7 @@ describe('time-tracking write guards', () => {
 			const error = await refusalOf(service.create(link as never));
 
 			expect(error).toBeInstanceOf(WriteGuardRefusedException);
-			expect(error.getResponse()).toEqual(CYCLE);
+			expectRefusal(error, CYCLE);
 			expect(save).not.toHaveBeenCalled();
 			expect(beforeLink).toHaveBeenCalledWith({ link: { ...link, tenantId: fixture.tenantId }, previous: null });
 		});
@@ -636,7 +674,7 @@ describe('time-tracking write guards', () => {
 
 	describe('TIMESHEET_APPROVAL_ROUTER on the existing status route (TimesheetUpdateStatusHandler)', () => {
 		const SELF_APPROVAL = {
-			code: 'TIMESHEET_SELF_APPROVAL',
+			code: ApiErrorCode.TIMESHEET_SELF_APPROVAL,
 			message: 'You cannot approve your own timesheet in Acme Studio.'
 		};
 
@@ -678,7 +716,7 @@ describe('time-tracking write guards', () => {
 			const error = await refusalOf(approve());
 
 			expect(error).toBeInstanceOf(WriteGuardRefusedException);
-			expect(error.getResponse()).toEqual(SELF_APPROVAL);
+			expectRefusal(error, SELF_APPROVAL);
 			expect(transaction).not.toHaveBeenCalled();
 			expect(onStatusChange).toHaveBeenCalledWith({
 				timesheetIds: ['ts-1'],

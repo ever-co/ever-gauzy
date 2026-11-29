@@ -1,12 +1,14 @@
-import { UnprocessableEntityException } from '@nestjs/common';
+import { HttpStatus } from '@nestjs/common';
 import { ID, ITask, ITaskLinkedIssue, ITimeLog, TimesheetStatus } from '@gauzy/contracts';
+import { ApiErrorCode } from '../core/errors/api-error-codes';
+import { ApiException } from '../core/errors/api-exception';
 
 /**
- * Why a bound guard refuses a write: a code a client branches on (`TIMESHEET_LOCKED`, `TASK_DEPENDENCY_CYCLE`), and
- * the message the API answers with it, naming the record in the way.
+ * Why a bound guard refuses a write: a catalogued code a client branches on (`TIMESHEET_LOCKED`,
+ * `TASK_DEPENDENCY_CYCLE`), and the message the API answers with it, naming the record in the way.
  */
 export interface IWriteGuardRefusal {
-	readonly code: string;
+	readonly code: ApiErrorCode;
 	readonly message: string;
 }
 
@@ -17,12 +19,13 @@ export type WriteGuardVerdict = IWriteGuardRefusal | null | undefined;
 export type WriteGuardAnswer = WriteGuardVerdict | Promise<WriteGuardVerdict>;
 
 /**
- * A write a bound guard refused: answered with `422` and the guard's code and message, before anything is written.
- * Only a bound guard raises it, so a deployment that binds none never answers it.
+ * A write a bound guard refused: answered with `422` and the guard's code and message, before anything is written,
+ * as the platform's error envelope, so a batch item keeps the code too. Only a bound guard raises it, so a
+ * deployment that binds none never answers it.
  */
-export class WriteGuardRefusedException extends UnprocessableEntityException {
+export class WriteGuardRefusedException extends ApiException {
 	constructor(readonly refusal: IWriteGuardRefusal) {
-		super({ message: refusal.message, code: refusal.code });
+		super(HttpStatus.UNPROCESSABLE_ENTITY, refusal.code, refusal.message);
 	}
 }
 
