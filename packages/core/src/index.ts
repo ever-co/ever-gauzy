@@ -332,6 +332,8 @@ export {
 	TIMESHEET_STATUS_CHANGED,
 	TimesheetStatusTransition
 } from './lib/time-tracking/time-tracking-events';
+// The optional ports a feature binds to refuse a time entry, task or timesheet status write before it is written.
+export * from './lib/time-tracking/time-tracking.ports';
 // The reminders of a timer left running. The worker application fires their schedule, so it imports the schedule's
 // module by name (the API consumes it), behind the switch both processes read.
 export {
