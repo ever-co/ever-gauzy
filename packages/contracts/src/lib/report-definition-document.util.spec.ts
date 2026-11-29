@@ -442,6 +442,18 @@ describe('validateReportDefinitionDocument', () => {
 		]);
 	});
 
+	it('takes either the last periods or a fixed range on a time axis, not both', () => {
+		const chartWithTime = (time: Record<string, unknown>) =>
+			withMembers({ chart: { kind: ReportChartKind.LINE, series: ['value'], time } });
+		const range = { from: '2026-01-01', to: '2026-06-30' };
+
+		expect(problemsOf(chartWithTime({ grain: ReportDateGrain.MONTH, lastPeriods: 12, range }))).toEqual([
+			'chart.time CONFLICT'
+		]);
+		expect(problemsOf(chartWithTime({ grain: ReportDateGrain.MONTH, lastPeriods: 12 }))).toEqual([]);
+		expect(problemsOf(chartWithTime({ grain: ReportDateGrain.MONTH, range }))).toEqual([]);
+	});
+
 	describe('the type of every declared member', () => {
 		const base = pipelineByOwner();
 		const withPrompt = (prompt: Record<string, unknown>) =>
@@ -717,7 +729,7 @@ describe('validateReportDefinitionDocument', () => {
 					categoryAxisTitle: { en: 'Owner' },
 					valueAxisTitle: { en: 'Value' },
 					targetLine: 50000,
-					time: { grain: ReportDateGrain.MONTH, lastPeriods: 12, range: { from: '2026-01-01' } }
+					time: { grain: ReportDateGrain.MONTH, range: { from: '2026-01-01' } }
 				}
 			});
 			expect(validateReportDefinitionDocument(document)).toEqual([]);

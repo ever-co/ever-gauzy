@@ -698,6 +698,10 @@ class ReportDocumentChecker {
 		if (time['range'] !== undefined) {
 			this.checkDateRange('chart.time.range', time['range']);
 		}
+		const setsBothSpans = time['lastPeriods'] !== undefined && time['range'] !== undefined;
+		if (setsBothSpans) {
+			this.report('chart.time', ReportDocumentProblemCode.CONFLICT);
+		}
 	}
 
 	private checkPrint(print: unknown): void {

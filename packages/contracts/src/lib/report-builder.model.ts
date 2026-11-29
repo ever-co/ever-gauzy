@@ -556,7 +556,7 @@ export interface IReportTimeAxis {
 	readonly grain: ReportDateGrain;
 	/** The last `lastPeriods` periods up to the run date. */
 	readonly lastPeriods?: number;
-	/** A fixed range instead. */
+	/** A fixed range instead of `lastPeriods`; an axis sets one of them at most. */
 	readonly range?: IReportDateRangeValue;
 }
 
