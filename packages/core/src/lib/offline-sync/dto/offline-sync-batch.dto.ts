@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, TransformFnParams, Type } from 'class-transformer';
 import {
 	ArrayMaxSize,
 	ArrayMinSize,
@@ -98,6 +98,15 @@ function payloadNulMessage(args: ValidationArguments): string {
 	return `payload of operation ${operationId} must not contain a NUL character in any text or key`;
 }
 
+/**
+ * The payload exactly as the device sent it. Built as an object, it would lose each key every object already has,
+ * such as `toString`: that key would be neither checked for a NUL nor stored.
+ */
+function payloadAsSent({ obj }: TransformFnParams): unknown {
+	const operation = obj as Partial<IOfflineOperationInput>;
+	return operation.payload;
+}
+
 /** One action a device captured offline. */
 export class OfflineOperationDTO implements IOfflineOperationInput {
 	@ApiProperty({
@@ -135,6 +144,7 @@ export class OfflineOperationDTO implements IOfflineOperationInput {
 		description: 'What was captured; each kind validates its own. No text or key in it may hold a NUL.'
 	})
 	@IsOptional()
+	@Transform(payloadAsSent, { toClassOnly: true })
 	@IsObject()
 	@ValidateBy({
 		name: 'payloadHasNoNul',

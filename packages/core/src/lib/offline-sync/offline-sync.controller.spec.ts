@@ -305,6 +305,27 @@ describe('OfflineSyncController', () => {
 		expect(offlineSyncService.syncBatch.mock.calls[0][0].operations[0].payload).toEqual(payload);
 	});
 
+	it('refuses a NUL under a payload key every object already has, such as toString', async () => {
+		const { controller, offlineSyncService } = controllerOver();
+		const payload = JSON.parse('{ "toString": "BIN-A1\\u0000" }');
+
+		const refusal = await refusalOf(controller, { deviceId: 'scanner-7', operations: [operationOf({ payload })] });
+
+		expect(refusal.getResponse()).toMatchObject({ message: [`operations.0.${PAYLOAD_NUL_MESSAGE}`] });
+		expect(offlineSyncService.syncBatch).not.toHaveBeenCalled();
+	});
+
+	it('hands the service a payload with keys every object already has exactly as it was sent', async () => {
+		const { controller, offlineSyncService } = controllerOver();
+		const payload = JSON.parse(
+			'{ "binId": "BIN-A1", "toString": "BIN-A1", "valueOf": 2, "constructor": { "hasOwnProperty": "SN-1" } }'
+		);
+
+		await postBatch(controller, { deviceId: 'scanner-7', operations: [operationOf({ payload })] });
+
+		expect(offlineSyncService.syncBatch.mock.calls[0][0].operations[0].payload).toEqual(payload);
+	});
+
 	it('lets a well-formed upload through the route validation to the service', async () => {
 		const { controller, offlineSyncService } = controllerOver();
 

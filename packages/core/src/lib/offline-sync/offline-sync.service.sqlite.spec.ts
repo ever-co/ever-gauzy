@@ -1706,4 +1706,20 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'stores a payload with keys every object already has exactly as it was sent',
+		inRequest(async () => {
+			const payload = JSON.parse('{ "binId": "BIN-A1", "quantity": 1, "toString": "BIN-A1", "valueOf": 2 }');
+			const take = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 }, { payload });
+
+			expect(outcomes(await sync([take]))).toEqual(['APPLIED']);
+
+			const stored = await dataSource
+				.getRepository(OfflineOperation)
+				.findOneByOrFail({ clientOperationId: take.clientOperationId });
+			expect(stored.payload).toEqual(payload);
+		}),
+		TIMEOUT
+	);
 });
