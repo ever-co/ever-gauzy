@@ -374,6 +374,14 @@ describe('checkQuestionSetDefinition', () => {
 		expect(bounded('DATE', { min: '2026-01-01', max: '2026-01-01' })).toEqual([]);
 	});
 
+	it('refuses a number limit written with more characters than any answer, before it is read', () => {
+		const bounded = (bounds: unknown) => faultCodes(definitionOf([question({ type: 'WHOLE_NUMBER', bounds })]));
+
+		expect(bounded({ max: `${'0'.repeat(100_000)}5` })).toEqual(['INVALID_BOUNDS']);
+		expect(bounded({ max: `${'0'.repeat(30)}5` })).toEqual(['INVALID_BOUNDS']);
+		expect(bounded({ max: `${'0'.repeat(29)}5` })).toEqual([]);
+	});
+
 	it('refuses a highest limit of 0 on a required text or list question, which no answer could meet', () => {
 		const zeroLimit = (
 			type: string,

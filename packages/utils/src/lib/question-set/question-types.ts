@@ -13,6 +13,7 @@ import {
 	QUESTION_LIST_ITEM_MAX_LENGTH,
 	QUESTION_LONG_TEXT_MAX_LENGTH,
 	QUESTION_NUMBER_DIGITS,
+	QUESTION_NUMBER_MAX_TEXT_LENGTH,
 	QUESTION_PHONE_MAX_LENGTH,
 	QUESTION_SHORT_TEXT_MAX_LENGTH,
 	QUESTION_URL_MAX_LENGTH
@@ -229,12 +230,13 @@ export function numberAnswerText(raw: unknown): string | null {
 
 /**
  * @param raw A number answer: a number, or its decimal text.
- * @returns The decimal, or null for anything else or a number with more digits than an answer carries.
+ * @returns The decimal, or null for anything else, a text longer than any number answer, or a number with more digits
+ * than an answer carries.
  */
 function readNumber(raw: unknown): IDecimal | null {
 	const text = numberAnswerText(raw);
 
-	if (text === null) {
+	if (text === null || text.length > QUESTION_NUMBER_MAX_TEXT_LENGTH) {
 		return null;
 	}
 

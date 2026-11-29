@@ -34,6 +34,13 @@ export const QUESTION_MAX_PRECISION = 9;
 /** The digits a number answer carries, on each side of its point: those of a decimal custom field. */
 export const QUESTION_NUMBER_DIGITS = Object.freeze({ integerDigits: 19, fractionDigits: QUESTION_MAX_PRECISION });
 
+/**
+ * The longest text a number answer or a number limit is read from: a sign, its integer digits, the point and its
+ * fraction digits. A longer text is refused before it is read, whatever zeros or spaces pad its digits.
+ */
+export const QUESTION_NUMBER_MAX_TEXT_LENGTH =
+	1 + QUESTION_NUMBER_DIGITS.integerDigits + 1 + QUESTION_NUMBER_DIGITS.fractionDigits;
+
 /** The longest answer to a short text question. */
 export const QUESTION_SHORT_TEXT_MAX_LENGTH = 255;
 
