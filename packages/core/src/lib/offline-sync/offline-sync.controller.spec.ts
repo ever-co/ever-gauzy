@@ -147,6 +147,11 @@ describe('OfflineSyncController', () => {
 			{ operations: [operationOf({ clientOperationId: 'scan 000001' })] },
 			'operations'
 		],
+		[
+			'a client operation id ending in a NUL',
+			{ operations: [operationOf({ clientOperationId: 'scan-000001\u0000' })] },
+			'operations'
+		],
 		['an owner that is no uuid', { operations: [operationOf({ ownerId: 'task-1' })] }, 'operations'],
 		['a negative sequence', { operations: [operationOf({ sequence: -1 })] }, 'operations'],
 		['a capture time that is no date', { operations: [operationOf({ capturedAt: 'yesterday' })] }, 'operations'],
@@ -188,16 +193,17 @@ describe('OfflineSyncController', () => {
 		expect(await violationsOf(batch)).toEqual([property]);
 	});
 
-	it('says why a client operation id with a space is refused', async () => {
-		const body = { deviceId: 'scanner-7', operations: [operationOf({ clientOperationId: 'scan-000001\t' })] };
+	it.each([
+		['a space', 'scan-000001\t', 'clientOperationId must not contain spaces or other whitespace'],
+		['a NUL', 'scan-000001\u0000', 'clientOperationId must not contain a NUL character']
+	])('says why a client operation id with %s is refused', async (_case, clientOperationId, message) => {
+		const body = { deviceId: 'scanner-7', operations: [operationOf({ clientOperationId })] };
 		const [error] = await validate(plainToInstance(OfflineSyncBatchDTO, body), { whitelist: true });
 		const [operationError] = error.children ?? [];
 		const [idError] = operationError?.children ?? [];
 
 		expect(idError?.property).toBe('clientOperationId');
-		expect(Object.values(idError?.constraints ?? {})).toEqual([
-			'clientOperationId must not contain spaces or other whitespace'
-		]);
+		expect(Object.values(idError?.constraints ?? {})).toEqual([message]);
 	});
 
 	it('refuses a batch larger than one upload may carry', async () => {

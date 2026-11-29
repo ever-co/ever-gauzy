@@ -16,6 +16,7 @@ import {
 	Max,
 	MaxLength,
 	Min,
+	NotContains,
 	ValidateNested
 } from 'class-validator';
 import {
@@ -41,19 +42,26 @@ const ZONED_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\
  */
 const NO_WHITESPACE = /^\S+$/;
 
+/** PostgreSQL stores no NUL character in a text column, so an id holding one could never be stored or looked up. */
+const NUL = '\u0000';
+
+/** What the two checks of a client operation id accept, as the API description states it. */
+const CLIENT_OPERATION_ID_PATTERN = '^[^\\s\\u0000]+$';
+
 /** One action a device captured offline. */
 export class OfflineOperationDTO implements IOfflineOperationInput {
 	@ApiProperty({
 		type: () => String,
 		minLength: OFFLINE_CLIENT_OPERATION_ID_MIN_LENGTH,
 		maxLength: OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH,
-		pattern: NO_WHITESPACE.source,
+		pattern: CLIENT_OPERATION_ID_PATTERN,
 		description:
-			'Made by the device and unique in the tenant, without whitespace; the same id sent again is the same operation.'
+			'Made by the device and unique in the tenant, without whitespace or NUL; the same id sent again is the same operation.'
 	})
 	@IsString()
 	@Length(OFFLINE_CLIENT_OPERATION_ID_MIN_LENGTH, OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH)
 	@Matches(NO_WHITESPACE, { message: 'clientOperationId must not contain spaces or other whitespace' })
+	@NotContains(NUL, { message: 'clientOperationId must not contain a NUL character' })
 	readonly clientOperationId: string;
 
 	@ApiProperty({ type: () => String, maxLength: OFFLINE_OPERATION_KIND_MAX_LENGTH, example: 'warehouse.pick' })
