@@ -5496,6 +5496,7 @@
 		"PURCHASING": "Acquisti",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Diritti di utilizzo, attivazioni e chiavi di licenza",
 		"MARKETPLACE": "Marketplace",
+		"INTEGRATION_HUB": "Hub delle integrazioni",
 		"GLOBAL_SEARCH": "Ricerca globale",
 		"BUSINESS_DOCUMENTS": "Documenti commerciali",
 		"MULTI-CURRENCY_PRICING": "Prezzi multivaluta",
@@ -5658,6 +5659,9 @@
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Venditori, offerte, commissioni, pagamenti e liquidazioni."
+		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Schermate dei webhook, cataloghi di eventi e API, endpoint in ingresso, account collegati e registro delle chiamate."
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Gli endpoint di ricerca, suggerimento e facet e le definizioni degli indici che leggono."
