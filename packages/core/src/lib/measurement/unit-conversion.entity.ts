@@ -3,7 +3,7 @@ import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from 'class-valida
 import { DecimalString, ID, IUnitConversion, UnitConversionScopeKey } from '@gauzy/contracts';
 import { TenantOrganizationBaseEntity } from '../core/entities/internal';
 import { ColumnIndex, MultiORMColumn, MultiORMEntity } from '../core/decorators/entity';
-import { ColumnNumericTransformerPipe } from '../shared/pipes';
+import { ColumnDecimalStringTransformerPipe } from '../shared/pipes';
 import { MikroOrmUnitConversionRepository } from './repository/mikro-orm-unit-conversion.repository';
 
 /**
@@ -49,7 +49,7 @@ export class UnitConversion extends TenantOrganizationBaseEntity implements IUni
 		type: 'numeric',
 		precision: 24,
 		scale: 12,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(12)
 	})
 	factor: DecimalString;
 
