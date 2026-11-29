@@ -34,10 +34,10 @@
   `packages/core/src/lib/core/entities/entity-type-base.entity.ts` accepts registered keys (FR-5). Test:
   `record-type.registry.spec.ts` (duplicate key refused, resolve with and without a source, an entry's permissions equal
   its comment access policy's). (PR #12240, 394bd0aa94; changed 2026-11-29: entries hold the ORM entity name, not the class, to avoid an import loop; Deal and TimeOffRequest wait for `BaseEntityEnum` values)
-- [ ] **T3** (parallel). Formula language `packages/utils/src/lib/formula/` (`tokenizer.ts`, `parser.ts`,
+- [x] **T3** (parallel). Formula language `packages/utils/src/lib/formula/` (`tokenizer.ts`, `parser.ts`,
   `type-checker.ts`, `evaluator.ts` with `BigInt` decimals, `functions.ts` catalogue, step budget) and the isomorphic
   condition evaluator `condition-evaluator.ts`. Test: unit specs per function and operator; conformance spec
-  `formula.conformance.spec.ts` replaying `packages/core/src/lib/rule/rule.evaluator.spec.ts` cases.
+  `formula.conformance.spec.ts` replaying `packages/core/src/lib/rule/rule.evaluator.spec.ts` cases. (PR #12234, e4452ac132; changed 2026-11-29: the `MATCHES` pattern safety analysis moved from `core/rule` to `packages/utils/src/lib/pattern-safety.ts` with core re-exports, so the browser screens patterns as the server does; the syntax tree and value types are in utils, which T1 reuses)
 - [ ] **T4**. Plugin scaffold `packages/plugins/custom-fields` (package, project, tsconfig, jest, eslint),
   `cf/custom-fields-enabled.ts` (exact `true`), path mapping, `.env.sample`; `cf/custom-fields.features.ts`
   (`FEATURE_CUSTOM_FIELDS`, `FEATURE_CUSTOM_RECORD_TYPES` default off); `cf/custom-fields.permissions.ts` (eight values
