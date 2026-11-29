@@ -576,6 +576,22 @@ describe('formula functions', () => {
 			});
 		});
 
+		it('names the kinds min and max can order when a value has no order', () => {
+			const ordered = 'a number or a text or a date or a date and time or a duration';
+
+			expect(uncheckedRun('min(true, false)')).toEqual({
+				code: FormulaErrorCode.TYPE_MISMATCH,
+				message: `min needs ${ordered} as its first value, not a yes-or-no value.`,
+				position: { start: 0, end: 16 }
+			});
+			expect(uncheckedRun('max(1, done)')).toMatchObject({
+				message: 'max needs a number as its second value, not a yes-or-no value.'
+			});
+			expect(refusalOf('min(true, false)').message).toBe(
+				`min needs ${ordered} as its first value, not a yes-or-no value.`
+			);
+		});
+
 		it('refuses contains over a list of lists or a value that is not a text, and still searches an empty list', () => {
 			expect(uncheckedRun('contains(matrix, 1)', { matrix: [[1]] })).toEqual({
 				code: FormulaErrorCode.TYPE_MISMATCH,

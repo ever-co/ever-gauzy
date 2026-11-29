@@ -404,11 +404,12 @@ function extremeOfValues(
 ): FormulaComputed {
 	const kind = values[0].type;
 
-	for (let index = 0; index < values.length; index += 1) {
-		const sameKind = values[index].type === kind;
-		const ordered = ORDERED_KINDS.includes(values[index].type);
+	if (!ORDERED_KINDS.includes(kind)) {
+		return valueMismatch(name, 0, describeKinds(ORDERED_KINDS), values[0]);
+	}
 
-		if (!sameKind || !ordered) {
+	for (let index = 1; index < values.length; index += 1) {
+		if (values[index].type !== kind) {
 			return valueMismatch(name, index, describeKinds([kind]), values[index]);
 		}
 	}
