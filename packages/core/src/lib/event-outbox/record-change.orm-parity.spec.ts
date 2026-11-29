@@ -72,6 +72,8 @@ interface IMeasurement {
 	mikroOrmUnwanted: IStoredEvent[];
 	/** The statements MikroORM sent for those writes. */
 	mikroOrmUnwantedStatements: string[];
+	/** Marie and Paul created in one MikroORM transaction, the append of Marie's event failing at the database. */
+	mikroOrmFailedAppend: { employees: string[]; events: string[]; warned: boolean };
 }
 
 /** The relations a change points at, by relation name: TypeORM writes the id columns, MikroORM the relations. */
@@ -93,6 +95,7 @@ async function measure(): Promise<IMeasurement> {
 			const { dbMikroOrmConnectionConfig } = require('@gauzy/config');
 			const { DataSource: TypeOrmDataSource } = require('typeorm');
 			const { MikroORM } = require('@mikro-orm/core');
+			const { Logger } = require('@nestjs/common');
 			const { rowWithPlaceholders } = require('../database/testing/insert-row');
 			const { EventOutbox } = require('./event-outbox.entity');
 			const { EventDelivery } = require('./event-delivery.entity');
@@ -259,7 +262,8 @@ async function measure(): Promise<IMeasurement> {
 				const mikroOrmCreate = async (
 					entity: unknown,
 					values: Record<string, unknown>,
-					references: References = {}
+					references: References = {},
+					context = em
 				) => {
 					// The tenant and organization are relations under MikroORM, their ids mirrors it does not write.
 					const scope = { tenant: TENANT, organization: ORGANIZATION };
@@ -269,8 +273,8 @@ async function measure(): Promise<IMeasurement> {
 					if (metadata?.properties?.customFields) {
 						data.customFields = {};
 					}
-					const created = em.create(entity as never, data as never);
-					await em.flush();
+					const created = context.create(entity as never, data as never);
+					await context.flush();
 					return created as Record<string, unknown>;
 				};
 
@@ -325,6 +329,35 @@ async function measure(): Promise<IMeasurement> {
 				em.remove(await em.findOneOrFail(entities.Employee, { id: mikroMarie.id }));
 				await em.flush();
 				measurement.mikroOrm = await storedEvents();
+
+				// The append of Marie's creation writes its row, then a statement fails at the database; Paul is created
+				// after it in the same transaction.
+				await emptyTables();
+				const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+				const append = mikroOrmOutbox.append.bind(mikroOrmOutbox);
+				jest.spyOn(mikroOrmOutbox, 'append').mockImplementationOnce(
+					async (
+						manager: { execute: (sql: string, params: unknown[]) => Promise<unknown> },
+						input: unknown
+					) => {
+						const appended = await append(manager, input);
+						await manager.execute(`INSERT INTO "missing_table" ("id") VALUES (?)`, [appended.id]);
+						return appended;
+					}
+				);
+				await mikroOrm.em.fork().transactional(async (transaction: typeof em) => {
+					await mikroOrmCreate(entities.Employee, { id: MARIE }, { user: MARIE_USER }, transaction);
+					await mikroOrmCreate(entities.Employee, { id: PAUL }, { user: PAUL_USER }, transaction);
+				});
+				const employees: Array<{ id: string }> = await database.query(
+					`SELECT "id" FROM "employee" ORDER BY "id"`
+				);
+				measurement.mikroOrmFailedAppend = {
+					employees: employees.map((employee) => employee.id),
+					events: (await storedEvents()).map((event) => `${event.eventName} ${event.aggregateId}`),
+					warned: warn.mock.calls.some(([message]) => String(message).includes(`employee ${MARIE}`))
+				};
+				warn.mockRestore();
 
 				// Nothing registered and nothing bound: Paul is created, changed and deleted.
 				await emptyTables();
@@ -423,5 +456,13 @@ describe('Record-change events, the same through both ORMs, on one database', ()
 		expect(opensASavepoint).toBe(false);
 		// Control: the writes themselves were logged, so the two answers above are about real statements.
 		expect(measured.mikroOrmUnwantedStatements.some((statement) => statement.includes('employee'))).toBe(true);
+	});
+
+	it('undoes a MikroORM append that wrote and then failed at the database, and keeps the write and its transaction', () => {
+		expect(measured.mikroOrmFailedAppend).toEqual({
+			employees: [MARIE, PAUL],
+			events: [`employee.created ${PAUL}`],
+			warned: true
+		});
 	});
 });
