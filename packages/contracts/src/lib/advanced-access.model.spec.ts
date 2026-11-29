@@ -56,6 +56,7 @@ import {
 } from './advanced-access.model';
 import {
 	IPersonalDataHandler,
+	IPrivacyRequest,
 	IRetentionSource,
 	PrivacyAction,
 	PrivacyRequestKind,
@@ -436,6 +437,25 @@ describe('advanced access contracts', () => {
 		expect(results).toEqual([{ ref: refs[0], action: 'PSEUDONYMIZE', reason: 'Confirmed invoices' }]);
 		expect(kept.defaultKeepFor).toBe('KEEP');
 		expect(Object.values(PrivacyAction)).toContain('ANONYMIZE');
+	});
+
+	it('reads the subject kind of a privacy request from its subject reference only', () => {
+		const request: IPrivacyRequest = {
+			...SCOPE,
+			kind: PrivacyRequestKind.ERASURE,
+			subjectRef: { tenantId: ACME, kind: SubjectKind.CONTACT_PERSON, email: 'marie@example.com' },
+			requestedBy: PrivacyRequestOrigin.PUBLIC,
+			state: PrivacyRequestState.RECEIVED,
+			dueAt: new Date('2026-12-29T00:00:00.000Z')
+		};
+		const twoKinds: IPrivacyRequest = {
+			...request,
+			// @ts-expect-error the kind lives on the subject reference, so a second copy cannot disagree with it
+			subjectKind: SubjectKind.USER
+		};
+
+		expect(request.subjectRef.kind).toBe('CONTACT_PERSON');
+		expect(twoKinds.subjectRef.kind).toBe('CONTACT_PERSON');
 	});
 
 	it('keeps a record type valid without the access part, and maps matrix columns to permissions with it', () => {

@@ -95,10 +95,14 @@ export const RETENTION_KEEP = 'KEEP';
 
 // ------------------------------------------------------------------ entities
 
-/** A data copy or an erasure for a subject. */
+/**
+ * A data copy or an erasure for a subject.
+ *
+ * The subject's kind is `subjectRef.kind`, the reference the personal-data handlers receive, and nowhere else: a
+ * stored copy kept to filter requests by kind is written from it and never set on its own.
+ */
 export interface IPrivacyRequest extends IBasePerTenantAndOrganizationEntityModel {
 	kind: PrivacyRequestKind;
-	subjectKind: SubjectKind;
 	subjectRef: ISubjectRef;
 	subjectEmailHash?: string | null;
 	requestedBy: PrivacyRequestOrigin;
