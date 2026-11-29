@@ -18,6 +18,8 @@ describe('DOCS_EMBEDDING_SERVICE_OPTIONS', () => {
 	});
 
 	it('keeps the default of 64 when the variable is unset', () => {
+		delete process.env['GAUZY_DOCS_EMBED_BATCH_SIZE'];
+
 		expect(DOCS_EMBEDDING_SERVICE_OPTIONS.embedBatchSize()).toBe(64);
 	});
 
