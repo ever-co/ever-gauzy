@@ -33,7 +33,7 @@ import {
 	ownField,
 	ownSlot
 } from './question-set-reading';
-import { numberAnswerText, readOrderedAnswer } from './question-types';
+import { QuestionFamily, numberAnswerText, readOrderedAnswer } from './question-types';
 
 /** A file id: no white space anywhere. */
 const FILE_ID_PATTERN = /^\S+$/;
@@ -109,22 +109,45 @@ function answerPath(key: string): string {
 	return `values.${key}`;
 }
 
+/** The families whose answer is a list: an empty list is no answer to them, and a wrong answer to any other. */
+const LIST_FAMILIES: ReadonlySet<QuestionFamily> = new Set<QuestionFamily>(['choices', 'files']);
+
 /**
- * @param raw An answer.
- * @returns True when nothing is answered: nothing, a text of white space, or an empty list. A `false` and a zero are
- * answers. A text longer than any answer is not read, and is refused as too long rather than as missing.
+ * The families whose answer is, or may be written as, a text: a text of white space is no answer to them, and a wrong
+ * answer to a yes-or-no or a list question.
  */
-function isEmptyAnswer(raw: unknown): boolean {
+const TEXT_FAMILIES: ReadonlySet<QuestionFamily> = new Set<QuestionFamily>([
+	'text',
+	'number',
+	'rating',
+	'date',
+	'datetime',
+	'time',
+	'choice',
+	'file'
+]);
+
+/**
+ * @param question A question.
+ * @param raw Its answer.
+ * @returns True when nothing is answered: nothing, a text of white space to a question answered with a text, or an
+ * empty list to a question answered with a list. A `false` and a zero are answers, and so is a value of the wrong kind,
+ * which its type then refuses. A text longer than any answer is not read, and is refused as too long rather than as
+ * missing.
+ */
+function isEmptyAnswer(question: ICheckedQuestion, raw: unknown): boolean {
 	if (raw === undefined || raw === null) {
 		return true;
 	}
 
+	const family = question.rule.family;
+
 	if (typeof raw === 'string') {
-		return raw.length <= QUESTION_LONG_TEXT_MAX_LENGTH && raw.trim() === '';
+		return TEXT_FAMILIES.has(family) && raw.length <= QUESTION_LONG_TEXT_MAX_LENGTH && raw.trim() === '';
 	}
 
 	if (Array.isArray(raw)) {
-		return raw.length === 0;
+		return LIST_FAMILIES.has(family) && raw.length === 0;
 	}
 
 	return false;
@@ -595,7 +618,7 @@ function validateVisibleAnswer(question: ICheckedQuestion, state: IAnswersState)
 
 	const raw = read.value;
 
-	if (isEmptyAnswer(raw)) {
+	if (isEmptyAnswer(question, raw)) {
 		if (question.required) {
 			state.faults.push(answerFault(question, 'REQUIRED', `The question "${question.key}" needs an answer.`));
 		}

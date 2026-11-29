@@ -392,6 +392,39 @@ describe('validateAnswers', () => {
 		]);
 	});
 
+	it('counts white space as no answer only where the answer is a text, and an empty list only where it is a list', () => {
+		const set = setOf([
+			question({ key: 'agrees', type: 'YES_NO' }),
+			question({ key: 'consents', type: 'YES_NO' }),
+			question({ key: 'topics', type: 'MULTIPLE_CHOICE', options: optionsOf(2) }),
+			question({ key: 'documents', type: 'FILES' }),
+			question({ key: 'comment' }),
+			question({ key: 'children', type: 'WHOLE_NUMBER' }),
+			question({ key: 'reason', type: 'SINGLE_CHOICE', options: optionsOf(2) })
+		]);
+		const wrongKinds = {
+			agrees: [],
+			consents: '   ',
+			topics: '',
+			documents: ' ',
+			comment: [],
+			children: [],
+			reason: []
+		};
+		const noAnswers = { agrees: null, topics: [], documents: [], comment: '  ', children: '', reason: '' };
+
+		expect(faultsOf(validateAnswers(set, answersOf(wrongKinds)))).toEqual([
+			['INVALID_ANSWER', 'values.agrees'],
+			['INVALID_ANSWER', 'values.consents'],
+			['INVALID_ANSWER', 'values.topics'],
+			['INVALID_ANSWER', 'values.documents'],
+			['INVALID_ANSWER', 'values.comment'],
+			['INVALID_ANSWER', 'values.children'],
+			['INVALID_ANSWER', 'values.reason']
+		]);
+		expect(faultsOf(validateAnswers(set, answersOf(noAnswers)))).toEqual([]);
+	});
+
 	it.each<[string, Record<string, unknown>, unknown, QuestionSetFaultCode | null]>([
 		['SHORT_TEXT', {}, 'Acme', null],
 		['SHORT_TEXT', {}, 'x'.repeat(256), 'ANSWER_TOO_LONG'],
