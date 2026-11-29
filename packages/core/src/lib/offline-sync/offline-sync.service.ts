@@ -94,8 +94,48 @@ function inSequence(operations: IOfflineOperationInput[]): IOfflineOperationInpu
 	return [...operations].sort((left, right) => left.sequence - right.sequence);
 }
 
-function ownerKey(kind: IOfflineOperationKind, operation: IOfflineOperationInput): string {
-	return `${kind.ownerType}:${canonicalOwnerId(operation.ownerId)}`;
+/** A place in a queue: the owner on the device that queued the operation, and the operation's position there. */
+interface IQueuePlace {
+	queue: string;
+	sequence: number;
+}
+
+/** The earliest place of a queue an upload left unsettled, and how long the operations from it wait. */
+interface IQueueHold {
+	sequence: number;
+	retryAfterMs: number;
+}
+
+function queueOf(ownerType: string, ownerId: ID, deviceId: string): string {
+	return `${ownerType}:${canonicalOwnerId(ownerId)}:${deviceId}`;
+}
+
+/** Where an operation of an upload stands before its stored row, if any, is read. */
+function placeInUpload(kind: IOfflineOperationKind, operation: IOfflineOperationInput, deviceId: string): IQueuePlace {
+	return { queue: queueOf(kind.ownerType, operation.ownerId, deviceId), sequence: operation.sequence };
+}
+
+/** A resend keeps the place its operation was stored in, whatever device or sequence it names. */
+function storedPlaceOf(operation: OfflineOperation): IQueuePlace {
+	return {
+		queue: queueOf(operation.ownerType, operation.ownerId, operation.deviceId),
+		sequence: operation.sequence
+	};
+}
+
+function isHeldAt(hold: IQueueHold | undefined, place: IQueuePlace): hold is IQueueHold {
+	if (!hold) {
+		return false;
+	}
+	return place.sequence >= hold.sequence;
+}
+
+function holdFrom(holds: Map<string, IQueueHold>, place: IQueuePlace, retryAfterMs: number): void {
+	const current = holds.get(place.queue);
+	const isEarliest = !current || place.sequence < current.sequence;
+	if (isEarliest) {
+		holds.set(place.queue, { sequence: place.sequence, retryAfterMs });
+	}
 }
 
 /** The route's DTO checks the capture time; a caller of the service may hand over one no moment can be read from. */
@@ -250,12 +290,17 @@ function errorMessageOf(error: unknown): string {
  * to the kind: an operation interrupted half way is applied again under the same id once its key's lease is stale.
  *
  * An operation that can no longer apply becomes an exception with the choices left, and the rest of the batch goes
- * on. An operation that is not settled holds the later operations of the same owner, so an owner's operations never
- * apply out of order.
+ * on. An operation that is not settled holds the later operations of its queue (its owner on the device that queued
+ * it), so an owner's operations never apply out of order on a device. A resend that waits behind an earlier operation
+ * keeps the place it was stored in: it holds the operations after that place, in the queue of the device that first
+ * sent it.
  */
 @Injectable()
 export class OfflineSyncService {
 	private readonly logger = new Logger(OfflineSyncService.name);
+
+	/** The stored place of each answer that waits behind an earlier operation of that place's queue. */
+	private readonly waitingPlaces = new WeakMap<IOfflineOperationResult, IQueuePlace>();
 
 	constructor(
 		private readonly kinds: OfflineOperationKindRegistry,
@@ -272,10 +317,10 @@ export class OfflineSyncService {
 	 */
 	async syncBatch(input: IOfflineSyncBatchInput): Promise<IOfflineSyncBatchResult> {
 		const scope = this.requireScope();
-		const heldOwners = new Map<string, number>();
+		const holds = new Map<string, IQueueHold>();
 		const results: IOfflineOperationResult[] = [];
 		for (const operation of inSequence(input.operations)) {
-			const answer = await this.syncOperation(operation, input.deviceId, scope, heldOwners);
+			const answer = await this.syncOperation(operation, input.deviceId, scope, holds);
 			results.push(answer);
 		}
 		return { deviceId: input.deviceId, results };
@@ -378,7 +423,7 @@ export class OfflineSyncService {
 		operation: IOfflineOperationInput,
 		deviceId: string,
 		scope: IOfflineSyncScope,
-		heldOwners: Map<string, number>
+		holds: Map<string, IQueueHold>
 	): Promise<IOfflineOperationResult> {
 		const kind = this.kinds.find(operation.kind);
 		if (!kind) {
@@ -395,13 +440,14 @@ export class OfflineSyncService {
 				'capturedAt must be a date and time with its time zone'
 			);
 		}
-		const owner = ownerKey(kind, operation);
-		if (heldOwners.has(owner)) {
-			return retryOf(operation, heldOwners.get(owner));
+		const place = placeInUpload(kind, operation, deviceId);
+		const hold = holds.get(place.queue);
+		if (isHeldAt(hold, place)) {
+			return retryOf(operation, hold.retryAfterMs);
 		}
 		const answer = await this.syncOperationSafely(kind, operation, deviceId, scope);
 		if (answer.outcome === OfflineOperationOutcome.RETRY) {
-			heldOwners.set(owner, answer.retryAfterMs);
+			holdFrom(holds, this.waitingPlaces.get(answer) ?? place, answer.retryAfterMs);
 		}
 		return answer;
 	}
@@ -518,7 +564,7 @@ export class OfflineSyncService {
 		}
 		const isHeld = await this.operationService.hasUnsettledBefore(operation);
 		if (isHeld) {
-			return this.waitInQueue(operation, key);
+			return this.waitInQueue(operation, operation, key);
 		}
 		return this.decideAndSettle(kind, operation, scope, key);
 	}
@@ -564,18 +610,24 @@ export class OfflineSyncService {
 		// The stored operation keeps its place in its queue, whatever device or sequence the resend names.
 		const isHeld = await this.operationService.hasUnsettledBefore(stored);
 		if (isHeld) {
-			return this.waitInQueue(operation, key);
+			return this.waitInQueue(operation, stored, key);
 		}
 		return this.resumeAndSettle(kind, stored, scope, key);
 	}
 
-	/** Releases the operation's key, so the upload after the earlier operations settle can apply it at once. */
+	/**
+	 * Releases the operation's key, so the upload after the earlier operations settle can apply it at once. The answer
+	 * holds the rest of the upload from the place the operation was stored in.
+	 */
 	private async waitInQueue(
 		operation: IOfflineOperationInput,
+		stored: OfflineOperation,
 		key: IIdempotencyKey
 	): Promise<IOfflineOperationResult> {
 		await this.discardKeyQuietly(key);
-		return retryOf(operation, IdempotencyService.DEFAULT_STALE_LOCK_MS);
+		const answer = retryOf(operation, IdempotencyService.DEFAULT_STALE_LOCK_MS);
+		this.waitingPlaces.set(answer, storedPlaceOf(stored));
+		return answer;
 	}
 
 	/**

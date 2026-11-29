@@ -1256,4 +1256,45 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'lets an operation apply before a later one of its queue resent in the same upload under an earlier sequence',
+		inRequest(async () => {
+			const failing = operation('floor.flaky', { binId: 'BIN-A1', quantity: 0 });
+			const behind = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			expect(outcomes(await sync([failing]))).toEqual(['RETRY']);
+			expect(outcomes(await sync([behind]))).toEqual(['RETRY']);
+			await letLeasesGoStale();
+
+			const renumbered = await sync([{ ...behind, sequence: 0 }, failing]);
+
+			expect(renumbered.results.map((result) => result.clientOperationId)).toEqual([
+				behind.clientOperationId,
+				failing.clientOperationId
+			]);
+			expect(outcomes(renumbered)).toEqual(['RETRY', 'APPLIED']);
+			expect(outcomes(await sync([behind]))).toEqual(['APPLIED']);
+			expect(stock.get('BIN-A1')).toBe(9);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'holds an upload behind a resent operation only in the queue that operation waits in',
+		inRequest(async () => {
+			const otherScanner = (operations: IOfflineOperationInput[]) =>
+				service.syncBatch({ deviceId: 'scanner-9', operations });
+			const failing = operation('floor.flaky', { binId: 'BIN-A1', quantity: 0 });
+			const behind = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			expect(outcomes(await otherScanner([failing]))).toEqual(['RETRY']);
+			expect(outcomes(await otherScanner([behind]))).toEqual(['RETRY']);
+			const fresh = operation('floor.pick', { binId: 'BIN-A1', quantity: 2 });
+
+			const batch = await sync([behind, fresh]);
+
+			expect(outcomes(batch)).toEqual(['RETRY', 'APPLIED']);
+			expect(stock.get('BIN-A1')).toBe(8);
+		}),
+		TIMEOUT
+	);
 });
