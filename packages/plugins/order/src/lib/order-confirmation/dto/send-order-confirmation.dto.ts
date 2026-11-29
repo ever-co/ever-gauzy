@@ -1,14 +1,6 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsOptional, MaxLength } from 'class-validator';
-
-/** Where an order's confirmation is sent again. */
-export class SendOrderConfirmationDTO {
-	@ApiPropertyOptional({
-		type: () => String,
-		description: "The address to send it to; the order's own when omitted."
-	})
-	@IsOptional()
-	@IsEmail()
-	@MaxLength(255)
-	readonly email?: string;
-}
+/**
+ * The body of an order confirmation resend: it names nothing. The confirmation goes to the order's own address and
+ * never to one the caller chooses, so the route cannot email an order's contents to an arbitrary address; the route
+ * refuses a body that names any field, `email` included.
+ */
+export class SendOrderConfirmationDTO {}

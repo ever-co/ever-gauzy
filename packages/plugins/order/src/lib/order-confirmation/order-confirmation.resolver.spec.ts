@@ -8,7 +8,8 @@
 import { NotFoundException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
-import { print } from 'graphql';
+import { THROTTLER_LIMIT, THROTTLER_TTL } from '@nestjs/throttler/dist/throttler.constants';
+import { buildSchema, Kind, parse, print, validate } from 'graphql';
 import { FEATURE_METADATA, PERMISSIONS_METADATA } from '@gauzy/constants';
 import { featureFlagsOf } from '@gauzy/common';
 import { FEATURE_GRAPHQL, FeatureFlagGuard, PermissionGuard, TenantPermissionGuard } from '@gauzy/core';
@@ -77,15 +78,56 @@ describe('sendOrderConfirmation over GraphQL', () => {
 		await expect(guard.canActivate(graphqlContext())).resolves.toBe(true);
 	});
 
-	it('answers what the service answers, for the address the mutation names', async () => {
-		const send = jest.fn(async () => ({ sent: true, recipient: 'accounts@acme.test' }));
+	it('answers what the service answers, and hands it the order alone: an address passed beside it is never used', async () => {
+		const send = jest.fn(async () => ({ sent: true, recipient: 'marie@acme.test' }));
 		const resolver = new OrderConfirmationResolver({ send } as never);
+		const withStrayAddress = resolver.sendOrderConfirmation as (id: string, email?: string) => Promise<unknown>;
 
-		await expect(resolver.sendOrderConfirmation('order-1', 'accounts@acme.test')).resolves.toEqual({
+		await expect(withStrayAddress.call(resolver, 'order-1', 'attacker@evil.test')).resolves.toEqual({
 			sent: true,
-			recipient: 'accounts@acme.test'
+			recipient: 'marie@acme.test'
 		});
-		expect(send).toHaveBeenCalledWith('order-1', 'accounts@acme.test');
+		expect(send.mock.calls).toStrictEqual([['order-1']]);
+	});
+
+	it('refuses an `email` argument as unknown: the field takes the order and a retry key, and no address', () => {
+		const definitions = orderSchemaExtensions.definitions;
+		const field = definitions
+			.flatMap((definition) =>
+				definition.kind === Kind.OBJECT_TYPE_EXTENSION && definition.name.value === 'Mutation'
+					? (definition.fields ?? [])
+					: []
+			)
+			.find(({ name }) => name.value === FIELD);
+		const delivery = definitions.find(
+			(definition) =>
+				definition.kind === Kind.OBJECT_TYPE_DEFINITION && definition.name.value === 'OrderConfirmationDelivery'
+		);
+
+		expect(field?.arguments?.map(({ name }) => name.value)).toEqual(['id', 'idempotencyKey']);
+
+		// The field as the order schema declares it, served alone: GraphQL validation refuses an argument it does not
+		// declare before any resolver runs.
+		const schema = buildSchema(
+			`type Query { ok: Boolean }\ntype Mutation {\n${print(field!)}\n}\n${print(delivery!)}`
+		);
+		const unknownEmail = validate(
+			schema,
+			parse(`mutation { ${FIELD}(id: "order-1", email: "attacker@evil.test") { sent recipient } }`)
+		);
+		const ownAddress = validate(schema, parse(`mutation { ${FIELD}(id: "order-1") { sent recipient } }`));
+
+		expect(unknownEmail.map(({ message }) => message)).toEqual([
+			`Unknown argument "email" on field "Mutation.${FIELD}".`
+		]);
+		expect(ownAddress).toEqual([]);
+	});
+
+	it('is rate limited as the route is: 5 calls a minute', () => {
+		const handler = OrderConfirmationResolver.prototype.sendOrderConfirmation;
+
+		expect(Reflect.getMetadata(`${THROTTLER_LIMIT}default`, handler)).toBe(5);
+		expect(Reflect.getMetadata(`${THROTTLER_TTL}default`, handler)).toBe(60000);
 	});
 
 	it('states the route’s guards, codes and grant', () => {
@@ -106,9 +148,7 @@ describe('sendOrderConfirmation over GraphQL', () => {
 	it('is declared in the order schema, and resolved only where the confirmation module is built', () => {
 		const schema = print(orderSchemaExtensions);
 
-		expect(schema).toContain(
-			'sendOrderConfirmation(id: ID!, email: String, idempotencyKey: String): OrderConfirmationDelivery!'
-		);
+		expect(schema).toContain('sendOrderConfirmation(id: ID!, idempotencyKey: String): OrderConfirmationDelivery!');
 		expect(schema).toContain('type OrderConfirmationDelivery {');
 		expect(Reflect.getMetadata('providers', OrderConfirmationModule)).toContain(OrderConfirmationResolver);
 		expect(orderResolvers).not.toContain(OrderConfirmationResolver);

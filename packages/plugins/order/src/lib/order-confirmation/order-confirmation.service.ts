@@ -1,5 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, InternalServerErrorException } from '@nestjs/common';
-import { isEmail } from 'class-validator';
+import { ConflictException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { ID, OrderStatus } from '@gauzy/contracts';
 import { EmailService, IOrderConfirmationEmail, RequestContext } from '@gauzy/core';
 import { Order } from '../order/order.entity';
@@ -22,8 +21,8 @@ export interface IOrderConfirmationDelivery {
 	/** The address it was sent to, when there was one. */
 	readonly recipient?: string;
 	/**
-	 * Why it was not sent: `NO_RECIPIENT` (no address was given and the order carries none) or `EMAIL_NOT_SENT` (the
-	 * mail transport refused it, or the address is of a domain the platform never emails).
+	 * Why it was not sent: `NO_RECIPIENT` (the order carries no address) or `EMAIL_NOT_SENT` (the mail transport
+	 * refused it, or the address is of a domain the platform never emails).
 	 */
 	readonly reason?: 'NO_RECIPIENT' | 'EMAIL_NOT_SENT';
 }
@@ -45,24 +44,24 @@ export class OrderConfirmationService {
 	) {}
 
 	/**
-	 * Sends the confirmation of a confirmed order again, to the order's address or to the one the user chose.
+	 * Sends the confirmation of a confirmed order again, to the order's own address.
+	 *
+	 * The address is always the order's: a caller cannot name another one, so the resend cannot email an order's
+	 * contents to an arbitrary address.
 	 *
 	 * A send that could not be made is an outcome rather than an error: nothing was written, and the caller says the
 	 * email did not go.
 	 *
 	 * @param orderId The order.
-	 * @param recipient The address the user chose; the order's own when none is given.
 	 * @returns Whether the email went, and where.
-	 * @throws BadRequestException with `ORDER_CONFIRMATION_RECIPIENT_INVALID` when the chosen address is not one.
 	 * @throws NotFoundException when the order is not the caller's.
 	 * @throws ConflictException with `ORDER_NOT_CONFIRMED` when the order is not confirmed, being worked or done.
 	 */
-	public async send(orderId: ID, recipient?: string | null): Promise<IOrderConfirmationDelivery> {
-		assertRecipient(recipient);
+	public async send(orderId: ID): Promise<IOrderConfirmationDelivery> {
 		const order = await this.orderService.findOneByIdString(orderId);
 		this.assertConfirmed(order);
 
-		const email = recipientOf(order, recipient);
+		const email = recipientOf(order);
 		if (!email) {
 			return { sent: false, reason: 'NO_RECIPIENT' };
 		}
@@ -130,29 +129,7 @@ function tenancyOf(order: Order): Pick<IOrderConfirmationEmail, 'organizationId'
 	return { organizationId: order.organizationId, tenantId: order.tenantId };
 }
 
-/**
- * Refuses a chosen address that is not one, whichever door it came through: the REST body is validated before it
- * gets here, a GraphQL argument is not.
- *
- * @throws BadRequestException with `ORDER_CONFIRMATION_RECIPIENT_INVALID`.
- */
-function assertRecipient(recipient?: string | null): void {
-	const chosen = String(recipient ?? '').trim();
-	const isValid = !chosen || isEmail(chosen);
-	if (isValid) {
-		return;
-	}
-	throw new BadRequestException({
-		message: 'The address to send the order confirmation to is not an email address.',
-		code: 'ORDER_CONFIRMATION_RECIPIENT_INVALID'
-	});
-}
-
-/** Where the email goes: the address the user chose, else the order's own; empty when there is neither. */
-function recipientOf(order: Order, recipient?: string | null): string {
-	const chosen = String(recipient ?? '').trim();
-	if (chosen) {
-		return chosen;
-	}
+/** Where the email goes: the order's own address; empty when it carries none. */
+function recipientOf(order: Order): string {
 	return String(order.email ?? '').trim();
 }

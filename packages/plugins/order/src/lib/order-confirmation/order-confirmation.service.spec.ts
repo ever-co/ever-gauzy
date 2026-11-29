@@ -15,7 +15,7 @@ jest.mock('../order/order.service', () => ({ OrderService: class OrderService {}
 jest.mock('../order-address/order-address.service', () => ({ OrderAddressService: class OrderAddressService {} }));
 jest.mock('../order-totals/order-totals.service', () => ({ OrderTotalsService: class OrderTotalsService {} }));
 
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { OrderStatus } from '@gauzy/contracts';
 import { OrderLineKind } from '../order.types';
 import { OrderConfirmationService } from './order-confirmation.service';
@@ -96,26 +96,19 @@ describe('OrderConfirmationService', () => {
 		});
 	});
 
-	it('emails the address the user chose instead of the order’s', async () => {
-		await expect(service.send('order-1', '  accounts@acme.test ')).resolves.toEqual({
+	it("emails only the order's own address: an address a caller passes beside the order is never used", async () => {
+		// A caller that still passes an address (an old client, plain JavaScript) cannot redirect the email.
+		const sendWithStrayAddress = service.send as (orderId: string, recipient?: string) => Promise<unknown>;
+
+		await expect(sendWithStrayAddress.call(service, 'order-1', 'attacker@evil.test')).resolves.toEqual({
 			sent: true,
-			recipient: 'accounts@acme.test'
+			recipient: 'marie@acme.test'
 		});
 
+		expect(emails.sendOrderConfirmation).toHaveBeenCalledTimes(1);
 		expect(emails.sendOrderConfirmation).toHaveBeenCalledWith(
-			expect.objectContaining({ email: 'accounts@acme.test' })
+			expect.objectContaining({ email: 'marie@acme.test' })
 		);
-	});
-
-	it('refuses a chosen address that is not one, before it reads the order', async () => {
-		const refusal = await service.send('order-1', 'marie at acme').catch((error) => error);
-
-		expect(refusal).toBeInstanceOf(BadRequestException);
-		expect(refusal.getResponse()).toEqual(
-			expect.objectContaining({ code: 'ORDER_CONFIRMATION_RECIPIENT_INVALID' })
-		);
-		expect(orders.findOneByIdString).not.toHaveBeenCalled();
-		expect(emails.sendOrderConfirmation).not.toHaveBeenCalled();
 	});
 
 	it('writes in the language of the user who sends it when the order states none', async () => {
@@ -167,10 +160,10 @@ describe('OrderConfirmationService', () => {
 		expect(emails.sendOrderConfirmation).not.toHaveBeenCalled();
 	});
 
-	it('says there is no recipient when no address was given and the order carries none', async () => {
-		orders.findOneByIdString.mockResolvedValueOnce({ ...ORDER, email: null });
+	it.each([null, ' '])('says there is no recipient when the order carries no address (%p)', async (email) => {
+		orders.findOneByIdString.mockResolvedValueOnce({ ...ORDER, email });
 
-		await expect(service.send('order-1', ' ')).resolves.toEqual({ sent: false, reason: 'NO_RECIPIENT' });
+		await expect(service.send('order-1')).resolves.toEqual({ sent: false, reason: 'NO_RECIPIENT' });
 
 		expect(totals.computeBreakdown).not.toHaveBeenCalled();
 		expect(emails.sendOrderConfirmation).not.toHaveBeenCalled();
