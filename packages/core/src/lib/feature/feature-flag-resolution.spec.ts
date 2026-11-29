@@ -368,7 +368,7 @@ describe('FeatureService.isFeatureEnabled', () => {
 	});
 });
 
-describe('FeatureService.isFeatureEnabledFor', () => {
+describe('FeatureService.isFeatureEnabledIn', () => {
 	afterEach(() => jest.restoreAllMocks());
 
 	it('answers from the toggles of the organization it is given, not the one selected on the request', async () => {
@@ -380,7 +380,7 @@ describe('FeatureService.isFeatureEnabledFor', () => {
 
 		await expect(service.isFeatureEnabled(WAREHOUSE)).resolves.toBe(false);
 		await expect(
-			service.isFeatureEnabledFor(WAREHOUSE, { tenantId: TENANT, organizationId: OTHER_ORGANIZATION })
+			service.isFeatureEnabledIn(WAREHOUSE, { tenantId: TENANT, organizationId: OTHER_ORGANIZATION })
 		).resolves.toBe(true);
 	});
 
@@ -392,7 +392,7 @@ describe('FeatureService.isFeatureEnabledFor', () => {
 		]);
 
 		await expect(
-			service.isFeatureEnabledFor(ORDER, { tenantId: TENANT, organizationId: ORGANIZATION })
+			service.isFeatureEnabledIn(ORDER, { tenantId: TENANT, organizationId: ORGANIZATION })
 		).resolves.toBe(await service.isFeatureEnabled(ORDER));
 	});
 });

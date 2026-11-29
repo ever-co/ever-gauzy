@@ -348,7 +348,7 @@ function servicesEnablingPerOrganization(enabled: Record<string, FeatureEnum[]>)
 		isFeatureEnabled: jest.fn(async (flag: FeatureEnum) =>
 			(enabled[String(RequestContext.currentOrganizationId())] ?? []).includes(flag)
 		),
-		isFeatureEnabledFor: jest.fn(async (flag: FeatureEnum, scope: { organizationId: string | null }) =>
+		isFeatureEnabledIn: jest.fn(async (flag: FeatureEnum, scope: { organizationId: string | null }) =>
 			(enabled[String(scope.organizationId)] ?? []).includes(flag)
 		)
 	};
@@ -418,7 +418,7 @@ describe('the tier and currency checks of the price services', () => {
 		await prices.createOne({ ...price, currency: 'usd' });
 
 		expect(written).toHaveLength(1);
-		expect(featureService.isFeatureEnabledFor).not.toHaveBeenCalled();
+		expect(featureService.isFeatureEnabledIn).not.toHaveBeenCalled();
 	});
 
 	it('refuses a whole atomic batch before writing anything when one row is a tier and the code is off', async () => {
@@ -501,14 +501,14 @@ describe('the tier and currency checks of the price services', () => {
 
 describe('PricingAuthoringGate', () => {
 	it('reads no code and no organization for a write that states neither a band nor a currency', async () => {
-		const featureService = { isFeatureEnabledFor: jest.fn(async () => false) };
+		const featureService = { isFeatureEnabledIn: jest.fn(async () => false) };
 		const manager = { findOne: jest.fn(async () => null) };
 		const gate = new PricingAuthoringGate(featureService as unknown as FeatureService);
 
 		await gate.assertTiersAllowed({ minQuantity: null, maxQuantity: undefined }, ACME_ORGANIZATION);
 		await gate.assertCurrencyAllowed({}, ACME_ORGANIZATION, manager as never);
 
-		expect(featureService.isFeatureEnabledFor).not.toHaveBeenCalled();
+		expect(featureService.isFeatureEnabledIn).not.toHaveBeenCalled();
 		expect(manager.findOne).not.toHaveBeenCalled();
 	});
 });

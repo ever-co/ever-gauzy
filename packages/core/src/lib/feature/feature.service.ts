@@ -14,6 +14,7 @@ import { TypeOrmFeatureOrganizationRepository } from './repository/type-orm-feat
 import { MikroOrmFeatureOrganizationRepository } from './repository/mikro-orm-feature-organization.repository';
 
 /** The tenant and organization an answer is being resolved for. Either may be absent. */
+/** The tenant and organization a feature's toggles are read for; either may be absent. */
 export interface IFeatureToggleScope {
 	tenantId: ID | null;
 	organizationId: ID | null;
@@ -85,21 +86,18 @@ export class FeatureService extends CrudService<Feature> {
 	 * @returns Whether the code is enabled for the caller's scope.
 	 */
 	public async isFeatureEnabled(flag: FeatureEnum): Promise<boolean> {
-		return await this.isFeatureEnabledFor(flag, this.featureToggleScope());
+		return this.isFeatureEnabledIn(flag, this.featureToggleScope());
 	}
 
 	/**
-	 * Checks if the specified feature flag is enabled for a tenant and organization the caller names.
-	 *
-	 * The same resolution as {@link isFeatureEnabled}, for a write that acts on a record of another organization
-	 * than the one selected on the request: a tenant administrator editing a sibling organization's row is answered
-	 * from that organization's toggles.
+	 * Whether a feature is enabled for a scope the caller names rather than the request's: an organization being
+	 * created by someone acting in another one, for example. Resolved exactly as {@link isFeatureEnabled} resolves it.
 	 *
 	 * @param flag The feature code to resolve.
 	 * @param scope The tenant and organization to resolve it for.
 	 * @returns Whether the code is enabled for that scope.
 	 */
-	public async isFeatureEnabledFor(flag: FeatureEnum, scope: IFeatureToggleScope): Promise<boolean> {
+	public async isFeatureEnabledIn(flag: FeatureEnum, scope: IFeatureToggleScope): Promise<boolean> {
 		try {
 			const { tenantId, organizationId } = scope;
 

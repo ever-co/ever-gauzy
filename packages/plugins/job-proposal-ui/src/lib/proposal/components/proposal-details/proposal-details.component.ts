@@ -17,23 +17,20 @@ import {
 	IEmployee,
 	IOrganization,
 	IProposal,
-	IProposalFindInput,
+	IProposalNeighbour,
 	IUser,
 	ProposalStatusEnum
 } from '@gauzy/contracts';
 import { ProposalsService, Store } from '@gauzy/ui-core/core';
 import { RecordViewPageState } from '@gauzy/ui-core/shared';
 
-/** Proposals read per request while looking for a proposal's neighbours: the endpoint's maximum. */
-const NEIGHBOUR_PAGE_SIZE = 100;
-
 @UntilDestroy({ checkProperties: true })
 @Component({
-    selector: 'ngx-proposal-details',
-    templateUrl: './proposal-details.component.html',
-    styleUrls: ['./proposal-details.component.scss'],
-    changeDetection: ChangeDetectionStrategy.Eager,
-    standalone: false
+	selector: 'ngx-proposal-details',
+	templateUrl: './proposal-details.component.html',
+	styleUrls: ['./proposal-details.component.scss'],
+	changeDetection: ChangeDetectionStrategy.Eager,
+	standalone: false
 })
 export class ProposalDetailsComponent implements AfterViewInit, OnInit, OnDestroy {
 	/** The favorite toggle binds the enum member: the library compiles its templates strictly. */
@@ -57,8 +54,8 @@ export class ProposalDetailsComponent implements AfterViewInit, OnInit, OnDestro
 	public hasSections = false;
 
 	/** The proposals either side of this one, in the list's order (newest sent first). */
-	public previousProposal: IProposal | null = null;
-	public nextProposal: IProposal | null = null;
+	public previousProposal: IProposalNeighbour | null = null;
+	public nextProposal: IProposalNeighbour | null = null;
 	/** Bumped by every neighbour read; a read that is no longer the latest when it answers is dropped. */
 	private neighboursSequence = 0;
 
@@ -163,65 +160,33 @@ export class ProposalDetailsComponent implements AfterViewInit, OnInit, OnDestro
 
 	/**
 	 * Finds the proposals around this one in the order the proposals list shows them: newest sent
-	 * first, then newest entered, then by id so equal dates keep a fixed order. The server applies
-	 * that order and the list's scope (the proposal's organization and, when one is selected in the
-	 * header, that employee); the pages are read in turn, ids and dates only, until this proposal is
-	 * found. Its neighbours are then the rows either side of it — the last row of the page before,
-	 * or the first of the page after, when it sits at a page edge. While it reads, or if a read
-	 * fails, the buttons stay disabled.
+	 * first, then newest entered, then by id so equal dates keep a fixed order. The server looks
+	 * both up in one request, in the list's scope (the proposal's organization and, when one is
+	 * selected in the header, that employee). While it loads, or if it fails, the buttons stay
+	 * disabled. An answer that arrives after another proposal was opened is dropped.
 	 */
 	private async loadNeighbours(proposal: IProposal): Promise<void> {
 		const sequence = ++this.neighboursSequence;
 		this.previousProposal = null;
 		this.nextProposal = null;
-		const { organizationId, tenantId } = proposal;
-		if (!proposal.id || !organizationId || !tenantId) {
+		if (!proposal.id) {
 			return;
 		}
 		const employeeId = this.store.selectedEmployee?.id;
-		const where = { organizationId, tenantId, ...(employeeId ? { employeeId } : {}) } as IProposalFindInput;
-		const readPage = (page: number) =>
-			this.proposalsService.getPage(where, {
-				order: { valueDate: 'DESC', createdAt: 'DESC', id: 'ASC' },
-				select: { id: true, valueDate: true, createdAt: true },
-				take: NEIGHBOUR_PAGE_SIZE,
-				skip: page
-			});
-		const stale = () => sequence !== this.neighboursSequence;
 		try {
-			let lastOfPreviousPage: IProposal | null = null;
-			for (let page = 1; ; page++) {
-				const { items = [], total = 0 } = await readPage(page);
-				if (stale()) {
-					return;
-				}
-				const index = items.findIndex((item) => item.id === proposal.id);
-				if (index >= 0) {
-					const previous = index > 0 ? items[index - 1] : lastOfPreviousPage;
-					let next: IProposal | null = items[index + 1] ?? null;
-					if (!next && page * NEIGHBOUR_PAGE_SIZE < total) {
-						const following = await readPage(page + 1);
-						if (stale()) {
-							return;
-						}
-						next = following.items?.[0] ?? null;
-					}
-					this.previousProposal = previous;
-					this.nextProposal = next;
-					return;
-				}
-				if (!items.length || page * NEIGHBOUR_PAGE_SIZE >= total) {
-					return;
-				}
-				lastOfPreviousPage = items[items.length - 1];
+			const neighbours = await this.proposalsService.getNeighbours(proposal.id, employeeId ? { employeeId } : {});
+			if (sequence !== this.neighboursSequence) {
+				return;
 			}
+			this.previousProposal = neighbours?.previous ?? null;
+			this.nextProposal = neighbours?.next ?? null;
 		} catch {
 			// The buttons stay disabled: the page itself is unaffected.
 		}
 	}
 
 	/** Opens another proposal's page: the previous or the next one. */
-	openProposal(proposal: IProposal | null): void {
+	openProposal(proposal: IProposalNeighbour | null): void {
 		if (proposal?.id) {
 			void this.router.navigate(['/pages/sales/proposals/details', proposal.id]);
 		}
@@ -233,7 +198,14 @@ export class ProposalDetailsComponent implements AfterViewInit, OnInit, OnDestro
 	 */
 	@HostListener('document:keydown', ['$event'])
 	onKeydown(event: KeyboardEvent): void {
-		if (!this.proposal || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+		if (
+			!this.proposal ||
+			event.defaultPrevented ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.altKey ||
+			event.shiftKey
+		) {
 			return;
 		}
 		const target = event.target as HTMLElement | null;
@@ -459,7 +431,7 @@ export class ProposalDetailsComponent implements AfterViewInit, OnInit, OnDestro
 	}
 
 	ngOnDestroy(): void {
-		// A neighbour lookup still walking the pages sees itself stale at its next await and stops.
+		// A neighbour lookup still loading sees itself stale when it answers and is dropped.
 		this.neighboursSequence++;
 	}
 }

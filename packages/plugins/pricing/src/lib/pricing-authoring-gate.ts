@@ -73,7 +73,7 @@ export class PricingAuthoringGate {
 	}
 
 	private async isEnabledFor(flag: FeatureEnum, organizationId: ID): Promise<boolean> {
-		return await this.featureService.isFeatureEnabledFor(flag, {
+		return await this.featureService.isFeatureEnabledIn(flag, {
 			tenantId: RequestContext.currentTenantId(),
 			organizationId
 		});
