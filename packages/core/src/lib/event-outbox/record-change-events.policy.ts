@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { IOutboxWriteInput } from '@gauzy/contracts';
 import { endsTransaction } from './ends-transaction';
 import { EventConsumerRegistry } from './event-consumer.registry';
+import { describeFailure } from './event-outbox.service';
 import {
 	IRecordChange,
 	IRecordChangeScope,
@@ -102,7 +103,7 @@ export class RecordChangeEventsGate {
 			throw error;
 		}
 		this.logger.warn(
-			`The ${input.name} event of ${input.aggregateType} ${input.aggregateId} was not written: ${(error as Error)?.message}`
+			`The ${input.name} event of ${input.aggregateType} ${input.aggregateId} was not written: ${describeFailure(error)}`
 		);
 	}
 
@@ -122,7 +123,7 @@ export class RecordChangeEventsGate {
 		try {
 			return (await this.policy.appendsRecordChanges(scope)) === true;
 		} catch (error) {
-			this.logger.warn(`The record change policy failed for ${eventName}: ${(error as Error)?.message}`);
+			this.logger.warn(`The record change policy failed for ${eventName}: ${describeFailure(error)}`);
 			return false;
 		}
 	}

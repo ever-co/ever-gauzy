@@ -521,6 +521,31 @@ describe('RecordChangeSubscriber (TypeORM, the core entities on real SQLite)', (
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining('The employee.created event of employee'));
 	});
 
+	it('logs a failure that is not an Error by its text, from the append or from the policy, and keeps the write', async () => {
+		const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		listen({ consumerEvents: ['employee.created'] });
+		jest.spyOn(outbox, 'append').mockRejectedValueOnce('The outbox refused the row');
+
+		await saveMarie();
+
+		listen({
+			policy: {
+				appendsRecordChanges: () => {
+					throw 'The policy store is unavailable';
+				}
+			}
+		});
+		await saveMarie(ACME, PAUL);
+
+		const employees = await dataSource.query(`SELECT "id" FROM "employee" ORDER BY "id"`);
+		expect(employees).toEqual([{ id: MARIE }, { id: PAUL }]);
+		expect(await storedEvents()).toEqual([]);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('was not written: The outbox refused the row'));
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining('failed for employee.created: The policy store is unavailable')
+		);
+	});
+
 	it('undoes an append that wrote and then failed at the database, and keeps the write and its transaction', async () => {
 		listen({ consumerEvents: EVERY_RECORD_CHANGE });
 		const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
