@@ -100,6 +100,19 @@ describe('GoalSettingsComponent', () => {
 			expect(component.goalGeneralSettings).toEqual({ maxObjectives: 10 });
 		});
 
+		it('enables the form again with a change not saved yet, when its organization is picked again', () => {
+			const component = build('general');
+			const { generalSettingsForm: form } = component;
+			form.setValue({ maxObjectives: 10 });
+			form.markAsDirty();
+			form.disable();
+
+			component._showGeneralSettings('org-1', { maxObjectives: 5 });
+
+			expect(form.enabled).toBe(true);
+			expect(form.value.maxObjectives).toBe(10);
+		});
+
 		it('replaces what is in the form when the organization changes', () => {
 			const component = build('general');
 			component.generalSettingsForm.markAsDirty();

@@ -267,6 +267,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			this._generalSettingsOrganizationId === organizationId &&
 			(form.dirty || this._pendingGeneralSettingsSaves > 0)
 		) {
+			// Disabled when another organization was picked, before this one was again.
+			form.enable();
 			return;
 		}
 		this.goalGeneralSettings = settings;
