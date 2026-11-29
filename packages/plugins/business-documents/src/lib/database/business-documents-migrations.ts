@@ -1,4 +1,5 @@
 import { MigrationInterface } from 'typeorm';
+import { CreateBusinessDocumentIndexTables1791000070100 } from './migrations/1791000070100-CreateBusinessDocumentIndexTables';
 import { SeedBusinessDocumentsFeature1791000070190 } from './migrations/1791000070190-SeedBusinessDocumentsFeature';
 
 /**
@@ -7,5 +8,6 @@ import { SeedBusinessDocumentsFeature1791000070190 } from './migrations/17910000
  * that lists it.
  */
 export const BUSINESS_DOCUMENTS_MIGRATIONS: Array<new () => MigrationInterface> = [
+	CreateBusinessDocumentIndexTables1791000070100,
 	SeedBusinessDocumentsFeature1791000070190
 ];
