@@ -48,6 +48,7 @@
 		"@gauzy/plugin-pricing": "^0.1.0",
 		"@gauzy/plugin-tax": "^0.1.0",
 		"@gauzy/plugin-inventory": "^0.1.0",
+		"@gauzy/plugin-inventory-valuation": "^0.1.0",
 		"@gauzy/plugin-warehouse": "^0.1.0",
 		"@gauzy/plugin-cart": "^0.1.0",
 		"@gauzy/plugin-order": "^0.1.0",

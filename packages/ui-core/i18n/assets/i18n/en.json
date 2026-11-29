@@ -6053,6 +6053,7 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Inventory ledger and reservations",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Warehouse management",
+		"STOCK_VALUATION": "Stock valuation",
 		"FULFILLMENT": "Fulfillment",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Returns, claims and exchanges",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Subscriptions and recurring billing",
@@ -6079,6 +6080,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Subscription billing run",
 		"MARKETPLACE_PAYOUTS": "Marketplace payouts",
 		"SCHEDULED_SELLER_PAYOUTS": "Scheduled seller payouts",
+		"ITEM_MASTER": "Item master",
 		"PRICING_RULES": "Pricing rules",
 		"DOCUMENTS": "Documents"
 	},
@@ -6206,6 +6208,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Zones, bins, pick waves, pick lists, packing and carrier manifests."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Valuation layers, costing methods, landed cost, stock closing and integrity checks."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Shipping profiles and options, fulfillments, labels and the packing and manifest flow."
 		},
@@ -6283,6 +6288,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Automatic payout runs on a seller payout schedule."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Item kinds, brands, inherited defaults, barcodes, attributes and bundles."
 		},
 		"PRICING_RULES": {
 			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Pricing rules, list chains, price guards and the basket quote on selling and buying documents."

@@ -5508,6 +5508,7 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "יומן מלאי ושריונים",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "ניהול מחסן",
+		"STOCK_VALUATION": "הערכת מלאי",
 		"FULFILLMENT": "הכנה ומשלוח",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "החזרות, תביעות והחלפות",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "מינויים וחיוב חוזר",
@@ -5534,6 +5535,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "הרצת חיוב מינויים",
 		"MARKETPLACE_PAYOUTS": "תשלומי מרקטפלייס",
 		"SCHEDULED_SELLER_PAYOUTS": "תשלומים מתוזמנים למוכרים",
+		"ITEM_MASTER": "קובץ פריטים",
 		"PRICING_RULES": "כללי תמחור",
 		"DOCUMENTS": "מסמכים"
 	},
@@ -5661,6 +5663,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "אזורים, תאים, גלי ליקוט, רשימות ליקוט, אריזה ומניפסטים של מובילים."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "שכבות הערכה, שיטות תמחיר, עלויות נלוות לרכישה, סגירת מלאי ובדיקות תקינות."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "פרופילי משלוח ואפשרויות משלוח, משלוחי הזמנות, תוויות ותהליך האריזה והמניפסט."
 		},
@@ -5738,6 +5743,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "הרצות תשלום אוטומטיות לפי לוח התשלומים של המוכר."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "סוגי פריטים, מותגים, ערכי ברירת מחדל בירושה, ברקודים, מאפיינים וחבילות."
 		},
 		"PRICING_RULES": {
 			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "כללי תמחור, שרשראות מחירונים, בקרות מחיר והצעת המחיר לסל במסמכי מכירה ורכש."

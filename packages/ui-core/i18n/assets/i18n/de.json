@@ -5486,6 +5486,7 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Bestandsbuch und Reservierungen",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Lagerverwaltung",
+		"STOCK_VALUATION": "Bestandsbewertung",
 		"FULFILLMENT": "Fulfillment",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Retouren, Reklamationen und Umtausch",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Abonnements und wiederkehrende Abrechnung",
@@ -5512,6 +5513,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Abonnement-Abrechnungslauf",
 		"MARKETPLACE_PAYOUTS": "Marktplatz-Auszahlungen",
 		"SCHEDULED_SELLER_PAYOUTS": "Geplante Verkäuferauszahlungen",
+		"ITEM_MASTER": "Artikelstamm",
 		"PRICING_RULES": "Preisregeln",
 		"DOCUMENTS": "Dokumente"
 	},
@@ -5639,6 +5641,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Zonen, Lagerplätze, Kommissionierwellen, Kommissionierlisten, Verpackung und Versandmanifeste."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Bewertungsschichten, Bewertungsverfahren, Anschaffungsnebenkosten, Bestandsabschluss und Integritätsprüfungen."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Versandprofile und -optionen, Fulfillments, Etiketten und der Pack- und Manifestablauf."
 		},
@@ -5716,6 +5721,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Automatische Auszahlungsläufe nach einem Auszahlungsplan für Verkäufer."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Artikelarten, Marken, geerbte Standardwerte, Barcodes, Attribute und Bündel."
 		},
 		"PRICING_RULES": {
 			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Preisregeln, Preislistenketten, Preisprüfungen und das Warenkorbangebot für Verkaufs- und Einkaufsbelege."

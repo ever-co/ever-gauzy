@@ -63,11 +63,11 @@
   `SEARCH_VIEW` contribution unchanged; no migration. Files: `rv/record-views.permissions.ts`, `sp/search.permissions.ts` (unchanged).
   Test: grants present on a new tenant and after the permission
   reload; the holders of `SEARCH_VIEW` are the same before and after the reload.
-- [ ] **T50**. Core record timeline contract: the multi slot `RECORD_TIMELINE_SOURCES` (`list(ref, { after, limit,
+- [x] **T50**. Core record timeline contract: the multi slot `RECORD_TIMELINE_SOURCES` (`list(ref, { after, limit,
   kinds, viewer })` returning the timeline entry of `record-view.model.ts`, T1), no dependency on this plugin or its
   flag. Files: `packages/core/src/lib/record-type/record-timeline-sources.ts`, `packages/core/src/lib/record-type/index.ts`.
   Test: `packages/core/src/lib/record-type/record-timeline-sources.spec.ts`: contract spec; two fake sources contribute
-  without this plugin loaded.
+  without this plugin loaded. (PR #12238, 4499515aba)
 - [ ] **T51**. Knowledge-embedding seam in core: the provider-independent parts of the docs knowledge pipeline (chunker,
   token counter, embedding service, vector-store contract and registry) moved into core with re-exports in the docs
   plugin, no behavior change. Core reads nothing of the docs plugin: the registry's pinned store and the embedding
