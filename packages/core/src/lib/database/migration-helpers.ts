@@ -321,7 +321,12 @@ export function tenantOrganizationForeignKeys(prefix: string): MigrationForeignK
 
 /** The same foreign keys, written inline for a SQLite `CREATE TABLE`. */
 export function sqliteTenantOrganizationForeignKeys(prefix: string): string {
-	return tenantOrganizationForeignKeys(prefix).map(sqliteForeignKeyClause).join(', ');
+	return sqliteForeignKeys(tenantOrganizationForeignKeys(prefix));
+}
+
+/** Foreign keys written inline for a SQLite `CREATE TABLE`, the only place SQLite accepts them. */
+export function sqliteForeignKeys(foreignKeys: readonly MigrationForeignKeySpec[]): string {
+	return foreignKeys.map(sqliteForeignKeyClause).join(', ');
 }
 
 function sqliteForeignKeyClause(foreignKey: MigrationForeignKeySpec): string {

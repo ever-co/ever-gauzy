@@ -13,9 +13,11 @@ import {
 	lockMigrations,
 	migrationDialect,
 	quoteIdentifierFor,
+	sqliteForeignKeys,
 	sqliteTenantOrganizationForeignKeys,
 	tenantOrganizationBaseColumns,
-	tenantOrganizationBaseIndexes
+	tenantOrganizationBaseIndexes,
+	tenantOrganizationForeignKeys
 } from './migration-helpers';
 
 /** A runner for a dialect this machine has no server for: it records each statement and answers every probe "absent". */
@@ -366,6 +368,30 @@ describe('migration helpers', () => {
 			for (const index of tenantOrganizationBaseIndexes('vendor_term')) {
 				expect(await hasIndex(queryRunner, 'vendor_term', index.name)).toBe(true);
 			}
+		});
+
+		it('writes any foreign key inline, so a row goes with the row it references', async () => {
+			const columns = tenantOrganizationBaseColumns('sqlite');
+			const foreignKeys = sqliteForeignKeys([
+				{ name: 'FK_vendor_term_note', column: 'noteId', references: 'vendor_note', onDelete: 'CASCADE' },
+				{ name: 'FK_vendor_term_tenant', column: 'tenantId', references: 'tenant', onDelete: 'SET NULL' }
+			]);
+			await queryRunner.query(`CREATE TABLE "vendor_term" (${columns}, "noteId" varchar, ${foreignKeys})`);
+
+			await dataSource.query(`INSERT INTO "tenant" VALUES ('acme')`);
+			await dataSource.query(`INSERT INTO "vendor_note" VALUES ('n1', 'net 30'), ('n2', 'net 45')`);
+			await dataSource.query(
+				`INSERT INTO "vendor_term" ("id", "tenantId", "noteId") VALUES ('t1', 'acme', 'n1'), ('t2', 'acme', 'n2')`
+			);
+			await dataSource.query(`DELETE FROM "vendor_note" WHERE "id" = 'n1'`);
+			await dataSource.query(`DELETE FROM "tenant" WHERE "id" = 'acme'`);
+
+			expect(await dataSource.query(`SELECT "id", "tenantId" FROM "vendor_term"`)).toEqual([
+				{ id: 't2', tenantId: null }
+			]);
+			expect(sqliteTenantOrganizationForeignKeys('vendor_term')).toBe(
+				sqliteForeignKeys(tenantOrganizationForeignKeys('vendor_term'))
+			);
 		});
 
 		it('adds no foreign key and reports none, since SQLite declares them in CREATE TABLE only', async () => {
