@@ -91,16 +91,36 @@ export function describeFormulaKind(kind: FormulaType['kind']): string {
 	return KIND_NAMES[kind];
 }
 
+/** How many lists inside lists a message names before it says only "list". */
+const DESCRIBED_LIST_DEPTH = 4;
+
+/** How many lists inside lists two types are compared through: a schema that nests deeper refers to itself. */
+const COMPARED_LIST_DEPTH = 32;
+
 /**
  * @param type A type.
- * @returns How a message names it: "a number", "a list of date".
+ * @returns How a message names it: "a number", "a list of date". A list nested past a few levels is named "list",
+ * so a schema whose list refers to itself still gets its message.
  */
 export function describeFormulaType(type: FormulaType): string {
-	if (type.kind === 'list') {
-		return `a list of ${describeFormulaType(type.element).replace(/^an? /, '')}`;
+	return describeNestedType(type, 0);
+}
+
+/**
+ * @param type A type.
+ * @param depth How many lists it is inside.
+ * @returns How a message names it.
+ */
+function describeNestedType(type: FormulaType, depth: number): string {
+	if (type.kind !== 'list') {
+		return describeFormulaKind(type.kind);
 	}
 
-	return describeFormulaKind(type.kind);
+	if (depth >= DESCRIBED_LIST_DEPTH) {
+		return describeFormulaKind('list');
+	}
+
+	return `a list of ${describeNestedType(type.element, depth + 1).replace(/^an? /, '')}`;
 }
 
 /**
@@ -118,12 +138,28 @@ export function isFormulaKind(type: FormulaType, ...kinds: ReadonlyArray<Formula
  * @returns True when the two are the same type.
  */
 export function sameFormulaType(left: FormulaType, right: FormulaType): boolean {
+	return sameNestedType(left, right, 0);
+}
+
+/**
+ * @param left A type.
+ * @param right Another type.
+ * @param depth How many lists the two are inside.
+ * @returns True when the two are the same type; false past {@link COMPARED_LIST_DEPTH} lists unless they are one.
+ */
+function sameNestedType(left: FormulaType, right: FormulaType, depth: number): boolean {
+	if (left === right) {
+		return true;
+	}
+
 	if (left.kind !== right.kind) {
 		return false;
 	}
 
 	if (left.kind === 'list' && right.kind === 'list') {
-		return sameFormulaType(left.element, right.element);
+		const tooDeep = depth >= COMPARED_LIST_DEPTH;
+
+		return !tooDeep && sameNestedType(left.element, right.element, depth + 1);
 	}
 
 	// Two record types are the same when one is the other: a formula never compares records field by field.

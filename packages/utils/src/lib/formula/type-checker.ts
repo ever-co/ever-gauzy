@@ -183,6 +183,15 @@ function holdsListOnEachRow(type: FormulaType): boolean {
 }
 
 /**
+ * @param node A path.
+ * @param index The index of a segment.
+ * @returns The path up to that segment, which an error names.
+ */
+function pathPrefix(node: IFormulaPathNode, index: number): string {
+	return node.segments.slice(0, index + 1).join('.');
+}
+
+/**
  * Resolves a path through the schema: fields, referenced records, and fields read across the rows of a list.
  *
  * @param node The path.
@@ -193,11 +202,12 @@ function checkPath(node: IFormulaPathNode, state: ICheckerState): CheckedType {
 	let current: FormulaType = state.schema;
 
 	for (let index = 0; index < node.segments.length; index += 1) {
-		const walked = node.segments.slice(0, index + 1).join('.');
 		const acrossRows = current.kind === 'list';
 		const next = stepInto(current, node.segments[index]);
 
 		if (next === null) {
+			const walked = pathPrefix(node, index);
+
 			return report(
 				state,
 				FormulaErrorCode.UNKNOWN_FIELD,
@@ -208,6 +218,8 @@ function checkPath(node: IFormulaPathNode, state: ICheckerState): CheckedType {
 		}
 
 		if (acrossRows && holdsListOnEachRow(next)) {
+			const walked = pathPrefix(node, index);
+
 			return report(
 				state,
 				FormulaErrorCode.TYPE_MISMATCH,

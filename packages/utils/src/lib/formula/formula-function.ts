@@ -114,6 +114,21 @@ export function describeFormulaArity(signature: IFormulaFunctionSignature): stri
 
 /**
  * @param signature A function.
+ * @returns "value" when the count a message names is exactly one, as in "takes 1 value" or "at least 1 value".
+ */
+function valuesWord(signature: IFormulaFunctionSignature): string {
+	const fromOne = signature.minArguments === 1;
+	const noRange = signature.maxArguments === 1 || signature.maxArguments === Number.POSITIVE_INFINITY;
+
+	if (fromOne && noRange) {
+		return 'value';
+	}
+
+	return 'values';
+}
+
+/**
+ * @param signature A function.
  * @param count The number of arguments of a call.
  * @returns The sentence refusing the call, or null when the function takes that many.
  */
@@ -122,7 +137,7 @@ export function formulaArityMismatch(signature: IFormulaFunctionSignature, count
 	const tooMany = count > signature.maxArguments;
 
 	if (tooFew || tooMany) {
-		return `${signature.name} takes ${describeFormulaArity(signature)} values; here it is given ${count}.`;
+		return `${signature.name} takes ${describeFormulaArity(signature)} ${valuesWord(signature)}; here it is given ${count}.`;
 	}
 
 	return null;

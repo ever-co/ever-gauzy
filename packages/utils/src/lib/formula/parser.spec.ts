@@ -116,6 +116,21 @@ describe('parseFormula', () => {
 		expect(show(parsed('(a + b) * c'))).toBe('((a + b) * c)');
 	});
 
+	it('keeps the parentheses of a group in the span of the nodes around it, and the inner span on the group', () => {
+		const negated = parsed('-(true)');
+
+		expect(negated.position).toEqual({ start: 0, end: 7 });
+		expect(negated.kind === 'unary' && negated.operand).toEqual({
+			kind: 'boolean',
+			value: true,
+			position: { start: 2, end: 6 },
+			group: { start: 1, end: 7 }
+		});
+		expect(parsed('(a + b) * c').position).toEqual({ start: 0, end: 11 });
+		expect(parsed('a = ((b))').position).toEqual({ start: 0, end: 9 });
+		expect(parsed('not (a)').position).toEqual({ start: 0, end: 7 });
+	});
+
 	it('reads a chain of one level left to right', () => {
 		expect(show(parsed('a - b - c'))).toBe('((a - b) - c)');
 		expect(show(parsed('a / b * c'))).toBe('((a / b) * c)');

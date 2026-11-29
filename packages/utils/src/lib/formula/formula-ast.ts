@@ -16,6 +16,12 @@ export type FormulaUnaryOperator = '-' | 'not';
 interface IFormulaNodeBase {
 	/** The part of the formula the node was read from. */
 	position: IFormulaPosition;
+
+	/**
+	 * The part of the formula from the opening to the closing parenthesis, when the node was written between some. An
+	 * error about the node itself points at `position`; a node around it spans the parentheses too.
+	 */
+	group?: IFormulaPosition;
 }
 
 /** A number as written: `12.50`, or `10%` with `percent` set. */

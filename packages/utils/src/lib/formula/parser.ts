@@ -133,6 +133,14 @@ function span(first: IFormulaPosition, last: IFormulaPosition): IFormulaPosition
 }
 
 /**
+ * @param node A node.
+ * @returns The part of the formula it takes, its parentheses included when it was written between some.
+ */
+function extentOf(node: FormulaNode): IFormulaPosition {
+	return node.group ?? node.position;
+}
+
+/**
  * @param token The token that is not allowed where it is.
  * @returns The failure that names it.
  */
@@ -225,7 +233,7 @@ function parseChain(
 			operator,
 			left: node,
 			right: right.value,
-			position: span(node.position, right.value.position)
+			position: span(extentOf(node), extentOf(right.value))
 		};
 		operator = readOperator(peek(state));
 	}
@@ -393,7 +401,7 @@ function parseGroup(state: IParserState): FormulaOutcome<FormulaNode> {
 			return close;
 		}
 
-		return inner;
+		return formulaSuccess({ ...inner.value, group: span(open.position, close.value.position) });
 	});
 }
 
@@ -437,7 +445,7 @@ function parseNegation(state: IParserState): FormulaOutcome<FormulaNode> {
 		kind: 'unary',
 		operator: '-',
 		operand: operand.value,
-		position: span(token.position, operand.value.position)
+		position: span(token.position, extentOf(operand.value))
 	});
 }
 
@@ -494,7 +502,7 @@ function parseComparison(state: IParserState): FormulaOutcome<FormulaNode> {
 		operator,
 		left: left.value,
 		right: right.value,
-		position: span(left.value.position, right.value.position)
+		position: span(extentOf(left.value), extentOf(right.value))
 	});
 }
 
@@ -517,7 +525,7 @@ function parseNot(state: IParserState): FormulaOutcome<FormulaNode> {
 		kind: 'unary',
 		operator: 'not',
 		operand: operand.value,
-		position: span(token.position, operand.value.position)
+		position: span(token.position, extentOf(operand.value))
 	});
 }
 

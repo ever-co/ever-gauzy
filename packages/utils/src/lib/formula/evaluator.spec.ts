@@ -198,7 +198,7 @@ describe('evaluateFormula', () => {
 			expect(failureOf(compiled('amount / (discount - 20)'))).toEqual({
 				code: FormulaErrorCode.DIVISION_BY_ZERO,
 				message: 'The formula divides by zero.',
-				position: { start: 0, end: 23 }
+				position: { start: 0, end: 24 }
 			});
 		});
 
@@ -545,7 +545,7 @@ describe('evaluateFormula', () => {
 			expect(failureOf(unchecked('thrice(1)'))).toMatchObject({ code: FormulaErrorCode.UNKNOWN_FUNCTION });
 			expect(failureOf(unchecked('twice(1, 2)'))).toMatchObject({
 				code: FormulaErrorCode.ARGUMENT_COUNT,
-				message: 'twice takes 1 values; here it is given 2.'
+				message: 'twice takes 1 value; here it is given 2.'
 			});
 			expect(failureOf(unchecked('twice(1)'), values, { functions: new Map() }).code).toBe(
 				FormulaErrorCode.UNKNOWN_FUNCTION

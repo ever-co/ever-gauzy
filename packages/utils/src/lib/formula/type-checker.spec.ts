@@ -1,6 +1,6 @@
 import { FormulaErrorCode, IFormulaError } from './formula-error';
 import { IFormulaFunctionSignature } from './formula-function';
-import { FormulaType, FormulaTypes, describeFormulaType } from './formula-type';
+import { FormulaType, FormulaTypes, IFormulaListType, describeFormulaType } from './formula-type';
 import { compileFormula } from './type-checker';
 
 const order = FormulaTypes.record({
@@ -238,7 +238,7 @@ describe('checkFormula', () => {
 		});
 		expect(errorsOf('twice(1, 2)')[0]).toMatchObject({
 			code: FormulaErrorCode.ARGUMENT_COUNT,
-			message: 'twice takes 1 values; here it is given 2.'
+			message: 'twice takes 1 value; here it is given 2.'
 		});
 		expect(errorsOf('first(1)')[0]).toMatchObject({
 			message: 'first takes at least 2 values; here it is given 1.'
@@ -249,6 +249,46 @@ describe('checkFormula', () => {
 			message: 'twice needs a number.',
 			position: { start: 6, end: 11 }
 		});
+	});
+
+	it('points at the parentheses of a group when the operation around it is refused', () => {
+		expect(errorsOf('-(done)')[0]).toMatchObject({
+			code: FormulaErrorCode.TYPE_MISMATCH,
+			position: { start: 0, end: 7 }
+		});
+		expect(errorsOf('(nope)')[0]).toMatchObject({
+			code: FormulaErrorCode.UNKNOWN_FIELD,
+			position: { start: 1, end: 5 }
+		});
+	});
+
+	it('describes a list type that refers to itself instead of following it forever', () => {
+		const items = { kind: 'list' } as IFormulaListType;
+
+		items.element = items;
+
+		const outcome = compileFormula('-items', { schema: FormulaTypes.record({ items }) });
+
+		expect(outcome.ok === false && outcome.errors[0]).toEqual({
+			code: FormulaErrorCode.TYPE_MISMATCH,
+			message: '"-" needs a number or a duration, not a list of list of list of list of list.',
+			position: { start: 0, end: 6 }
+		});
+		expect(compileFormula('if(true, items, items)', { schema: FormulaTypes.record({ items }) }).ok).toBe(true);
+	});
+
+	it('names one value in the singular, at least one value too', () => {
+		const one: IFormulaFunctionSignature = {
+			...first,
+			name: 'one',
+			minArguments: 1,
+			maxArguments: Number.POSITIVE_INFINITY
+		};
+		const outcome = compileFormula('one()', { schema: order, functions: new Map([['one', one]]) });
+
+		expect(outcome.ok === false && outcome.errors[0].message).toBe(
+			'one takes at least 1 value; here it is given 0.'
+		);
 	});
 
 	it('reports every mistake of a formula at once, each once', () => {
