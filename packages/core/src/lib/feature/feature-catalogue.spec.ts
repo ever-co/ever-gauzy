@@ -143,15 +143,16 @@ const toggledCodes = (type: DatabaseTypeEnum, executed: ExecutedQuery[]): string
 };
 
 describe('the commerce feature catalogue', () => {
-	it('is the 33 codes the programme introduces, each exactly once', () => {
+	it('is the 34 codes the programme introduces, each exactly once', () => {
 		// Counted in its two halves as well as whole, so the number says where it comes from rather than
-		// standing as a bare total: sixteen module capabilities and seventeen detail capabilities. The
+		// standing as a bare total: sixteen module capabilities and eighteen detail capabilities. The
 		// thirty-third is the marketplace payouts code, which the payout scheduler gained a flag of its
-		// own for — a capability that could not be switched from the marketplace flag beside it.
+		// own for — a capability that could not be switched from the marketplace flag beside it. The
+		// thirty-fourth is the item master code the catalog plugin contributes.
 		expect(MODULE_FEATURES).toHaveLength(16);
-		expect(DETAIL_FEATURES).toHaveLength(17);
-		expect(COMMERCE_CATALOGUE).toHaveLength(33);
-		expect(new Set(catalogueCodes).size).toBe(33);
+		expect(DETAIL_FEATURES).toHaveLength(18);
+		expect(COMMERCE_CATALOGUE).toHaveLength(34);
+		expect(new Set(catalogueCodes).size).toBe(34);
 		catalogueCodes.forEach((code) => expect(code).toMatch(/^FEATURE_[A-Z0-9_]+$/));
 	});
 
