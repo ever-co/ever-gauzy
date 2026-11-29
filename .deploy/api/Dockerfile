@@ -161,6 +161,7 @@ COPY --chown=node:node packages/plugins/purchasing/package.json ./packages/plugi
 COPY --chown=node:node packages/plugins/entitlement/package.json ./packages/plugins/entitlement/
 COPY --chown=node:node packages/plugins/marketplace/package.json ./packages/plugins/marketplace/
 COPY --chown=node:node packages/plugins/search/package.json ./packages/plugins/search/
+COPY --chown=node:node packages/plugins/organization-structure/package.json ./packages/plugins/organization-structure/
 
 # We do not build Wakatime plugin here, because it is used in Desktop Apps for now
 # COPY --chown=node:node packages/plugins/integration-wakatime/package.json ./packages/plugins/integration-wakatime/
@@ -330,6 +331,7 @@ COPY --chown=node:node packages/plugins/purchasing/package.json ./packages/plugi
 COPY --chown=node:node packages/plugins/entitlement/package.json ./packages/plugins/entitlement/
 COPY --chown=node:node packages/plugins/marketplace/package.json ./packages/plugins/marketplace/
 COPY --chown=node:node packages/plugins/search/package.json ./packages/plugins/search/
+COPY --chown=node:node packages/plugins/organization-structure/package.json ./packages/plugins/organization-structure/
 
 # We do not build here Wakatime plugin, because it used in Desktop Apps for now
 # COPY --chown=node:node packages/plugins/integration-wakatime/package.json ./packages/plugins/integration-wakatime/

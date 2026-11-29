@@ -81,6 +81,7 @@ import { PurchasingPlugin } from '@gauzy/plugin-purchasing';
 import { EntitlementPlugin } from '@gauzy/plugin-entitlement';
 import { MarketplacePlugin } from '@gauzy/plugin-marketplace';
 import { SearchPlugin } from '@gauzy/plugin-search';
+import { OrganizationStructurePlugin } from '@gauzy/plugin-organization-structure';
 
 import { SentryTracing as SentryPlugin } from './sentry';
 import { PosthogAnalytics as PosthogPlugin } from './posthog';
@@ -321,6 +322,10 @@ export const plugins = [
 	EntitlementPlugin,
 	MarketplacePlugin,
 	SearchPlugin,
+
+	// Organization structure (profiles, group trees, inherited defaults, shared records). Loaded on every
+	// installation; its routes answer only tenants whose FEATURE_ORGANIZATION_STRUCTURE toggle is on, off by default.
+	OrganizationStructurePlugin,
 
 	// Not a plugin: this installation's composition point, and the one entry here that carries no
 	// plugin metadata. It declares no table, migration or route — it is what binds the capabilities
