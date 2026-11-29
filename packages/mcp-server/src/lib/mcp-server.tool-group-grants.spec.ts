@@ -15,6 +15,21 @@ const PURCHASING_WRITES = ['purchasing_record_receipt', 'purchasing_send_order']
 
 const isPurchasingTool = (name: string) => name.startsWith('purchasing_');
 
+async function overSdkTransport<T>(use: (client: Client) => Promise<T>): Promise<T> {
+	const { server } = createMcpServer();
+	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+	const client = new Client({ name: 'grant-spec-client', version: '0.0.0' });
+	await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+	try {
+		return await use(client);
+	} finally {
+		await client.close();
+		await server.close();
+	}
+}
+
+const listedNames = (client: Client) => client.listTools().then(({ tools }) => tools.map((tool) => tool.name).sort());
+
 describe('ExtendedMcpServer — the purchasing grant on an SDK transport', () => {
 	const saved = { ...process.env };
 
@@ -33,22 +48,6 @@ describe('ExtendedMcpServer — the purchasing grant on an SDK transport', () =>
 		const names = (await server.listTools()).map((tool) => tool.name);
 		return names.sort();
 	}
-
-	async function overSdkTransport<T>(use: (client: Client) => Promise<T>): Promise<T> {
-		const { server } = createMcpServer();
-		const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-		const client = new Client({ name: 'grant-spec-client', version: '0.0.0' });
-		await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
-		try {
-			return await use(client);
-		} finally {
-			await client.close();
-			await server.close();
-		}
-	}
-
-	const listedNames = (client: Client) =>
-		client.listTools().then(({ tools }) => tools.map((tool) => tool.name).sort());
 
 	it('lists the purchasing reads only, and no purchasing write, under purchasing:read', async () => {
 		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'purchasing:read';

@@ -2,6 +2,33 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { HttpTransport } from './http-transport';
 import { registerPurchasingTools } from '../tools/purchasing';
 
+function transportOver(mcpServer: unknown) {
+	const transport = Object.create(HttpTransport.prototype) as any;
+	Object.assign(transport, { mcpServer });
+	transport.callTool = jest.fn(async () => ({ content: [] }));
+	return transport;
+}
+
+async function routed(transport: any, method: string, params: Record<string, unknown>, tokenScopes?: string[]) {
+	const sent: any[] = [];
+	const answerTo = {
+		start: async () => undefined,
+		close: async () => undefined,
+		send: (r: unknown) => sent.push(r)
+	};
+	let tokenInfo;
+	if (tokenScopes) {
+		tokenInfo = { valid: true, subject: 'user-1', clientId: 'client-1', scopes: tokenScopes };
+	}
+	await transport.routeMcpRequest(method, params, 1, answerTo, undefined, tokenInfo);
+	return sent[0];
+}
+
+const listed = async (transport: any, tokenScopes?: string[]): Promise<string[]> =>
+	(await routed(transport, 'tools/list', {}, tokenScopes)).result.tools.map((tool: { name: string }) => tool.name);
+
+const callOf = (name: string) => ({ name, arguments: {} });
+
 /**
  * The HTTP transport filtered only the collaboration tools by the request's scopes, so a request whose token held
  * `purchasing:read` (or only `mcp.read`) listed and ran `purchasing_send_order`. It now lists and runs the tools of
@@ -29,34 +56,7 @@ describe('HttpTransport — the purchasing grant of a request', () => {
 		process.env = { ...saved };
 	});
 
-	function build() {
-		const transport = Object.create(HttpTransport.prototype) as any;
-		Object.assign(transport, { mcpServer: { listTools: async () => TOOLS } });
-		transport.callTool = jest.fn(async () => ({ content: [] }));
-		return transport;
-	}
-
-	async function routed(transport: any, method: string, params: Record<string, unknown>, tokenScopes?: string[]) {
-		const sent: any[] = [];
-		const answerTo = {
-			start: async () => undefined,
-			close: async () => undefined,
-			send: (r: unknown) => sent.push(r)
-		};
-		let tokenInfo;
-		if (tokenScopes) {
-			tokenInfo = { valid: true, subject: 'user-1', clientId: 'client-1', scopes: tokenScopes };
-		}
-		await transport.routeMcpRequest(method, params, 1, answerTo, undefined, tokenInfo);
-		return sent[0];
-	}
-
-	const listed = async (transport: any, tokenScopes?: string[]): Promise<string[]> =>
-		(await routed(transport, 'tools/list', {}, tokenScopes)).result.tools.map(
-			(tool: { name: string }) => tool.name
-		);
-
-	const callOf = (name: string) => ({ name, arguments: {} });
+	const build = () => transportOver({ listTools: async () => TOOLS });
 
 	it('lists and runs the purchasing reads only for an mcp.read token, and every tool of today as before', async () => {
 		const transport = build();
