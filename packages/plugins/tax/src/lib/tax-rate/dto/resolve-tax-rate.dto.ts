@@ -1,4 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import { IsBoolean, IsDate, IsEnum, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
 import { ID } from '@gauzy/contracts';
 import { TaxDirection } from '../../tax.types';
@@ -72,6 +73,7 @@ export class ResolveTaxRateDTO {
 
 	@ApiPropertyOptional({ type: () => Date })
 	@IsOptional()
+	@Type(() => Date)
 	@IsDate()
 	readonly at: Date;
 }

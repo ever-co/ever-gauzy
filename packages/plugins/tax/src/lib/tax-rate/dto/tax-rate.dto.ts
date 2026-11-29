@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
 	IsBoolean,
 	IsDate,
@@ -122,11 +123,13 @@ export class TaxRateDTO extends TenantOrganizationBaseDTO {
 
 	@ApiPropertyOptional({ type: () => Date })
 	@IsOptional()
+	@Type(() => Date)
 	@IsDate()
 	readonly startsAt: Date;
 
 	@ApiPropertyOptional({ type: () => Date })
 	@IsOptional()
+	@Type(() => Date)
 	@IsDate()
 	readonly endsAt: Date;
 
