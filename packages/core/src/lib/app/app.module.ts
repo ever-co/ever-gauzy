@@ -184,6 +184,7 @@ import { EmailRetryInlineModule } from '../email-send/email-retry-inline';
 import { InvoiceScheduleMaintenanceModule } from '../invoice-schedule/invoice-schedule-maintenance.module';
 import { InvoiceScheduleInlineModule } from '../invoice-schedule/invoice-schedule-inline';
 import { OperationModule } from '../operation/operation.module';
+import { OfflineSyncModule } from '../offline-sync/offline-sync.module';
 import { WebhookModule } from '../webhook/webhook.module';
 import { MeasurementModule } from '../measurement/measurement.module';
 import { PaymentTermModule } from '../payment-term/payment-term.module';
@@ -552,6 +553,7 @@ if (environment.EVER_TEAMS_CLIENT_IP_SECRET?.trim() && !clientIpSecretOf(environ
 		IdempotencyModule,
 		EventOutboxModule,
 		OperationModule,
+		OfflineSyncModule,
 		WebhookModule,
 		// What a number means and when a document is settled. The measurement families are read by
 		// inventory, purchasing, projects and time tracking alike, a settlement term is read by the

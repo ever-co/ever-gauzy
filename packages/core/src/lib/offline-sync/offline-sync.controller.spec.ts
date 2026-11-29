@@ -1,0 +1,139 @@
+jest.mock('../shared/guards', () => ({
+	PermissionGuard: class PermissionGuard {},
+	TenantPermissionGuard: class TenantPermissionGuard {},
+	FeatureFlagGuard: class FeatureFlagGuard {}
+}));
+
+jest.mock('./offline-sync.service', () => ({
+	OfflineSyncService: class OfflineSyncService {}
+}));
+
+import '../core/entities/internal';
+
+import { RequestMethod } from '@nestjs/common';
+import { GUARDS_METADATA, HTTP_CODE_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { PERMISSIONS_METADATA } from '@gauzy/constants';
+import { OFFLINE_SYNC_MAX_BATCH_SIZE, OfflineExceptionStatus, PermissionsEnum } from '@gauzy/contracts';
+import { DEFAULT_ROLE_PERMISSIONS } from '../role-permission/default-role-permissions';
+import { PermissionGuard, TenantPermissionGuard } from '../shared/guards';
+import { OfflineSyncBatchDTO } from './dto';
+import { OfflineSyncController } from './offline-sync.controller';
+import type { OfflineSyncService } from './offline-sync.service';
+
+const TASK = '9c000000-0000-4000-8000-0000000000c1';
+const EXCEPTION = '9c000000-0000-4000-8000-0000000000e1';
+
+const OFFLINE_SYNC_PERMISSIONS = [
+	PermissionsEnum.OFFLINE_OPERATIONS_SYNC,
+	PermissionsEnum.OFFLINE_EXCEPTIONS_VIEW,
+	PermissionsEnum.OFFLINE_EXCEPTIONS_RESOLVE
+];
+
+function controllerOver() {
+	const offlineSyncService = {
+		syncBatch: jest.fn().mockResolvedValue({ deviceId: 'scanner-7', results: [] }),
+		findExceptions: jest.fn().mockResolvedValue({ items: [], total: 0 }),
+		resolveException: jest.fn().mockResolvedValue({ id: EXCEPTION })
+	};
+	const controller = new OfflineSyncController(offlineSyncService as unknown as OfflineSyncService);
+	return { controller, offlineSyncService };
+}
+
+function handlerOf(name: keyof OfflineSyncController): object {
+	return OfflineSyncController.prototype[name] as unknown as object;
+}
+
+function operationOf(overrides: Record<string, unknown> = {}) {
+	return {
+		clientOperationId: 'scan-000001',
+		kind: 'warehouse.pick',
+		ownerId: TASK,
+		sequence: 1,
+		payload: { binId: 'BIN-A1', quantity: 1 },
+		capturedAt: '2026-11-20T08:00:00.000Z',
+		...overrides
+	};
+}
+
+async function violationsOf(body: Record<string, unknown>): Promise<string[]> {
+	const errors = await validate(plainToInstance(OfflineSyncBatchDTO, body), { whitelist: true });
+	return errors.map((error) => error.property);
+}
+
+describe('OfflineSyncController', () => {
+	it('guards every route with the tenant and the role permission guards', () => {
+		expect(Reflect.getMetadata(GUARDS_METADATA, OfflineSyncController)).toEqual([
+			TenantPermissionGuard,
+			PermissionGuard
+		]);
+	});
+
+	it.each([
+		['syncBatch', RequestMethod.POST, '/batches', PermissionsEnum.OFFLINE_OPERATIONS_SYNC],
+		['findExceptions', RequestMethod.GET, '/exceptions', PermissionsEnum.OFFLINE_EXCEPTIONS_VIEW],
+		['resolveException', RequestMethod.POST, '/exceptions/:id/resolve', PermissionsEnum.OFFLINE_EXCEPTIONS_RESOLVE]
+	] as const)('serves %s at %s %s behind its own permission', (name, method, path, permission) => {
+		const handler = handlerOf(name);
+
+		expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
+		expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
+		expect(Reflect.getMetadata(PERMISSIONS_METADATA, handler)).toEqual([permission]);
+	});
+
+	it('answers the two writes with 200, since they create no resource of their own', () => {
+		expect(Reflect.getMetadata(HTTP_CODE_METADATA, handlerOf('syncBatch'))).toBe(200);
+		expect(Reflect.getMetadata(HTTP_CODE_METADATA, handlerOf('resolveException'))).toBe(200);
+	});
+
+	it('grants the offline sync permissions to no role by default', () => {
+		const granted = DEFAULT_ROLE_PERMISSIONS.flatMap((role) => role.defaultEnabledPermissions);
+
+		expect(granted.filter((permission) => OFFLINE_SYNC_PERMISSIONS.includes(permission))).toEqual([]);
+	});
+
+	it('hands each route its input unchanged', async () => {
+		const { controller, offlineSyncService } = controllerOver();
+		const batch = { deviceId: 'scanner-7', operations: [operationOf()] } as OfflineSyncBatchDTO;
+		const query = { ownerId: TASK, status: OfflineExceptionStatus.OPEN };
+		const choice = { resolution: 'SHORT_PICK' };
+
+		await controller.syncBatch(batch);
+		await controller.findExceptions(query);
+		await controller.resolveException(EXCEPTION, choice);
+
+		expect(offlineSyncService.syncBatch.mock.calls[0][0]).toBe(batch);
+		expect(offlineSyncService.findExceptions.mock.calls[0][0]).toBe(query);
+		expect(offlineSyncService.resolveException).toHaveBeenCalledWith(EXCEPTION, choice);
+	});
+
+	it('accepts a well-formed batch', async () => {
+		expect(await violationsOf({ deviceId: 'scanner-7', operations: [operationOf()] })).toEqual([]);
+	});
+
+	it.each([
+		['an empty device id', { deviceId: '' }, 'deviceId'],
+		['no operation', { operations: [] }, 'operations'],
+		[
+			'a client operation id too short to be a retry key',
+			{ operations: [operationOf({ clientOperationId: 'a1' })] },
+			'operations'
+		],
+		['an owner that is no uuid', { operations: [operationOf({ ownerId: 'task-1' })] }, 'operations'],
+		['a negative sequence', { operations: [operationOf({ sequence: -1 })] }, 'operations'],
+		['a capture time that is no date', { operations: [operationOf({ capturedAt: 'yesterday' })] }, 'operations']
+	])('refuses a batch with %s', async (_case, body, property) => {
+		const batch = { deviceId: 'scanner-7', operations: [operationOf()], ...body };
+
+		expect(await violationsOf(batch)).toEqual([property]);
+	});
+
+	it('refuses a batch larger than one upload may carry', async () => {
+		const operations = Array.from({ length: OFFLINE_SYNC_MAX_BATCH_SIZE + 1 }, (_, index) =>
+			operationOf({ clientOperationId: `scan-${String(index).padStart(6, '0')}` })
+		);
+
+		expect(await violationsOf({ deviceId: 'scanner-7', operations })).toEqual(['operations']);
+	});
+});

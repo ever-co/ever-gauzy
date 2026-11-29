@@ -1,0 +1,87 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+	ArrayMaxSize,
+	ArrayMinSize,
+	IsArray,
+	IsDateString,
+	IsInt,
+	IsNotEmpty,
+	IsObject,
+	IsOptional,
+	IsString,
+	IsUUID,
+	Length,
+	Max,
+	MaxLength,
+	Min,
+	ValidateNested
+} from 'class-validator';
+import {
+	ID,
+	IOfflineOperationInput,
+	IOfflineSyncBatchInput,
+	OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH,
+	OFFLINE_CLIENT_OPERATION_ID_MIN_LENGTH,
+	OFFLINE_DEVICE_ID_MAX_LENGTH,
+	OFFLINE_OPERATION_KIND_MAX_LENGTH,
+	OFFLINE_SYNC_MAX_BATCH_SIZE
+} from '@gauzy/contracts';
+
+/** The largest value the `sequence` column holds. */
+const MAX_SEQUENCE = 2_147_483_647;
+
+/** One action a device captured offline. */
+export class OfflineOperationDTO implements IOfflineOperationInput {
+	@ApiProperty({
+		type: () => String,
+		minLength: OFFLINE_CLIENT_OPERATION_ID_MIN_LENGTH,
+		maxLength: OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH,
+		description: 'Made by the device and unique in the tenant; the same id sent again is the same operation.'
+	})
+	@IsString()
+	@Length(OFFLINE_CLIENT_OPERATION_ID_MIN_LENGTH, OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH)
+	readonly clientOperationId: string;
+
+	@ApiProperty({ type: () => String, maxLength: OFFLINE_OPERATION_KIND_MAX_LENGTH, example: 'warehouse.pick' })
+	@IsString()
+	@IsNotEmpty()
+	@MaxLength(OFFLINE_OPERATION_KIND_MAX_LENGTH)
+	readonly kind: string;
+
+	@ApiProperty({ type: () => String, description: 'The record the operation works on.' })
+	@IsUUID()
+	readonly ownerId: ID;
+
+	@ApiProperty({ type: () => Number, minimum: 0, description: 'Position in the device queue.' })
+	@IsInt()
+	@Min(0)
+	@Max(MAX_SEQUENCE)
+	readonly sequence: number;
+
+	@ApiPropertyOptional({ type: () => Object, description: 'What was captured; each kind validates its own.' })
+	@IsOptional()
+	@IsObject()
+	readonly payload?: Record<string, unknown>;
+
+	@ApiProperty({ type: () => String, format: 'date-time', description: 'When the action happened on the device.' })
+	@IsDateString()
+	readonly capturedAt: string;
+}
+
+/** The operations one device sends in one upload. */
+export class OfflineSyncBatchDTO implements IOfflineSyncBatchInput {
+	@ApiProperty({ type: () => String, maxLength: OFFLINE_DEVICE_ID_MAX_LENGTH })
+	@IsString()
+	@IsNotEmpty()
+	@MaxLength(OFFLINE_DEVICE_ID_MAX_LENGTH)
+	readonly deviceId: string;
+
+	@ApiProperty({ type: () => [OfflineOperationDTO], maxItems: OFFLINE_SYNC_MAX_BATCH_SIZE })
+	@IsArray()
+	@ArrayMinSize(1)
+	@ArrayMaxSize(OFFLINE_SYNC_MAX_BATCH_SIZE)
+	@ValidateNested({ each: true })
+	@Type(() => OfflineOperationDTO)
+	readonly operations: OfflineOperationDTO[];
+}
