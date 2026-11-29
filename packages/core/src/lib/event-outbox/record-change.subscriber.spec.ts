@@ -5,7 +5,7 @@
 import '../core/entities/internal';
 
 import { Logger } from '@nestjs/common';
-import { DataSource, EntityTarget, Logger as TypeOrmLogger, ObjectLiteral } from 'typeorm';
+import { DataSource, EntityManager, EntityTarget, Logger as TypeOrmLogger, ObjectLiteral } from 'typeorm';
 import { IEventConsumer } from '@gauzy/contracts';
 import { TYPEORM_INVALID_WHERE_VALUES_BEHAVIOR } from '@gauzy/config';
 import { coreEntities } from '../core/entities';
@@ -491,5 +491,30 @@ describe('RecordChangeSubscriber (TypeORM, the core entities on real SQLite)', (
 		expect(await dataSource.query(`SELECT "id" FROM "employee"`)).toEqual([{ id: MARIE }]);
 		expect(await storedEvents()).toEqual([]);
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining('The employee.created event of employee'));
+	});
+
+	it('undoes an append that wrote and then failed at the database, and keeps the write and its transaction', async () => {
+		listen({ consumerEvents: EVERY_RECORD_CHANGE });
+		const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		const append = outbox.append.bind(outbox);
+		jest.spyOn(outbox, 'append').mockImplementationOnce(async (manager, input) => {
+			const appended = await append(manager, input);
+			// The event row is written; the statement after it fails at the database.
+			await (manager as EntityManager).query(`INSERT INTO "missing_table" ("id") VALUES (?)`, [appended.id]);
+			return appended;
+		});
+		const marie = rowWithPlaceholders(dataSource, Employee, { ...ACME, id: MARIE, userId: MARIE_USER });
+		const paul = rowWithPlaceholders(dataSource, Employee, { ...ACME, id: PAUL, userId: MARIE_USER });
+
+		await dataSource.transaction(async (manager) => {
+			await manager.save(Employee, manager.create(Employee, marie as never));
+			// A later write in the same transaction, whose event is appended as usual.
+			await manager.save(Employee, manager.create(Employee, paul as never));
+		});
+
+		const employees = await dataSource.query(`SELECT "id" FROM "employee" ORDER BY "id"`);
+		expect(employees).toEqual([{ id: MARIE }, { id: PAUL }]);
+		expect(await eventNames()).toEqual([`employee.created ${PAUL}`]);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining(`The employee.created event of employee ${MARIE}`));
 	});
 });
