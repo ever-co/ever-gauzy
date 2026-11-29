@@ -507,7 +507,8 @@ export class OfflineSyncService {
 		stored: OfflineOperation,
 		key: IIdempotencyKey
 	): Promise<IOfflineOperationResult> {
-		if (operationHash(stored) !== operationHash(operation)) {
+		const isOfAnotherOrganization = stored.organizationId !== scope.organizationId;
+		if (isOfAnotherOrganization || operationHash(stored) !== operationHash(operation)) {
 			// The answer is not stored on any operation, so no retry key may keep it either.
 			await this.discardKeyQuietly(key);
 			return reusedIdOf(operation);

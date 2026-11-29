@@ -54,6 +54,7 @@ const ORGANIZATION = '9b000000-0000-4000-8000-0000000000a1';
 const MARIE = '9b000000-0000-4000-8000-0000000000b1';
 const SAM = '9b000000-0000-4000-8000-0000000000b2';
 const PAUL = '9b000000-0000-4000-8000-0000000000b3';
+const OLGA = '9b000000-0000-4000-8000-0000000000b4';
 const OTHER_ORGANIZATION = '9b000000-0000-4000-8000-0000000000a2';
 const TASK = '9b000000-0000-4000-8000-0000000000c1';
 const OTHER_TASK = '9b000000-0000-4000-8000-0000000000c2';
@@ -819,6 +820,26 @@ describe('OfflineSyncService on SQLite', () => {
 			expect(outcomes(batch)).toEqual(['REFUSED']);
 			expect(batch.results[0].error?.code).toBe(ApiErrorCode.OFFLINE_KIND_ANSWER_INVALID);
 			expect(await dataSource.query(`SELECT "id" FROM "offline_exception"`)).toEqual([]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'refuses a client operation id another organization of the tenant already used, without its answer',
+		inRequest(async () => {
+			const take = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			await sync([take]);
+
+			actAs(OLGA, [PICK], OTHER_ORGANIZATION);
+			const elsewhere = await sync([take]);
+
+			expect(outcomes(elsewhere)).toEqual(['REFUSED']);
+			expect(elsewhere.results[0].error?.code).toBe(ApiErrorCode.OFFLINE_OPERATION_ID_REUSED);
+			expect(elsewhere.results[0].result).toBeUndefined();
+			expect(picked).toHaveLength(1);
+			expect(await dataSource.query(`SELECT "organizationId" FROM "offline_operation"`)).toEqual([
+				{ organizationId: ORGANIZATION }
+			]);
 		}),
 		TIMEOUT
 	);

@@ -16,12 +16,17 @@ export class OfflineOperationService extends TenantAwareCrudService<OfflineOpera
 	}
 
 	/**
+	 * The id is unique in the tenant, so it is looked up across the tenant's organizations: the caller compares the
+	 * operation's organization with its own before it answers anything about it.
+	 *
 	 * @param clientOperationId The id the device made for the operation.
 	 * @returns The operation the id names in the tenant, or null when it was never received.
 	 */
 	async findByClientOperationId(clientOperationId: string): Promise<OfflineOperation | null> {
-		const [operation] = await this.find({ where: { clientOperationId }, take: 1 });
-		return operation ?? null;
+		return this.withoutOrganizationBoundary(async () => {
+			const [operation] = await this.find({ where: { clientOperationId }, take: 1 });
+			return operation ?? null;
+		});
 	}
 
 	/**
