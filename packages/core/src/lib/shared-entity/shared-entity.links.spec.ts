@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createHash } from 'crypto';
-import { BadRequestException, ForbiddenException, NotFoundException, RequestMethod } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Logger, NotFoundException, RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { CommandBus } from '@nestjs/cqrs';
 import { getMetadataStorage } from 'class-validator';
@@ -410,6 +410,19 @@ describe('SharedEntityService — public links', () => {
 			},
 			'424242'
 		);
+	});
+
+	it('answers a code check that fails as a token that was never issued, without its error text', async () => {
+		const acceptsCode = jest.fn().mockRejectedValue(new Error('code store offline at 10.0.0.7'));
+		const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		const { service, views } = linkService([legacyLink({ requireCode: true })], { acceptsCode });
+
+		const refusal = await refusalOf(service, LEGACY_TOKEN, '424242');
+
+		expect(refusal.message).toBe(MISS);
+		expect(views).not.toHaveBeenCalled();
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(String(warn.mock.calls[0][0])).not.toContain('424242');
 	});
 
 	it('refuses to create a link that asks for a code while nothing can check one', async () => {

@@ -36,6 +36,7 @@ import {
     ISharedEntityLinkPolicy,
     ISharedEntityLinkScope,
     ISharedEntityLinkToken,
+    ISharedEntityLinkVisit,
     linkOptionsOf,
     plainLinkToken,
     SHARED_ENTITY_LINK_MISS,
@@ -229,8 +230,21 @@ export class SharedEntityService extends TenantAwareCrudService<SharedEntity> {
             entity: link.entity,
             entityId: link.entityId
         };
-        const accepted = await this.linkPolicy.acceptsCode(visit, code);
-        return accepted === true;
+        return await this.policyAcceptsCode(visit, code);
+    }
+
+    /**
+     * The bound policy's answer on a code. A check that fails counts as a wrong code: the visitor gets the answer of a
+     * token that was never issued, and the failure's text stays in the log, without the code.
+     */
+    private async policyAcceptsCode(visit: ISharedEntityLinkVisit, code: string | undefined): Promise<boolean> {
+        try {
+            const accepted = await this.linkPolicy.acceptsCode(visit, code);
+            return accepted === true;
+        } catch (error) {
+            logger.warn(`The code of shared entity ${visit.id} could not be checked: ${error?.message || error}`);
+            return false;
+        }
     }
 
     /**
