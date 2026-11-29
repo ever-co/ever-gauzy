@@ -213,10 +213,16 @@
 
 ## Phase 4 — MCP, SDKs, integrations, docs
 
-- [ ] **T40** (parallel). MCP read tools in `packages/mcp-server/src/lib/tools/tax.ts`: `tax_determine` over the existing
+- [x] **T40** (parallel). MCP read tools in
+  `packages/mcp-server/src/lib/tools/tax.ts`: `tax_determine` over the existing
   `/tax-rates/resolve`, `/tax-regimes/resolve` and `/tax-rates/calculate` routes (the traces of `/tax/test-bench` join
   once T21 lands). The read tools on the tax stage are T68. Test: tool schema specs; `tax_determine` answers with no
   tax-engine table present.
+  Done in PR #12278 (a19857bcc7). The tool takes a category, the party's
+  assigned regime and its registration flag (the existing routes take no item or
+  party id) and no date: the three routes refuse a JSON at today, as their DTOs
+  lack @Type(() => Date); fixing that is a route change for its own task. The
+  group is off until GAUZY_MCP_TOOLS_TAX=true.
 - [ ] **T41**. MCP write tools with preview: `tax_retax_drafts`. Files: `packages/mcp-server/src/lib/tools/tax.ts`.
   Test: preview writes nothing.
 - [ ] **T42**. Import and export mappings for rates, regimes and overrides with `data-import-export` (return layouts
