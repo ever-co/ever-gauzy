@@ -5521,6 +5521,7 @@
 		"PURCHASING": "Закупки",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Лицензионные права, активации и ключи",
 		"MARKETPLACE": "Маркетплейс",
+		"INTEGRATION_HUB": "Центр интеграций",
 		"GLOBAL_SEARCH": "Глобальный поиск",
 		"BUSINESS_DOCUMENTS": "Деловые документы",
 		"MULTI-CURRENCY_PRICING": "Мультивалютные цены",
@@ -5683,6 +5684,9 @@
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Продавцы, предложения, комиссии, выплаты и взаиморасчёты."
+		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Экраны вебхуков, каталоги событий и API, входящие конечные точки, подключённые аккаунты и журнал вызовов."
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Эндпоинты поиска, подсказок и фасетов и определения индексов, которые они используют."

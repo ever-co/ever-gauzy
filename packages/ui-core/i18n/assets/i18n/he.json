@@ -5514,6 +5514,7 @@
 		"PURCHASING": "רכש",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "זכאויות, הפעלות ומפתחות רישיון",
 		"MARKETPLACE": "מרקטפלייס",
+		"INTEGRATION_HUB": "מרכז אינטגרציות",
 		"GLOBAL_SEARCH": "חיפוש גלובלי",
 		"BUSINESS_DOCUMENTS": "מסמכים עסקיים",
 		"MULTI-CURRENCY_PRICING": "תמחור בריבוי מטבעות",
@@ -5676,6 +5677,9 @@
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "מוכרים, הצעות, עמלות, תשלומים והתחשבנויות."
+		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "מסכי Webhook, קטלוגי אירועים ו-API, נקודות קצה נכנסות, חשבונות מחוברים ויומן הקריאות."
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "נקודות הקצה של חיפוש, הצעות ופילוח, והגדרות האינדקס שהן קוראות."

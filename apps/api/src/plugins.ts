@@ -50,6 +50,7 @@ import { isRealtimeEnabled, RealtimePlugin } from '@gauzy/plugin-realtime';
 
 import { ChatPlugin, isChatEnabled } from '@gauzy/plugin-chat';
 import { isTaskAutomationsEnabled, TaskAutomationsPlugin } from '@gauzy/plugin-task-automations';
+import { IntegrationHubPlugin, isIntegrationHubEnabled } from '@gauzy/plugin-integration-hub';
 import { EmailProviderPostmarkPlugin, isPostmarkEnabled } from '@gauzy/plugin-email-provider-postmark';
 import { EmailProviderResendPlugin, isResendEnabled } from '@gauzy/plugin-email-provider-resend';
 import { EmailProviderMailgunPlugin, isMailgunEnabled } from '@gauzy/plugin-email-provider-mailgun';
@@ -90,6 +91,17 @@ import { SoundshotPlugin } from '@gauzy/plugin-soundshot';
 import { PluginCompositionModule } from './plugin-composition';
 
 const { jitsu, sentry, posthog } = environment;
+
+/**
+ * The integration hub where `GAUZY_INTEGRATION_HUB_ENABLED` is exactly `true`, and nothing otherwise.
+ */
+function integrationHubPlugins(): Array<typeof IntegrationHubPlugin> {
+	const enabled = isIntegrationHubEnabled(process.env, (message) => console.warn(message));
+	if (!enabled) {
+		return [];
+	}
+	return [IntegrationHubPlugin];
+}
 
 /**
  * An array of plugins to be included or used in the codebase.
@@ -164,6 +176,12 @@ export const plugins = [
 	// runs the rules (it hosts the task services they write through); the worker only fires the due-date schedule.
 	// Any other value keeps it off and is logged once.
 	...(isTaskAutomationsEnabled(process.env, (message) => console.warn(message)) ? [TaskAutomationsPlugin] : []),
+
+	// Integration hub (event and API catalogues, webhook screens, inbound endpoints, connected accounts, shared sync
+	// records, the call log, storage targets and API limits). Off unless GAUZY_INTEGRATION_HUB_ENABLED=true; when off it
+	// is not loaded at all (no route, no table, no role grant). Loaded, its routes answer only tenants whose
+	// FEATURE_INTEGRATION_HUB toggle is on, off by default. Any other value keeps it off and is logged once.
+	...integrationHubPlugins(),
 
 	// Inbox email (mailboxes, the inbound pipeline, email provider accounts and the transport seam's provider
 	// transports; plan 04 §5). Only on top of the Inbox, and off unless GAUZY_INBOX_EMAIL_ENABLED=true as well; when

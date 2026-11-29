@@ -55,6 +55,7 @@
 			"@gauzy/plugin-integration-ai-ui": ["./packages/plugins/integration-ai-ui/src/index.ts"],
 			"@gauzy/plugin-integration-github": ["./packages/plugins/integration-github/src/index.ts"],
 			"@gauzy/plugin-integration-github-ui": ["./packages/plugins/integration-github-ui/src/index.ts"],
+			"@gauzy/plugin-integration-hub": ["./packages/plugins/integration-hub/src/index.ts"],
 			"@gauzy/plugin-integration-hubstaff": ["./packages/plugins/integration-hubstaff/src/index.ts"],
 			"@gauzy/plugin-integration-hubstaff-ui": ["./packages/plugins/integration-hubstaff-ui/src/index.ts"],
 			"@gauzy/plugin-integration-jira": ["./packages/plugins/integration-jira/src/index.ts"],

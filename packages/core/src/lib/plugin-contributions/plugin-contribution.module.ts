@@ -6,6 +6,7 @@ import {
 } from './plugin-contribution.registry';
 import { PluginAiRegistry } from './plugin-ai.registry';
 import { PluginDataExchangeRegistry } from './plugin-data-exchange.registry';
+import { PluginIntegrationRegistry } from './plugin-integration.registry';
 import { PluginReportRegistry } from './plugin-report.registry';
 
 /**
@@ -24,7 +25,8 @@ import { PluginReportRegistry } from './plugin-report.registry';
 		PluginSettingRegistry,
 		PluginReportRegistry,
 		PluginAiRegistry,
-		PluginDataExchangeRegistry
+		PluginDataExchangeRegistry,
+		PluginIntegrationRegistry
 	],
 	exports: [
 		PluginPermissionRegistry,
@@ -32,7 +34,8 @@ import { PluginReportRegistry } from './plugin-report.registry';
 		PluginSettingRegistry,
 		PluginReportRegistry,
 		PluginAiRegistry,
-		PluginDataExchangeRegistry
+		PluginDataExchangeRegistry,
+		PluginIntegrationRegistry
 	]
 })
 export class PluginContributionModule {}
