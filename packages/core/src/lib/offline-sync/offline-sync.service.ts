@@ -530,11 +530,13 @@ export class OfflineSyncService {
 			await this.discardKeyQuietly(key);
 			return reusedIdOf(operation);
 		}
+		// An interrupted operation may already have changed records: a resend its sender may not apply leaves it
+		// unsettled, for a resend that may apply it to finish.
+		if (!holdsEvery(kind.permissions)) {
+			await this.discardKeyQuietly(key);
+			return deniedOf(operation);
+		}
 		if (isSettledAnswer(stored.result)) {
-			if (!holdsEvery(kind.permissions)) {
-				await this.discardKeyQuietly(key);
-				return deniedOf(operation);
-			}
 			await this.completeKeyQuietly(key, answerCompletion(stored.result));
 			return duplicateOf(stored.result);
 		}
@@ -568,10 +570,6 @@ export class OfflineSyncService {
 		const raised = await this.exceptionService.findByOperationId(operation.id);
 		if (!raised) {
 			return this.decideAndSettle(kind, operation, scope, key);
-		}
-		if (!holdsEvery(kind.permissions)) {
-			await this.discardKeyQuietly(key);
-			return deniedOf(operation);
 		}
 		const answer = answerTo(operation, OfflineOperationOutcome.EXCEPTION, {
 			operationId: operation.id,

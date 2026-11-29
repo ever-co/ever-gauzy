@@ -942,4 +942,28 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'refuses a resend its sender may not apply without settling the operation it interrupted',
+		inRequest(async () => {
+			const failing = operation('floor.flaky', { binId: 'BIN-A1', quantity: 0 });
+			expect(outcomes(await sync([failing]))).toEqual(['RETRY']);
+			await letLeasesGoStale();
+
+			actAs(PAUL, []);
+			const denied = await sync([failing]);
+
+			expect(outcomes(denied)).toEqual(['REFUSED']);
+			expect(denied.results[0].error?.code).toBe(ApiErrorCode.PERMISSION_DENIED);
+			expect(denied.results[0].operationId).toBeUndefined();
+			expect((await storedOperations()).map((row) => row.outcome)).toEqual([null]);
+
+			actAs(MARIE, [PICK]);
+			const recovered = await sync([failing]);
+
+			expect(outcomes(recovered)).toEqual(['APPLIED']);
+			expect(flakyAttempts).toEqual([recovered.results[0].operationId, recovered.results[0].operationId]);
+		}),
+		TIMEOUT
+	);
 });
