@@ -653,3 +653,13 @@ export * from './lib/task-template';
 // The shared defence of public forms, for the plugins whose public routes take submissions from visitors who are
 // not signed in (`PUBLIC_FORM_DEFENCE`). Nothing uses it unless a route asks it to.
 export * from './lib/public-form-defence';
+
+// The policy of the public links of shared entities (`SHARED_ENTITY_LINK_POLICY`), bound by the access feature: a
+// hash beside the token of the links created while it is on, and the code check of the links that ask for one.
+// Unbound, links are created and opened as before.
+export { SHARED_ENTITY_LINK_POLICY, SHARED_ENTITY_TOKEN_PREFIX } from './lib/shared-entity/shared-entity.links';
+export type {
+	ISharedEntityLinkPolicy,
+	ISharedEntityLinkScope,
+	ISharedEntityLinkVisit
+} from './lib/shared-entity/shared-entity.links';
