@@ -483,6 +483,7 @@ export * from './lib/rule';
 export * from './lib/adjustment';
 export * from './lib/tax-line';
 export * from './lib/sequence';
+export * from './lib/recurrence';
 export * from './lib/search';
 export * from './lib/event-outbox';
 /**
