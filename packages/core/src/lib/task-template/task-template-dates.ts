@@ -137,7 +137,7 @@ export class WorkingDayLine {
 	}
 
 	private async collect(days: CalendarDay[], wanted: number, first: CalendarDay, step: 1 | -1): Promise<void> {
-		let cursor = first;
+		let cursor = resumeFrom(days, first, step);
 		let nonWorkingInARow = 0;
 		while (days.length < wanted) {
 			const window = walkFrom(cursor, windowLength(wanted - days.length), step);
@@ -163,6 +163,17 @@ export class WorkingDayLine {
 		const [from, to] = [window[0], window[window.length - 1]].sort();
 		return new Set(await this.calendar.nonWorkingDays(from, to));
 	}
+}
+
+/**
+ * Where a walk goes on: from `first` on the first load, else after the last working day an earlier load (or a load
+ * that stopped half way) kept, so a wider span adds days rather than collecting the same ones again.
+ */
+function resumeFrom(days: ReadonlyArray<CalendarDay>, first: CalendarDay, step: 1 | -1): CalendarDay {
+	if (days.length === 0) {
+		return first;
+	}
+	return addCalendarDays(days[days.length - 1], step);
 }
 
 /** Calendar days to read for `workingDays` more working days: five in seven, plus room for holidays. */

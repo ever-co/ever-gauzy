@@ -81,6 +81,24 @@ describe('WorkingDayLine', () => {
 		);
 	});
 
+	it('goes on after the days it already holds when it is loaded again with a wider span', async () => {
+		// Every day works but the weekend of 5 and 6 December 2026.
+		const { calendar } = calendarOff((day) => day === '2026-12-05' || day === '2026-12-06');
+		const line = new WorkingDayLine('2026-12-03', calendar);
+
+		await line.load([{ start: 0, end: 0 }]);
+		await line.load([{ start: -1, end: 2 }]);
+		await line.load([{ start: -2, end: 2 }]);
+
+		expect([-2, -1, 0, 1, 2].map((index) => line.dayAt(index))).toEqual([
+			'2026-12-01',
+			'2026-12-02',
+			'2026-12-03',
+			'2026-12-04',
+			'2026-12-07'
+		]);
+	});
+
 	it('refuses an index no loaded span reaches, rather than answering no day', async () => {
 		const { calendar } = calendarOff(() => false);
 		const line = new WorkingDayLine('2026-12-01', calendar);
