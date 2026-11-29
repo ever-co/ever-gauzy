@@ -640,6 +640,31 @@ describe('evaluateFormula', () => {
 			expect(failureOf(unchecked('customer.area.code'))).toMatchObject({ path: 'customer.area' });
 		});
 
+		it('stops at a field whose getter throws with an error naming it, and reads one whose getter answers', () => {
+			const locked = (): never => {
+				throw new Error('the row is locked');
+			};
+			const record: Record<string, unknown> = { ...values };
+			const tags = ['vip', 'north'];
+			const customer = {};
+
+			Object.defineProperty(record, 'amount', { enumerable: true, get: locked });
+			Object.defineProperty(tags, '1', { enumerable: true, get: locked });
+			Object.defineProperty(customer, 'name', { enumerable: true, get: () => 'Acme' });
+
+			expect(failureOf(compiled('1 + amount'), record)).toEqual({
+				code: FormulaErrorCode.INVALID_FIELD_VALUE,
+				message: 'The field "amount" could not be read.',
+				position: { start: 4, end: 10 },
+				path: 'amount'
+			});
+			expect(failureOf(compiled('tags'), { tags })).toMatchObject({
+				code: FormulaErrorCode.INVALID_FIELD_VALUE,
+				path: 'tags'
+			});
+			expect(run('customer.name', { customer })).toBe('Acme');
+		});
+
 		it('refuses a value stored in a field typed as the literal null, and reads nothing there as empty', () => {
 			const blankSchema = FormulaTypes.record({ x: FormulaTypes.null });
 			const ast = unchecked('is_blank(x)');

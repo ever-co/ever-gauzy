@@ -423,6 +423,9 @@ function pathOf(segments: readonly string[], count: number): string {
 /**
  * Reads a path from a record's values: fields, referenced records, and a field across the rows of a list.
  *
+ * The values are live objects: a getter of a class instance, or a proxy, can throw while it is read. The language
+ * returns its errors rather than throwing them, so such an exception becomes a fault naming the path.
+ *
  * @param segments The path.
  * @param schema The record's type.
  * @param values The record's values.
@@ -431,6 +434,29 @@ function pathOf(segments: readonly string[], count: number): string {
  * it is about.
  */
 export function readStoredPath(
+	segments: readonly string[],
+	schema: IFormulaRecordType,
+	values: Readonly<Record<string, unknown>>,
+	spend: SpendSteps
+): StoredPathOutcome {
+	try {
+		return readPathSegments(segments, schema, values, spend);
+	} catch {
+		const path = pathOf(segments, segments.length);
+		const fault = formulaFault(FormulaErrorCode.INVALID_FIELD_VALUE, `The field "${path}" could not be read.`);
+
+		return { ok: false, fault, path };
+	}
+}
+
+/**
+ * @param segments The path.
+ * @param schema The record's type.
+ * @param values The record's values.
+ * @param spend Takes steps from the budget, one per row or value of a list.
+ * @returns What {@link readStoredPath} returns; an exception a value throws while it is read is not caught here.
+ */
+function readPathSegments(
 	segments: readonly string[],
 	schema: IFormulaRecordType,
 	values: Readonly<Record<string, unknown>>,
