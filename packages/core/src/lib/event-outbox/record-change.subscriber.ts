@@ -1,10 +1,12 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { IOutboxWriteInput } from '@gauzy/contracts';
 import {
 	DataSource,
 	EntityManager,
 	EntitySubscriberInterface,
 	InsertEvent,
 	ObjectLiteral,
+	QueryRunner,
 	RecoverEvent,
 	RemoveEvent,
 	SoftRemoveEvent,
@@ -36,6 +38,9 @@ type RecordRow = Record<string, unknown>;
  */
 @Injectable()
 export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectLiteral> {
+	/** The append last queued on each query runner (see {@link inTurn}). */
+	private readonly turns = new WeakMap<QueryRunner, Promise<void>>();
+
 	constructor(
 		private readonly outbox: EventOutboxService,
 		private readonly gate: RecordChangeEventsGate,
@@ -106,15 +111,37 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 		await this.record(event.manager, { type, action: RecordChangeAction.DELETED, record, changedFields: [] });
 	}
 
-	/**
-	 * Appends the event of a change when something wants it: through a savepoint when the write runs in a
-	 * transaction, so it commits with the write and an append that fails is undone alone.
-	 */
+	/** Appends the event of a change when something wants it, after the appends already queued on its query runner. */
 	private async record(manager: EntityManager, change: IRecordChange): Promise<void> {
 		const input = await this.gate.outboxInputFor(change);
 		if (!input) {
 			return;
 		}
+		await this.inTurn(manager.queryRunner, () => this.append(manager, input));
+	}
+
+	/**
+	 * Runs an append once the ones queued before it on the same query runner have ended. TypeORM runs the listeners of a
+	 * batch write together, while the savepoints of one runner must open and close in stack order: two opened at once
+	 * take one name, and the runner's depth no longer matches them.
+	 */
+	private inTurn(runner: QueryRunner | undefined, append: () => Promise<void>): Promise<void> {
+		if (!runner) {
+			return append();
+		}
+		const previous = this.turns.get(runner) ?? Promise.resolve();
+		const turn = previous.then(append);
+		// The next append waits for this one to end, failed or not.
+		const ended = turn.catch(() => undefined);
+		this.turns.set(runner, ended);
+		return turn;
+	}
+
+	/**
+	 * Appends through a savepoint when the write runs in a transaction, so the event commits with the write and an
+	 * append that fails is undone alone.
+	 */
+	private async append(manager: EntityManager, input: IOutboxWriteInput): Promise<void> {
 		try {
 			if (manager.queryRunner?.isTransactionActive) {
 				await manager.transaction((savepoint) => this.outbox.append(savepoint, input));

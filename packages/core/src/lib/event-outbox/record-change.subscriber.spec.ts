@@ -49,6 +49,13 @@ const PAUL = '7a000000-0000-4000-8000-0000000000d2';
 const TEAM = '7a000000-0000-4000-8000-0000000000e1';
 const PROJECT = '7a000000-0000-4000-8000-0000000000e2';
 const TEAM_MEMBERSHIP = '7a000000-0000-4000-8000-0000000000f1';
+/** The memberships of one batch write. */
+const BATCH = [
+	'7a000000-0000-4000-8000-0000000000f3',
+	'7a000000-0000-4000-8000-0000000000f4',
+	'7a000000-0000-4000-8000-0000000000f5',
+	'7a000000-0000-4000-8000-0000000000f6'
+];
 const PROJECT_MEMBERSHIP = '7a000000-0000-4000-8000-0000000000f2';
 const TIME_OFF = '7a000000-0000-4000-8000-000000000101';
 const POLICY = '7a000000-0000-4000-8000-000000000102';
@@ -416,6 +423,32 @@ describe('RecordChangeSubscriber (TypeORM, the core entities on real SQLite)', (
 		await save(Timesheet, { ...ACME, id: TIMESHEET, employeeId: MARIE });
 
 		expect(await storedEvents()).toEqual([]);
+	});
+
+	it('appends the event of every record of a batch written through one query runner, and commits the batch', async () => {
+		listen({ consumerEvents: EVERY_RECORD_CHANGE });
+		const memberships = BATCH.map((id) => {
+			const row = rowWithPlaceholders(dataSource, OrganizationTeamEmployee, {
+				...ACME,
+				id,
+				organizationTeamId: TEAM,
+				employeeId: MARIE
+			});
+			return dataSource.manager.create(OrganizationTeamEmployee, row as never);
+		});
+
+		// TypeORM runs the listeners of a batch together, and each append opens a savepoint on the batch's runner.
+		await dataSource.manager.save(OrganizationTeamEmployee, memberships);
+
+		const appended = (await eventNames()).sort();
+		expect(appended).toEqual(BATCH.map((id) => `organization_team_employee.created ${id}`).sort());
+		const stored = await dataSource.query(`SELECT "id" FROM "organization_team_employee" ORDER BY "id"`);
+		expect(stored.map((row: { id: string }) => row.id)).toEqual([...BATCH].sort());
+		// The batch's transaction ended with its commit: a later write opens and commits one of its own.
+		const runner = dataSource.createQueryRunner();
+		expect(runner.isTransactionActive).toBe(false);
+		await saveMarie();
+		expect(await eventNames()).toContain(`employee.created ${MARIE}`);
 	});
 
 	it('appends nothing for a statement-level update or delete, which names no record', async () => {
