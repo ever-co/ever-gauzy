@@ -456,4 +456,14 @@ describe('OfflineSyncController', () => {
 		expect(await violations(OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE)).toEqual([]);
 		expect(await violations(OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE + 1)).toEqual(['take']);
 	});
+
+	it('refuses an exception filter on an owner type holding a NUL, and takes the same type without it', async () => {
+		const violations = async (ownerType: string) => {
+			const errors = await validate(plainToInstance(OfflineExceptionQueryDTO, { ownerType }), { whitelist: true });
+			return errors.map((error) => Object.values(error.constraints ?? {}));
+		};
+
+		expect(await violations('warehouse_task')).toEqual([]);
+		expect(await violations('warehouse_task\u0000')).toEqual([['ownerType must not contain a NUL character']]);
+	});
 });

@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, NotContains } from 'class-validator';
 import {
 	ID,
 	IOfflineExceptionFindInput,
@@ -16,6 +16,8 @@ export class OfflineExceptionQueryDTO implements IOfflineExceptionFindInput {
 	@IsOptional()
 	@IsString()
 	@MaxLength(OFFLINE_OWNER_TYPE_MAX_LENGTH)
+	// PostgreSQL takes no NUL in a text parameter, so the list would fail with a server error rather than find nothing.
+	@NotContains('\u0000', { message: 'ownerType must not contain a NUL character' })
 	readonly ownerType?: string;
 
 	@ApiPropertyOptional({ type: () => String, description: 'The record the exceptions were raised on.' })
