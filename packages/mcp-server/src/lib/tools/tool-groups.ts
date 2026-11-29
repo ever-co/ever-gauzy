@@ -128,13 +128,26 @@ export function toolGroupAccess(
 	return { read: allowsToolGroup(scopes, group.key, 'read'), write: allowsToolGroup(scopes, group.key, 'write') };
 }
 
-interface RegisteredToolEntry {
+/** A registered tool as the server keeps it: its hints, and how it is removed. */
+export interface RegisteredToolEntry {
 	annotations?: ToolAnnotations;
 	remove?: () => void;
 }
 
-function registeredToolsOf(server: McpServer): Record<string, RegisteredToolEntry> {
+/** The tools registered on a server, by name. */
+export function registeredToolsOf(server: McpServer): Record<string, RegisteredToolEntry> {
 	return (server as unknown as { _registeredTools?: Record<string, RegisteredToolEntry> })._registeredTools ?? {};
+}
+
+/** Removes a registered tool: its client no longer sees it, and a call answers "not found". */
+export function removeRegisteredTool(server: McpServer, name: string): void {
+	const registered = registeredToolsOf(server);
+	const tool = registered[name];
+	if (typeof tool.remove === 'function') {
+		tool.remove();
+	} else {
+		delete registered[name];
+	}
 }
 
 const groupOfTool = new Map<string, string>();
@@ -151,11 +164,7 @@ function removeWritingTools(server: McpServer, names: readonly string[]): void {
 		if (tool.annotations?.readOnlyHint === true) {
 			continue;
 		}
-		if (typeof tool.remove === 'function') {
-			tool.remove();
-		} else {
-			delete registered[name];
-		}
+		removeRegisteredTool(server, name);
 	}
 }
 
