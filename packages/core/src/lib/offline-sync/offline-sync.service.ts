@@ -327,9 +327,10 @@ function errorMessageOf(error: unknown): string {
  *
  * An operation that can no longer apply becomes an exception with the choices left, and the rest of the batch goes
  * on. An operation that is not settled holds the later operations of its queue (its owner on the device that queued
- * it), so an owner's operations never apply out of order on a device. A resend that waits behind an earlier operation,
- * or that another upload is applying, keeps the place it was stored in: it holds the operations after that place, in
- * the queue of the device that first sent it.
+ * it): once stored, in every upload; before, in its own upload only. Of two overlapping uploads of one queue, the later
+ * operation may therefore apply first, and a device sends one upload per queue at a time. A resend that waits behind
+ * an earlier operation, or that another upload is applying, keeps the place it was stored in: it holds the operations
+ * after that place, in the queue of the device that first sent it.
  */
 @Injectable()
 export class OfflineSyncService {
