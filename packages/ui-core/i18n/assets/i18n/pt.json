@@ -6060,7 +6060,9 @@
 		"PURCHASING": "Compras",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Direitos de uso, ativações e chaves de licença",
 		"MARKETPLACE": "Marketplace",
+		"INTEGRATION_HUB": "Hub de integrações",
 		"GLOBAL_SEARCH": "Pesquisa global",
+		"BUSINESS_DOCUMENTS": "Documentos comerciais",
 		"MULTI-CURRENCY_PRICING": "Preços em várias moedas",
 		"MULTI-REGION_PRICING": "Preços em várias regiões",
 		"MULTI-LOCATION_ALLOCATION": "Alocação em vários locais",
@@ -6225,8 +6227,14 @@
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Vendedores, ofertas, comissões, repasses e liquidações."
 		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Telas de webhooks, catálogos de eventos e de API, endpoints de entrada, contas conectadas e o registro de chamadas."
+		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Os endpoints de pesquisa, sugestão e facetas e as configurações de índice que eles leem."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Séries de numeração, fluxo de documentos, conjuntos de alterações, recorrência e execuções em massa para documentos comerciais."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Mais de uma moeda por canal: uso de taxas de câmbio, substituições de moeda e conversão cambial."
@@ -7668,6 +7676,7 @@
 			"organization-team-join-request": "Pedido de adesão à equipe da organização",
 			"payment-receipt": "Recibo de pagamento",
 			"invoice-reminder": "Lembrete de fatura",
+			"order-confirmation": "Confirmação do pedido",
 			"reject-candidate": "Rejeitar Candidato"
 		},
 		"HTML_EDITOR": "Editor HTML",

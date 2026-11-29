@@ -59,6 +59,21 @@ export const PLUGIN_METADATA = {
 	DATA_EXCHANGE: 'dataExchange',
 
 	/**
+	 * Key representing the connector manifests the plugin ships.
+	 */
+	CONNECTORS: 'connectors',
+
+	/**
+	 * Key representing the events the plugin publishes, for the event catalogue.
+	 */
+	EVENT_TYPES: 'eventTypes',
+
+	/**
+	 * Key representing the handlers inbound endpoints can run that the plugin declares.
+	 */
+	INBOUND_HANDLERS: 'inboundHandlers',
+
+	/**
 	 * Key representing the plugins this plugin requires to be loaded first.
 	 */
 	DEPENDS_ON: 'dependsOn',

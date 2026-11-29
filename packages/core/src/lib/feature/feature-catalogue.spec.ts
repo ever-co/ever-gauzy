@@ -18,7 +18,10 @@ import {
 	MODULE_FEATURES
 } from './commerce-feature-catalogue';
 import { DEFAULT_FEATURES } from './default-features';
-import { SeedCoreFeatures1791000000510 } from '../database/migrations/1791000000510-SeedCoreFeatures';
+import {
+	SeedCoreFeatures1791000000510,
+	SHIPPED_CATALOGUE_CODES
+} from '../database/migrations/1791000000510-SeedCoreFeatures';
 
 /**
  * The two paths a feature flag reaches a tenant through must state the same catalogue.
@@ -142,25 +145,36 @@ const toggledCodes = (type: DatabaseTypeEnum, executed: ExecutedQuery[]): string
 		.map(({ parameters }) => parameters[0]);
 };
 
+/** The codes a run deleted rows of `table` for: every `down()` statement binds the code first. */
+const deletedCodes = (executed: ExecutedQuery[], table: string): string[] =>
+	executed
+		.filter(({ sql }) => new RegExp(`DELETE\\s+FROM\\s+[\`"]${table}[\`"]\\s+WHERE`, 'i').test(sql))
+		.map(({ parameters }) => parameters[0]);
+
+/** The catalogue codes added after `SeedCoreFeatures` shipped, each seeded by a migration of its own. */
+const laterCodes: string[] = catalogueCodes.filter((code) => !SHIPPED_CATALOGUE_CODES.includes(code));
+
 describe('the commerce feature catalogue', () => {
-	it('is the 34 codes the programme introduces, each exactly once', () => {
+	it('is the 36 codes the programme introduces, each exactly once', () => {
 		// Counted in its two halves as well as whole, so the number says where it comes from rather than
-		// standing as a bare total: seventeen module capabilities and seventeen detail capabilities. The
+		// standing as a bare total: nineteen module capabilities and seventeen detail capabilities. The
 		// thirty-third is the marketplace payouts code, which the payout scheduler gained a flag of its
 		// own for — a capability that could not be switched from the marketplace flag beside it. The
-		// thirty-fourth is stock valuation, off by default like every opt-in module.
-		expect(MODULE_FEATURES).toHaveLength(17);
+		// thirty-fourth is the business documents module, the thirty-fifth the integration hub and the
+		// thirty-sixth stock valuation, all three off by default like every opt-in module.
+		expect(MODULE_FEATURES).toHaveLength(19);
 		expect(DETAIL_FEATURES).toHaveLength(17);
-		expect(COMMERCE_CATALOGUE).toHaveLength(34);
-		expect(new Set(catalogueCodes).size).toBe(34);
+		expect(COMMERCE_CATALOGUE).toHaveLength(36);
+		expect(new Set(catalogueCodes).size).toBe(36);
 		catalogueCodes.forEach((code) => expect(code).toMatch(/^FEATURE_[A-Z0-9_]+$/));
 	});
 
-	it('marks exactly eight codes enabled by default', () => {
+	it('marks exactly nine codes enabled by default', () => {
 		expect([...defaultOnCodes].sort()).toEqual(
 			[
 				'FEATURE_CART',
 				'FEATURE_CATALOG',
+				'FEATURE_FULFILLMENT',
 				'FEATURE_GRAPHQL',
 				'FEATURE_INVENTORY',
 				'FEATURE_ORDER',
@@ -266,11 +280,31 @@ describe('SeedCoreFeatures1791000000510', () => {
 
 		await migration.down(queryRunner);
 
-		const deletedCodes = executed
-			.filter(({ sql }) => /DELETE\s+FROM\s+"feature"\s+WHERE/i.test(sql))
-			.map(({ parameters }) => parameters[0]);
-		expect([...deletedCodes].sort()).toEqual([...catalogueCodes].sort());
-		reusedCodes.forEach((code) => expect(deletedCodes).not.toContain(code));
+		const deleted = deletedCodes(executed, 'feature');
+		expect([...deleted].sort()).toEqual([...SHIPPED_CATALOGUE_CODES].sort());
+		reusedCodes.forEach((code) => expect(deleted).not.toContain(code));
+	});
+
+	it('freezes the 33 catalogue codes it seeded when it shipped', () => {
+		// the business documents code came later with its own seed, like every code added since
+		expect(SHIPPED_CATALOGUE_CODES).toHaveLength(33);
+		expect(new Set(SHIPPED_CATALOGUE_CODES).size).toBe(33);
+		SHIPPED_CATALOGUE_CODES.forEach((code) => expect(catalogueCodes).toContain(code));
+		expect(laterCodes).toContain('FEATURE_BUSINESS_DOCUMENTS');
+	});
+
+	it.each(SQL_DIALECTS)('leaves the rows and toggles of a code the catalogue gained later on %s', async (type) => {
+		const { queryRunner, executed } = createQueryRunner(type);
+
+		await migration.down(queryRunner);
+
+		const deletedFeatures = deletedCodes(executed, 'feature');
+		const deletedToggles = deletedCodes(executed, 'feature_organization');
+		expect([...deletedToggles].sort()).toEqual([...SHIPPED_CATALOGUE_CODES].sort());
+		laterCodes.forEach((code) => {
+			expect(deletedFeatures).not.toContain(code);
+			expect(deletedToggles).not.toContain(code);
+		});
 	});
 
 	it('throws for an unsupported database', async () => {

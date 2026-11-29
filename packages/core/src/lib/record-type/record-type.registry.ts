@@ -2,7 +2,10 @@ import { Injectable, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ID, IRecordType, IRecordTypeSource, RecordTypeOriginEnum } from '@gauzy/contracts';
 import type { PluginSettingContribution } from '@gauzy/plugin';
+import { CORE_RECORD_LIST_SOURCES } from './core-record-list-sources';
 import { CORE_RECORD_TYPES } from './core-record-types';
+import type { IRecordListSource } from './record-list-source';
+import type { IRecordWriter } from './record-writer';
 
 /**
  * The one list of record types: the kinds of record that fields, views, comments, links and reports hang on.
@@ -15,6 +18,19 @@ import { CORE_RECORD_TYPES } from './core-record-types';
 
 /** The token a package binds its source of tenant-created record types to. */
 export const RECORD_TYPE_SOURCE = 'RECORD_TYPE_SOURCE';
+
+/** The prefix of the tokens a package binds a record type's writer to: one token per record type. */
+export const RECORD_WRITER_TOKEN_PREFIX = 'RECORD_WRITER:';
+
+/**
+ * The token a package binds the writer of one record type to.
+ *
+ * @param key The record type key.
+ * @returns `RECORD_WRITER:<key>`.
+ */
+export function recordWriterToken(key: string): string {
+	return `${RECORD_WRITER_TOKEN_PREFIX}${key}`;
+}
 
 /** A plugin's record type as the plugin registers it; the registry records it as a plugin type. */
 export type RecordTypeDeclaration = Omit<IRecordType, 'origin'>;
@@ -30,6 +46,9 @@ export const RECORD_TYPE_SETTING_PREFIX = 'recordType.';
 
 /** The record types declared in code: core first, then each loaded plugin's in registration order. */
 const declaredRecordTypes = new Map<string, IRecordType>();
+
+/** The list sources of the record types declared in code, by type key. */
+const declaredListSources = new Map<string, IRecordListSource>();
 
 /** Whether a value can be the key of a record type declared in code. */
 function isRecordTypeKey(key: unknown): key is string {
@@ -63,6 +82,35 @@ function declareRecordType(recordType: IRecordType): void {
 CORE_RECORD_TYPES.forEach(declareRecordType);
 
 /**
+ * Adds the list source of a record type declared in code.
+ *
+ * @throws Error when the type is not declared or names no query schema, when the source states no read scope (a list
+ *   without one would answer every record of the type to every reader), or when the type already has one.
+ */
+function declareListSource(source: IRecordListSource): void {
+	const recordType = declaredRecordTypes.get(source.recordType);
+	if (!recordType) {
+		throw new Error(`Record type "${source.recordType}" is not declared, so it cannot have a list source`);
+	}
+	if (typeof source.readScope !== 'function') {
+		throw new Error(
+			`The list source of "${source.recordType}" states no read scope: without one, its list would show every record to every reader.`
+		);
+	}
+	if (!recordType.querySchema) {
+		throw new Error(
+			`Record type "${source.recordType}" names no query schema, so a list of it could not be filtered or sorted`
+		);
+	}
+	if (declaredListSources.has(source.recordType)) {
+		throw new Error(`Record type "${source.recordType}" has two list sources`);
+	}
+	declaredListSources.set(source.recordType, source);
+}
+
+CORE_RECORD_LIST_SOURCES.forEach(declareListSource);
+
+/**
  * Registers the record types a loaded plugin owns. A plugin calls it once, from its plugin class.
  *
  * @param declarations The plugin's types.
@@ -72,6 +120,30 @@ export function registerRecordTypes(declarations: readonly RecordTypeDeclaration
 	for (const declaration of declarations) {
 		declareRecordType({ ...declaration, origin: RecordTypeOriginEnum.PLUGIN });
 	}
+}
+
+/**
+ * Registers the list sources of record types a loaded plugin owns. A plugin calls it once, from its plugin class,
+ * after it registered the types.
+ *
+ * @param sources The list sources.
+ * @throws Error when a type is not declared or names no query schema, when a source states no read scope, or when a
+ *   type already has one.
+ */
+export function registerRecordListSources(sources: readonly IRecordListSource[]): void {
+	for (const source of sources) {
+		declareListSource(source);
+	}
+}
+
+/**
+ * A record type declared in code, read without the registry's provider.
+ *
+ * @param key The record type key.
+ * @returns The type, or `undefined` when no code declares it.
+ */
+export function declaredRecordType(key: string): IRecordType | undefined {
+	return declaredRecordTypes.get(key);
 }
 
 /**
@@ -136,7 +208,7 @@ export class RecordTypeRegistry {
 	 * @returns The type, or `undefined` when no code declares it.
 	 */
 	get(key: string): IRecordType | undefined {
-		return declaredRecordTypes.get(key);
+		return declaredRecordType(key);
 	}
 
 	/**
@@ -169,6 +241,26 @@ export class RecordTypeRegistry {
 		return resolved ?? undefined;
 	}
 
+	/**
+	 * The list source of a record type declared in code.
+	 *
+	 * @param key The record type key.
+	 * @returns The source, or `undefined` when the type has no shared list.
+	 */
+	listSource(key: string): IRecordListSource | undefined {
+		return declaredListSources.get(key);
+	}
+
+	/**
+	 * The writer of a record type: its own update path, for a write that does not come through its routes.
+	 *
+	 * @param key The record type key.
+	 * @returns The writer the application binds to {@link recordWriterToken}, or `undefined` when none is bound.
+	 */
+	writer(key: string): IRecordWriter | undefined {
+		return this.lookUp<IRecordWriter>(recordWriterToken(key)) ?? undefined;
+	}
+
 	/** The setting declaration of every record type declared in code. */
 	settingDeclarations(): PluginSettingContribution[] {
 		return this.list().map(recordTypeSettingDeclaration);
@@ -182,18 +274,23 @@ export class RecordTypeRegistry {
 		return this.source ?? undefined;
 	}
 
+	/** Finds the bound source anywhere in the application. */
+	private lookUpSource(): IRecordTypeSource | null {
+		return this.lookUp<IRecordTypeSource>(RECORD_TYPE_SOURCE);
+	}
+
 	/**
-	 * Finds the bound source anywhere in the application.
+	 * Finds a provider bound to a token anywhere in the application.
 	 *
-	 * The lookup is not strict because the source lives in the module of the package that binds it, which this
+	 * The lookup is not strict because the provider lives in the module of the package that binds it, which this
 	 * module does not import.
 	 */
-	private lookUpSource(): IRecordTypeSource | null {
+	private lookUp<T>(token: string): T | null {
 		if (!this.moduleRef) {
 			return null;
 		}
 		try {
-			return this.moduleRef.get<IRecordTypeSource>(RECORD_TYPE_SOURCE, { strict: false }) ?? null;
+			return this.moduleRef.get<T>(token, { strict: false }) ?? null;
 		} catch {
 			return null;
 		}

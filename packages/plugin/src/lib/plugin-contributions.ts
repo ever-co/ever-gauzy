@@ -2,8 +2,11 @@ import type {
 	IAgentSkillDeclaration,
 	IAgentTemplateDeclaration,
 	IAssistantPurposeDeclaration,
+	IConnectorManifest,
 	IDashboardTemplateDeclaration,
 	IImportProfileDeclaration,
+	IInboundHandlerDeclaration,
+	IIntegrationEventTypeDeclaration,
 	IMergeParticipantDeclaration,
 	IMigrationToolkitDeclaration,
 	IReportDatasetDeclaration,
@@ -204,6 +207,24 @@ export interface PluginDataExchangeContributions {
 }
 
 /**
+ * The manifest of a connector a plugin ships, keyed by the `provider` of its integration row.
+ *
+ * The declarations are data, unioned at boot whether or not the integration hub is loaded: the
+ * connector catalogue lists them, and an installation without the hub does nothing else with them.
+ */
+export type PluginConnectorContribution = IConnectorManifest;
+
+/**
+ * An event a plugin publishes, keyed by its name, for the event catalogue.
+ */
+export type PluginEventTypeContribution = IIntegrationEventTypeDeclaration;
+
+/**
+ * A handler inbound endpoints can run, keyed by the handler key an endpoint stores.
+ */
+export type PluginInboundHandlerContribution = IInboundHandlerDeclaration;
+
+/**
  * Everything a plugin may contribute beyond its entities, subscribers and resolvers.
  */
 export interface PluginContributions {
@@ -214,6 +235,9 @@ export interface PluginContributions {
 	readonly reports?: PluginReportContributions;
 	readonly ai?: PluginAiContributions;
 	readonly dataExchange?: PluginDataExchangeContributions;
+	readonly connectors?: PluginConnectorContribution[];
+	readonly eventTypes?: PluginEventTypeContribution[];
+	readonly inboundHandlers?: PluginInboundHandlerContribution[];
 }
 
 /**

@@ -98,11 +98,14 @@ export {
 	hasIndex,
 	lockMigrations,
 	migrationDialect,
+	MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS,
 	quoteIdentifierFor,
+	sqliteForeignKeys,
 	sqliteTenantOrganizationForeignKeys,
 	tenantOrganizationBaseColumns,
 	tenantOrganizationBaseIndexes,
-	tenantOrganizationForeignKeys
+	tenantOrganizationForeignKeys,
+	withMysqlNamedLock
 } from './lib/database/migration-helpers';
 export type {
 	MigrationColumnType,
@@ -217,6 +220,17 @@ export {
 	isSpellingOfRecordType
 } from './lib/comment/parent-access';
 export type { ICommentParent, ICommentParentAccessPolicy } from './lib/comment/parent-access';
+// The poll host contract, for a package whose records carry polls: it declares a provider with
+// `@PollHostAccessPolicy()` implementing the interface, and injects `CORE_POLLS` (`PollModule` is `@Global()`).
+export { PollModule } from './lib/poll/poll.module';
+export { PollService } from './lib/poll/poll.service';
+export { PollHostAccessPolicy } from './lib/poll/poll-host-access.policy';
+export type { IPollHost, IPollHostAccessPolicy, PollHostAction } from './lib/poll/poll-host-access.policy';
+export { PollEvent } from './lib/poll/poll.event';
+export type { IPollEventPoll, PollEventType } from './lib/poll/poll.event';
+// An organization's custom emoji, for a package whose picker or reactions show them (it imports `ReactionModule`).
+export { ReactionModule } from './lib/reaction/reaction.module';
+export { CustomEmojiService } from './lib/reaction/custom-emoji/custom-emoji.service';
 export {
 	OrganizationProjectCreateCommand,
 	OrganizationProjectModule,
@@ -598,6 +612,10 @@ export { TermsAcceptanceService } from './lib/terms-acceptance/terms-acceptance.
 // which reads the same counters outside any request (instance-wide, never per tenant).
 export { StatsModule } from './lib/stats/stats.module';
 export { StatsService } from './lib/stats/stats.service';
+// The usage meter behind `USAGE_METER`: plugins inject the token, a process with its own module graph imports
+// the module.
+export { UsageMeterModule } from './lib/stats/usage-meter.module';
+export { UsageMeterService } from './lib/stats/usage-meter.service';
 // The email transport seam (plan 04 §5.5, G-P4-5): a provider plugin (Resend, Postmark, ...) registers a resolver
 // that supplies an API transport per tenant / organization, and the Inbox sends its replies and forwards through
 // `EmailSendService.sendMessage`. With no resolver registered every send takes the SMTP chain as before. Exported at
@@ -610,6 +628,11 @@ export type {
 	IOutboundEmailScope,
 	OutboundEmailAddress
 } from './lib/email-send/email-send.service';
+// The sender of a default template a plugin's feature sends (the order confirmation), and the seeding of that template
+// on an installation set up before it existed, from the plugin's own migration.
+export { EmailService } from './lib/email-send/email.service';
+export type { IOrderConfirmationEmail, IOrderConfirmationEmailLine } from './lib/email-send/email.service';
+export { EmailTemplateUtils } from './lib/email-template/utils';
 export { EmailTransportRegistry, getEmailTransportRegistry } from './lib/email-send/email-transport.registry';
 export type {
 	IEmailTransportRequest,
@@ -628,6 +651,10 @@ export { EmailRetryInlineModule } from './lib/email-send/email-retry-inline';
 export { EmailRetryService } from './lib/email-send/email-retry.service';
 export type { IEmailRetrySweepReport } from './lib/email-send/email-retry.service';
 export { isEmailRetryEnabled } from './lib/email-send/email-retry.policy';
+// The task templates shared by project templates and by employee onboarding and separation. The module declares no
+// route; the features that own a kind of template expose their own.
+export * from './lib/task-template';
+
 // The shared defence of public forms, for the plugins whose public routes take submissions from visitors who are
 // not signed in (`PUBLIC_FORM_DEFENCE`). Nothing uses it unless a route asks it to.
 export * from './lib/public-form-defence';
