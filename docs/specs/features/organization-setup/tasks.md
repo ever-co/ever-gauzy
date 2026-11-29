@@ -22,15 +22,27 @@
 
 ## Phase 1 — Contracts, entities, migrations
 
-- [ ] **T1**. Contracts `packages/contracts/src/lib/organization-structure.model.ts` (profile, tree, defaults, shares,
+- [x] **T1**. Contracts
+  `packages/contracts/src/lib/organization-structure.model.ts` (profile, tree,
+  defaults, shares,
   relationships, setup, data runs and handlers, overview, register) and the `ORGANIZATION_CHANGE_GUARDS` interface;
   export from `index.ts`. Test: contract compile spec.
-- [ ] **T2**. Plugin scaffold `packages/plugins/organization-structure` (package, project, tsconfig, jest, eslint,
+- [x] **T2**. Plugin scaffold `packages/plugins/organization-structure`
+  (package, project, tsconfig, jest, eslint,
   `organization-structure.plugin.ts`, module), feature contribution `FEATURE_ORGANIZATION_STRUCTURE` (default off),
   settings, `apps/api/src/plugins.ts` entry. Test: plugin list spec; flag off → routes `404`.
-- [ ] **T3**. Permissions `os/organization-structure.permissions.ts` (eleven keys with `defaultFor`; no migration).
+- [x] **T3**. Permissions `os/organization-structure.permissions.ts` (eleven
+  keys with `defaultFor`; no migration).
   Test: grants per role on a new tenant and after the permission reload. Migration timestamps: `1791000071100` to `1791000071199` (`packages/plugins/organization-structure`); `1791000071200` to `1791000071299` (`packages/plugins/pricing`).
-- [ ] **T4**. Plugin migration set `os/database/migrations/` on the shared core migration helpers of `procurement` T4 (`@gauzy/core`), no copy in the plugin. Test: an empty migration run on SQLite.
+- [x] **T4**. Plugin migration set `os/database/migrations/` on the shared core
+  migration helpers of `procurement` T4 (`@gauzy/core`), no copy in the plugin.
+  Test: an empty migration run on SQLite.
+  T1 to T4 done in PR #12266 (313bf430af). The change guard contract and the
+  settings resolve options already live in core (T51, #12225), so T1 does not
+  redeclare them. T2 also lists FEATURE_ORGANIZATION_STRUCTURE in the core
+  feature catalogue with its labels and seeds its row (1791000071190). The
+  permission reload and API onboarding read only PermissionsEnum, so T3's grants
+  reach seeded tenants only.
 - [ ] **T5**. Entities profile (no country column), group default, share, share member, share default, relationship +
   MikroORM repositories. Files: `os/profile/organization-profile.entity.ts`, `os/defaults/organization-group-default.entity.ts`,
   `os/sharing/organization-share.entity.ts`, `os/sharing/organization-share-member.entity.ts`,
