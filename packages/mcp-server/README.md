@@ -493,6 +493,15 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
   `GAUZY_MCP_TOOLS_DAILY_PLANS`, ...): `false` switches off a group that is on
   by default; a server made for one session whose scopes name `<group>:read` or
   `<group>:write` registers only the groups they name
+- `GAUZY_MCP_PREVIEW_SECRET`: the key the `previewToken` of a writing tool's
+  preview is signed with (HMAC-SHA256 of the tool, the caller's tenant and
+  user, the request, the effects and the expiry; the token reads
+  `<expiresAt>.<signature>`). Unset, each server process makes a random
+  32-byte key when it starts, so a token commits only on the process that
+  answered its preview and not after a restart: set the same long random value
+  on every replica that serves the same clients
+- `GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS`: how long a `previewToken` can commit,
+  in seconds (default `900`, 15 minutes)
 - `GAUZY_MCP_TOOLS_SCOPES`: the collaboration scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
 - `MCP_AUTH_REQUIRED_SCOPES`: the scopes every bearer token must hold (default `mcp.read`); while it is unset, a token holding collaboration scopes alone is admitted for the collaboration tools only
 

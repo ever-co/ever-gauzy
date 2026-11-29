@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createHash } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { Logger } from '@nestjs/common';
@@ -74,7 +74,7 @@ export const WRITE_CONVENTION_SCHEMA: SchemaShape = {
 		.max(128)
 		.optional()
 		.describe(
-			'The previewToken of the preview being committed: the commit is refused when the effects changed since'
+			'The previewToken of the preview being committed: refused when it expired or the effects changed since'
 		)
 };
 
@@ -122,12 +122,97 @@ export function stableJson(value: unknown): string {
 	return JSON.stringify(sortedValue(value));
 }
 
-/** The token of a preview: it changes when the request or the effects it previewed change. */
-export function previewTokenOf(tool: string, args: ToolArgs, effects: unknown): string {
-	const fingerprint = stableJson({ tool, request: requestOf(args), effects });
-	const hash = createHash('sha256');
-	hash.update(fingerprint);
-	return hash.digest('base64url');
+/** The caller a preview token and an idempotency key belong to: the tenant and user of the call's credentials. */
+function callerOf(): { tenantId: string; userId: string } {
+	const { tenantId } = authManager.getDefaultParams();
+	const userId = authManager.getUserId() ?? 'anonymous';
+	return { tenantId: tenantId ?? '', userId };
+}
+
+/** How long a preview token commits unless `GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS` says otherwise: 15 minutes. */
+export const DEFAULT_PREVIEW_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+/** How long a preview token commits: `GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS` when it is a positive whole number. */
+export function previewTokenTtlMs(value: string | undefined = process.env.GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS): number {
+	const seconds = Number(value);
+	if (Number.isSafeInteger(seconds) && seconds > 0) {
+		return seconds * 1000;
+	}
+	return DEFAULT_PREVIEW_TOKEN_TTL_MS;
+}
+
+let processPreviewSecret: Buffer | undefined;
+
+/**
+ * The key preview tokens are signed with: `GAUZY_MCP_PREVIEW_SECRET` when it is set, else a random key made once per
+ * process, so a token is then accepted only by the process that answered its preview, until it restarts.
+ */
+function previewSecret(): Buffer {
+	const configured = process.env.GAUZY_MCP_PREVIEW_SECRET;
+	if (configured) {
+		return Buffer.from(configured, 'utf8');
+	}
+	processPreviewSecret ??= randomBytes(32);
+	return processPreviewSecret;
+}
+
+function previewSignatureOf(tool: string, args: ToolArgs, effects: unknown, expiresAt: number): Buffer {
+	const { tenantId, userId } = callerOf();
+	const claims = stableJson({ tool, tenantId, userId, request: requestOf(args), effects, expiresAt });
+	return createHmac('sha256', previewSecret()).update(claims).digest();
+}
+
+/**
+ * The token of a preview, `<expiresAt>.<signature>`: an HMAC-SHA256, keyed by the server's secret, of the tool, the
+ * caller's tenant and user, the request, the effects it previewed and the time it expires (milliseconds since 1970).
+ * Nobody without the secret can make one, and it commits only for that caller, request and effects, until it expires.
+ */
+export function previewTokenOf(
+	tool: string,
+	args: ToolArgs,
+	effects: unknown,
+	expiresAt: number = Date.now() + previewTokenTtlMs()
+): string {
+	return `${expiresAt}.${previewSignatureOf(tool, args, effects, expiresAt).toString('hex')}`;
+}
+
+const PREVIEW_TOKEN = /^(\d{1,15})\.([0-9a-f]{64})$/;
+
+/** Why a preview token cannot commit this call, or nothing when it can. */
+export type PreviewTokenRefusal = 'malformed' | 'expired' | 'mismatch';
+
+const PREVIEW_TOKEN_REFUSALS: Readonly<Record<PreviewTokenRefusal, string>> = {
+	malformed: 'the previewToken is not one this server answered',
+	expired: 'the preview expired',
+	mismatch: 'the effects changed since the preview, or its previewToken was made for another caller or request'
+};
+
+/**
+ * Checks a preview token against the call being committed: refused when this server did not sign it, when it expired,
+ * or when it was signed for another tool, caller, request or other effects. The signatures are compared in constant
+ * time.
+ */
+export function previewTokenRefusal(
+	token: string,
+	tool: string,
+	args: ToolArgs,
+	effects: unknown,
+	now: number = Date.now()
+): PreviewTokenRefusal | undefined {
+	const parts = PREVIEW_TOKEN.exec(token);
+	if (!parts) {
+		return 'malformed';
+	}
+	const expiresAt = Number(parts[1]);
+	if (expiresAt <= now) {
+		return 'expired';
+	}
+	const given = Buffer.from(parts[2], 'hex');
+	const expected = previewSignatureOf(tool, args, effects, expiresAt);
+	if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+		return 'mismatch';
+	}
+	return undefined;
 }
 
 const assistedMark = new AsyncLocalStorage<string>();
@@ -154,9 +239,8 @@ const firstCommits = new Map<string, FirstCommit>();
 
 /** A key is the caller's own: the same key from another user or tenant is another commit. */
 function commitKeyOf(tool: string, idempotencyKey: string): string {
-	const { tenantId } = authManager.getDefaultParams();
-	const userId = authManager.getUserId() ?? 'anonymous';
-	return [tenantId ?? '', userId, tool, idempotencyKey].join('\u0000');
+	const { tenantId, userId } = callerOf();
+	return [tenantId, userId, tool, idempotencyKey].join('\u0000');
 }
 
 /** Every commit is kept for the same window, so the oldest kept is the first to expire. */
@@ -259,11 +343,9 @@ async function refuseStalePreview<A extends ToolArgs & WriteConventionArgs>(
 		return;
 	}
 	const preview = await definition.preview(args);
-	const currentToken = previewTokenOf(definition.name, args, preview.effects);
-	if (currentToken !== args.previewToken) {
-		throw new Error(
-			`${definition.name}: the effects changed since the preview, nothing was written. Preview again.`
-		);
+	const refusal = previewTokenRefusal(args.previewToken, definition.name, args, preview.effects);
+	if (refusal) {
+		throw new Error(`${definition.name}: ${PREVIEW_TOKEN_REFUSALS[refusal]}, nothing was written. Preview again.`);
 	}
 }
 
@@ -315,7 +397,8 @@ async function answerCommit<A extends ToolArgs & WriteConventionArgs>(
 /**
  * Registers a new tool that writes, sends, posts, confirms or deletes. Called without `preview: false` it answers the
  * effects, warnings and a preview token and writes nothing. `preview: false` with an idempotency key commits: a token
- * that no longer matches the effects is refused, and a repeated key answers the first result.
+ * that expired, or no longer matches the caller, request or effects, is refused, and a repeated key answers the first
+ * result.
  */
 export function registerWriteTool<A extends ToolArgs>(server: McpServer, definition: WriteToolDefinition<A>): void {
 	refuseUnfitWriteTool(definition);

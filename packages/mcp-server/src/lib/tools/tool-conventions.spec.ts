@@ -4,6 +4,7 @@
  *
  * Env for mcp-server module load is set in `src/test-setup.ts`.
  */
+import { createHash, createHmac } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -15,10 +16,14 @@ import { registerTimerTools } from './timer';
 import {
 	currentAssistedMark,
 	currentToolSettings,
+	DEFAULT_PREVIEW_TOKEN_TTL_MS,
 	previewTokenOf,
+	previewTokenRefusal,
+	previewTokenTtlMs,
 	registerReadTool,
 	registerWriteTool,
 	setToolSettingsResolver,
+	stableJson,
 	withLegacyWriteConventions,
 	WriteCommitContext
 } from './tool-conventions';
@@ -34,11 +39,18 @@ import {
 
 const TENANT = '00000000-0000-4000-8000-000000000001';
 const ORGANIZATION = '00000000-0000-4000-8000-000000000002';
+const OTHER_TENANT = '00000000-0000-4000-8000-000000000003';
 const PROJECT = '00000000-0000-4000-8000-000000000010';
+
+/** `<expiresAt>.<HMAC-SHA256 in hex>` */
+const PREVIEW_TOKEN_FORMAT = /^\d+\.[0-9a-f]{64}$/;
 
 type CallAnswer = { isError?: boolean; content: Array<{ type: string; text: string }> };
 
 const parsed = (answer: CallAnswer | ToolResult) => JSON.parse(answer.content[0].text);
+
+/** A SHA-256 with no key: what anyone can compute without the server's secret. */
+const plainSha = (text: string) => createHash('sha256').update(text).digest();
 
 let toolCounter = 0;
 /** A tool name of its own per test: declared metadata lives for the process. */
@@ -190,6 +202,110 @@ describe('a new writing tool', () => {
 		expect(answer.isError).toBe(true);
 		expect(answer.content[0].text).toContain('the effects changed since the preview');
 		expect(ledger.commits).toEqual([]);
+	});
+
+	it('answers a token <expiresAt>.<signature> that expires 15 minutes after the preview', async () => {
+		const before = Date.now();
+		const { previewToken } = parsed(await call(client, name, { amount: 25 }));
+		const after = Date.now();
+		const expiresAt = Number(previewToken.split('.')[0]);
+
+		expect(previewToken).toMatch(PREVIEW_TOKEN_FORMAT);
+		expect(expiresAt).toBeGreaterThanOrEqual(before + DEFAULT_PREVIEW_TOKEN_TTL_MS);
+		expect(expiresAt).toBeLessThanOrEqual(after + DEFAULT_PREVIEW_TOKEN_TTL_MS);
+	});
+
+	it("refuses the token of one caller's preview for another user and for another tenant", async () => {
+		const { previewToken } = parsed(await call(client, name, { amount: 25 }));
+		const commit = (idempotencyKey: string) =>
+			call(client, name, { amount: 25, preview: false, idempotencyKey, previewToken });
+
+		jest.spyOn(authManager, 'getUserId').mockReturnValue('omar');
+		const otherUser = await commit('deposit-8');
+		jest.spyOn(authManager, 'getUserId').mockReturnValue('marie');
+		jest.spyOn(authManager, 'getDefaultParams').mockReturnValue({
+			tenantId: OTHER_TENANT,
+			organizationId: ORGANIZATION
+		});
+		const otherTenant = await commit('deposit-9');
+
+		for (const answer of [otherUser, otherTenant]) {
+			expect(answer.isError).toBe(true);
+			expect(answer.content[0].text).toContain('made for another caller or request');
+		}
+		expect(ledger.commits).toEqual([]);
+	});
+
+	it('refuses a token once it expired, though the effects are unchanged', async () => {
+		const { previewToken } = parsed(await call(client, name, { amount: 25 }));
+		jest.spyOn(Date, 'now').mockReturnValue(Number(previewToken.split('.')[0]));
+
+		const answer = await call(client, name, {
+			amount: 25,
+			preview: false,
+			idempotencyKey: 'deposit-10',
+			previewToken
+		});
+
+		expect(answer.isError).toBe(true);
+		expect(answer.content[0].text).toContain('the preview expired');
+		expect(ledger.commits).toEqual([]);
+	});
+
+	it('refuses a token made without the server secret: a plain SHA-256 of the preview', async () => {
+		const effects = { balanceBefore: 50, balanceAfter: 75 };
+		const request = { amount: 25 };
+		const expiresAt = Date.now() + 60_000;
+		const unkeyed = stableJson({ tool: name, tenantId: TENANT, userId: 'marie', request, effects, expiresAt });
+		const forged = [
+			plainSha(stableJson({ tool: name, request, effects })).toString('base64url'),
+			`${expiresAt}.${plainSha(unkeyed).toString('hex')}`
+		];
+
+		const answers = [];
+		for (const [index, previewToken] of forged.entries()) {
+			const idempotencyKey = `deposit-forged-${index}`;
+			answers.push(await call(client, name, { ...request, preview: false, idempotencyKey, previewToken }));
+		}
+
+		expect(answers.map((answer) => answer.isError)).toEqual([true, true]);
+		expect(answers[0].content[0].text).toContain('not one this server answered');
+		expect(answers[1].content[0].text).toContain('made for another caller or request');
+		expect(ledger.commits).toEqual([]);
+	});
+
+	it('signs with GAUZY_MCP_PREVIEW_SECRET when set: an HMAC-SHA256 of the caller, request and effects', async () => {
+		const configured = process.env.GAUZY_MCP_PREVIEW_SECRET;
+		const commit = (idempotencyKey: string, previewToken: string) =>
+			call(client, name, { amount: 25, preview: false, idempotencyKey, previewToken });
+		try {
+			process.env.GAUZY_MCP_PREVIEW_SECRET = 'replica-secret-1';
+			const { previewToken } = parsed(await call(client, name, { amount: 25 }));
+			const [expiresAt, signature] = previewToken.split('.');
+			const claims = stableJson({
+				tool: name,
+				tenantId: TENANT,
+				userId: 'marie',
+				request: { amount: 25 },
+				effects: { balanceBefore: 50, balanceAfter: 75 },
+				expiresAt: Number(expiresAt)
+			});
+			process.env.GAUZY_MCP_PREVIEW_SECRET = 'replica-secret-2';
+			const otherSecret = await commit('deposit-11', previewToken);
+			process.env.GAUZY_MCP_PREVIEW_SECRET = 'replica-secret-1';
+			const sameSecret = await commit('deposit-12', previewToken);
+
+			expect(signature).toBe(createHmac('sha256', 'replica-secret-1').update(claims).digest('hex'));
+			expect(otherSecret.isError).toBe(true);
+			expect(sameSecret.isError).toBeFalsy();
+			expect(ledger.commits).toHaveLength(1);
+		} finally {
+			if (configured === undefined) {
+				delete process.env.GAUZY_MCP_PREVIEW_SECRET;
+			} else {
+				process.env.GAUZY_MCP_PREVIEW_SECRET = configured;
+			}
+		}
 	});
 
 	it('answers the first result for a repeated key and commits once', async () => {
@@ -384,8 +500,20 @@ describe('an existing writing tool under the conventions', () => {
 			route: null,
 			request: { projectId: PROJECT },
 			warnings: [expect.stringContaining('generic preview'), expect.stringContaining('derives further records')],
-			previewToken: previewTokenOf('start_timer', { projectId: PROJECT }, { projectId: PROJECT })
+			previewToken: expect.stringMatching(PREVIEW_TOKEN_FORMAT)
 		});
+	});
+
+	it('signs its generic preview with the server secret, so the request alone does not give the token', async () => {
+		const request = { projectId: PROJECT };
+		const { previewToken } = parsed(await startTimer()({ ...request, preview: true }));
+		const expiresAt = Number(previewToken.split('.')[0]);
+		const unkeyedSignature = plainSha(stableJson({ tool: 'start_timer', request, effects: request }));
+		const unkeyed = `${expiresAt}.${unkeyedSignature.toString('hex')}`;
+
+		expect(previewToken).toBe(previewTokenOf('start_timer', request, request, expiresAt));
+		expect(previewTokenRefusal(previewToken, 'start_timer', request, request)).toBeUndefined();
+		expect(previewTokenRefusal(unkeyed, 'start_timer', request, request)).toBe('mismatch');
 	});
 
 	it('previews when the caller asks, and commits when the caller says preview: false', async () => {
@@ -422,6 +550,16 @@ describe('an existing writing tool under the conventions', () => {
 
 		expect(await currentToolSettings()).toEqual({ aiAgentsFeature: false, previewByDefault: false });
 		expect(post).toHaveBeenCalledWith('/api/timesheet/timer/start', startBody);
+	});
+});
+
+describe('the lifetime of a preview token', () => {
+	it('is 15 minutes, or GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS when that is a positive whole number', () => {
+		expect(DEFAULT_PREVIEW_TOKEN_TTL_MS).toBe(15 * 60 * 1000);
+		expect(previewTokenTtlMs('60')).toBe(60_000);
+		for (const unusable of ['', '0', '-5', '1.5', 'ten']) {
+			expect(previewTokenTtlMs(unusable)).toBe(DEFAULT_PREVIEW_TOKEN_TTL_MS);
+		}
 	});
 });
 
