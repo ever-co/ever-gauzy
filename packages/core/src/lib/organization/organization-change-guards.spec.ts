@@ -203,6 +203,19 @@ describe('OrganizationService — deletions under the guards', () => {
 		expect(find).not.toHaveBeenCalled();
 	});
 
+	it.each([['not-a-uuid'], ['-6b1e0f2a-0000-4000-8000-00000000a001'], ['{6b1e0f2a-0000-4000-8000-00000000a001']])(
+		'leaves a delete by %s, which PostgreSQL reads as no id, to the delete itself',
+		async (id) => {
+			const result = { affected: 0, raw: [] };
+			const base = jest.spyOn(TenantAwareCrudService.prototype, 'delete').mockResolvedValue(result);
+
+			await expect(serviceWith(guard({ beforeDelete: refusing(CURRENCY_LOCKED) })).delete(id)).resolves.toBe(
+				result
+			);
+			expect(find).not.toHaveBeenCalled();
+		}
+	);
+
 	it('leaves a delete by a malformed id, which names no organization, to the delete itself', async () => {
 		const result = { affected: 0, raw: [] };
 		const base = jest.spyOn(TenantAwareCrudService.prototype, 'delete').mockResolvedValue(result);

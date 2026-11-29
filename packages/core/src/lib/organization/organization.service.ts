@@ -24,12 +24,13 @@ import { TypeOrmOrganizationRepository } from './repository/type-orm-organizatio
 import { MikroOrmOrganizationRepository } from './repository/mikro-orm-organization.repository';
 
 /**
- * Whether a text is an id in one of the forms PostgreSQL's `uuid` type reads as the same id: with or without
+ * Whether a text is an id in one of the forms PostgreSQL's `uuid` type reads as the same id: with all, some or no
  * hyphens, in either case, optionally in braces.
  */
 function couldNameAnOrganization(id: string): boolean {
-	const bare = id.replace(/^{(.*)}$/, '$1').replace(/-/g, '');
-	return /^[0-9a-f]{32}$/i.test(bare);
+	const unbraced = id.replace(/^{(.*)}$/, '$1');
+	// 32 hex digits, with at most one hyphen after any group of four: the forms PostgreSQL's uuid input accepts.
+	return /^(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}$/i.test(unbraced);
 }
 
 @Injectable()
