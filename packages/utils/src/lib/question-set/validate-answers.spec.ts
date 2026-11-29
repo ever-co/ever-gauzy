@@ -444,6 +444,8 @@ describe('validateAnswers', () => {
 		['PHONE', {}, 'call me', 'INVALID_ANSWER'],
 		['URL', {}, 'https://acme.example.com/jobs?id=7', null],
 		['URL', {}, 'ftp://acme.example.com', 'INVALID_ANSWER'],
+		['EMAIL', { bounds: { maxLength: 5 } }, 'a@b.c', null],
+		['URL', { bounds: { maxLength: 8 } }, 'http://a', null],
 		['WHOLE_NUMBER', {}, '12', null],
 		['WHOLE_NUMBER', {}, 12.0, null],
 		['WHOLE_NUMBER', {}, '12.5', 'INVALID_ANSWER'],

@@ -36,6 +36,9 @@ export interface IQuestionTypeRule {
 	/** The longest text answer, for a text or a file type. */
 	readonly maxLength?: number;
 
+	/** The shortest text answer its form allows, for a text type whose form needs more than one character. */
+	readonly minLength?: number;
+
 	/** The form a text answer of the type has. */
 	readonly pattern?: RegExp;
 }
@@ -70,6 +73,8 @@ export const QUESTION_TYPE_RULES: Readonly<Record<QuestionType, IQuestionTypeRul
 		formulaType: FormulaTypes.text,
 		description: 'an email address',
 		maxLength: QUESTION_EMAIL_MAX_LENGTH,
+		// `a@b.c`
+		minLength: 5,
 		pattern: EMAIL_PATTERN
 	},
 	PHONE: {
@@ -84,6 +89,8 @@ export const QUESTION_TYPE_RULES: Readonly<Record<QuestionType, IQuestionTypeRul
 		formulaType: FormulaTypes.text,
 		description: 'a web address starting with http:// or https://',
 		maxLength: QUESTION_URL_MAX_LENGTH,
+		// `http://a`
+		minLength: 8,
 		pattern: URL_PATTERN
 	},
 	WHOLE_NUMBER: {

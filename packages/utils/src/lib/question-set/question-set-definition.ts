@@ -957,10 +957,12 @@ function checkBounds(
 }
 
 /**
- * A highest limit of 0 leaves room only for no answer: an optional question may set it, a required one never could
- * be answered.
+ * A highest limit of 0 leaves room only for no answer, and so does a highest length below the shortest answer the
+ * type's form allows, such as 4 characters for an email address: an optional question may set it, a required one never
+ * could be answered.
  *
  * @param bounds A question's limits, read in its type.
+ * @param rule What the question's type means.
  * @param required Whether the question is required.
  * @param path Where the question is.
  * @param state The checks.
@@ -968,6 +970,7 @@ function checkBounds(
  */
 function checkRoomForAnswer(
 	bounds: ICheckedBounds,
+	rule: IQuestionTypeRule,
 	required: boolean,
 	path: string,
 	state: ICheckState,
@@ -975,6 +978,8 @@ function checkRoomForAnswer(
 ): void {
 	const noText = bounds.maxLength === 0;
 	const noItems = bounds.maxItems === 0;
+	const shortest = rule.minLength ?? 0;
+	const tooShort = bounds.maxLength !== undefined && bounds.maxLength < shortest;
 
 	if (!required) {
 		return;
@@ -985,6 +990,18 @@ function checkRoomForAnswer(
 			state,
 			'INVALID_BOUNDS',
 			'A required question leaves room for an answer: its highest limit is above 0.',
+			`${path}.bounds`,
+			questionKey
+		);
+
+		return;
+	}
+
+	if (tooShort) {
+		report(
+			state,
+			'INVALID_BOUNDS',
+			`A required question leaves room for an answer: ${rule.description} holds at least ${shortest} characters.`,
 			`${path}.bounds`,
 			questionKey
 		);
@@ -1060,7 +1077,7 @@ function checkQuestion(raw: unknown, path: string, state: ICheckState): IQuestio
 	const declaredBounds = checkBounds(raw, rule, optionKeys.size, precision, path, state, questionKey);
 	const bounds = ratingScale ?? declaredBounds;
 
-	checkRoomForAnswer(declaredBounds, required, path, state, questionKey);
+	checkRoomForAnswer(declaredBounds, rule, required, path, state, questionKey);
 
 	const clean = state.faults.length === faultsBefore;
 

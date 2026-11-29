@@ -433,6 +433,28 @@ describe('checkQuestionSetDefinition', () => {
 		expect(zeroLimit('SHORT_TEXT', { maxLength: 1 }, true)).toEqual([]);
 	});
 
+	it('refuses a required email or web address question whose highest length no address fits', () => {
+		const limited = (type: string, maxLength: number, required: boolean) =>
+			checkQuestionSetDefinition(definitionOf([question({ type, bounds: { maxLength }, required })])).faults;
+
+		expect(limited('EMAIL', 4, true)).toEqual([
+			{
+				code: 'INVALID_BOUNDS',
+				message: 'A required question leaves room for an answer: an email address holds at least 5 characters.',
+				path: 'sections.0.questions.0.bounds',
+				questionKey: 'reason'
+			}
+		]);
+		expect(limited('URL', 7, true)).toEqual([
+			expect.objectContaining({ code: 'INVALID_BOUNDS', path: 'sections.0.questions.0.bounds' })
+		]);
+		expect(limited('EMAIL', 0, true)).toHaveLength(1);
+		expect(limited('EMAIL', 5, true)).toEqual([]);
+		expect(limited('URL', 8, true)).toEqual([]);
+		expect(limited('EMAIL', 4, false)).toEqual([]);
+		expect(limited('PHONE', 1, true)).toEqual([]);
+	});
+
 	it('says a question is not asked before a condition only when it is not, whatever path the condition reads', () => {
 		const verdict = checkQuestionSetDefinition(
 			definitionOf([question({ key: 'age', type: 'WHOLE_NUMBER' }), question({ visibleWhen: 'age.missing = 1' })])
