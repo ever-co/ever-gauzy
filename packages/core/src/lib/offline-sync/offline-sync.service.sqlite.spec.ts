@@ -53,6 +53,7 @@ const TENANT = '9b000000-0000-4000-8000-00000000000a';
 const ORGANIZATION = '9b000000-0000-4000-8000-0000000000a1';
 const MARIE = '9b000000-0000-4000-8000-0000000000b1';
 const SAM = '9b000000-0000-4000-8000-0000000000b2';
+const PAUL = '9b000000-0000-4000-8000-0000000000b3';
 const TASK = '9b000000-0000-4000-8000-0000000000c1';
 const OTHER_TASK = '9b000000-0000-4000-8000-0000000000c2';
 
@@ -429,6 +430,35 @@ describe('OfflineSyncService on SQLite', () => {
 			expect(outcomes(replay)).toEqual(['DUPLICATE']);
 			expect(replay.results[0].originalOutcome).toBe(OfflineOperationOutcome.REFUSED);
 			expect(counted).toEqual([]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'answers a replay only to someone who holds the permission of its kind, and keeps the first answer',
+		inRequest(async () => {
+			const take = operation('floor.pick', { binId: 'BIN-A1', quantity: 3 });
+			await sync([take]);
+
+			actAs(PAUL, []);
+			const fromKey = await sync([take]);
+			await dataSource.query(`DELETE FROM "idempotency_key"`);
+			const fromLog = await sync([take]);
+
+			for (const batch of [fromKey, fromLog]) {
+				expect(outcomes(batch)).toEqual(['REFUSED']);
+				expect(batch.results[0].error?.code).toBe(ApiErrorCode.PERMISSION_DENIED);
+				expect(batch.results[0].result).toBeUndefined();
+				expect(batch.results[0].operationId).toBeUndefined();
+			}
+
+			actAs(MARIE, [PICK]);
+			const replay = await sync([take]);
+
+			expect(outcomes(replay)).toEqual(['DUPLICATE']);
+			expect(replay.results[0].result).toEqual({ binId: 'BIN-A1', left: 7 });
+			expect(picked).toHaveLength(1);
+			expect((await storedOperations()).map((row) => row.outcome)).toEqual(['APPLIED']);
 		}),
 		TIMEOUT
 	);

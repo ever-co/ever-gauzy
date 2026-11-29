@@ -96,6 +96,13 @@ function retryOf(operation: IOfflineOperationInput, retryAfterMs: number): IOffl
 	return answerTo(operation, OfflineOperationOutcome.RETRY, { retryAfterMs });
 }
 
+const PERMISSION_DENIED_MESSAGE = 'You do not have the permission this operation needs.';
+
+/** A replay is answered only to someone who may apply the operation now; the stored operation is left as it is. */
+function deniedOf(operation: IOfflineOperationInput): IOfflineOperationResult {
+	return refusalOf(operation, ApiErrorCode.PERMISSION_DENIED, PERMISSION_DENIED_MESSAGE);
+}
+
 function reusedIdOf(operation: IOfflineOperationInput): IOfflineOperationResult {
 	return refusalOf(
 		operation,
@@ -397,7 +404,7 @@ export class OfflineSyncService {
 			case IdempotencyOutcome.CLAIMED:
 				return this.applyClaimed(kind, operation, deviceId, scope, claim.record);
 			case IdempotencyOutcome.REPLAYED:
-				return this.answerReplay(operation, claim);
+				return this.answerReplay(kind, operation, claim);
 			case IdempotencyOutcome.REUSED_KEY:
 				return reusedIdOf(operation);
 			default:
@@ -406,9 +413,13 @@ export class OfflineSyncService {
 	}
 
 	private async answerReplay(
+		kind: IOfflineOperationKind,
 		operation: IOfflineOperationInput,
 		claim: IIdempotencyClaim
 	): Promise<IOfflineOperationResult> {
+		if (!holdsEvery(kind.permissions)) {
+			return deniedOf(operation);
+		}
 		const body = claim.response?.body;
 		if (isSettledAnswer(body)) {
 			return duplicateOf(body);
@@ -480,6 +491,10 @@ export class OfflineSyncService {
 			return reusedIdOf(operation);
 		}
 		if (isSettledAnswer(stored.result)) {
+			if (!holdsEvery(kind.permissions)) {
+				await this.discardKeyQuietly(key);
+				return deniedOf(operation);
+			}
 			await this.completeKeyQuietly(key, answerCompletion(stored.result));
 			return duplicateOf(stored.result);
 		}
@@ -513,7 +528,7 @@ export class OfflineSyncService {
 			return {
 				outcome: OfflineOperationOutcome.REFUSED,
 				code: ApiErrorCode.PERMISSION_DENIED,
-				message: 'You do not have the permission this operation needs.'
+				message: PERMISSION_DENIED_MESSAGE
 			};
 		}
 		try {
