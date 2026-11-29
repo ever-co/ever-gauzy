@@ -2588,7 +2588,7 @@
 			"ADD_KPI_TO_KEY_RESULT": "¿Agregar KPI al tipo de resultado clave?",
 			"ADD_TASK_TO_KEY_RESULT": "¿Agregar tarea al tipo de resultado clave?",
 			"GENERAL": "General",
-			"KPI": "KPI: Los KPI (Key Performance Indicators, por sus siglas en inglés), también conocidos como indicadores clave de desempeño, son una herramienta utilizada para medir y evaluar el progreso hacia los objetivos y metas de una organización. Estos indicadores generalmente se basan en métricas cuantificables y permiten a las empresas evaluar su rendimiento en áreas como ventas, productividad, satisfacción del cliente, entre otros. Los KPI son importantes para el éxito empresarial, ya que proporcionan información en tiempo real sobre el desempeño de la organización y ayudan a guiar la toma de decisiones estratégicas.",
+			"KPI": "KPI",
 			"DELETE_TIME_FRAME_TITLE": "Eliminar Marco de Tiempo",
 			"DELETE_TIME_FRAME_CONFIRMATION": "¿Estás seguro/a de que quieres eliminar el Time Frame?",
 			"DELETE_KPI_TITLE": "Borrar KPI",
