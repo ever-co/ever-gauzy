@@ -288,7 +288,8 @@ describe('the purchasing tools that write', () => {
 							open: '6.000000',
 							arriving: '5.500000',
 							arrivingDamaged: '0.500000',
-							openAfter: '0.000000'
+							openAfter: '0.000000',
+							overReceipt: '0.000000'
 						},
 						{
 							purchaseOrderLineId: LINE_B,
@@ -299,7 +300,8 @@ describe('the purchasing tools that write', () => {
 							open: '5.000000',
 							arriving: '5.000000',
 							arrivingDamaged: '0.000000',
-							openAfter: '0.000000'
+							openAfter: '0.000000',
+							overReceipt: '0.000000'
 						}
 					]
 				},
@@ -327,9 +329,34 @@ describe('the purchasing tools that write', () => {
 				`Line ${LINE_ELSEWHERE} is not a line of purchase order PO-0042: the route will refuse this receipt.`
 			]);
 			expect(effects.lines.map((line: { openAfter: string }) => line.openAfter)).toEqual([
-				'-2.000000',
+				'0.000000',
 				'5.000000'
 			]);
+			expect(effects.lines.map((line: { overReceipt: string }) => line.overReceipt)).toEqual([
+				'2.000000',
+				'0.000000'
+			]);
+			expect(post).not.toHaveBeenCalled();
+		});
+
+		it('previews nothing open after a delivery within the allowance, the quantity past it shown apart', async () => {
+			bench.flow.lines[0] = flowLine(LINE_A, VARIANT_A, '10.000000', '0.000000', '10.000000');
+
+			const answer = await call('purchasing_record_receipt', {
+				purchaseOrderId: ORDER,
+				lines: [{ purchaseOrderLineId: LINE_A, quantity: '10.5' }],
+				overReceiptTolerance: '0.05'
+			});
+			const [line] = parsed(answer).effects.lines;
+
+			expect(line).toEqual(
+				expect.objectContaining({
+					open: '10.000000',
+					arriving: '10.500000',
+					openAfter: '0.000000',
+					overReceipt: '0.500000'
+				})
+			);
 			expect(post).not.toHaveBeenCalled();
 		});
 

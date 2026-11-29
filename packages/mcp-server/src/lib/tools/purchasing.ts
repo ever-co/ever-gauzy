@@ -262,8 +262,22 @@ function orderLinesOf(flow: OrderFlow): Map<string, OrderFlowLine> {
 	return new Map(lines.map((line) => [line.purchaseOrderLineId, line]));
 }
 
+/** A quantity, or zero below zero. */
+function atLeastZero(units: bigint): bigint {
+	if (units < 0n) {
+		return 0n;
+	}
+	return units;
+}
+
+/**
+ * What a receipt does to one order line. The open quantity stops at zero, as the order reads it after the receipt;
+ * what arrives past it is shown apart, as the quantity taken from the line's over-receipt allowance.
+ */
 function receiptLineEffectOf(orderLine: OrderFlowLine, arriving: Arriving) {
-	const openAfter = unitsOf(orderLine.openQuantity) - arriving.good - arriving.damaged;
+	const remaining = unitsOf(orderLine.openQuantity) - arriving.good - arriving.damaged;
+	const openAfter = atLeastZero(remaining);
+	const overReceipt = atLeastZero(-remaining);
 	return {
 		purchaseOrderLineId: orderLine.purchaseOrderLineId,
 		variantId: orderLine.variantId,
@@ -273,7 +287,8 @@ function receiptLineEffectOf(orderLine: OrderFlowLine, arriving: Arriving) {
 		open: orderLine.openQuantity,
 		arriving: decimalOf(arriving.good),
 		arrivingDamaged: decimalOf(arriving.damaged),
-		openAfter: decimalOf(openAfter)
+		openAfter: decimalOf(openAfter),
+		overReceipt: decimalOf(overReceipt)
 	};
 }
 
