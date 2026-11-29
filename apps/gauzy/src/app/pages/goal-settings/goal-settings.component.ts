@@ -26,13 +26,15 @@ import {
 	GoalOwnershipEnum,
 	GoalTemplateCategoriesEnum,
 	ID,
+	IGoal,
 	IGoalGeneralSetting,
 	IGoalTemplate,
+	IGoalTimeFrame,
 	IOrganization,
 	PermissionsEnum
 } from '@gauzy/contracts';
 import { GoalProgressComponent } from '../goals/goal-progress/goal-progress.component';
-import { kpiProgress } from '../goals/goal-rows';
+import { elapsedPercent, kpiProgress, summarizeGoals } from '../goals/goal-rows';
 import { EditTimeFrameComponent } from './edit-time-frame/edit-time-frame.component';
 import {
 	buildGoalTemplateViewSections,
@@ -236,6 +238,15 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		}
 	}
 
+	/** The objectives, for what the time frames hold; without them these only miss their count and progress. */
+	private async _findGoals(scope: { organizationId: ID; tenantId: ID }): Promise<IGoal[]> {
+		try {
+			return (await this.goalService.getAllGoals([], scope)).items;
+		} catch {
+			return [];
+		}
+	}
+
 	private async _findGeneralSettings(organization: IOrganization): Promise<IGoalGeneralSetting | undefined> {
 		const { id, tenantId } = organization;
 		const { items } = await this.goalSettingService.getAllGeneralSettings({ organization: { id }, tenantId });
@@ -378,8 +389,11 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 					: (await this.goalSettingService.getAllKPI(findObj)).items;
 				records = records.map((kpi) => ({ ...kpi, progressPercent: kpiProgress(kpi) }));
 			} else if (tab === 'timeframe') {
-				const { items } = await this.goalSettingService.getAllTimeFrames(findObj);
-				records = items.map((item) => ({ ...item, status: this.statusMapper(item.status) }));
+				const [{ items }, goals] = await Promise.all([
+					this.goalSettingService.getAllTimeFrames(findObj),
+					this._findGoals(scope)
+				]);
+				records = items.map((item) => this.timeFrameMapper(item, goals));
 			} else if (tab === 'template') {
 				const templates = this.showArchived
 					? await this.goalTemplatesService.getArchivedGoalTemplates(scope)
@@ -531,6 +545,12 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 							instance.value = cell.getValue();
 						}
 					},
+					goalsCount: {
+						title: this.getTranslation('GOALS_PAGE.FORM.LABELS.OBJECTIVE'),
+						type: 'string',
+						isFilterable: false
+					},
+					progressPercent: this._progressColumn(),
 					status: {
 						title: this.getTranslation('SM_TABLE.STATUS'),
 						type: 'custom',
@@ -923,6 +943,18 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				translate
 			),
 			keyResultsCount: template.keyResults?.length ?? 0
+		};
+	}
+
+	/** A time frame as its tab lists it: its objectives, how far along they are, and where a steady pace would be. */
+	private timeFrameMapper(timeFrame: IGoalTimeFrame, goals: IGoal[]) {
+		const { count, progress } = summarizeGoals(goals.filter(({ deadline }) => deadline === timeFrame.name));
+		return {
+			...timeFrame,
+			status: this.statusMapper(timeFrame.status),
+			goalsCount: count,
+			progressPercent: progress,
+			expectedProgress: progress === 100 ? null : elapsedPercent(timeFrame.startDate, timeFrame.endDate)
 		};
 	}
 
