@@ -2682,6 +2682,12 @@
 			"KPI_DESCRIPTION": "Écrivez une courte description pour donner un peu de contexte à vos indicateurs clés de performance (KPI).",
 			"KPI_METRIC": "Unité de mesure des KPI",
 			"KPI_LEAD": "Personne en charge de mettre à jour les valeurs de cet indicateur clé de performance (ICP)."
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Gestion de produit",
+			"SALES": "Ventes",
+			"HR": "RH",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {

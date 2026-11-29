@@ -2681,6 +2681,12 @@
 			"KPI_DESCRIPTION": "Scrivi una breve descrizione per fornire un contesto ai tuoi KPI",
 			"KPI_METRIC": "Unità misurabile KPI",
 			"KPI_LEAD": "Persona responsabile dell'aggiornamento dei valori di questo KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Gestione del prodotto",
+			"SALES": "Vendite",
+			"HR": "Risorse umane",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {

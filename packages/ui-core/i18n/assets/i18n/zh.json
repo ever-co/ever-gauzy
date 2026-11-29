@@ -3167,6 +3167,12 @@
 			"KPI_DESCRIPTION": "写一个简短的描述来为您的关键绩效指标提供一些背景。",
 			"KPI_METRIC": "KPI可衡量单位",
 			"KPI_LEAD": "负责更新该关键绩效指标数值的人。"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "产品管理",
+			"SALES": "销售",
+			"HR": "人力资源",
+			"MARKETING": "市场营销"
 		}
 	},
 	"KEY_RESULT_PAGE": {

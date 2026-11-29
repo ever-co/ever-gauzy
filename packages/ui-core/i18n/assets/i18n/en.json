@@ -3165,6 +3165,12 @@
 			"KPI_DESCRIPTION": "Write a short description to give some context to your KPI",
 			"KPI_METRIC": "KPI measurable unit",
 			"KPI_LEAD": "Person who is responsible for updating the values of this KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Product Management",
+			"SALES": "Sales",
+			"HR": "HR",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {

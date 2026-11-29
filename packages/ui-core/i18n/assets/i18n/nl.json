@@ -2681,6 +2681,12 @@
 			"KPI_DESCRIPTION": "Schrijf een korte beschrijving om wat context te geven aan je KPI.",
 			"KPI_METRIC": "Meetbare KPI-eenheid",
 			"KPI_LEAD": "Persoon die verantwoordelijk is voor het bijwerken van de waarden van deze KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Productmanagement",
+			"SALES": "Verkoop",
+			"HR": "HR",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {

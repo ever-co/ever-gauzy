@@ -2565,6 +2565,12 @@
 			"KPI_DESCRIPTION": "crwdns7660:0crwdne7660:0",
 			"KPI_METRIC": "crwdns7662:0crwdne7662:0",
 			"KPI_LEAD": "crwdns7664:0crwdne7664:0"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Product Management",
+			"SALES": "Sales",
+			"HR": "HR",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {

@@ -2728,6 +2728,12 @@
 			"KPI_DESCRIPTION": "Напишите краткое описание, чтобы дать контекст вашему KPI",
 			"KPI_METRIC": "Измеримый блок KPI",
 			"KPI_LEAD": "Лицо, ответственное за обновление значений этого КПП"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Управление продуктом",
+			"SALES": "Продажи",
+			"HR": "Кадры",
+			"MARKETING": "Маркетинг"
 		}
 	},
 	"KEY_RESULT_PAGE": {
