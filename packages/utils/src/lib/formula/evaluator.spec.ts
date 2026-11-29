@@ -412,6 +412,34 @@ describe('evaluateFormula', () => {
 			expect(run('tags', { tags }, { budget: createFormulaStepBudget(2) })).toEqual(['vip']);
 		});
 
+		it('stops at the first slot of another kind before it reads the next one', () => {
+			const withThrowingSecondSlot = (first: unknown): unknown[] => {
+				const list: unknown[] = [first];
+
+				Object.defineProperty(list, 1, {
+					enumerable: true,
+					get: () => {
+						throw new Error('the second slot is never read');
+					}
+				});
+
+				return list;
+			};
+
+			expect(failureOf(compiled('tags'), { tags: withThrowingSecondSlot(42) })).toEqual({
+				code: FormulaErrorCode.INVALID_FIELD_VALUE,
+				message: 'The field "tags" does not hold a text.',
+				position: { start: 0, end: 4 },
+				path: 'tags'
+			});
+			expect(failureOf(compiled('lines.quantity'), { lines: withThrowingSecondSlot(5) })).toEqual({
+				code: FormulaErrorCode.INVALID_FIELD_VALUE,
+				message: 'The field "lines" does not hold a list of record.',
+				position: { start: 0, end: 14 },
+				path: 'lines'
+			});
+		});
+
 		it('reads a hole, or a slot only the prototype of a list holds, as empty and keeps the positions', () => {
 			const inheriting = <T>(slot: T): T[] => {
 				const prototype = Object.create(Array.prototype);

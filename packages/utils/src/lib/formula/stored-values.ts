@@ -87,18 +87,13 @@ function isRecordObject(raw: unknown): raw is Readonly<Record<string, unknown>> 
 
 /**
  * @param list A stored list.
- * @param length How many slots to read, counted before the budget was charged for them.
- * @returns The value of each slot the list holds itself; a hole, or a slot only its prototype holds, reads as empty
- * and keeps its position.
+ * @param index The slot to read.
+ * @returns The value the list holds itself in that slot; a hole, or a slot only its prototype holds, reads as empty.
+ * A list is read one slot at a time, each checked before the next is read, up to the length counted before the
+ * budget was charged for it.
  */
-function ownSlots(list: readonly unknown[], length: number): unknown[] {
-	const slots: unknown[] = [];
-
-	for (let index = 0; index < length; index += 1) {
-		slots.push(ownValue(list, String(index)));
-	}
-
-	return slots;
+function ownSlot(list: readonly unknown[], index: number): unknown {
+	return ownValue(list, String(index));
 }
 
 /**
@@ -244,8 +239,8 @@ function storedList(raw: unknown, element: FormulaType, path: string, spend: Spe
 
 	const items: FormulaValue[] = [];
 
-	for (const item of ownSlots(raw, length)) {
-		const value = storedValue(item, element, path, spend);
+	for (let index = 0; index < length; index += 1) {
+		const value = storedValue(ownSlot(raw, index), element, path, spend);
 
 		if (isFormulaFault(value)) {
 			return value;
@@ -332,13 +327,19 @@ function stepAcrossRows(
 		return spent;
 	}
 
-	const slots = ownSlots(rows, length);
+	const fields: unknown[] = [];
 
-	if (!slots.every(isEmptyOrRecord)) {
-		return invalidFieldValue(holder, rowsType);
+	for (let index = 0; index < length; index += 1) {
+		const row = ownSlot(rows, index);
+
+		if (!isEmptyOrRecord(row)) {
+			return invalidFieldValue(holder, rowsType);
+		}
+
+		fields.push(ownValue(row, segment));
 	}
 
-	return { type: listType, raw: slots.map((row) => ownValue(row, segment)) };
+	return { type: listType, raw: fields };
 }
 
 /**
