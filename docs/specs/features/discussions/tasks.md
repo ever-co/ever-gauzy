@@ -67,7 +67,8 @@
   `core/reaction/custom-emoji/custom-emoji.controller.ts`, `core/reaction/reaction.module.ts`,
   `core/database/migrations/1791000064391-CreateCustomEmojiTable.ts`. Test:
   `core/reaction/custom-emoji/custom-emoji.service.spec.ts`: shortcode unique per organization; an archived emoji stays
-  on old reactions.
+  on old reactions. (changed 2026-11-29: the write routes take `DISCUSSIONS_MANAGE` only; `chat-messaging` T5 adds
+  `CHAT_MANAGE` when chat lands.)
 - [ ] **T45**. Decision, receipt, summary and search feedback entities (`ds/entities/discussion-decision.entity.ts`,
   `discussion-receipt.entity.ts`, `discussion-summary.entity.ts`, `discussion-search-feedback.entity.ts`, with their
   repositories in `ds/entities/discussions.repositories.ts`) and migrations

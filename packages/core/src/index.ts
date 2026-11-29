@@ -220,6 +220,9 @@ export { PollHostAccessPolicy } from './lib/poll/poll-host-access.policy';
 export type { IPollHost, IPollHostAccessPolicy, PollHostAction } from './lib/poll/poll-host-access.policy';
 export { PollEvent } from './lib/poll/poll.event';
 export type { IPollEventPoll, PollEventType } from './lib/poll/poll.event';
+// An organization's custom emoji, for a package whose picker or reactions show them (it imports `ReactionModule`).
+export { ReactionModule } from './lib/reaction/reaction.module';
+export { CustomEmojiService } from './lib/reaction/custom-emoji/custom-emoji.service';
 export {
 	OrganizationProjectCreateCommand,
 	OrganizationProjectModule,
