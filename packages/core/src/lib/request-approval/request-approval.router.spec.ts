@@ -22,6 +22,7 @@ import {
 import { TimeOffStatusCommand } from '../time-off-request/commands/time-off.status.command';
 import { TimeOffStatusHandler } from '../time-off-request/commands/handlers/time-off.status.handler';
 import { CoreRequestApprovalRouter } from './request-approval.router';
+import { RequestApprovalService } from './request-approval.service';
 import {
 	ADMIN,
 	FakeTransactionManager,
@@ -190,6 +191,33 @@ describe('a request approval decided outside its answer, and the request-approva
 			expect(fakeManagerOf(transaction)).toBe(store.managers[0]);
 		});
 
+		it('hands the router the row as the lock read it, after an edit landed since the first read', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			const told: Row[] = [];
+			onSettledOutside.mockImplementation(async (request) => {
+				told.push(copy(request));
+			});
+			const { store, service } = answerHarness(timeOffApprovalRow({ approvalPolicyId: 'policy-1' }), router);
+			jest.spyOn(service, 'findOneByIdString').mockImplementationOnce(async () => {
+				const read = copy(store.request);
+				// An administrator moves the request to another policy and organization right after this read.
+				store.request['approvalPolicyId'] = 'policy-2';
+				store.request['organizationId'] = OTHER_ORGANIZATION;
+				return read as never;
+			});
+
+			await service.updateStatusRequestApprovalByAdmin('approval-1', APPROVED);
+
+			expect(told).toEqual([
+				expect.objectContaining({
+					id: 'approval-1',
+					approvalPolicyId: 'policy-2',
+					organizationId: OTHER_ORGANIZATION,
+					status: APPROVED
+				})
+			]);
+		});
+
 		it('writes nothing when the router refuses', async () => {
 			const { router, onSettledOutside } = routerAnswering({ handled: false });
 			onSettledOutside.mockRejectedValue(new ConflictException('The workflow was decided meanwhile.'));
@@ -333,18 +361,21 @@ describe('a request approval decided outside its answer, and the request-approva
 			const service = new DecisionService();
 			const sharing = { id: 'sharing-1', tenantId: TENANT, organizationId: ORGANIZATION, version: 1 };
 			jest.spyOn(service, 'findOneByIdString').mockResolvedValue(sharing as never);
-			const approvals = {
-				findOneByWhereOptions: jest.fn(async () => ({
-					id: 'approval-1',
+			// The sharing's request approval, stored; the decision's transaction reads it there again.
+			const { store, service: approvals } = answerHarness(
+				timeOffApprovalRow({
+					requestType: ApprovalPolicyTypesStringEnum.EQUIPMENT_SHARING,
 					requestId: 'sharing-1',
-					organizationId: ORGANIZATION,
-					status: REQUESTED
-				}))
-			};
-			const handler = new EquipmentSharingStatusHandler(service, approvals as never, router);
+					approvalPolicyId: 'policy-1'
+				}),
+				router
+			);
+			const scopedRead = jest.spyOn(approvals, 'findOneByWhereOptions');
+			scopedRead.mockImplementation(async () => copy(store.request) as never);
+			const handler = new EquipmentSharingStatusHandler(service, approvals, router);
 			const decide = (status: RequestApprovalStatusTypesEnum) =>
 				handler.execute(new EquipmentSharingStatusCommand('sharing-1', status));
-			return { service, decide };
+			return { service, decide, store, scopedRead };
 		}
 
 		it('tells the router on the decision transaction, after both statuses are written', async () => {
@@ -376,6 +407,27 @@ describe('a request approval decided outside its answer, and the request-approva
 			expect(service.commits).toEqual([]);
 		});
 
+		it('hands the router the approval as the decision locked it, after an edit landed since the first read', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			const told: Row[] = [];
+			onSettledOutside.mockImplementation(async (request) => {
+				told.push(copy(request));
+			});
+			const { decide, store, scopedRead } = sharingRoute(router);
+			scopedRead.mockImplementationOnce(async () => {
+				const read = copy(store.request);
+				// An administrator moves the approval to another policy right after this read.
+				store.request['approvalPolicyId'] = 'policy-2';
+				return read as never;
+			});
+
+			await decide(APPROVED);
+
+			expect(told).toEqual([
+				expect.objectContaining({ id: 'approval-1', approvalPolicyId: 'policy-2', status: APPROVED })
+			]);
+		});
+
 		it('decides as before with no router bound', async () => {
 			const { service, decide } = sharingRoute();
 
@@ -385,6 +437,45 @@ describe('a request approval decided outside its answer, and the request-approva
 				`equipment-sharing:sharing-1:${REFUSED}`,
 				`request:approval-1:${REFUSED}`
 			]);
+		});
+	});
+
+	describe('the locked row under MikroORM', () => {
+		/** The service whose `serialize` answers as MikroORM's does: no unloaded relation, no unhydrated mirror. */
+		class MikroOrmRequestApprovals extends RequestApprovalService {
+			constructor() {
+				super({} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+			}
+
+			protected serialize(entity: RequestApproval): RequestApproval {
+				const serialized = { ...entity };
+				delete serialized.approvalPolicy;
+				delete serialized.approvalPolicyId;
+				return serialized;
+			}
+		}
+
+		it('carries the policy the row names, from its relation, when the mirror column is not hydrated', async () => {
+			jest.spyOn(CrudService.prototype, 'ormType', 'get').mockReturnValue(MultiORMEnum.MikroORM);
+			const em = {
+				findOne: jest.fn(async () => ({
+					id: 'approval-1',
+					tenantId: TENANT,
+					organization: { id: ORGANIZATION },
+					approvalPolicy: { id: 'policy-2' }
+				}))
+			};
+
+			const locked = await new MikroOrmRequestApprovals().lockedRequestOn(
+				'approval-1',
+				em as unknown as MultiOrmEntityManager
+			);
+
+			expect(locked).toMatchObject({
+				id: 'approval-1',
+				organizationId: ORGANIZATION,
+				approvalPolicyId: 'policy-2'
+			});
 		});
 	});
 });

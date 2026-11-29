@@ -921,7 +921,9 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 			await transaction.writeRequestStatus(requestApproval.id, tenantId, status);
 
 			requestApproval.status = status;
-			await notifyRequestApprovalSettledOutside(this.requestApprovalRouter, requestApproval, status, manager);
+			// The row as the lock read it, not the scoped read: an edit may have changed it in between.
+			locked.status = status;
+			await notifyRequestApprovalSettledOutside(this.requestApprovalRouter, locked, status, manager);
 			return requestApproval;
 		});
 	}
@@ -1165,6 +1167,24 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 	}
 
 	/**
+	 * A request read again on a decision's open transaction (of the installation's ORM), in the current tenant: the
+	 * row as that decision locked and wrote it.
+	 *
+	 * @param id The request.
+	 * @param manager The decision's transaction.
+	 * @returns The request.
+	 * @throws NotFoundException when it is not there.
+	 */
+	async lockedRequestOn(id: ID, manager: MultiOrmEntityManager): Promise<RequestApproval> {
+		const tenantId = RequestContext.currentTenantId();
+		const locked = await this.answerTransactionOn(manager).lockRequest(id, tenantId);
+		if (!locked) {
+			throw new NotFoundException('Request Approval not found');
+		}
+		return locked;
+	}
+
+	/**
 	 * The answer's statements on a transaction the caller holds open, on the ORM the installation runs (the arms of
 	 * {@link answerTransaction}).
 	 *
@@ -1391,6 +1411,8 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 				// an approver of it.
 				locked.createdByUserId =
 					(row as any).createdByUserId ?? (row as any).createdByUser?.id ?? locked.createdByUserId;
+				// The policy the same way: the request-approval router finds the request's workflow by it.
+				locked.approvalPolicyId = row.approvalPolicyId ?? row.approvalPolicy?.id ?? locked.approvalPolicyId;
 				return locked;
 			},
 			readSlots: async (requestApprovalId, tenantId) => ({

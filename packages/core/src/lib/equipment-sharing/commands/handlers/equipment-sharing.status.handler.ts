@@ -1,6 +1,6 @@
 import { ICommandHandler, CommandHandler } from '@nestjs/cqrs';
 import { Inject, NotFoundException, Optional } from '@nestjs/common';
-import { IEquipmentSharing, IRequestApproval, REQUEST_APPROVAL_ROUTER } from '@gauzy/contracts';
+import { ID, IEquipmentSharing, REQUEST_APPROVAL_ROUTER } from '@gauzy/contracts';
 import type { MultiOrmEntityManager } from '../../../core/entities/subscribers/entity-event-subscriber.types';
 import { RequestApprovalService } from '../../../request-approval/request-approval.service';
 import {
@@ -58,24 +58,30 @@ export class EquipmentSharingStatusHandler implements ICommandHandler<EquipmentS
 		// read above, in the caller's scope, locked and written by its own id: another organization's approval that
 		// carries the same `requestId` is not touched, and one that is gone by then refuses the decision (404).
 		const onDecided = (manager: MultiOrmEntityManager) =>
-			this.notifySettledOutside(requestApproval, status, manager);
+			this.notifySettledOutside(requestApproval.id, status, manager);
 		return await this._equipmentSharingService.decideWithRequestApproval(id, status, requestApproval.id, onDecided);
 	}
 
 	/**
 	 * Tells a bound request-approval router, on the decision's transaction, that the sharing's own route decided its
-	 * request approval.
+	 * request approval. The router is handed the approval as the decision locked and wrote it, read again on that
+	 * transaction, not the read above: an edit may have changed the row in between. Nothing is read when no router
+	 * is bound.
 	 *
-	 * @param requestApproval The sharing's request approval.
+	 * @param requestApprovalId The sharing's request approval.
 	 * @param status The decision.
 	 * @param manager The decision's transaction.
 	 */
 	private async notifySettledOutside(
-		requestApproval: IRequestApproval,
+		requestApprovalId: ID,
 		status: number,
 		manager: MultiOrmEntityManager
 	): Promise<void> {
-		requestApproval.status = status;
-		await notifyRequestApprovalSettledOutside(this._requestApprovalRouter, requestApproval, status, manager);
+		if (!this._requestApprovalRouter) {
+			return;
+		}
+		const locked = await this._requestApprovalService.lockedRequestOn(requestApprovalId, manager);
+		locked.status = status;
+		await notifyRequestApprovalSettledOutside(this._requestApprovalRouter, locked, status, manager);
 	}
 }
