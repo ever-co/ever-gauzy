@@ -28,7 +28,8 @@ export interface MigrationForeignKeySpec {
 	readonly name: string;
 	readonly column: string;
 	readonly references: string;
-	readonly onDelete: 'CASCADE' | 'SET NULL';
+	/** `RESTRICT` refuses deleting a row that is still referenced. */
+	readonly onDelete: 'CASCADE' | 'SET NULL' | 'RESTRICT';
 	/**
 	 * The update rule, `NO ACTION` when not stated. A core table states `CASCADE` on its organization key, as the
 	 * base entity declares it, so TypeORM's schema diff finds nothing to change.

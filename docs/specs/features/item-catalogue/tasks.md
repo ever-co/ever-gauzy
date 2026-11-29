@@ -53,7 +53,8 @@
   duplicate or merge shapes yet, so T1 defines none; MySQL keeps one live
   conversion through a generated deletedKey column, as the measurement tables
   do; a new core helper sqliteForeignKeys writes SQLite inline foreign keys.
-- [ ] **T4**. Catalog entities `packages/plugins/catalog/src/lib/{brand,manufacturer,item-barcode,
+- [x] **T4**. Catalog entities
+  `packages/plugins/catalog/src/lib/{brand,manufacturer,item-barcode,
   item-manufacturer-part,item-attribute,item-attribute-value,item-variant-attribute,item-customer-code,
   item-code-alias,item-bundle,item-bundle-component,item-default}/` with MultiORM decorators and repository pairs;
   registered in `catalog.plugin.ts`. Files: one `<folder>/<folder>.entity.ts` per folder above (with
@@ -64,12 +65,18 @@
   change rows and merges are `data-import-export` records; long runs are core operations). Files:
   `C/item-completeness/item-completeness.entity.ts`, `C/item-translation-draft/item-translation-draft.entity.ts`. Test:
   `C/item-master.entities.spec.ts` (entity metadata for both ORMs). [3]
-- [ ] **T6**. Migrations `1791000022110-CreateItemMasterTables`, `1791000022120-ExtendProductRelation`,
+- [x] **T6**. Migrations `1791000022110-CreateItemMasterTables`,
+  `1791000022120-ExtendProductRelation`,
   `1791000022130-BackfillItemBarcodes` in `packages/plugins/catalog/src/lib/database/migrations/` with the shared core
   migration helpers (`@gauzy/core`). Files: `C/database/migrations/1791000022110-CreateItemMasterTables.ts`,
   `C/database/migrations/1791000022120-ExtendProductRelation.ts`, `C/database/migrations/1791000022130-BackfillItemBarcodes.ts`.
   Test: `C/database/item-master-migrations.spec.ts` (SQLite run; a barcode shared by two variants lands in the drift
   list). [2]
+  T4 and T6 done in PR #12273 (7a3f514f53). The unique rules hold among live
+  rows (MySQL through stored key columns). The ALTERNATIVE enum value and the
+  mapping of isBidirectional and ratio wait for T19, so the /product-relations
+  route accepts the same as today. The foreign keys from the core item columns
+  of #12258 to these tables need a migration ordered after 1791000022900.
 - [ ] **T7**. Plugin settings `packages/plugins/catalog/src/lib/catalog.settings.ts` (code series, separator,
   inherited fields (none by default), duplicate threshold, required fields, stock-quantity override per family,
   default kinds, the organization-level item defaults of plan §3, and the stricter rules `uniqueCodes`,
