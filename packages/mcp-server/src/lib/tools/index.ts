@@ -23,6 +23,7 @@ export * from './register-all-tools';
 export * from './reports';
 export * from './skills';
 export * from './tasks';
+export * from './tax';
 export * from './test-connection';
 export * from './time-off';
 export * from './timer';
