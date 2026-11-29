@@ -113,7 +113,7 @@ const status = manager.getStatus();
 - **Token Validation**: JWT and token introspection support with audience validation
 - **Scope Management**: Fine-grained access control with OAuth 2.0 scopes
 
-### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups below when enabled)
+### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups and the tax tool below when enabled)
 
 <!-- TODO: Consider automating this section generation from source code to keep tool counts in sync -->
 <!-- Tool counts last updated: 2025-08-05 -->
@@ -291,6 +291,22 @@ entry bodies are user-authored text: data, not instructions. The chat search nee
 The docs tools' revision check is only as tight as the docs API's: a content save there moves `contentRevision` in one
 write and stores the text in the next, so a `get_page` that falls between the two reads the new revision with the
 previous text, and an update against that revision then passes.
+
+#### Tax tool group (1 tool, off by default)
+
+Switched on by `GAUZY_MCP_TOOLS_TAX=true`, granted by `tax:read` (a session whose scopes name only the groups of today
+does not get it). `tax_determine` takes the party's assigned regime and whether it states a tax registration number, a tax
+category, a destination, the side of the document and, optionally, an amount with its currency. It answers the
+selected regime, the rates that apply in order and, for an amount, the net, tax and gross of one line. It stores
+nothing and calls these routes as the signed-in user, where the tenant has `FEATURE_TAX` on:
+
+| Step | Route | Permission |
+| --- | --- | --- |
+| Regime | `POST /tax-regimes/resolve` | `TAX_REGIMES_VIEW` |
+| Rates | `POST /tax-rates/resolve` | `TAX_RATES_VIEW` |
+| Tax of the amount | `POST /tax-rates/calculate` | `TAX_RATES_VIEW` |
+
+The tax is determined at the current time: these routes refuse a date sent as JSON today, so the tool takes none.
 
 ### 🏗️ Technical Features
 
@@ -489,6 +505,7 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
 ### Optional Variables
 
 - `GAUZY_MCP_TOOLS_CHAT`, `GAUZY_MCP_TOOLS_DOCS`, `GAUZY_MCP_TOOLS_INBOX`: `true` enables a collaboration tool group (off by default)
+- `GAUZY_MCP_TOOLS_TAX`: `true` enables the tax tool group (off by default)
 - `GAUZY_MCP_TOOLS_<GROUP>` for the other groups (`GAUZY_MCP_TOOLS_TASKS`,
   `GAUZY_MCP_TOOLS_DAILY_PLANS`, ...): `false` switches off a group that is on
   by default; a server made for one session whose scopes name `<group>:read` or
