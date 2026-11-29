@@ -258,18 +258,31 @@ describe('SeedBusinessDocumentsFeature1791000070190', () => {
 		expect(rows.map((row) => [row.id, row.description])).toEqual([[id, 'Kept as it was']]);
 	});
 
-	it('removes the row and its toggles on down', async () => {
+	it('changes nothing on down after a fresh install, where the core seed wrote the row and tenants set their toggles', async () => {
+		const featureId = await addFeatureRow();
+		const switchedOn = await addTenant();
+		const organizationId = randomUUID();
+		await addToggle({ tenantId: switchedOn, featureId, isEnabled: 1 });
+		await addToggle({ tenantId: switchedOn, organizationId, featureId, isEnabled: 0 });
 		await run('up');
-		const [{ id }] = await featureRows();
-		await dataSource.query(
-			`INSERT INTO "feature_organization" ("id", "tenantId", "featureId", "isEnabled") VALUES (?, ?, ?, 1)`,
-			[randomUUID(), randomUUID(), id]
-		);
+		const rowsBefore = await featureRows();
+		const togglesBefore: unknown[] = await dataSource.query(`SELECT * FROM "feature_organization" ORDER BY "id"`);
 
 		await run('down');
 
-		expect(await featureRows()).toEqual([]);
-		expect(await toggleCount()).toBe(0);
+		expect(await featureRows()).toEqual(rowsBefore);
+		expect(await dataSource.query(`SELECT * FROM "feature_organization" ORDER BY "id"`)).toEqual(togglesBefore);
+		expect(togglesBefore).toHaveLength(2);
+	});
+
+	it('changes nothing on down after the rows it wrote itself either, since they look the same', async () => {
+		const tenantId = await addTenant();
+		await run('up');
+
+		await run('down');
+
+		expect(await featureRows()).toHaveLength(1);
+		expect(await tenantWideToggles(tenantId)).toEqual([0]);
 	});
 
 	it('takes the lock of the set first on PostgreSQL, and writes each dialect its own statement', async () => {

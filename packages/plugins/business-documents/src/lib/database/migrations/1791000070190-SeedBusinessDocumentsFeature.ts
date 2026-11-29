@@ -58,19 +58,13 @@ export class SeedBusinessDocumentsFeature1791000070190 implements MigrationInter
 		});
 	}
 
-	public async down(queryRunner: QueryRunner): Promise<void> {
-		const dialect = await startBusinessDocumentsMigration(queryRunner);
-		const feature = quoteIdentifierFor(dialect, 'feature');
-		const toggles = quoteIdentifierFor(dialect, 'feature_organization');
-		const id = quoteIdentifierFor(dialect, 'id');
-		const code = quoteIdentifierFor(dialect, 'code');
-		const featureId = quoteIdentifierFor(dialect, 'featureId');
-		const byCode = `${code} = ${placeholder(dialect, 1)}`;
-		await queryRunner.query(
-			`DELETE FROM ${toggles} WHERE ${featureId} IN (SELECT ${id} FROM ${feature} WHERE ${byCode})`,
-			[BUSINESS_DOCUMENTS_FEATURE_ROW.code]
-		);
-		await queryRunner.query(`DELETE FROM ${feature} WHERE ${byCode}`, [BUSINESS_DOCUMENTS_FEATURE_ROW.code]);
+	/**
+	 * Changes nothing. The row and the toggles this migration wrote cannot be told apart from the ones the core
+	 * feature seed writes on a fresh installation or from the toggles administrators set later, so removing them would
+	 * take away a flag and every choice made about it.
+	 */
+	public async down(_queryRunner: QueryRunner): Promise<void> {
+		return;
 	}
 
 	/** The id of the catalogue row, written first when the installation has none. */
