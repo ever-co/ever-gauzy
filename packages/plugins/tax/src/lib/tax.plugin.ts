@@ -43,7 +43,8 @@ import { TAX_SETTINGS } from './tax.settings';
 	/**
 	 * The migrations of the set, in run order: the tables first, then the parts and the columns the
 	 * revision adds to them, then the regimes, then the foreign keys whose targets the set creates, and last
-	 * the data step that keeps the tax routes open for every tenant holding tax data once they check the flag.
+	 * the data step that keeps the tax routes open, once they check the flag, for every tenant holding tax data
+	 * and every live tenant without a toggle.
 	 */
 	migrations: [
 		CreateTaxTables1791000000140,

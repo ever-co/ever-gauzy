@@ -221,6 +221,8 @@ const ACME_ORGANIZATION = 'organization-acme';
 const MAPLE = 'tenant-maple';
 /** Birch is created after the data step: onboarding gives it the catalogue's default. */
 const BIRCH = 'tenant-birch';
+/** Willow holds no tax data and has no toggle row at all. */
+const WILLOW = 'tenant-willow';
 
 interface IStoredToggle {
 	tenantId: string;
@@ -255,7 +257,7 @@ function featureServiceOver(database: TaxFeatureDatabase): FeatureService {
 	return new FeatureService(catalogue as never, {} as never, toggles as never, {} as never);
 }
 
-describe('a tenant that holds tax data and had FEATURE_TAX off', () => {
+describe('the tax routes of existing tenants once the guard applies', () => {
 	let database: TaxFeatureDatabase;
 
 	const actingIn = (tenantId: string, organizationId: string | null) => {
@@ -273,6 +275,7 @@ describe('a tenant that holds tax data and had FEATURE_TAX off', () => {
 		database = await TaxFeatureDatabase.open();
 		await database.addTenant(ACME);
 		await database.addTenant(MAPLE);
+		await database.addTenant(WILLOW);
 		await database.addTaxRow('tax_rate', 'rate-acme', ACME);
 		await database.addToggle('acme-tenant', ACME, false);
 		await database.addToggle('acme-organization', ACME, false, { organizationId: ACME_ORGANIZATION });
@@ -301,6 +304,14 @@ describe('a tenant that holds tax data and had FEATURE_TAX off', () => {
 		await database.runDataStep('up');
 
 		expect(await rateRouteOutcome(MAPLE, null)).toBeInstanceOf(NotFoundException);
+	});
+
+	it('keeps the routes of a live tenant that has no toggle row, tax data or not', async () => {
+		expect(await rateRouteOutcome(WILLOW, null)).toBeInstanceOf(NotFoundException);
+
+		await database.runDataStep('up');
+
+		expect(await rateRouteOutcome(WILLOW, null)).toBe(true);
 	});
 
 	it('opens the routes to a tenant created afterwards, whose toggle starts at the catalogue default', async () => {

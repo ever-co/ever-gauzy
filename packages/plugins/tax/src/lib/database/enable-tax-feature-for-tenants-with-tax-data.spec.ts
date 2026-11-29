@@ -23,6 +23,10 @@ const CEDAR = 'tenant-cedar';
 const MAPLE = 'tenant-maple';
 /** Willow holds no tax data and has no toggle at all. */
 const WILLOW = 'tenant-willow';
+/** Pine holds no tax data and switched the flag off for one organization only. */
+const PINE = 'tenant-pine';
+/** Elm holds no tax data, has no toggle and is soft-deleted. */
+const ELM = 'tenant-elm';
 
 describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 on SQLite', () => {
 	let database: TaxFeatureDatabase;
@@ -34,9 +38,10 @@ describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 on SQLite', () => {
 
 	beforeEach(async () => {
 		database = await TaxFeatureDatabase.open();
-		for (const tenantId of [ACME, BIRCH, CEDAR, MAPLE, WILLOW]) {
+		for (const tenantId of [ACME, BIRCH, CEDAR, MAPLE, WILLOW, PINE]) {
 			await database.addTenant(tenantId);
 		}
+		await database.addTenant(ELM, '2026-01-01 00:00:00');
 
 		await database.addTaxRow('tax_rate', 'rate-acme', ACME);
 		await database.addTaxRow('tax_category', 'category-birch', BIRCH);
@@ -48,6 +53,7 @@ describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 on SQLite', () => {
 		await database.addToggle('birch-deleted', BIRCH, false, { deletedAt: '2026-01-01 00:00:00' });
 		await database.addToggle('cedar-tenant', CEDAR, false);
 		await database.addToggle('maple-tenant', MAPLE, false);
+		await database.addToggle('pine-org', PINE, false, { organizationId: 'pine-org-a' });
 	});
 
 	afterEach(async () => {
@@ -81,11 +87,35 @@ describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 on SQLite', () => {
 		expect(idsAndStates(await taxTogglesOf(CEDAR))).toEqual([['cedar-tenant', 1]]);
 	});
 
-	it('leaves a tenant without tax data as it is', async () => {
+	it('leaves the toggle a tenant without tax data switched off as it is', async () => {
 		await database.runDataStep('up');
 
 		expect(idsAndStates(await taxTogglesOf(MAPLE))).toEqual([['maple-tenant', 0]]);
-		expect(await taxTogglesOf(WILLOW)).toEqual([]);
+	});
+
+	it('gives a live tenant without tax data and without a tenant-wide toggle an enabled one', async () => {
+		await database.runDataStep('up');
+
+		const willow = await taxTogglesOf(WILLOW);
+		expect(willow).toHaveLength(1);
+		expect(willow[0]).toEqual(expect.objectContaining({ organizationId: null, isEnabled: 1, deletedAt: null }));
+	});
+
+	it('adds the tenant-wide toggle beside an organization toggle switched off, which stays off', async () => {
+		await database.runDataStep('up');
+
+		const pine = await taxTogglesOf(PINE);
+		const organizationToggle = pine.filter((row) => row.organizationId !== null);
+		const tenantToggle = pine.filter((row) => row.organizationId === null);
+
+		expect(idsAndStates(organizationToggle)).toEqual([['pine-org', 0]]);
+		expect(tenantToggle).toEqual([expect.objectContaining({ isEnabled: 1 })]);
+	});
+
+	it('gives a soft-deleted tenant without tax data no toggle', async () => {
+		await database.runDataStep('up');
+
+		expect(await taxTogglesOf(ELM)).toEqual([]);
 	});
 
 	it('leaves the toggles of every other feature as they are', async () => {
@@ -167,12 +197,14 @@ describe.each([
 
 		const update = statements.find((statement) => statement.sql.startsWith('UPDATE'));
 		const insert = statements.find((statement) => statement.sql.startsWith('INSERT'));
+		const tenantRead = statements.find((statement) => statement.sql.includes('NOT EXISTS'));
 
 		expect(update?.sql).toMatch(placeholderPattern);
 		expect(update?.sql).toContain(`${quote}tax_category${quote}`);
 		expect(update?.sql).toContain(`${quote}tax_rate${quote}`);
 		expect(update?.sql).toContain(`${quote}tax_regime${quote}`);
 		expect(update?.parameters).toEqual([TAX_FEATURE_ID]);
+		expect(tenantRead?.sql).toContain(`OR ${quote}tenant${quote}.${quote}deletedAt${quote} IS NULL`);
 		expect(insert?.sql).toContain('TRUE');
 		expect(insert?.parameters).toEqual([expect.any(String), ACME, TAX_FEATURE_ID]);
 	});

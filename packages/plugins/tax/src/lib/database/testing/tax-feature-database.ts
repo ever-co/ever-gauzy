@@ -75,8 +75,12 @@ export class TaxFeatureDatabase {
 		fs.rmSync(this.file, { force: true });
 	}
 
-	async addTenant(tenantId: string): Promise<void> {
-		await this.dataSource.query(`INSERT INTO "tenant" ("id", "name") VALUES (?, ?)`, [tenantId, tenantId]);
+	async addTenant(tenantId: string, deletedAt: string | null = null): Promise<void> {
+		await this.dataSource.query(`INSERT INTO "tenant" ("id", "name", "deletedAt") VALUES (?, ?, ?)`, [
+			tenantId,
+			tenantId,
+			deletedAt
+		]);
 	}
 
 	async addTaxRow(table: string, id: string, tenantId: string, deletedAt: string | null = null): Promise<void> {

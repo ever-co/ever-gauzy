@@ -16,6 +16,10 @@ const TAX_DATA_TABLES: readonly string[] = ['tax_category', 'tax_rate', 'tax_reg
  * and a tenant-wide row is added when it has none. Soft-deleted tax rows count, because the recover routes
  * restore them. A tenant without tax data keeps its toggle as it is.
  *
+ * A live tenant with no tenant-wide toggle at all also gets an enabled one, tax data or not: the flag is on by
+ * default in the catalogue, but a missing row resolves as off, so that tenant would lose routes it answers today
+ * only because its row is missing.
+ *
  * Idempotent: a second run finds every toggle on and every tenant-wide row present.
  */
 export class EnableTaxFeatureForTenantsWithTaxData1791000078100 implements MigrationInterface {
@@ -100,7 +104,7 @@ async function addMissingTenantToggles(
 	const c = quoter(dialect);
 	const tenants: Array<{ id: string }> = await queryRunner.query(
 		`SELECT ${c('tenant')}.${c('id')} FROM ${c('tenant')}
-		 WHERE ${c('tenant')}.${c('id')} IN (${tenantsWithTaxData(dialect)})
+		 WHERE (${c('tenant')}.${c('id')} IN (${tenantsWithTaxData(dialect)}) OR ${c('tenant')}.${c('deletedAt')} IS NULL)
 		   AND NOT EXISTS (
 			SELECT 1 FROM ${c('feature_organization')} ${c('toggle')}
 			WHERE ${c('toggle')}.${c('featureId')} = ${placeholder(dialect, 1)}
