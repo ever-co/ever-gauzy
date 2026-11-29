@@ -5498,6 +5498,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Droits d'utilisation, activations et clés de licence",
 		"MARKETPLACE": "Place de marché",
 		"GLOBAL_SEARCH": "Recherche globale",
+		"ORGANIZATION_STRUCTURE": "Structure des organisations",
 		"MULTI-CURRENCY_PRICING": "Tarification multidevise",
 		"MULTI-REGION_PRICING": "Tarification multirégion",
 		"MULTI-LOCATION_ALLOCATION": "Allocation multisite",
@@ -5661,6 +5662,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Les points de terminaison de recherche, de suggestion et de facettes, et les définitions d'index qu'ils lisent."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Profils d'entreprise, arborescences de groupes, valeurs par défaut héritées et fiches partagées entre organisations."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Plusieurs devises sur un canal : utilisation des taux de change, devises imposées et conversion de devises."

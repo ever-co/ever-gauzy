@@ -5496,6 +5496,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Uprawnienia, aktywacje i klucze licencyjne",
 		"MARKETPLACE": "Marketplace",
 		"GLOBAL_SEARCH": "Wyszukiwanie globalne",
+		"ORGANIZATION_STRUCTURE": "Struktura organizacji",
 		"MULTI-CURRENCY_PRICING": "Ceny w wielu walutach",
 		"MULTI-REGION_PRICING": "Ceny w wielu regionach",
 		"MULTI-LOCATION_ALLOCATION": "Alokacja w wielu lokalizacjach",
@@ -5659,6 +5660,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Endpointy wyszukiwania, podpowiedzi i faset oraz definicje indeksów, z których korzystają."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Profile firm, drzewa grup, dziedziczone wartości domyślne i rekordy współdzielone między organizacjami."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Więcej niż jedna waluta w kanale: kursy walut, nadpisania walut i przewalutowanie."
