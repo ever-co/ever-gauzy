@@ -40,6 +40,7 @@ export interface IQuestionTypeRule {
 }
 
 // Each pattern splits its input at characters its parts cannot share, so a refused text costs one pass.
+const SINGLE_LINE_PATTERN = /^[^\r\n\u2028\u2029]*$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const PHONE_PATTERN = /^\+?\(?\d[\d ().-]*$/;
 const URL_PATTERN = /^https?:\/\/[^\s/?#]+(?:[/?#]\S*)?$/i;
@@ -53,8 +54,9 @@ export const QUESTION_TYPE_RULES: Readonly<Record<QuestionType, IQuestionTypeRul
 	SHORT_TEXT: {
 		family: 'text',
 		formulaType: FormulaTypes.text,
-		description: 'a text',
-		maxLength: QUESTION_SHORT_TEXT_MAX_LENGTH
+		description: 'one line of text',
+		maxLength: QUESTION_SHORT_TEXT_MAX_LENGTH,
+		pattern: SINGLE_LINE_PATTERN
 	},
 	LONG_TEXT: {
 		family: 'text',

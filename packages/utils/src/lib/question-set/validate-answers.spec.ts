@@ -397,6 +397,11 @@ describe('validateAnswers', () => {
 		['SHORT_TEXT', {}, 'x'.repeat(256), 'ANSWER_TOO_LONG'],
 		['SHORT_TEXT', { bounds: { minLength: 5 } }, 'Acme', 'ANSWER_TOO_SHORT'],
 		['SHORT_TEXT', {}, 12, 'INVALID_ANSWER'],
+		['SHORT_TEXT', {}, 'first\nsecond', 'INVALID_ANSWER'],
+		['SHORT_TEXT', {}, 'first\r\nsecond', 'INVALID_ANSWER'],
+		['SHORT_TEXT', {}, 'first\u2028second', 'INVALID_ANSWER'],
+		['SHORT_TEXT', {}, 'Acme, Lyon\tFrance', null],
+		['LONG_TEXT', {}, 'first\nsecond', null],
 		['LONG_TEXT', {}, 'x'.repeat(QUESTION_LONG_TEXT_MAX_LENGTH), null],
 		['LONG_TEXT', {}, 'x'.repeat(QUESTION_LONG_TEXT_MAX_LENGTH + 1), 'ANSWER_TOO_LONG'],
 		['EMAIL', {}, 'marie@example.com', null],
@@ -685,6 +690,28 @@ describe('validateAnswers', () => {
 			visibleQuestionKeys: ['share', 'reason'],
 			hiddenQuestionKeys: []
 		});
+	});
+
+	it('reads the current day once per validation when the caller gives none, so every condition sees the same day', () => {
+		const set = setOf([
+			question({ key: 'due', type: 'DATE' }),
+			question({ key: 'first', type: 'YES_NO', visibleWhen: 'due = today()' }),
+			question({ key: 'second', type: 'YES_NO', visibleWhen: 'due = today()' })
+		]);
+		const clock = jest
+			.spyOn(Date, 'now')
+			.mockReturnValueOnce(Date.UTC(2026, 2, 31, 23, 59, 59, 999))
+			.mockReturnValue(Date.UTC(2026, 3, 1));
+
+		try {
+			expect(validateAnswers(set, answersOf({ due: '2026-03-31' })).visibleQuestionKeys).toEqual([
+				'due',
+				'first',
+				'second'
+			]);
+		} finally {
+			clock.mockRestore();
+		}
 	});
 
 	it('reads today for a condition only from the caller, so the browser and the server pass the same day', () => {

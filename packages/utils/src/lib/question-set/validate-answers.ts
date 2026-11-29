@@ -11,7 +11,9 @@ import {
 	IFormulaStepBudget,
 	compareDecimals,
 	createFormulaStepBudget,
-	evaluateFormulaCondition
+	dayNumberOfInstant,
+	evaluateFormulaCondition,
+	formatIsoDate
 } from '../formula';
 import {
 	QUESTION_LIST_ITEM_MAX_LENGTH,
@@ -39,8 +41,8 @@ const FILE_ID_PATTERN = /^\S+$/;
 /** How answers are validated. */
 export interface IValidateAnswersOptions {
 	/**
-	 * Today, written `YYYY-MM-DD`, for the conditions that read it. The current date in UTC when left out; a browser
-	 * and a server that must agree pass the same day.
+	 * Today, written `YYYY-MM-DD`, for the conditions that read it. The current date in UTC, read once per validation,
+	 * when left out; a browser and a server that must agree pass the same day.
 	 */
 	today?: string;
 }
@@ -64,7 +66,21 @@ interface IAnswersState {
 	/** One budget for every condition of the validation, so the whole set is bounded, not each condition alone. */
 	readonly budget: IFormulaStepBudget;
 
-	readonly today: string | undefined;
+	/** The day every condition of the validation reads as today. */
+	readonly today: string;
+}
+
+/**
+ * @param options How the answers are validated.
+ * @returns The day the conditions read as today: the caller's, or the current day in UTC, read once so that two
+ * conditions of one validation never read two days across midnight.
+ */
+function validationDay(options: IValidateAnswersOptions): string {
+	if (options.today !== undefined) {
+		return options.today;
+	}
+
+	return formatIsoDate(dayNumberOfInstant(Date.now()));
 }
 
 /**
@@ -759,7 +775,7 @@ function validateCompiledAnswers(
 		visibleQuestionKeys: [],
 		hiddenQuestionKeys: [],
 		budget: createFormulaStepBudget(QUESTION_SET_STEP_BUDGET),
-		today: options.today
+		today: validationDay(options)
 	};
 
 	walkQuestions(set, state);
