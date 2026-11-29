@@ -512,6 +512,26 @@ describe('OfflineSyncService on SQLite', () => {
 	);
 
 	it(
+		'refuses an operation whose capture time no moment can be read from, and stores nothing for it',
+		inRequest(async () => {
+			const payload = { binId: 'BIN-A1', quantity: 1 };
+			const pastMidnight = operation('floor.pick', payload, { capturedAt: '2026-11-20T24:00:01Z' });
+			const noDate = operation('floor.pick', payload, { capturedAt: new Date('') });
+
+			const batch = await sync([pastMidnight, noDate]);
+
+			expect(outcomes(batch)).toEqual(['REFUSED', 'REFUSED']);
+			expect(batch.results.map((result) => result.error?.code)).toEqual([
+				ApiErrorCode.VALIDATION_FAILED,
+				ApiErrorCode.VALIDATION_FAILED
+			]);
+			expect(picked).toEqual([]);
+			expect(await storedOperations()).toEqual([]);
+		}),
+		TIMEOUT
+	);
+
+	it(
 		'refuses for good what a kind refuses with a client error',
 		inRequest(async () => {
 			actAs(MARIE, [PICK, COUNT]);

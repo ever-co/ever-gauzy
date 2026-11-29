@@ -123,6 +123,12 @@ describe('OfflineSyncController', () => {
 		expect(await violationsOf({ deviceId: 'scanner-7', operations })).toEqual([]);
 	});
 
+	it('accepts a capture time in the last second of the day', async () => {
+		const operations = [operationOf({ capturedAt: '2026-11-20T23:59:59Z' })];
+
+		expect(await violationsOf({ deviceId: 'scanner-7', operations })).toEqual([]);
+	});
+
 	it.each([
 		['an empty device id', { deviceId: '' }, 'deviceId'],
 		['no operation', { operations: [] }, 'operations'],
@@ -145,6 +151,26 @@ describe('OfflineSyncController', () => {
 			'operations'
 		],
 		['a capture date without a time', { operations: [operationOf({ capturedAt: '2026-11-20' })] }, 'operations'],
+		[
+			'a capture time past the last hour of the day',
+			{ operations: [operationOf({ capturedAt: '2026-11-20T24:00:01Z' })] },
+			'operations'
+		],
+		[
+			'a capture time past the last minute of an hour',
+			{ operations: [operationOf({ capturedAt: '2026-11-20T08:60:00Z' })] },
+			'operations'
+		],
+		[
+			'a capture time past the last second of a minute',
+			{ operations: [operationOf({ capturedAt: '2026-11-20T08:00:60Z' })] },
+			'operations'
+		],
+		[
+			'a capture time with an offset past the last hour',
+			{ operations: [operationOf({ capturedAt: '2026-11-20T08:00:00+24:00' })] },
+			'operations'
+		],
 		['an operation that is a list', { operations: [[]] }, 'operations']
 	])('refuses a batch with %s', async (_case, body, property) => {
 		const batch = { deviceId: 'scanner-7', operations: [operationOf()], ...body };

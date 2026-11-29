@@ -90,6 +90,12 @@ function ownerKey(kind: IOfflineOperationKind, operation: IOfflineOperationInput
 	return `${kind.ownerType}:${String(operation.ownerId).toLowerCase()}`;
 }
 
+/** The route's DTO checks the capture time; a caller of the service may hand over one no moment can be read from. */
+function isMoment(value: Date | string): boolean {
+	const moment = new Date(value);
+	return Number.isFinite(moment.getTime());
+}
+
 function answerTo(
 	operation: Pick<IOfflineOperationInput, 'clientOperationId' | 'kind'>,
 	outcome: OfflineOperationOutcome,
@@ -369,6 +375,13 @@ export class OfflineSyncService {
 				operation,
 				ApiErrorCode.OFFLINE_KIND_UNKNOWN,
 				`No feature of this installation applies "${operation.kind}" operations.`
+			);
+		}
+		if (!isMoment(operation.capturedAt)) {
+			return refusalOf(
+				operation,
+				ApiErrorCode.VALIDATION_FAILED,
+				'capturedAt must be a date and time with its time zone'
 			);
 		}
 		const owner = ownerKey(kind, operation);
