@@ -62,6 +62,17 @@ describe('the operator and scope tables', () => {
 		expect(isScopeAllowedForOwnerType('UNKNOWN' as RuleOwnerType, RuleScope.ORDER)).toBe(false);
 	});
 
+	it('lets a numbering series and a recurrence skip read the document, its party and the request', () => {
+		for (const ownerType of [RuleOwnerType.DOCUMENT_SERIES, RuleOwnerType.DOCUMENT_RECURRENCE_SKIP]) {
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.ORDER)).toBe(true);
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.CUSTOMER)).toBe(true);
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.CONTEXT)).toBe(true);
+			// Neither is evaluated per line or against a buy-and-get action.
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.ITEM)).toBe(false);
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.BUY)).toBe(false);
+		}
+	});
+
 	it('lets a regime determination rule read the document, its lines, its addresses, its party and the request', () => {
 		const scopes = [RuleScope.ORDER, RuleScope.ITEM, RuleScope.SHIPPING, RuleScope.CUSTOMER, RuleScope.CONTEXT];
 
