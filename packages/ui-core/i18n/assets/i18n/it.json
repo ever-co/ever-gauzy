@@ -3583,7 +3583,7 @@
 				"OPERATIONS_CANCEL": "Annulla le operazioni in background; l'annullamento può disfare il lavoro già svolto.",
 				"EVENT_OUTBOX_RETRY": "Riprova gli eventi della piattaforma la cui consegna è fallita.",
 				"IDEMPOTENCY_KEYS_DELETE": "Elimina le chiavi di idempotenza, così che una richiesta possa essere eseguita di nuovo.",
-				"OFFLINE_OPERATIONS_SYNC": "Inviare il lavoro registrato su un dispositivo offline, così che ogni azione venga applicata una sola volta e in ordine.",
+				"OFFLINE_OPERATIONS_SYNC": "Inviare il lavoro registrato su un dispositivo offline, così che venga applicato nell'ordine in cui è stato registrato.",
 				"OFFLINE_EXCEPTIONS_VIEW": "Vedere le azioni offline che non è stato più possibile applicare, con le scelte rimaste per ciascuna.",
 				"OFFLINE_EXCEPTIONS_RESOLVE": "Scegliere una delle opzioni rimaste per un'azione offline che non è stato più possibile applicare.",
 				"UNITS_EDIT": "Crea, modifica ed elimina le unità di misura e le loro categorie.",

@@ -3579,7 +3579,7 @@
 				"OPERATIONS_CANCEL": "Hintergrundvorgänge abbrechen; ein Abbruch kann bereits geleistete Arbeit rückgängig machen.",
 				"EVENT_OUTBOX_RETRY": "Plattform-Ereignisse, deren Zustellung fehlgeschlagen ist, erneut versuchen.",
 				"IDEMPOTENCY_KEYS_DELETE": "Idempotenzschlüssel löschen, damit eine Anfrage erneut ausgeführt werden kann.",
-				"OFFLINE_OPERATIONS_SYNC": "Die auf einem Gerät offline erfasste Arbeit senden, damit jede Aktion einmal und in der richtigen Reihenfolge angewendet wird.",
+				"OFFLINE_OPERATIONS_SYNC": "Die auf einem Gerät offline erfasste Arbeit senden, damit sie in der Reihenfolge der Erfassung angewendet wird.",
 				"OFFLINE_EXCEPTIONS_VIEW": "Die offline erfassten Aktionen sehen, die nicht mehr angewendet werden konnten, mit den verbleibenden Optionen.",
 				"OFFLINE_EXCEPTIONS_RESOLVE": "Eine der verbleibenden Optionen für eine offline erfasste Aktion wählen, die nicht mehr angewendet werden konnte.",
 				"UNITS_EDIT": "Maßeinheiten und ihre Kategorien erstellen, bearbeiten und löschen.",

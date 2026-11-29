@@ -3584,7 +3584,7 @@
 				"OPERATIONS_CANCEL": "Annuler des opérations en arrière-plan ; l'annulation peut défaire le travail déjà effectué.",
 				"EVENT_OUTBOX_RETRY": "Relancer les événements de la plateforme dont la livraison a échoué.",
 				"IDEMPOTENCY_KEYS_DELETE": "Supprimer des clés d'idempotence afin qu'une requête puisse s'exécuter de nouveau.",
-				"OFFLINE_OPERATIONS_SYNC": "Envoyer le travail saisi sur un appareil hors ligne, pour que chaque action soit appliquée une seule fois et dans l'ordre.",
+				"OFFLINE_OPERATIONS_SYNC": "Envoyer le travail saisi sur un appareil hors ligne, pour qu'il soit appliqué dans l'ordre de sa saisie.",
 				"OFFLINE_EXCEPTIONS_VIEW": "Voir les actions hors ligne qui ne pouvaient plus s'appliquer, avec les choix restants pour chacune.",
 				"OFFLINE_EXCEPTIONS_RESOLVE": "Choisir l'une des options restantes pour une action hors ligne qui ne pouvait plus s'appliquer.",
 				"UNITS_EDIT": "Créer, modifier et supprimer des unités de mesure et leurs catégories.",

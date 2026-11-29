@@ -4086,7 +4086,7 @@
 				"OPERATIONS_CANCEL": "取消后台操作；取消可能会撤销其已完成的工作。",
 				"EVENT_OUTBOX_RETRY": "重试投递失败的平台事件。",
 				"IDEMPOTENCY_KEYS_DELETE": "删除幂等键，使请求可以再次执行。",
-				"OFFLINE_OPERATIONS_SYNC": "发送设备离线时记录的工作，使每个操作只按顺序应用一次。",
+				"OFFLINE_OPERATIONS_SYNC": "发送设备离线时记录的工作，使其按记录顺序应用。",
 				"OFFLINE_EXCEPTIONS_VIEW": "查看已无法应用的离线操作，以及每个操作剩余的选项。",
 				"OFFLINE_EXCEPTIONS_RESOLVE": "为已无法应用的离线操作选择一个剩余选项。",
 				"UNITS_EDIT": "创建、编辑和删除计量单位及其分类。",
