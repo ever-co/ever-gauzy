@@ -447,6 +447,32 @@ describe('usage reporting', () => {
 			}
 		});
 
+		it('two reports of one day with the same count (switched off and on) keep both queued audit entries', async () => {
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const write = jest
+				.spyOn(h.audit, 'record')
+				.mockRejectedValueOnce(new Error('database unavailable'))
+				.mockRejectedValueOnce(new Error('database unavailable'));
+			try {
+				await handler.retry();
+				await h.setIntegration(USAGE_REPORTING, false);
+				await handler.onDisable((await h.store.integration(LINK_ID, USAGE_REPORTING)) as never);
+				await h.setIntegration(USAGE_REPORTING, true);
+				// Switched on again: today's count is sent at once, while the first entry is still queued.
+				await handler.onEnable((await h.store.integration(LINK_ID, USAGE_REPORTING)) as never);
+				expect(h.platform.callsTo(USAGE)).toHaveLength(2);
+				expect(write).toHaveBeenCalledTimes(2);
+
+				h.clock.t += 60_000;
+				await handler.retry();
+				expect(write).toHaveBeenCalledTimes(4);
+				expect((await h.auditRows()).filter((row) => row.action === 'usage.report')).toHaveLength(2);
+			} finally {
+				write.mockRestore();
+			}
+		});
+
 		it('overlapping heartbeats save a queued audit entry once', async () => {
 			await addEmployee();
 			await h.setIntegration(USAGE_REPORTING, true);

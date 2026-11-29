@@ -74,7 +74,9 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	 * The audit entries of reports already taken (or refused) whose write failed, with their link: saved again at the
 	 * next heartbeat, without sending the report again. Kept in memory only, like the day of the last report.
 	 */
-	private readonly unaudited = new Map<string, QueuedAudit>();
+	private readonly unaudited = new Map<number, QueuedAudit>();
+	/** The queue key of the next audit entry: each report's entry has its own, even two of one day with one count. */
+	private nextAuditKey = 0;
 
 	constructor(
 		private readonly platform: EverConnectPlatformService,
@@ -259,7 +261,7 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 			integration: USAGE_REPORTING,
 			details: { link_id: link.linkId, period: day, count: quantity, result }
 		};
-		await this.write(`${link.linkId}:${day}:${quantity}:${result}`, { linkId: link.linkId, entry });
+		await this.write(++this.nextAuditKey, { linkId: link.linkId, entry });
 	}
 
 	/**
@@ -288,7 +290,7 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	}
 
 	/** Saves one audit entry; when the write fails, the entry is queued for the next heartbeat. */
-	private async write(key: string, queued: QueuedAudit): Promise<void> {
+	private async write(key: number, queued: QueuedAudit): Promise<void> {
 		try {
 			await this.audit.record(queued.entry);
 		} catch (error) {
