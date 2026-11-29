@@ -22,10 +22,19 @@ import { SecurityEvents, SecurityLogger } from '../common/security-logger';
 import { AuthorizationMiddleware, AuthorizedRequest } from '../common/authorization-middleware';
 import { runWithAuthKey } from '../common/auth-context';
 import { filterCollaborationTools, isCollaborationTool, requestScopes, runWithCollaborationScopes } from '../tools/collaboration/scopes';
+import { filterGrantedTools, refuseToolNotGranted, requestToolGroupGrant } from '../tools/tool-group-grants';
 import { isLocalCaller } from '../common/local-caller';
 import { authManager } from '../common/auth-manager';
 
 const logger = new Logger('HttpTransport');
+
+/** The scopes of a request's bearer token once it was validated; none for a request without a valid token. */
+function validatedTokenScopes(tokenInfo: AuthorizedRequest['tokenInfo'] | undefined): unknown {
+	if (!tokenInfo?.valid) {
+		return undefined;
+	}
+	return tokenInfo.scopes;
+}
 
 // JSON-RPC 2.0 interfaces
 interface JsonRpcRequest {
@@ -855,11 +864,14 @@ export class HttpTransport {
 						await this.getTools(),
 						requestScopes(tokenInfo?.valid ? tokenInfo.scopes : undefined, userContext?.sessionId)
 					).filter((tool) => !tokenInfo?.collaborationOnly || isCollaborationTool(tool.name));
-					logger.debug(`Tools list: ${JSON.stringify(tools)}`);
+					// Nor the tools of a group added since that the caller's grant does not allow.
+					const grant = requestToolGroupGrant(validatedTokenScopes(tokenInfo), userContext?.sessionId);
+					const granted = filterGrantedTools(tools, grant);
+					logger.debug(`Tools list: ${JSON.stringify(granted)}`);
 					transport.send({
 						jsonrpc: '2.0',
 						id,
-						result: { tools }
+						result: { tools: granted }
 					});
 					break;
 				}
@@ -879,6 +891,9 @@ export class HttpTransport {
 						if (tokenInfo?.collaborationOnly && !isCollaborationTool((params as Record<string, unknown>)?.['name'])) {
 							throw new Error(`Tool '${String((params as Record<string, unknown>)?.['name'] ?? '')}' not found`);
 						}
+						// A tool of a group added since that the caller's grant does not allow is not found either.
+						const grant = requestToolGroupGrant(validatedTokenScopes(tokenInfo), userContext?.sessionId);
+						refuseToolNotGranted((params as Record<string, unknown>)?.['name'], grant);
 						const scopes = requestScopes(tokenInfo?.valid ? tokenInfo.scopes : undefined, userContext?.sessionId);
 						result = await runWithCollaborationScopes(scopes, () => this.callTool(params as Record<string, unknown>, authKey, callerIsLocal));
 					} finally {

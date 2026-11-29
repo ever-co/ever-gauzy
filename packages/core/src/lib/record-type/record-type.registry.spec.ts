@@ -10,6 +10,8 @@ import {
 } from '@gauzy/contracts';
 import { OrganizationContactCommentAccessPolicy } from '../organization-contact/organization-contact-comment-access.policy';
 import { TaskCommentAccessPolicy } from '../tasks/task-comment-access.policy';
+import { organizationReadScope } from './record-access';
+import { IRecordListSource } from './record-list-source';
 import {
 	RECORD_TYPE_SOURCE,
 	RecordTypeDeclaration,
@@ -17,6 +19,7 @@ import {
 	isRegisteredRecordTypeKey,
 	recordTypeSettingDeclaration,
 	recordTypeSettingName,
+	registerRecordListSources,
 	registerRecordTypes
 } from './record-type.registry';
 
@@ -123,6 +126,70 @@ describe('RecordTypeRegistry', () => {
 			expect(isRegisteredRecordTypeKey('Vehicle')).toBe(false);
 			expect(isRegisteredRecordTypeKey(undefined)).toBe(false);
 			expect(new RecordTypeRegistry().has('Vehicle')).toBe(false);
+		});
+	});
+
+	describe('list sources', () => {
+		/** A plugin type that names a query schema, under a key nothing else declares. */
+		function listedType(key: string): RecordTypeDeclaration {
+			return { ...pluginType(key), querySchema: 'purchaseOrder' };
+		}
+
+		/** The list source of a plugin type, read in the reader's tenant. */
+		function listSource(recordType: string): IRecordListSource {
+			return {
+				recordType,
+				titleField: 'number',
+				events: ['procurement.purchase_order.updated'],
+				readScope: organizationReadScope(['PURCHASE_ORDERS_VIEW'])
+			};
+		}
+
+		it('answers the list source a plugin registers for its type', () => {
+			registerRecordTypes([listedType('ListedOrder')]);
+			const source = listSource('ListedOrder');
+			registerRecordListSources([source]);
+
+			expect(new RecordTypeRegistry().listSource('ListedOrder')).toBe(source);
+		});
+
+		it('refuses a list source that states no read scope, and keeps the type without a list', () => {
+			registerRecordTypes([listedType('UnscopedOrder')]);
+			const unscoped = { ...listSource('UnscopedOrder'), readScope: undefined } as unknown as IRecordListSource;
+
+			expect(() => registerRecordListSources([unscoped])).toThrow(
+				'The list source of "UnscopedOrder" states no read scope'
+			);
+			expect(new RecordTypeRegistry().listSource('UnscopedOrder')).toBeUndefined();
+		});
+
+		it('refuses a list source of a type nothing declares', () => {
+			expect(() => registerRecordListSources([listSource('GhostOrder')])).toThrow(
+				'Record type "GhostOrder" is not declared'
+			);
+		});
+
+		it('refuses a list source of a type that names no query schema', () => {
+			registerRecordTypes([pluginType('PlainOrder')]);
+
+			expect(() => registerRecordListSources([listSource('PlainOrder')])).toThrow(
+				'Record type "PlainOrder" names no query schema'
+			);
+		});
+
+		it('refuses a second list source of a type, and keeps the first', () => {
+			registerRecordTypes([listedType('TwiceListedOrder')]);
+			const first = listSource('TwiceListedOrder');
+			registerRecordListSources([first]);
+
+			expect(() => registerRecordListSources([listSource('TwiceListedOrder')])).toThrow(
+				'Record type "TwiceListedOrder" has two list sources'
+			);
+			expect(new RecordTypeRegistry().listSource('TwiceListedOrder')).toBe(first);
+		});
+
+		it('answers no list source for a type without one', () => {
+			expect(new RecordTypeRegistry().listSource(BaseEntityEnum.Payment)).toBeUndefined();
 		});
 	});
 

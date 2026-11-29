@@ -27,41 +27,121 @@ import { registerActivityLogTools } from './activity-logs';
 import { registerWarehouseTools } from './warehouses';
 import { registerPipelineTools } from './pipelines';
 import { registerSkillTools } from './skills';
+import { registerTaxTools, TAX_TOOL_GROUP } from './tax';
+import { registerPurchasingTools } from './purchasing';
 import { registerCollaborationTools } from './collaboration';
+import { collaborationScopesOf } from './collaboration/scopes';
+import {
+	EXISTING_TOOL_GROUPS,
+	ExistingToolGroupKey,
+	McpToolGroup,
+	McpToolGroupAccess,
+	OPT_IN_TOOL_GROUPS,
+	OptInToolGroupKey,
+	registerToolGroup,
+	toolGroupAccess
+} from './tool-groups';
+import { everyGroupGrant, sessionToolGroupGrant, ToolGroupGrant } from './tool-group-grants';
+
+type RegisterGroup = (server: McpServer, sessionId?: string) => void;
+
+/** The function that registers each group that exists today. */
+const REGISTER_EXISTING_GROUP: Readonly<Record<ExistingToolGroupKey, RegisterGroup>> = {
+	auth: registerAuthTools,
+	timer: registerTimerTools,
+	projects: registerProjectTools,
+	tasks: registerTaskTools,
+	employees: registerEmployeeTools,
+	'daily-plans': registerDailyPlanTools,
+	'organization-contacts': registerOrganizationContactTools,
+	test: registerTestTools,
+	products: registerProductTools,
+	'product-categories': registerProductCategoryTools,
+	invoices: registerInvoiceTools,
+	expenses: registerExpenseTools,
+	goals: registerGoalTools,
+	'key-results': registerKeyResultTools,
+	deals: registerDealTools,
+	candidates: registerCandidateTools,
+	payments: registerPaymentTools,
+	merchants: registerMerchantTools,
+	incomes: registerIncomeTools,
+	equipment: registerEquipmentTools,
+	comments: registerCommentTools,
+	reports: registerReportTools,
+	'time-off': registerTimeOffTools,
+	'employee-awards': registerEmployeeAwardTools,
+	'activity-logs': registerActivityLogTools,
+	warehouses: registerWarehouseTools,
+	pipelines: registerPipelineTools,
+	skills: registerSkillTools
+};
+
+/** The function that registers each group added since, off unless switched on. */
+const REGISTER_OPT_IN_GROUP: Readonly<Record<OptInToolGroupKey, RegisterGroup>> = {
+	purchasing: registerPurchasingTools
+};
+
+/**
+ * The groups the tax group is granted among: a session whose scopes name only groups of today does not get it, and
+ * the groups of today are granted as before whatever a tax scope says.
+ */
+const GROUPS_GRANTED_WITH_TAX: readonly McpToolGroup[] = [...EXISTING_TOOL_GROUPS, TAX_TOOL_GROUP];
+
+/**
+ * The scopes the groups are granted under: a server made for one session registers under that session's scopes, the
+ * shared server (no session) registers every enabled group and leaves each request to its transport.
+ */
+function sessionScopesOf(sessionId: string | undefined): ReadonlySet<string> | undefined {
+	if (sessionId === undefined) {
+		return undefined;
+	}
+	return collaborationScopesOf(sessionId);
+}
+
+/**
+ * What a server registers of the groups added since: a server made for one session what that session's scope list
+ * grants (see {@link sessionToolGroupGrant}); the shared server (no session) every group, its transports checking
+ * each request.
+ */
+function addedGroupGrantOf(sessionId: string | undefined): ToolGroupGrant {
+	if (sessionId === undefined) {
+		return everyGroupGrant;
+	}
+	return sessionToolGroupGrant(sessionId);
+}
+
+/** Registers each group the deployment enables, under what `accessOf` allows the session for it. */
+function registerGroups<K extends string>(
+	server: McpServer,
+	groups: ReadonlyArray<McpToolGroup & { key: K }>,
+	registerOf: Readonly<Record<K, RegisterGroup>>,
+	accessOf: (group: McpToolGroup) => McpToolGroupAccess,
+	sessionId: string | undefined
+): void {
+	for (const group of groups) {
+		const access = accessOf(group);
+		const register = (target: McpServer) => registerOf[group.key](target, sessionId);
+		registerToolGroup(server, group, register, access);
+	}
+}
 
 /**
  * Register every MCP tool module on the given server.
  * Shared by production server bootstrap and schema regression tests.
  */
 export function registerAllMcpTools(server: McpServer, sessionId?: string): void {
-	registerAuthTools(server, sessionId);
-	registerTimerTools(server);
-	registerProjectTools(server);
-	registerTaskTools(server);
-	registerEmployeeTools(server);
-	registerDailyPlanTools(server);
-	registerOrganizationContactTools(server);
-	registerTestTools(server);
-	registerProductTools(server);
-	registerProductCategoryTools(server);
-	registerInvoiceTools(server);
-	registerExpenseTools(server);
-	registerGoalTools(server);
-	registerKeyResultTools(server);
-	registerDealTools(server);
-	registerCandidateTools(server);
-	registerPaymentTools(server);
-	registerMerchantTools(server);
-	registerIncomeTools(server);
-	registerEquipmentTools(server);
-	registerCommentTools(server);
-	registerReportTools(server);
-	registerTimeOffTools(server);
-	registerEmployeeAwardTools(server);
-	registerActivityLogTools(server);
-	registerWarehouseTools(server);
-	registerPipelineTools(server);
-	registerSkillTools(server);
+	// The groups that exist today: each on unless its switch (GAUZY_MCP_TOOLS_<GROUP>) is exactly `false`, and all of
+	// them for a session whose scopes name none of their `<group>:read|write` scopes.
+	const scopes = sessionScopesOf(sessionId);
+	const existingAccessOf = (group: McpToolGroup) => toolGroupAccess(group, scopes, EXISTING_TOOL_GROUPS);
+	registerGroups(server, EXISTING_TOOL_GROUPS, REGISTER_EXISTING_GROUP, existingAccessOf, sessionId);
 	// The collaboration groups (chat, docs, inbox): each enabled per deployment, each under the session's scopes.
 	registerCollaborationTools(server, sessionId);
+	// The tax group: off unless its switch (GAUZY_MCP_TOOLS_TAX) is exactly `true`.
+	const taxAccess = toolGroupAccess(TAX_TOOL_GROUP, scopes, GROUPS_GRANTED_WITH_TAX);
+	registerToolGroup(server, TAX_TOOL_GROUP, registerTaxTools, taxAccess);
+	// The groups added since: each registered only once its switch is exactly `true`, for a session as its configured
+	// scope list grants them (a list naming none of their scopes, none). The groups of today are granted as before.
+	registerGroups(server, OPT_IN_TOOL_GROUPS, REGISTER_OPT_IN_GROUP, addedGroupGrantOf(sessionId), sessionId);
 }

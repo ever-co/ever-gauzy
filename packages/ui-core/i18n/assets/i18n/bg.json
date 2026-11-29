@@ -5541,13 +5541,16 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Складов регистър и резервации",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Управление на склад",
+		"STOCK_VALUATION": "Оценка на запасите",
 		"FULFILLMENT": "Изпълнение на поръчки",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Връщания, рекламации и замени",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Абонаменти и периодично таксуване",
 		"PURCHASING": "Покупки",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Права за ползване, активации и лицензни ключове",
 		"MARKETPLACE": "Маркетплейс",
+		"INTEGRATION_HUB": "Център за интеграции",
 		"GLOBAL_SEARCH": "Глобално търсене",
+		"BUSINESS_DOCUMENTS": "Бизнес документи",
 		"ORGANIZATION_STRUCTURE": "Структура на организацията",
 		"MULTI-CURRENCY_PRICING": "Ценообразуване в няколко валути",
 		"MULTI-REGION_PRICING": "Ценообразуване в няколко региона",
@@ -5566,6 +5569,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Цикъл на таксуване на абонаменти",
 		"MARKETPLACE_PAYOUTS": "Изплащания в маркетплейса",
 		"SCHEDULED_SELLER_PAYOUTS": "Планирани изплащания към продавачи",
+		"ITEM_MASTER": "Номенклатура на артикулите",
 		"DOCUMENTS": "Документи"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5692,6 +5696,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Зони, клетки, вълни за комплектоване, списъци за комплектоване, опаковане и манифести на превозвачи."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Слоеве на оценка, методи за остойностяване, разходи по доставката, приключване на запасите и проверки за цялост."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Профили и опции за доставка, изпълнения, етикети и процесът на опаковане и манифести."
 		},
@@ -5710,8 +5717,14 @@
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Продавачи, оферти, комисиони, изплащания и разплащания."
 		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Екрани за уеб куки, каталози на събития и API, входящи крайни точки, свързани акаунти и дневник на заявките."
+		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Крайните точки за търсене, предложения и фасети и дефинициите на индекси, които те четат."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Серии за номериране, поток на документите, набори от промени, повторение и масови изпълнения за бизнес документите."
 		},
 		"ORGANIZATION_STRUCTURE": {
 			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Профили на компании, дървета на групи, наследени стойности по подразбиране и записи, споделени между организациите."
@@ -5766,6 +5779,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Автоматични изплащания по график за изплащане на продавача."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Видове артикули, марки, наследени стойности по подразбиране, баркодове, атрибути и пакети."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Централно място за фирмените документи: качване, уики страници, преглед и знания за ИИ"
@@ -7102,6 +7118,7 @@
 			"organization-team-join-request": "Заявка за присъединяване към екипа на организацията",
 			"payment-receipt": "Касова бележка",
 			"invoice-reminder": "Напомняне за фактура",
+			"order-confirmation": "Потвърждение на поръчка",
 			"reject-candidate": "Отхвърли кандидат"
 		},
 		"HTML_EDITOR": "HTML редактор",

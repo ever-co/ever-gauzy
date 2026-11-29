@@ -59,7 +59,9 @@
   `sourceKey` makes a feature's reminder idempotent.
 - [ ] **T6**. Default role grants through the permission contributions' `defaultFor` (no migration); on the core
   `employee_notification.category` column of T59 (migration
-  `packages/core/src/lib/database/migrations/1791000032300-AddCategoryToEmployeeNotification.ts`, built by T59); `EmployeeNotificationTypeEnum` values 13 to 15
+  `packages/core/src/lib/database/migrations/1791000032300-AddCategoryToEmployeeNotification.ts`,
+  built by T59); `EmployeeNotificationTypeEnum` values 15 to 17, the next
+  free ones (13 and 14 are taken, see the note of T59)
   (`packages/contracts/src/lib/employee-notification.model.ts`) and their transform
   (`packages/core/src/lib/employee-notification/employee-notification-type-transform.ts`);
   additive `IEmployeeNotificationPreferences` and `ITeamNotificationDefaults` keys (`inAppByType`, `chatByType`,
@@ -86,7 +88,7 @@
   `packages/core/src/lib/saved-report/saved-report-token.ts`,
   `packages/plugins/inbox/src/lib/email/secrets/inbox-secret-box.ts`. Test: `packages/core/src/lib/core/util/hashed-token.spec.ts`
   and `secret-box.spec.ts`; the chat webhook, saved-report and Inbox suites pass on the delegating files with no assertion changed. (PR #12226, 8757a1526e; changed 2026-11-29: the old files delegate, so each keeps its own parameters and errors, and the `@gauzy/core` stand-ins of eight chat and Inbox specs load the real helper files)
-- [ ] **T59**. Core notification contract: `NOTIFICATION_DISPATCHER` token and `registerNotificationCategories` in
+- [x] **T59**. Core notification contract: `NOTIFICATION_DISPATCHER` token and `registerNotificationCategories` in
   `packages/core/src/lib/employee-notification/` (`notification-dispatcher.ts`, `notification-category.registry.ts`)
   with the core fallback to `EmployeeNotificationService`, and the
   category column written on employee notifications: core migration `1791000032300-AddCategoryToEmployeeNotification`
@@ -100,7 +102,7 @@
   `packages/core/src/lib/employee-notification/notification-dispatcher.spec.ts`: unbound, a dispatch writes one
   employee notification as today; a declared category is listed without this plugin;
   `packages/core/src/lib/database/employee-notification-category-migration.spec.ts` on SQLite: up twice, existing rows
-  keep a null category and read unchanged.
+  keep a null category and read unchanged. (PR #12238, 4499515aba; changed 2026-11-29: the index is its own migration `1791000032310`, built concurrently outside a transaction on PostgreSQL; the next free `EmployeeNotificationTypeEnum` values are 15 to 17, since 13 and 14 are taken)
 - [ ] **T60**. Generic reminders core: reminder service and routes `/api/reminders` (`ta/reminders/reminder.service.ts`,
   `ta/reminders/reminder.controller.ts`), the `REMINDERS` port (`schedule`,
   `cancel` by source key prefix) bound in `apps/api/src/plugin-composition.ts` (also as `WORKFLOW_REMINDERS`) and the
