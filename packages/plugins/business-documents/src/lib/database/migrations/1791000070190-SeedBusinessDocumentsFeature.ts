@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { MigrationInterface, QueryRunner } from 'typeorm';
-import { MigrationDialect, quoteIdentifierFor } from '@gauzy/core';
-import { startBusinessDocumentsMigration } from '../business-documents-migration-start';
+import { MigrationDialect, quoteIdentifierFor, withMysqlNamedLock } from '@gauzy/core';
+import {
+	BUSINESS_DOCUMENTS_MIGRATION_LOCK,
+	startBusinessDocumentsMigration
+} from '../business-documents-migration-start';
 
 /** The catalogue row of `FEATURE_BUSINESS_DOCUMENTS`, as the fresh-install seed writes it. */
 export const BUSINESS_DOCUMENTS_FEATURE_ROW = {
@@ -47,8 +50,12 @@ export class SeedBusinessDocumentsFeature1791000070190 implements MigrationInter
 
 	public async up(queryRunner: QueryRunner): Promise<void> {
 		const dialect = await startBusinessDocumentsMigration(queryRunner);
-		const featureId = await this.ensureRow(queryRunner, dialect);
-		await this.disableForTenantsWithoutToggle(queryRunner, dialect, featureId);
+		// Two instances upgrading one MySQL database would both find no row and both insert one: `feature.code`
+		// has no unique index. PostgreSQL already waits on the set's lock, and SQLite has one writer.
+		await withMysqlNamedLock(queryRunner, BUSINESS_DOCUMENTS_MIGRATION_LOCK, async () => {
+			const featureId = await this.ensureRow(queryRunner, dialect);
+			await this.disableForTenantsWithoutToggle(queryRunner, dialect, featureId);
+		});
 	}
 
 	public async down(queryRunner: QueryRunner): Promise<void> {
@@ -78,17 +85,7 @@ export class SeedBusinessDocumentsFeature1791000070190 implements MigrationInter
 		const values = FEATURE_COLUMNS.map((_column, index) => placeholder(dialect, index + 1)).join(', ');
 		const table = quoteIdentifierFor(dialect, 'feature');
 		const parameters = [id, row.name, row.code, row.description, row.image, row.link, row.status, row.icon];
-		try {
-			await queryRunner.query(`INSERT INTO ${table} (${columns}) VALUES (${values})`, parameters);
-		} catch (error) {
-			// The API and the worker start together. PostgreSQL makes the second wait on the set's lock; elsewhere
-			// the other process may have written the row since the probe.
-			const written = await this.rowId(queryRunner, dialect);
-			if (written !== null) {
-				return written;
-			}
-			throw error;
-		}
+		await queryRunner.query(`INSERT INTO ${table} (${columns}) VALUES (${values})`, parameters);
 		return id;
 	}
 
