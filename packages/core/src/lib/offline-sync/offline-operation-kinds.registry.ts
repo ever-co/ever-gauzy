@@ -30,7 +30,8 @@ function isPermissionList(value: unknown): boolean {
 	if (!Array.isArray(value)) {
 		return false;
 	}
-	return value.every((permission) => typeof permission === 'string' && permission.length > 0);
+	// `Array.from` reads an empty slot as `undefined`, which `every` alone would skip.
+	return Array.from(value).every((permission) => typeof permission === 'string' && permission.length > 0);
 }
 
 function isOptionalFunction(value: unknown): boolean {

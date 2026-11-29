@@ -55,6 +55,8 @@ describe('OfflineOperationKindRegistry', () => {
 		['no permission list', { permissions: undefined }],
 		['no resolve permission', { resolvePermissions: [] }],
 		['an empty permission', { permissions: [''] }],
+		['a permission list with an empty slot', { permissions: new Array<string>(1) }],
+		['a resolve permission list with an empty slot', { resolvePermissions: new Array<string>(1) }],
 		['no apply handler', { apply: undefined }],
 		[
 			'a resolve handler that is not a function',
