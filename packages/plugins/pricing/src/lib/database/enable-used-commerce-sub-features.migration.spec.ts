@@ -25,6 +25,8 @@ const CEDAR_ORGANIZATION = '00000000-0000-4000-8000-00000000c011';
 const MAPLE = '00000000-0000-4000-8000-00000000d001';
 /** Willow holds nothing and has no toggle. */
 const WILLOW = '00000000-0000-4000-8000-00000000e001';
+/** Elm is soft-deleted and holds nothing. */
+const ELM = '00000000-0000-4000-8000-00000000f001';
 
 /** Sequential ids for the rows a case writes. */
 function idFactory(prefix: string): () => string {
@@ -116,25 +118,33 @@ describe.each(testDialects())('EnableUsedCommerceSubFeatures1791000023120 on %s'
 			await runUp();
 
 			expect(states(await togglesOf(BIRCH, GIFT_CARDS))).toEqual([[null, true]]);
-			expect(await togglesOf(BIRCH, PRICE_TIERS)).toEqual([]);
-			expect(await togglesOf(BIRCH, MULTI_CURRENCY)).toEqual([]);
+			expect(states(await togglesOf(BIRCH, PRICE_TIERS))).toEqual([[null, false]]);
+			expect(states(await togglesOf(BIRCH, MULTI_CURRENCY))).toEqual([[null, false]]);
 		});
 
 		it('counts a list in another currency, and a price in its organization currency whatever its case as none', async () => {
 			await runUp();
 
 			expect(states(await togglesOf(CEDAR, MULTI_CURRENCY))).toEqual([[null, true]]);
-			expect(await togglesOf(CEDAR, PRICE_TIERS)).toEqual([]);
-			expect(await togglesOf(CEDAR, GIFT_CARDS)).toEqual([]);
+			expect(states(await togglesOf(CEDAR, PRICE_TIERS))).toEqual([[null, false]]);
+			expect(states(await togglesOf(CEDAR, GIFT_CARDS))).toEqual([[null, false]]);
 		});
 
-		it('keeps the toggles of tenants that use none of the three as they were', async () => {
+		it('keeps the toggles of tenants that use none of the three, and gives a live one without a toggle a disabled one', async () => {
 			await runUp();
 
 			for (const featureId of [GIFT_CARDS, PRICE_TIERS, MULTI_CURRENCY]) {
 				expect(states(await togglesOf(MAPLE, featureId))).toEqual([[null, false]]);
-				expect(await togglesOf(WILLOW, featureId)).toEqual([]);
+				expect(states(await togglesOf(WILLOW, featureId))).toEqual([[null, false]]);
 			}
+		});
+
+		it('gives a soft-deleted tenant that uses none of the three no toggle', async () => {
+			await database.addTenant(ELM, '2026-01-01 00:00:00');
+
+			await runUp();
+
+			expect((await database.toggles()).filter((row) => row.tenantId === ELM)).toEqual([]);
 		});
 
 		it('changes nothing on a second run, nor on the way down', async () => {
@@ -153,18 +163,21 @@ describe.each(testDialects())('EnableUsedCommerceSubFeatures1791000023120 on %s'
 			await runUp();
 
 			expect(states(await togglesOf(ACME, PRICE_TIERS)).filter(([, enabled]) => enabled)).toEqual([[null, true]]);
-			expect(await togglesOf(BIRCH, GIFT_CARDS)).toEqual([]);
+			expect(states(await togglesOf(BIRCH, GIFT_CARDS))).toEqual([[null, false]]);
 		});
 	});
 
 	describe('without data', () => {
-		it('writes and changes no toggle', async () => {
+		it('switches no toggle on, and only adds disabled tenant-wide ones where a live tenant has none', async () => {
 			await database.addToggle(toggleId(), MAPLE, GIFT_CARDS, false);
 			const before = await database.toggles();
 
 			await runUp();
 
-			expect(await database.toggles()).toEqual(before);
+			const after = await database.toggles();
+			expect(after.filter((row) => row.isEnabled)).toEqual([]);
+			expect(after).toEqual(expect.arrayContaining(before));
+			expect(after.filter((row) => !before.some((stored) => stored.id === row.id))).toHaveLength(14);
 		});
 	});
 });

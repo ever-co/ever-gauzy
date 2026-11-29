@@ -44,7 +44,8 @@ export const USED_COMMERCE_SUB_FEATURES: readonly IFeatureInUse[] = [
  * No route or price service read these three codes until now, so a tenant used each capability whatever its
  * toggle said; once the gift-card routes and the tier and currency checks read them, such a tenant would lose
  * a capability it uses. A tenant that holds none of these rows keeps its toggles as they are, which is off for a
- * tenant that never switched them on.
+ * tenant that never switched them on; a live one without a tenant-wide toggle gets a disabled one, which resolves
+ * as the missing row did and makes Settings > Features show the code off, as the routes now answer.
  *
  * Idempotent: a second run finds every toggle on and every tenant-wide row present.
  */

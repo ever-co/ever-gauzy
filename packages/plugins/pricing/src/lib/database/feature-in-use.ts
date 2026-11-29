@@ -20,8 +20,8 @@ export interface IFeatureInUse {
 	readonly code: string;
 	readonly evidence: readonly ITenantEvidence[];
 	/**
-	 * Whether the catalogue switches the code on for a new tenant. A tenant without a tenant-wide toggle then
-	 * gets an enabled one: a missing row resolves as off.
+	 * Whether the catalogue switches the code on for a new tenant. Every live tenant still without a tenant-wide
+	 * toggle gets one in that state: a missing row resolves as off, while Settings > Features shows it as on.
 	 */
 	readonly onByDefault: boolean;
 }
@@ -32,7 +32,7 @@ export interface IFeatureInUse {
  * Each stored toggle of such a tenant, tenant-wide and per organization, is switched on, and a tenant-wide one is
  * written where the tenant has none. Soft-deleted rows count as use, because the recover routes bring them back;
  * a soft-deleted toggle is left alone, because the resolution never reads it. A tenant that uses nothing keeps
- * its stored toggles as they are.
+ * its stored toggles as they are, and a live one without a tenant-wide toggle gets one at the catalogue default.
  */
 export async function keepFeatureOnForTenantsUsingIt(
 	queryRunner: QueryRunner,
@@ -41,12 +41,42 @@ export async function keepFeatureOnForTenantsUsingIt(
 ): Promise<void> {
 	const tenantsUsingIt = await tenantsUsingItQuery(queryRunner, dialect, feature.evidence);
 
+	const q = quoterFor(dialect);
+
 	for (const featureId of await catalogueIdsOf(queryRunner, dialect, feature.code)) {
 		if (tenantsUsingIt) {
 			await switchOnStoredToggles(queryRunner, dialect, featureId, tenantsUsingIt);
+			await addTenantWideToggles(
+				queryRunner,
+				dialect,
+				featureId,
+				`${q('tenant')}.${q('id')} IN (${tenantsUsingIt})`,
+				true
+			);
 		}
-		await addTenantWideToggles(queryRunner, dialect, featureId, tenantsUsingIt, feature.onByDefault);
+		await addTenantWideToggles(queryRunner, dialect, featureId, liveTenant(q), feature.onByDefault);
 	}
+}
+
+/**
+ * Gives every live tenant without a live tenant-wide toggle of a code one in the given state; a toggle already
+ * stored, at either scope and in either state, is left as it is.
+ */
+export async function addTenantWideTogglesForLiveTenants(
+	queryRunner: QueryRunner,
+	dialect: MigrationDialect,
+	code: string,
+	isEnabled: boolean
+): Promise<void> {
+	const q = quoterFor(dialect);
+
+	for (const featureId of await catalogueIdsOf(queryRunner, dialect, code)) {
+		await addTenantWideToggles(queryRunner, dialect, featureId, liveTenant(q), isEnabled);
+	}
+}
+
+function liveTenant(q: Quote): string {
+	return `${q('tenant')}.${q('deletedAt')} IS NULL`;
 }
 
 /** The ids of the live catalogue rows of a code; the toggles hang off them. */
@@ -102,34 +132,23 @@ async function switchOnStoredToggles(
 	);
 }
 
+/** Writes a tenant-wide toggle in the given state for each tenant the condition selects that has no live one. */
 async function addTenantWideToggles(
 	queryRunner: QueryRunner,
 	dialect: MigrationDialect,
 	featureId: string,
-	tenantsUsingIt: string | null,
-	onByDefault: boolean
+	tenantCondition: string,
+	isEnabled: boolean
 ): Promise<void> {
 	const q = quoterFor(dialect);
 	const tenantId = `${q('tenant')}.${q('id')}`;
-	const reasons: string[] = [];
-
-	if (tenantsUsingIt) {
-		reasons.push(`${tenantId} IN (${tenantsUsingIt})`);
-	}
-	if (onByDefault) {
-		reasons.push(`${q('tenant')}.${q('deletedAt')} IS NULL`);
-	}
-	if (reasons.length === 0) {
-		return;
-	}
-
 	const hasTenantWideToggle =
 		`SELECT 1 FROM ${q('feature_organization')} ${q('toggle')} ` +
 		`WHERE ${q('toggle')}.${q('featureId')} = ${parameterAt(dialect, 1)} AND ${q('toggle')}.${q('tenantId')} = ${tenantId} ` +
 		`AND ${q('toggle')}.${q('organizationId')} IS NULL AND ${q('toggle')}.${q('deletedAt')} IS NULL`;
 	const tenants: Array<{ tenantId: string }> = await queryRunner.query(
 		`SELECT ${tenantId} AS ${q('tenantId')} FROM ${q('tenant')} ` +
-			`WHERE (${reasons.join(' OR ')}) AND NOT EXISTS (${hasTenantWideToggle})`,
+			`WHERE ${tenantCondition} AND NOT EXISTS (${hasTenantWideToggle})`,
 		[featureId]
 	);
 
@@ -137,8 +156,15 @@ async function addTenantWideToggles(
 	const values = [1, 2, 3].map((position) => parameterAt(dialect, position)).join(', ');
 	for (const tenant of tenants) {
 		await queryRunner.query(
-			`INSERT INTO ${q('feature_organization')} (${columns}, ${q('isEnabled')}) VALUES (${values}, TRUE)`,
+			`INSERT INTO ${q('feature_organization')} (${columns}, ${q('isEnabled')}) VALUES (${values}, ${booleanLiteral(isEnabled)})`,
 			[randomUUID(), tenant.tenantId, featureId]
 		);
 	}
+}
+
+function booleanLiteral(value: boolean): string {
+	if (value) {
+		return 'TRUE';
+	}
+	return 'FALSE';
 }
