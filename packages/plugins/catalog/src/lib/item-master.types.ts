@@ -16,3 +16,10 @@ export enum ItemBarcodeType {
 	/** No check digit: what a barcode written through the existing variant forms is stored as. */
 	INTERNAL = 'INTERNAL'
 }
+
+export enum ItemAttributeKind {
+	/** A list of values; the values a variant has are its options. */
+	LIST = 'LIST',
+	RANGE = 'RANGE',
+	TEXT = 'TEXT'
+}
