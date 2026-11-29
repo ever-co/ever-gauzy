@@ -55,8 +55,11 @@
   parity spec.
 - [x] **T8**. Migration `AddTaxEngineColumns` in `tax/database/migrations/`
   (three dialects, backfill of
-  `calculationBasis`). Files: `tax/database/migrations/1791000078110-AddTaxEngineColumns.ts`. Test: migration spec on
-  SQLite; PostgreSQL and MySQL in the migration smoke suite.
+  `calculationBasis`). Files:
+  `tax/database/migrations/1791000078110-AddTaxEngineColumns.ts`. Test:
+  migration spec, run on SQLite. On PostgreSQL and MySQL the spec checks the
+  statements the migration sends, recorded without a server; no run on a real
+  PostgreSQL or MySQL server covers it yet.
   T7 and T8 done in PR #12264 (7c13f84ae3). The migration also widens
   tax_line.ownerType from 16 to 24 so PURCHASE_ORDER_LINE fits. Regime pack
   columns are sourcePackKey, sourcePackVersion and isLocallyModified. Keeping
