@@ -628,3 +628,6 @@ export { EmailRetryInlineModule } from './lib/email-send/email-retry-inline';
 export { EmailRetryService } from './lib/email-send/email-retry.service';
 export type { IEmailRetrySweepReport } from './lib/email-send/email-retry.service';
 export { isEmailRetryEnabled } from './lib/email-send/email-retry.policy';
+// The shared defence of public forms, for the plugins whose public routes take submissions from visitors who are
+// not signed in (`PUBLIC_FORM_DEFENCE`). Nothing uses it unless a route asks it to.
+export * from './lib/public-form-defence';
