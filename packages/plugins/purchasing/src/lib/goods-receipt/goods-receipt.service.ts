@@ -49,7 +49,7 @@ import { PurchaseOrder } from '../purchase-order/purchase-order.entity';
 import { PurchaseOrderService } from '../purchase-order/purchase-order.service';
 import { VendorProductTermService } from '../vendor-product-term/vendor-product-term.service';
 import { immutableMembers, movedMembers } from '../purchasing.immutable';
-import { goodsReceiptPostedEvent } from '../events/purchasing.events';
+import { GoodsReceiptFacts, goodsReceiptPostedEvent, goodsReceiptReversedEvent } from '../events/purchasing.events';
 import { GoodsReceipt } from './goods-receipt.entity';
 import { MikroOrmGoodsReceiptRepository } from './repository/mikro-orm-goods-receipt.repository';
 import { TypeOrmGoodsReceiptRepository } from './repository/type-orm-goods-receipt.repository';
@@ -589,6 +589,12 @@ export class GoodsReceiptService extends PurchasingCrudService<GoodsReceipt> {
 		const readVersion = receipt.version;
 		const nextVersion = (readVersion ?? 1) + 1;
 		const scope = this.statementScope();
+		const reversal = {
+			status: GoodsReceiptStatus.CANCELED,
+			canceledAt: occurredAt,
+			note: reason ?? receipt.note,
+			version: nextVersion
+		};
 
 		const reversed = await this.receiving(async (manager: EntityManager) => {
 			// **The reversal is claimed before it is performed.** The status moves to `CANCELED` only while
@@ -605,12 +611,7 @@ export class GoodsReceiptService extends PurchasingCrudService<GoodsReceipt> {
 					version: readVersion === null || readVersion === undefined ? IsNull() : readVersion,
 					...scope
 				} as never,
-				{
-					status: GoodsReceiptStatus.CANCELED,
-					canceledAt: occurredAt,
-					note: reason ?? receipt.note,
-					version: nextVersion
-				} as never
+				reversal as never
 			);
 
 			if (readAffectedRows(claimed) === 0) {
@@ -689,6 +690,8 @@ export class GoodsReceiptService extends PurchasingCrudService<GoodsReceipt> {
 
 				await this.assertPositionHeld(manager, receipt, line, warehouseId, binId);
 			}
+
+			await this.announce(manager, goodsReceiptReversedEvent, { ...receipt, ...reversal }, held);
 
 			return true;
 		});
@@ -1164,7 +1167,7 @@ export class GoodsReceiptService extends PurchasingCrudService<GoodsReceipt> {
 	private async announce(
 		manager: EntityManager,
 		build: typeof goodsReceiptPostedEvent,
-		receipt: GoodsReceipt,
+		receipt: GoodsReceiptFacts,
 		lines: GoodsReceiptLine[]
 	): Promise<void> {
 		if (!this.outbox) {

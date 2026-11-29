@@ -641,4 +641,91 @@ describe('the purchasing facts each lifecycle step appends to the outbox (DB-bac
 			]);
 		});
 	});
+
+	describe('a receipt reversed', () => {
+		beforeEach(async () => {
+			h = await harness();
+		});
+
+		it('appends purchasing.goods_receipt.reversed, giving back what the receipt had taken off the incoming figure', async () => {
+			const posting = await h.receipts.receive(delivery());
+
+			await h.receipts.reverse(posting.id, 'Wrong pallet');
+
+			const events = await h.events();
+			const reversal = events[1];
+
+			expect(events.map((event) => event.eventName)).toEqual([
+				PurchasingEvents.GOODS_RECEIPT_POSTED,
+				PurchasingEvents.GOODS_RECEIPT_REVERSED
+			]);
+			expect(reversal.aggregateId).toBe(posting.id);
+			expect(reversal.payload).toEqual(
+				expect.objectContaining({
+					goodsReceiptId: posting.id,
+					status: 'CANCELED',
+					canceledAt: expect.any(String),
+					note: 'Wrong pallet',
+					version: 2
+				})
+			);
+			expect(reversal.payload.lines).toEqual([
+				expect.objectContaining({
+					purchaseOrderLineId: LINE_A,
+					quantity: '4.000000',
+					damagedQuantity: '1.000000'
+				})
+			]);
+			expect(reversal.payload.purchaseOrders).toEqual([
+				expect.objectContaining({ purchaseOrderId: ORDER, status: PurchaseOrderStatus.SENT })
+			]);
+			expect(reversal.payload.incoming).toEqual([
+				expect.objectContaining({
+					purchaseOrderLineId: LINE_A,
+					incomingQuantity: '10.000000',
+					incomingChange: '5.000000'
+				})
+			]);
+		});
+
+		it('answers the reversed receipt exactly as without an outbox', async () => {
+			const withEvents = await h.receipts.reverse((await h.receipts.receive(delivery())).id);
+			const plain = await harness({ withOutbox: false });
+
+			try {
+				const without = await plain.receipts.reverse((await plain.receipts.receive(delivery())).id);
+
+				expect(Object.keys(withEvents).sort()).toEqual(Object.keys(without).sort());
+				expect(withEvents.status).toBe(without.status);
+				expect(withEvents.version).toBe(without.version);
+			} finally {
+				await plain.dataSource.destroy();
+			}
+		});
+
+		it('leaves the receipt posted, with its counters, when the append fails', async () => {
+			const posting = await h.receipts.receive(delivery());
+
+			h.outbox.failing = true;
+
+			await expect(h.receipts.reverse(posting.id)).rejects.toThrow('the outbox refused the row');
+			expect((await h.row('goods_receipt', posting.id))?.status).toBe('POSTED');
+			expect(Number((await h.row('purchase_order_line', LINE_A))?.receivedQuantity)).toBe(4);
+			expect(Number((await h.row('purchase_order_line', LINE_A))?.damagedQuantity)).toBe(1);
+			expect((await h.row('purchase_order', ORDER))?.status).toBe(PurchaseOrderStatus.PARTIALLY_RECEIVED);
+			expect((await h.events()).map((event) => event.eventName)).toEqual([PurchasingEvents.GOODS_RECEIPT_POSTED]);
+		});
+
+		it('appends nothing when a receipt already reversed is reversed again', async () => {
+			const posting = await h.receipts.receive(delivery());
+
+			await h.receipts.reverse(posting.id);
+			await h.receipts.reverse(posting.id);
+
+			expect((await h.events()).map((event) => event.eventName)).toEqual([
+				PurchasingEvents.GOODS_RECEIPT_POSTED,
+				PurchasingEvents.GOODS_RECEIPT_REVERSED
+			]);
+		});
+	});
 });
