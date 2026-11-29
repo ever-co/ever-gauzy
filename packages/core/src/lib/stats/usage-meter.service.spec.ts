@@ -1,3 +1,9 @@
+// The recorded MySQL statements state their dialect in their own cases; every other case keeps the configured one.
+jest.mock('@gauzy/config', () => {
+	const actual = jest.requireActual('@gauzy/config');
+	return { ...actual, isPostgres: jest.fn(actual.isPostgres), isMySQL: jest.fn(actual.isMySQL) };
+});
+
 // Must stay first: loads the entity graph before an entity is read (see user.create.handler.spec.ts).
 import '../core/entities/internal';
 
@@ -5,7 +11,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BadRequestException } from '@nestjs/common';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager as TypeOrmEntityManager, Repository } from 'typeorm';
 import { MikroORM } from '@mikro-orm/core';
 import { BetterSqliteDriver } from '@mikro-orm/better-sqlite';
 import { isMySQL, isPostgres } from '@gauzy/config';
@@ -30,6 +36,8 @@ import { UsageMeterService } from './usage-meter.service';
  * transaction is committed or rolled back with it.
  *
  * Each ORM's meter is handed the other ORM's repository as an object that fails the case the moment it is touched.
+ * Every key is kept in one spelling, so the case-insensitive comparison of MySQL finds the same counters; the
+ * statements sent to MySQL are recorded at the end.
  *
  * The concurrent adds also run on PostgreSQL and MySQL when the entities are mapped for them and an empty, throwaway
  * database is given:
@@ -386,6 +394,57 @@ describeWhen(isOnSqlite)('UsageMeterService on SQLite', () => {
 		it('refuses a manager of neither ORM', async () => {
 			await expect(meter.add(tenantWideTokens(1), { manager: {} })).rejects.toBeInstanceOf(BadRequestException);
 		});
+
+		it('keeps one counter for ids written in either case, and answers them in lower case', async () => {
+			await meter.add(agentTokens(AGENT_MARIE, 3, WEDNESDAY));
+			await meter.add({
+				...agentTokens(AGENT_MARIE.toUpperCase(), 4, WEDNESDAY),
+				tenantId: TENANT.toUpperCase(),
+				organizationId: ORGANIZATION.toUpperCase()
+			});
+
+			const counters = await meter.read(
+				agentRead(UsageGrainEnum.DAY, WEDNESDAY, {
+					tenantId: TENANT.toUpperCase(),
+					organizationId: ORGANIZATION.toUpperCase(),
+					subjectId: AGENT_MARIE.toUpperCase()
+				})
+			);
+			expect(counters.map((counter) => [counter.tenantId, counter.organizationId, counter.subjectId])).toEqual([
+				[TENANT, ORGANIZATION, AGENT_MARIE]
+			]);
+			expect(counters.map((counter) => counter.value)).toEqual([7]);
+		});
+
+		it('refuses a metric or a subject key spelled other than in lower-case ASCII, and ids that are not UUIDs', async () => {
+			const purposeTokens = (subjectId: string, metric = 'ai.tokens'): IUsageMeterAddInput => ({
+				...tenantWideTokens(1),
+				subjectKind: UsageSubjectKindEnum.PURPOSE,
+				subjectId,
+				metric
+			});
+			const refused: IUsageMeterAddInput[] = [
+				purposeTokens('Report'),
+				purposeTokens('report ', 'ai.tokens'),
+				purposeTokens('résumé'),
+				purposeTokens('report', 'AI.tokens'),
+				purposeTokens('report', 'ai tokens'),
+				purposeTokens('report', 'ai.café'),
+				{ ...tenantWideTokens(1), organizationId: 'acme' },
+				{ ...tenantWideTokens(1), tenantId: 'acme' }
+			];
+
+			for (const input of refused) {
+				await expect(meter.add(input)).rejects.toBeInstanceOf(BadRequestException);
+			}
+			await expect(
+				meter.read(agentRead(UsageGrainEnum.DAY, WEDNESDAY, { subjectId: 'Report' }))
+			).rejects.toBeInstanceOf(BadRequestException);
+			expect(await storedCounters(dataSource)).toEqual([]);
+
+			await meter.add(purposeTokens('admin.explain'));
+			expect(await storedCounters(dataSource)).toHaveLength(3);
+		});
 	});
 
 	/** A meter that can only write through the manager it is handed: both of its own repositories fail the case. */
@@ -512,4 +571,103 @@ describeConcurrentAddsOnServer('PostgreSQL', isPostgres(), process.env.GAUZY_MIG
 describeConcurrentAddsOnServer('MySQL', isMySQL(), process.env.GAUZY_MIGRATION_TEST_MYSQL_URL, {
 	type: 'mysql',
 	fixtureDdl: (table) => `CREATE TABLE \`${table}\` (\`id\` varchar(36) NOT NULL PRIMARY KEY) ENGINE=InnoDB`
+});
+
+/**
+ * The statements the meter sends to MySQL, recorded. MySQL's default collation ignores case, so two spellings of one
+ * key would add into one row there and into two on PostgreSQL and SQLite: every key reaches MySQL in its one spelling,
+ * and a spelling that differs from it is refused before anything is sent.
+ */
+describe('UsageMeterService statements on MySQL', () => {
+	const actualConfig = jest.requireActual('@gauzy/config');
+	const isMySQLMock = isMySQL as unknown as jest.Mock;
+	const isPostgresMock = isPostgres as unknown as jest.Mock;
+
+	beforeEach(() => {
+		isMySQLMock.mockReturnValue(true);
+		isPostgresMock.mockReturnValue(false);
+	});
+
+	afterEach(() => {
+		isMySQLMock.mockImplementation(actualConfig.isMySQL);
+		isPostgresMock.mockImplementation(actualConfig.isPostgres);
+	});
+
+	/** A TypeORM manager that records each statement and its values, and answers no row. */
+	const recordingManager = () => {
+		const statements: Array<{ sql: string; parameters: unknown[] }> = [];
+		const manager = Object.create(TypeOrmEntityManager.prototype) as TypeOrmEntityManager;
+		const record = async (sql: string, parameters: unknown[]) => {
+			statements.push({ sql, parameters });
+			return [];
+		};
+		manager.query = record as unknown as TypeOrmEntityManager['query'];
+		return { manager, statements };
+	};
+
+	/** A meter on TypeORM whose own repository runs on `manager`. */
+	const meterOver = (manager: TypeOrmEntityManager) =>
+		meterOn(
+			MultiORMEnum.TypeORM,
+			new TypeOrmUsageCounterRepository(new Repository(UsageCounter, manager)),
+			unreachable<MikroOrmUsageCounterRepository>('MikroORM repository')
+		);
+
+	/** How many values of the statement are exactly `value`. */
+	const occurrences = (parameters: unknown[], value: string) => parameters.filter((it) => it === value).length;
+
+	it('sends the tenant, organization and subject of a figure in lower case', async () => {
+		const { manager, statements } = recordingManager();
+
+		await meterOver(manager).add({
+			...agentTokens(AGENT_MARIE.toUpperCase(), 1, WEDNESDAY),
+			tenantId: TENANT.toUpperCase(),
+			organizationId: ORGANIZATION.toUpperCase()
+		});
+
+		expect(statements).toHaveLength(1);
+		const [{ sql, parameters }] = statements;
+		expect(sql).toContain('INSERT INTO `usage_counter`');
+		expect(sql).toContain('ON DUPLICATE KEY UPDATE');
+		// Three windows: the id columns once each, the organization and subject with their keys.
+		expect(occurrences(parameters, TENANT)).toBe(3);
+		expect(occurrences(parameters, ORGANIZATION)).toBe(6);
+		expect(occurrences(parameters, AGENT_MARIE)).toBe(6);
+		expect(occurrences(parameters, 'ai.tokens')).toBe(3);
+		expect(occurrences(parameters, UsageUnitEnum.TOKENS)).toBe(3);
+	});
+
+	it('reads with the tenant, organization and subject in lower case', async () => {
+		const { manager, statements } = recordingManager();
+
+		await meterOver(manager).read(
+			agentRead(UsageGrainEnum.DAY, WEDNESDAY, {
+				tenantId: TENANT.toUpperCase(),
+				organizationId: ORGANIZATION.toUpperCase(),
+				subjectId: AGENT_MARIE.toUpperCase()
+			})
+		);
+
+		const [{ sql, parameters }] = statements;
+		expect(sql).toContain('FROM `usage_counter`');
+		for (const id of [TENANT, ORGANIZATION, AGENT_MARIE]) {
+			expect(occurrences(parameters, id)).toBe(1);
+			expect(occurrences(parameters, id.toUpperCase())).toBe(0);
+		}
+	});
+
+	it('sends nothing for a subject key or a metric that differs from its one spelling only by case', async () => {
+		const { manager, statements } = recordingManager();
+		const meter = meterOver(manager);
+		const purpose = { ...tenantWideTokens(1), subjectKind: UsageSubjectKindEnum.PURPOSE };
+
+		await expect(meter.add({ ...purpose, subjectId: 'Report' })).rejects.toBeInstanceOf(BadRequestException);
+		await expect(meter.add({ ...purpose, subjectId: 'report', metric: 'AI.tokens' })).rejects.toBeInstanceOf(
+			BadRequestException
+		);
+		expect(statements).toEqual([]);
+
+		await meter.add({ ...purpose, subjectId: 'report' });
+		expect(occurrences(statements[0].parameters, 'report')).toBe(6);
+	});
 });

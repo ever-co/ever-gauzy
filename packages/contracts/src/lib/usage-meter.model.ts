@@ -35,8 +35,9 @@ export enum UsageUnitEnum {
 export type UsageUnit = UsageUnitEnum | CurrencyCode;
 
 /**
- * The name of a counted figure, at most 96 characters: the metric names of the installation's usage report for
- * adoption, `ai.tokens` and `ai.cost` for AI usage, `access.writes` for agent principals.
+ * The name of a counted figure: 1 to 96 characters of lower-case `a-z`, `0-9`, `.`, `_`, `:` and `-`, so it is spelled
+ * one way on every database. The metric names of the installation's usage report for adoption, `ai.tokens` and
+ * `ai.cost` for AI usage, `access.writes` for agent principals.
  */
 export type UsageMetric = string;
 
@@ -47,7 +48,10 @@ export interface IUsageMeterAddInput {
 	/** The organization counted for. Left out or null: a counter of the whole tenant. */
 	organizationId?: ID | null;
 	subjectKind: UsageSubjectKindEnum;
-	/** The subject (a user, an agent, a credential, a purpose). Left out or null: the counter has no subject. */
+	/**
+	 * The subject: the id of a user, an agent or a credential (a UUID, kept in lower case), or a key spelled like a
+	 * metric (a purpose). Left out or null: the counter has no subject.
+	 */
 	subjectId?: string | null;
 	metric: UsageMetric;
 	unit: UsageUnit;

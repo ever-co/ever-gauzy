@@ -31,6 +31,15 @@ const SUBJECT_ID_MAX_LENGTH = 96;
 /** `COUNT`, `TOKENS` or a currency code: upper-case letters, at most eight, so one unit is always spelled one way. */
 const UNIT_PATTERN = /^[A-Z]{1,8}$/;
 
+/** A metric name, or a subject id that is not a UUID: lower-case ASCII letters, digits and `.`, `_`, `:`, `-`. */
+const NAME_PATTERN = /^[a-z0-9._:-]+$/;
+
+/** A UUID in either case; the meter writes and compares it in lower case. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** What a counter's key is made of, in the add and the read alike. */
+type ICounterIdentity = Pick<IUsageMeterAddInput, 'tenantId' | 'organizationId' | 'subjectId'>;
+
 const SUBJECT_KINDS: readonly string[] = Object.values(UsageSubjectKindEnum);
 const GRAINS: readonly UsageGrainEnum[] = Object.values(UsageGrainEnum);
 
@@ -85,6 +94,11 @@ interface IUsageCounterRow {
  * inserts each counter or adds to the one there. Two processes adding to one counter at the same time therefore end
  * in one row holding both figures, on every dialect; no add reads a counter before writing it.
  *
+ * Every column of a counter's key has one spelling: ids in lower case, metric names and subject ids that are not
+ * UUIDs in lower-case ASCII, units in upper case. MySQL's default collation ignores case and accents where PostgreSQL
+ * and SQLite compare bytes, so a key two spellings could reach would be one counter on MySQL and two elsewhere; the
+ * meter refuses every spelling but the one, so all three databases find the same row.
+ *
  * Statements are written in SQL rather than through either ORM's repository, so the same statement runs on the
  * configured ORM, or in the transaction the caller hands over, whichever ORM it belongs to.
  */
@@ -109,7 +123,8 @@ export class UsageMeterService implements IUsageMeter {
 		const at = input.at ?? new Date();
 		assertValidDate(at, 'at');
 		const tenantId = resolveTenant(input.tenantId);
-		const statement = incrementStatement(input, tenantId, at);
+		const counter = inCanonicalSpelling(input, tenantId);
+		const statement = incrementStatement(counter, tenantId, at);
 		const run = this.statementRunner(options.manager);
 		await run(statement, 'run');
 	}
@@ -124,7 +139,8 @@ export class UsageMeterService implements IUsageMeter {
 	async read(input: IUsageMeterReadInput): Promise<IUsageCounter[]> {
 		assertReadable(input);
 		const tenantId = resolveTenant(input.tenantId);
-		const statement = readStatement(input, tenantId);
+		const query = inCanonicalSpelling(input, tenantId);
+		const statement = readStatement(query, tenantId);
 		const run = this.statementRunner();
 		const rows = (await run(statement, 'all')) as IUsageCounterRow[];
 		return rows.map(toUsageCounter);
@@ -296,13 +312,37 @@ function fromUtcSecond(value: string): Date {
 	return new Date(`${isoTime}Z`);
 }
 
-/** The tenant counted for: the one named, else the tenant of the current request. */
+/** The tenant counted for, in lower case: the one named, else the tenant of the current request. */
 function resolveTenant(tenantId?: ID): ID {
 	const resolved = tenantId ?? RequestContext.currentTenantId();
 	if (!resolved) {
 		throw new BadRequestException('A usage counter needs a tenant.');
 	}
-	return resolved;
+	if (!UUID_PATTERN.test(resolved)) {
+		throw new BadRequestException('A usage counter names its tenant by its id.');
+	}
+	return resolved.toLowerCase();
+}
+
+/** The figure or read with its tenant, organization and subject in the one spelling the meter keys counters by. */
+function inCanonicalSpelling<T extends ICounterIdentity>(input: T, tenantId: ID): T {
+	return {
+		...input,
+		tenantId,
+		organizationId: lowerCaseWhenUuid(input.organizationId),
+		subjectId: lowerCaseWhenUuid(input.subjectId)
+	};
+}
+
+/** A UUID in lower case; any other value as it is. */
+function lowerCaseWhenUuid(value: string | null | undefined): string | null | undefined {
+	if (typeof value !== 'string') {
+		return value;
+	}
+	if (!UUID_PATTERN.test(value)) {
+		return value;
+	}
+	return value.toLowerCase();
 }
 
 /** Refuses a figure the meter cannot count. */
@@ -333,8 +373,13 @@ function assertReadable(input: IUsageMeterReadInput): void {
 	}
 }
 
-/** Refuses a subject kind, subject or metric the table cannot hold. */
-function assertCounterName(input: Pick<IUsageMeterAddInput, 'subjectKind' | 'subjectId' | 'metric'>): void {
+/** Refuses an organization, subject kind, subject or metric the table cannot hold in its one spelling. */
+function assertCounterName(
+	input: Pick<IUsageMeterAddInput, 'organizationId' | 'subjectKind' | 'subjectId' | 'metric'>
+): void {
+	if (typeof input.organizationId === 'string') {
+		assertOrganizationId(input.organizationId);
+	}
 	if (!SUBJECT_KINDS.includes(input.subjectKind)) {
 		throw new BadRequestException(`A usage subject kind is one of ${SUBJECT_KINDS.join(', ')}.`);
 	}
@@ -344,24 +389,34 @@ function assertCounterName(input: Pick<IUsageMeterAddInput, 'subjectKind' | 'sub
 	assertMetric(input.metric);
 }
 
-/** Refuses a metric name that is blank or longer than the table holds. */
-function assertMetric(metric: UsageMetric): void {
-	const name = String(metric ?? '');
-	const isBlank = name.trim() === '';
-	const isTooLong = name.length > METRIC_MAX_LENGTH;
-	if (isBlank || isTooLong) {
-		throw new BadRequestException(`A usage metric is a name of 1 to ${METRIC_MAX_LENGTH} characters.`);
+/** Refuses an organization named by anything but its id. */
+function assertOrganizationId(organizationId: string): void {
+	if (!UUID_PATTERN.test(organizationId)) {
+		throw new BadRequestException('A usage counter names its organization by its id.');
 	}
 }
 
-/** Refuses a subject id the table cannot hold, or one spelled like the key of "no subject". */
-function assertSubjectId(subjectId: string): void {
-	const isEmpty = subjectId.trim() === '';
-	const isTooLong = subjectId.length > SUBJECT_ID_MAX_LENGTH;
-	const isEmptyKey = subjectId === EMPTY_KEY;
-	if (isEmpty || isTooLong || isEmptyKey) {
+/** Refuses a metric name outside lower-case ASCII, or longer than the table holds. */
+function assertMetric(metric: UsageMetric): void {
+	const name = String(metric ?? '');
+	const isSpelledCanonically = NAME_PATTERN.test(name);
+	const isTooLong = name.length > METRIC_MAX_LENGTH;
+	if (!isSpelledCanonically || isTooLong) {
 		throw new BadRequestException(
-			`A usage subject id is 1 to ${SUBJECT_ID_MAX_LENGTH} characters, other than "*".`
+			`A usage metric is 1 to ${METRIC_MAX_LENGTH} characters of a-z, 0-9, ".", "_", ":" and "-".`
+		);
+	}
+}
+
+/** Refuses a subject id that is neither a UUID nor a name in lower-case ASCII, or longer than the table holds. */
+function assertSubjectId(subjectId: string): void {
+	const isUuid = UUID_PATTERN.test(subjectId);
+	const isName = NAME_PATTERN.test(subjectId);
+	const isSpelledCanonically = isUuid || isName;
+	const isTooLong = subjectId.length > SUBJECT_ID_MAX_LENGTH;
+	if (!isSpelledCanonically || isTooLong) {
+		throw new BadRequestException(
+			`A usage subject id is a UUID, or 1 to ${SUBJECT_ID_MAX_LENGTH} characters of a-z, 0-9, ".", "_", ":" and "-".`
 		);
 	}
 }

@@ -13,6 +13,9 @@ import { MikroOrmUsageCounterRepository } from './repository/mikro-orm-usage-cou
  * different values in a unique index, so the increments of a tenant-wide counter would each insert a row of their
  * own. `organizationKey` and `subjectKey` hold the same values with `*` for null, are written with their columns,
  * and make every increment of one counter meet one row.
+ *
+ * The key columns use the database's own collation: the meter writes each of them in one spelling (see
+ * `UsageMeterService`), so MySQL's case-insensitive comparison finds the same row as PostgreSQL and SQLite.
  */
 @ColumnIndex(
 	'UQ_usage_counter_window',
