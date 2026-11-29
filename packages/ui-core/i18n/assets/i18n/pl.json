@@ -5498,6 +5498,7 @@
 		"INTEGRATION_HUB": "Centrum integracji",
 		"GLOBAL_SEARCH": "Wyszukiwanie globalne",
 		"BUSINESS_DOCUMENTS": "Dokumenty biznesowe",
+		"ADVANCED_ACCESS_CONTROL": "Zaawansowana kontrola dostępu",
 		"MULTI-CURRENCY_PRICING": "Ceny w wielu walutach",
 		"MULTI-REGION_PRICING": "Ceny w wielu regionach",
 		"MULTI-LOCATION_ALLOCATION": "Alokacja w wielu lokalizacjach",
@@ -5515,6 +5516,9 @@
 		"SUBSCRIPTION_BILLING_RUN": "Cykl rozliczeń subskrypcji",
 		"MARKETPLACE_PAYOUTS": "Wypłaty marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Zaplanowane wypłaty dla sprzedawców",
+		"RECORD_ACCESS_RULES": "Reguły dostępu do rekordów",
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "Logowanie przez katalog i aprowizacja",
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "Wnioski o dane osobowe i retencja",
 		"DOCUMENTS": "Dokumenty"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5668,6 +5672,9 @@
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Serie numeracji, przepływ dokumentów, zestawy zmian, cykliczność i przebiegi zbiorcze dla dokumentów biznesowych."
 		},
+		"ADVANCED_ACCESS_CONTROL": {
+			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Pakiety ról, profile dostępu, reguły pól, udostępnianie, typy użytkowników, zasady logowania i kluczy oraz dziennik audytu."
+		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Więcej niż jedna waluta w kanale: kursy walut, nadpisania walut i przewalutowanie."
 		},
@@ -5718,6 +5725,15 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Automatyczne wypłaty zgodnie z harmonogramem wypłat sprzedawcy."
+		},
+		"RECORD_ACCESS_RULES": {
+			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "Reguły określające, które rekordy danego typu każda grupa odbiorców odczytuje i zmienia, oraz ograniczenia użytkowników."
+		},
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": {
+			"IDENTITY_PROVIDERS_OF_THE_TENANT_DIRECTORY_SYNC_AND_THE_PROVISIONING_OF_USERS_FROM_THEM.": "Dostawcy tożsamości dzierżawcy, synchronizacja katalogu i aprowizacja użytkowników z nich."
+		},
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": {
+			"DATA_COPY_AND_ERASURE_REQUESTS_RETENTION_POLICIES_LEGAL_HOLDS_AND_DATA_RESIDENCY.": "Wnioski o kopię i usunięcie danych, zasady retencji, blokady prawne i lokalizacja danych."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Centralne miejsce na dokumenty firmy: przesyłanie, strony wiki, przegląd i wiedza AI"

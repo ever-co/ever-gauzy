@@ -5499,6 +5499,7 @@
 		"INTEGRATION_HUB": "Integratiehub",
 		"GLOBAL_SEARCH": "Globaal zoeken",
 		"BUSINESS_DOCUMENTS": "Zakelijke documenten",
+		"ADVANCED_ACCESS_CONTROL": "Geavanceerd toegangsbeheer",
 		"MULTI-CURRENCY_PRICING": "Prijzen in meerdere valuta's",
 		"MULTI-REGION_PRICING": "Prijzen in meerdere regio's",
 		"MULTI-LOCATION_ALLOCATION": "Toewijzing over meerdere locaties",
@@ -5516,6 +5517,9 @@
 		"SUBSCRIPTION_BILLING_RUN": "Factureringsrun voor abonnementen",
 		"MARKETPLACE_PAYOUTS": "Uitbetalingen van de marktplaats",
 		"SCHEDULED_SELLER_PAYOUTS": "Geplande uitbetalingen aan verkopers",
+		"RECORD_ACCESS_RULES": "Toegangsregels voor records",
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "Aanmelden via directory en provisioning",
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "Verzoeken over persoonsgegevens en bewaring",
 		"DOCUMENTS": "Documenten"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5669,6 +5673,9 @@
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Nummerreeksen, documentstroom, wijzigingssets, herhaling en bulkuitvoeringen voor zakelijke documenten."
 		},
+		"ADVANCED_ACCESS_CONTROL": {
+			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Rolbundels, toegangsprofielen, veldregels, delen, gebruikerstypen, aanmeld- en sleutelbeleid en het auditlogboek."
+		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Meer dan één valuta per kanaal: gebruik van wisselkoersen, valuta-overschrijvingen en valutaomrekening."
 		},
@@ -5719,6 +5726,15 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Automatische uitbetalingsruns volgens een uitbetalingsschema voor verkopers."
+		},
+		"RECORD_ACCESS_RULES": {
+			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "Regels over welke records van een type elke doelgroep leest en wijzigt, en gebruikersbeperkingen."
+		},
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": {
+			"IDENTITY_PROVIDERS_OF_THE_TENANT_DIRECTORY_SYNC_AND_THE_PROVISIONING_OF_USERS_FROM_THEM.": "Identiteitsproviders van de tenant, directorysynchronisatie en het aanmaken van gebruikers daaruit."
+		},
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": {
+			"DATA_COPY_AND_ERASURE_REQUESTS_RETENTION_POLICIES_LEGAL_HOLDS_AND_DATA_RESIDENCY.": "Verzoeken om een kopie en wissing van gegevens, bewaarbeleid, juridische bewaring en gegevenslocatie."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Centrale plek voor bedrijfsdocumenten: uploads, wikipagina's, beoordeling en AI-kennis"

@@ -5501,6 +5501,7 @@
 		"INTEGRATION_HUB": "Centro de integraciones",
 		"GLOBAL_SEARCH": "Búsqueda global",
 		"BUSINESS_DOCUMENTS": "Documentos comerciales",
+		"ADVANCED_ACCESS_CONTROL": "Control de acceso avanzado",
 		"MULTI-CURRENCY_PRICING": "Precios en varias monedas",
 		"MULTI-REGION_PRICING": "Precios en varias regiones",
 		"MULTI-LOCATION_ALLOCATION": "Asignación multiubicación",
@@ -5518,6 +5519,9 @@
 		"SUBSCRIPTION_BILLING_RUN": "Ciclo de facturación de suscripciones",
 		"MARKETPLACE_PAYOUTS": "Pagos del marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Pagos programados a vendedores",
+		"RECORD_ACCESS_RULES": "Reglas de acceso a registros",
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "Inicio de sesión con directorio y aprovisionamiento",
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "Solicitudes de datos personales y retención",
 		"DOCUMENTS": "Documentos"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5671,6 +5675,9 @@
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Series de numeración, flujo de documentos, conjuntos de cambios, recurrencia y ejecuciones masivas para documentos comerciales."
 		},
+		"ADVANCED_ACCESS_CONTROL": {
+			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Paquetes de roles, perfiles de acceso, reglas de campos, uso compartido, tipos de usuario, políticas de inicio de sesión y de claves y el registro de auditoría."
+		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Más de una moneda por canal: uso de tipos de cambio, monedas forzadas y conversión de divisas."
 		},
@@ -5721,6 +5728,15 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Ejecuciones automáticas de pagos según el calendario de pagos del vendedor."
+		},
+		"RECORD_ACCESS_RULES": {
+			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "Reglas sobre qué registros de un tipo lee y modifica cada audiencia, y restricciones de usuarios."
+		},
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": {
+			"IDENTITY_PROVIDERS_OF_THE_TENANT_DIRECTORY_SYNC_AND_THE_PROVISIONING_OF_USERS_FROM_THEM.": "Proveedores de identidad del inquilino, sincronización del directorio y aprovisionamiento de usuarios desde ellos."
+		},
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": {
+			"DATA_COPY_AND_ERASURE_REQUESTS_RETENTION_POLICIES_LEGAL_HOLDS_AND_DATA_RESIDENCY.": "Solicitudes de copia y borrado de datos, políticas de retención, retenciones legales y residencia de datos."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Centro de documentos de la empresa: cargas, páginas wiki, revisión y conocimiento de IA"

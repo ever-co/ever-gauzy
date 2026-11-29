@@ -5517,6 +5517,7 @@
 		"INTEGRATION_HUB": "מרכז אינטגרציות",
 		"GLOBAL_SEARCH": "חיפוש גלובלי",
 		"BUSINESS_DOCUMENTS": "מסמכים עסקיים",
+		"ADVANCED_ACCESS_CONTROL": "בקרת גישה מתקדמת",
 		"MULTI-CURRENCY_PRICING": "תמחור בריבוי מטבעות",
 		"MULTI-REGION_PRICING": "תמחור בריבוי אזורים",
 		"MULTI-LOCATION_ALLOCATION": "הקצאה בריבוי מיקומים",
@@ -5534,6 +5535,9 @@
 		"SUBSCRIPTION_BILLING_RUN": "הרצת חיוב מינויים",
 		"MARKETPLACE_PAYOUTS": "תשלומי מרקטפלייס",
 		"SCHEDULED_SELLER_PAYOUTS": "תשלומים מתוזמנים למוכרים",
+		"RECORD_ACCESS_RULES": "כללי גישה לרשומות",
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "כניסה דרך ספרייה והקצאה",
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "בקשות מידע אישי ושמירה",
 		"DOCUMENTS": "מסמכים"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5687,6 +5691,9 @@
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "סדרות מספור, זרימת מסמכים, ערכות שינויים, חזרתיות והרצות מרוכזות למסמכים עסקיים."
 		},
+		"ADVANCED_ACCESS_CONTROL": {
+			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "חבילות תפקידים, פרופילי גישה, כללי שדות, שיתוף, סוגי משתמשים, מדיניות כניסה ומפתחות ויומן ביקורת."
+		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "יותר ממטבע אחד בערוץ: שימוש בשערי חליפין, עקיפת מטבע והמרת מטבע."
 		},
@@ -5737,6 +5744,15 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "הרצות תשלום אוטומטיות לפי לוח התשלומים של המוכר."
+		},
+		"RECORD_ACCESS_RULES": {
+			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "כללים לגבי הרשומות מכל סוג שכל קהל קורא ומשנה, והגבלות משתמשים."
+		},
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": {
+			"IDENTITY_PROVIDERS_OF_THE_TENANT_DIRECTORY_SYNC_AND_THE_PROVISIONING_OF_USERS_FROM_THEM.": "ספקי זהות של הדייר, סנכרון ספרייה והקצאת משתמשים מהם."
+		},
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": {
+			"DATA_COPY_AND_ERASURE_REQUESTS_RETENTION_POLICIES_LEGAL_HOLDS_AND_DATA_RESIDENCY.": "בקשות להעתקת נתונים ולמחיקתם, מדיניות שמירה, עיכובים משפטיים ומיקום נתונים."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "מרכז למסמכי החברה: העלאות, דפי ויקי, סקירה וידע לבינה מלאכותית"
