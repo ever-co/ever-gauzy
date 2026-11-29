@@ -95,8 +95,14 @@ describe('AdminJobLedgerService', () => {
 			expect(await service.findLiveRun(JOB, NOW)).toEqual(expect.objectContaining({ status: RUNNING }));
 		});
 
-		it('leaves out a run older than the staleness window, which the ledger closes as interrupted', async () => {
+		it('keeps a run without an end live past the staleness window, as a job may run longer than a minute', async () => {
 			const { service } = ledgerOver(run({ status: RUNNING, startedAt: minutesAgo(2) }));
+
+			expect(await service.findLiveRun(JOB, NOW)).toEqual(expect.objectContaining({ status: RUNNING }));
+		});
+
+		it('leaves out a run that has had no end for more than a day', async () => {
+			const { service } = ledgerOver(run({ status: RUNNING, startedAt: minutesAgo(25 * 60) }));
 
 			expect(await service.findLiveRun(JOB, NOW)).toBeNull();
 		});

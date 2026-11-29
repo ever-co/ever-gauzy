@@ -15,6 +15,9 @@ import { ATTEMPT_STATUSES, failedRunsOf, FINISHED_STATUSES, FIRST_ATTEMPT_TRIGGE
 const NEWEST_FIRST = { startedAt: 'DESC' } as FindOptionsOrder<JobExecution>;
 const OLDEST_FIRST = { startedAt: 'ASC' } as FindOptionsOrder<JobExecution>;
 
+/** How long an attempt with no end recorded counts as a run in flight. */
+export const LIVE_RUN_BOUND_MS = 24 * 60 * 60 * 1000;
+
 /** The oldest instant, for a job that never succeeded. */
 const EPOCH = new Date(0);
 
@@ -177,16 +180,18 @@ export class AdminJobLedgerService extends CrudService<JobExecution> {
 	}
 
 	/**
-	 * The job's run in flight, when there is one.
+	 * The job's run in flight, when there is one: an attempt with no end recorded, started within the last day.
 	 *
-	 * A `RUNNING` row older than the ledger's staleness window is a run whose process is gone: the ledger closes it as
-	 * interrupted when the job next starts, so it does not count as live here either.
+	 * The ledger records no heartbeat of a running attempt, and a job may declare no timeout, so a run that is still
+	 * working and a run whose process is gone look the same until the run ends. An attempt without an end counts as
+	 * live for a day, so a run request does not start a second run beside a long one still working; after a day it
+	 * is taken for a run whose process is gone.
 	 *
 	 * @param jobId The job.
-	 * @param now The instant the staleness window ends at.
+	 * @param now The instant the day is counted back from.
 	 */
 	async findLiveRun(jobId: string, now: Date): Promise<IJobExecution | null> {
-		const freshSince = new Date(now.getTime() - JobExecutionService.STALE_RUN_TTL_MS);
+		const freshSince = new Date(now.getTime() - LIVE_RUN_BOUND_MS);
 		const [live] = await this.find({
 			where: { jobId, status: JobExecutionStatus.RUNNING, startedAt: MoreThanOrEqual(freshSince) },
 			order: NEWEST_FIRST,

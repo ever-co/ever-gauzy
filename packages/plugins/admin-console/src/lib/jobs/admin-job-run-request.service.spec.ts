@@ -72,8 +72,16 @@ describe('AdminJobRunRequestService', () => {
 		expect(repository.rows).toEqual([]);
 	});
 
-	it('accepts a request when the only running row is one the ledger counts as interrupted', async () => {
+	it('refuses a request while a run started five minutes ago has not ended', async () => {
 		const { service } = requestsOver({ ledger: [running(new Date(NOW.getTime() - 5 * 60_000))] });
+
+		const refusal = await refusalOf(service.request(JOB, MARIE, NOW));
+
+		expect(refusal).toEqual(expect.objectContaining({ status: HttpStatus.CONFLICT }));
+	});
+
+	it('accepts a request when the only running row has had no end for more than a day', async () => {
+		const { service } = requestsOver({ ledger: [running(new Date(NOW.getTime() - 25 * 60 * 60_000))] });
 
 		await expect(service.request(JOB, MARIE, NOW)).resolves.toEqual(expect.objectContaining({ status: PENDING }));
 	});
