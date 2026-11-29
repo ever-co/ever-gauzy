@@ -8,6 +8,7 @@ export * from './formula-function';
 export * from './formula-operators';
 export * from './formula-type';
 export * from './formula-value';
+export * from './functions';
 export * from './parser';
 export * from './tokenizer';
 export * from './type-checker';

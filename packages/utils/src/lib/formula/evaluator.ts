@@ -24,6 +24,7 @@ import {
 import { FormulaArgument, FormulaFunctions, IFormulaCallContext, formulaArityMismatch } from './formula-function';
 import { calculateValues, compareValues, concatenateValues, conditionOf, negateValue } from './formula-operators';
 import { IFormulaRecordType } from './formula-type';
+import { FORMULA_FUNCTIONS } from './functions';
 import { FormulaComputed, FormulaValue, booleanValue, fittedNumber, textValue } from './formula-value';
 import { readStoredPath } from './stored-values';
 
@@ -43,7 +44,7 @@ export interface IFormulaEvaluationOptions {
 	/** The record the formula runs on: what each field holds. */
 	schema: IFormulaRecordType;
 
-	/** The functions a formula may call, by lower-case name. */
+	/** The functions a formula may call, by lower-case name; {@link FORMULA_FUNCTIONS} when left out. */
 	functions?: FormulaFunctions;
 
 	/**
@@ -451,7 +452,7 @@ export function evaluateFormula(
 	const budget = options.budget ?? createFormulaStepBudget();
 	const state: IEvaluationState = {
 		schema: options.schema,
-		functions: options.functions ?? new Map(),
+		functions: options.functions ?? FORMULA_FUNCTIONS,
 		values,
 		context: { today, spend: (steps) => spendSteps(budget, steps) },
 		depth: 0

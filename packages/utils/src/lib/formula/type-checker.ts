@@ -18,6 +18,7 @@ import {
 	formulaFieldType,
 	isFormulaKind
 } from './formula-type';
+import { FORMULA_FUNCTIONS } from './functions';
 import { parseFormula } from './parser';
 
 /**
@@ -27,7 +28,7 @@ export interface IFormulaCheckContext {
 	/** The record the formula runs on: its fields, referenced records and lines fields. */
 	schema: IFormulaRecordType;
 
-	/** The functions a formula may call, by lower-case name. */
+	/** The functions a formula may call, by lower-case name; {@link FORMULA_FUNCTIONS} when left out. */
 	functions?: FormulaFunctionSignatures;
 }
 
@@ -530,7 +531,7 @@ function checkNodeOfKind(node: FormulaNode, state: ICheckerState): CheckedType {
 export function checkFormula(ast: FormulaNode, context: IFormulaCheckContext): FormulaOutcome<IFormulaCheck> {
 	const state: ICheckerState = {
 		schema: context.schema,
-		functions: context.functions ?? new Map(),
+		functions: context.functions ?? FORMULA_FUNCTIONS,
 		errors: [],
 		references: new Set(),
 		depth: 0

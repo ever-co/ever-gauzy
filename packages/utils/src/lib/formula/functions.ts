@@ -1,0 +1,887 @@
+import {
+	ICalendarDay,
+	addMonthsToDay,
+	calendarDayOf,
+	dayNumberOf,
+	dayNumberOfInstant,
+	isCalendarDay,
+	isDayNumberInRange,
+	wholeMonthsBetween
+} from './calendar';
+import {
+	DecimalRounding,
+	IDecimal,
+	ZERO_DECIMAL,
+	absoluteDecimal,
+	addDecimals,
+	compareDecimals,
+	decimalFromInteger,
+	decimalToSafeInteger,
+	divideDecimals,
+	formatDecimal,
+	multiplyDecimals
+} from './decimal';
+import { FormulaErrorCode, IFormulaFault, formulaFault, isFormulaFault } from './formula-error';
+import {
+	FormulaFunction,
+	FormulaFunctions,
+	IFormulaArgumentMismatch,
+	IFormulaCallContext,
+	IFormulaEagerFunction
+} from './formula-function';
+import { conditionOf, divideExactly } from './formula-operators';
+import {
+	FormulaType,
+	FormulaTypes,
+	describeFormulaKind,
+	describeFormulaType,
+	isFormulaKind,
+	unifyFormulaTypes
+} from './formula-type';
+import {
+	FormulaComputed,
+	FormulaValue,
+	IFormulaListValue,
+	booleanValue,
+	compareFormulaValues,
+	dateValue,
+	durationValue,
+	fittedDuration,
+	fittedNumber,
+	textValue
+} from './formula-value';
+
+/**
+ * The functions every formula may call.
+ *
+ * Choice: `if`, `coalesce`, `is_blank`. Numbers: `abs`, `round`, `round_up`, `round_down` (each with an optional step,
+ * 1 by default), `min`, `max`. Text: `len`, `lower`, `upper`, `trim`, `left`, `right`, `contains`, `starts_with`,
+ * `ends_with`. Dates: `today`, `date`, `year`, `month`, `day`, `add_days`, `add_months`, `days_between`,
+ * `months_between`, `years_between`. Durations: `hours`, `minutes`, `to_hours`, `to_minutes`. Lists: `sum`, `count`,
+ * `average`, and `min` and `max` of one list.
+ *
+ * An empty argument makes the result empty, except where a function says otherwise; a list function skips the
+ * empty values it holds.
+ */
+
+/** Kinds a parameter accepts. */
+type Kinds = ReadonlyArray<FormulaType['kind']>;
+
+/** A function of the catalogue whose arguments are computed before it is called and are never empty. */
+interface IPlainFunction {
+	name: string;
+
+	/** The kinds each parameter accepts, in order. */
+	parameters: readonly Kinds[];
+
+	/** How many parameters at the end may be left out. */
+	optional?: number;
+
+	/** The type of the result, or how it follows from the types of the arguments. */
+	result: FormulaType | ((argumentTypes: readonly FormulaType[]) => FormulaType);
+
+	evaluate(values: readonly NonNullable<FormulaValue>[], context: IFormulaCallContext): FormulaComputed;
+}
+
+/** The kinds that have an order, as `min` and `max` need. */
+const ORDERED_KINDS: Kinds = ['number', 'text', 'date', 'datetime', 'duration'];
+
+/** The kinds a list may total. */
+const TOTAL_KINDS: Kinds = ['number', 'duration'];
+
+/** How the arguments are named in a message, by index. */
+const ORDINALS: readonly string[] = ['first', 'second', 'third', 'fourth'];
+
+/** Seconds in an hour and in a minute. */
+const SECONDS_PER_HOUR: IDecimal = decimalFromInteger(3600);
+const SECONDS_PER_MINUTE: IDecimal = decimalFromInteger(60);
+
+/**
+ * @param kinds The kinds a parameter accepts.
+ * @returns How a message names them: "a number or a duration".
+ */
+function describeKinds(kinds: Kinds): string {
+	return kinds.map(describeFormulaKind).join(' or ');
+}
+
+/**
+ * @param index The index of an argument.
+ * @returns How a message names it: "first", "second".
+ */
+function ordinal(index: number): string {
+	return ORDINALS[index] ?? `${index + 1}th`;
+}
+
+/**
+ * @param name The function.
+ * @param index The argument at fault.
+ * @param needed What the function needs there.
+ * @param given The type it was given.
+ * @returns The mismatch.
+ */
+function argumentMismatch(name: string, index: number, needed: string, given: FormulaType): IFormulaArgumentMismatch {
+	return {
+		argument: index,
+		message: `${name} needs ${needed} as its ${ordinal(index)} value, not ${describeFormulaType(given)}.`
+	};
+}
+
+/**
+ * @param definition A function whose arguments are of fixed kinds.
+ * @returns The function of the catalogue.
+ */
+function plainFunction(definition: IPlainFunction): IFormulaEagerFunction {
+	const optional = definition.optional ?? 0;
+
+	return {
+		name: definition.name,
+		minArguments: definition.parameters.length - optional,
+		maxArguments: definition.parameters.length,
+		resultType: (argumentTypes) => {
+			for (let index = 0; index < argumentTypes.length; index += 1) {
+				const kinds = definition.parameters[index];
+
+				if (!isFormulaKind(argumentTypes[index], ...kinds, 'null')) {
+					return argumentMismatch(definition.name, index, describeKinds(kinds), argumentTypes[index]);
+				}
+			}
+
+			if (typeof definition.result === 'function') {
+				return definition.result(argumentTypes);
+			}
+
+			return definition.result;
+		},
+		evaluate: (values, context) => definition.evaluate(values as readonly NonNullable<FormulaValue>[], context)
+	};
+}
+
+/**
+ * @param argumentTypes The types of a call's arguments.
+ * @returns The type of the first one, the result type of a function that returns what it is given.
+ */
+function sameAsFirst(argumentTypes: readonly FormulaType[]): FormulaType {
+	return argumentTypes[0];
+}
+
+/**
+ * @param value A computed number or duration.
+ * @returns Its decimal: the number, or the seconds of the duration.
+ */
+function decimalPart(value: FormulaValue): IDecimal {
+	if (value !== null && value.type === 'number') {
+		return value.value;
+	}
+
+	if (value !== null && value.type === 'duration') {
+		return value.seconds;
+	}
+
+	return ZERO_DECIMAL;
+}
+
+/**
+ * @param value A computed text.
+ * @returns The text.
+ */
+function textOf(value: FormulaValue): string {
+	if (value !== null && value.type === 'text') {
+		return value.value;
+	}
+
+	return '';
+}
+
+/**
+ * @param value A computed date or date and time.
+ * @returns The day it falls on, in UTC for a date and time.
+ */
+function dayOf(value: FormulaValue): number {
+	if (value !== null && value.type === 'datetime') {
+		return dayNumberOfInstant(value.instant);
+	}
+
+	if (value !== null && value.type === 'date') {
+		return value.day;
+	}
+
+	return 0;
+}
+
+/**
+ * @param value A computed list.
+ * @returns The list.
+ */
+function listOf(value: FormulaValue): IFormulaListValue {
+	if (value !== null && value.type === 'list') {
+		return value;
+	}
+
+	return { type: 'list', element: FormulaTypes.null, items: [] };
+}
+
+/**
+ * @param name The function.
+ * @param value A computed number that must be a whole number.
+ * @param what What the number is, for the fault.
+ * @returns The whole number, or the fault.
+ */
+function wholeNumber(name: string, value: FormulaValue, what: string): number | IFormulaFault {
+	const whole = decimalToSafeInteger(decimalPart(value));
+
+	if (whole === null) {
+		return formulaFault(FormulaErrorCode.INVALID_ARGUMENT, `The ${what} of ${name} must be a whole number.`);
+	}
+
+	return whole;
+}
+
+/**
+ * @param day A day number.
+ * @returns The date value, or the fault when the day falls outside the years 1 to 9999.
+ */
+function dateResult(day: number): FormulaComputed {
+	if (!isDayNumberInRange(day)) {
+		return formulaFault(FormulaErrorCode.INVALID_DATE, 'The result is a date outside the years 1 to 9999.');
+	}
+
+	return dateValue(day);
+}
+
+/**
+ * @param value A computed number.
+ * @returns The number value of a whole number held as a `number`.
+ */
+function wholeNumberValue(value: number): FormulaValue {
+	return { type: 'number', value: decimalFromInteger(value) };
+}
+
+/**
+ * @param list A list.
+ * @param context The call context, whose budget pays one step per value.
+ * @returns The values of the list that are not empty, or the fault of a spent budget.
+ */
+function presentItems(
+	list: IFormulaListValue,
+	context: IFormulaCallContext
+): NonNullable<FormulaValue>[] | IFormulaFault {
+	const spent = context.spend(list.items.length);
+
+	if (spent !== null) {
+		return spent;
+	}
+
+	return list.items.filter((item): item is NonNullable<FormulaValue> => item !== null);
+}
+
+/**
+ * @param values Values of one kind with an order.
+ * @param wanted -1 for the least, 1 for the greatest.
+ * @returns The extreme value, or empty when there is none.
+ */
+function extreme(values: readonly NonNullable<FormulaValue>[], wanted: -1 | 1): FormulaValue {
+	let best: FormulaValue = null;
+
+	for (const value of values) {
+		const isFirst = best === null;
+
+		if (isFirst || compareFormulaValues(value, best) === wanted) {
+			best = value;
+		}
+	}
+
+	return best;
+}
+
+/**
+ * @param name `min` or `max`.
+ * @param wanted -1 for the least, 1 for the greatest.
+ * @returns The function: of one list, or of two or more values of one kind.
+ */
+function extremeFunction(name: string, wanted: -1 | 1): IFormulaEagerFunction {
+	return {
+		name,
+		minArguments: 1,
+		maxArguments: Number.POSITIVE_INFINITY,
+		resultType: (argumentTypes) => extremeType(name, argumentTypes),
+		evaluate: (values, context) => {
+			if (values.length > 1) {
+				return extreme(values as NonNullable<FormulaValue>[], wanted);
+			}
+
+			const items = presentItems(listOf(values[0]), context);
+
+			if (isFormulaFault(items)) {
+				return items;
+			}
+
+			return extreme(items, wanted);
+		}
+	};
+}
+
+/**
+ * @param name `min` or `max`.
+ * @param argumentTypes The types of a call's arguments.
+ * @returns The type of the result, or why the arguments do not fit.
+ */
+function extremeType(name: string, argumentTypes: readonly FormulaType[]): FormulaType | IFormulaArgumentMismatch {
+	if (argumentTypes.length === 1) {
+		const list = argumentTypes[0];
+		const orderedList = list.kind === 'list' && isFormulaKind(list.element, ...ORDERED_KINDS);
+
+		if (!orderedList) {
+			return argumentMismatch(name, 0, 'a list of numbers, texts, dates or durations', list);
+		}
+
+		return list.element;
+	}
+
+	return sharedType(name, argumentTypes, ORDERED_KINDS);
+}
+
+/**
+ * @param name The function.
+ * @param argumentTypes The types of a call's arguments, which must all be of one type.
+ * @param kinds The kinds that type may have, or null for any.
+ * @returns The shared type, or the argument that does not share it.
+ */
+function sharedType(
+	name: string,
+	argumentTypes: readonly FormulaType[],
+	kinds: Kinds | null
+): FormulaType | IFormulaArgumentMismatch {
+	let shared: FormulaType = FormulaTypes.null;
+
+	for (let index = 0; index < argumentTypes.length; index += 1) {
+		const unified = unifyFormulaTypes(shared, argumentTypes[index]);
+
+		if (unified === null) {
+			return {
+				argument: index,
+				message: `The values of ${name} must be of one kind; here ${describeFormulaType(shared)} and ${describeFormulaType(argumentTypes[index])}.`
+			};
+		}
+
+		shared = unified;
+	}
+
+	const kindAllowed = kinds === null || isFormulaKind(shared, ...kinds, 'null');
+
+	if (!kindAllowed) {
+		return argumentMismatch(name, 0, describeKinds(kinds ?? []), shared);
+	}
+
+	return shared;
+}
+
+/**
+ * @param name `round`, `round_up` or `round_down`.
+ * @param rounding How the function rounds.
+ * @returns The function: to a whole number, or to a multiple of its step.
+ */
+function roundingFunction(name: string, rounding: DecimalRounding): IFormulaEagerFunction {
+	return plainFunction({
+		name,
+		parameters: [['number'], ['number']],
+		optional: 1,
+		result: FormulaTypes.number,
+		evaluate: (values) => {
+			let step: IDecimal = decimalFromInteger(1);
+
+			if (values.length > 1) {
+				step = decimalPart(values[1]);
+			}
+
+			if (compareDecimals(step, ZERO_DECIMAL) <= 0) {
+				return formulaFault(FormulaErrorCode.INVALID_ARGUMENT, `The step of ${name} must be above zero.`);
+			}
+
+			const steps = divideDecimals(decimalPart(values[0]), step, 0, rounding) ?? ZERO_DECIMAL;
+
+			return fittedNumber(multiplyDecimals(steps, step));
+		}
+	});
+}
+
+/**
+ * @param name `left` or `right`.
+ * @param take Takes the characters from the code points of a text.
+ * @returns The function.
+ */
+function sliceFunction(name: string, take: (characters: string[], count: number) => string[]): IFormulaEagerFunction {
+	return plainFunction({
+		name,
+		parameters: [['text'], ['number']],
+		result: FormulaTypes.text,
+		evaluate: ([text, count]) => {
+			const whole = wholeNumber(name, count, 'count');
+
+			if (isFormulaFault(whole)) {
+				return whole;
+			}
+
+			if (whole < 0) {
+				return formulaFault(FormulaErrorCode.INVALID_ARGUMENT, `The count of ${name} must be zero or more.`);
+			}
+
+			return textValue(take(Array.from(textOf(text)), whole).join(''));
+		}
+	});
+}
+
+/**
+ * @param name A function of one text.
+ * @param transform What it does to the text.
+ * @returns The function.
+ */
+function textFunction(name: string, transform: (text: string) => string): IFormulaEagerFunction {
+	return plainFunction({
+		name,
+		parameters: [['text']],
+		result: FormulaTypes.text,
+		evaluate: ([text]) => textValue(transform(textOf(text)))
+	});
+}
+
+/**
+ * @param name A test of a text against another.
+ * @param test The test.
+ * @returns The function.
+ */
+function textTestFunction(name: string, test: (text: string, part: string) => boolean): IFormulaEagerFunction {
+	return plainFunction({
+		name,
+		parameters: [['text'], ['text']],
+		result: FormulaTypes.boolean,
+		evaluate: ([text, part]) => booleanValue(test(textOf(text), textOf(part)))
+	});
+}
+
+/**
+ * @param name A part of a date.
+ * @param part Which part.
+ * @returns The function, of a date or a date and time (in UTC).
+ */
+function datePartFunction(name: string, part: 'year' | 'month' | 'day'): IFormulaEagerFunction {
+	return plainFunction({
+		name,
+		parameters: [['date', 'datetime']],
+		result: FormulaTypes.number,
+		evaluate: ([value]) => wholeNumberValue(calendarDayOf(dayOf(value))[part])
+	});
+}
+
+/**
+ * @param name A count of time between two dates.
+ * @param count How it counts.
+ * @returns The function.
+ */
+function betweenFunction(name: string, count: (start: number, end: number) => number): IFormulaEagerFunction {
+	return plainFunction({
+		name,
+		parameters: [['date'], ['date']],
+		result: FormulaTypes.number,
+		evaluate: ([start, end]) => wholeNumberValue(count(dayOf(start), dayOf(end)))
+	});
+}
+
+/**
+ * @param name A function that moves a date.
+ * @param move How it moves it.
+ * @returns The function.
+ */
+function dateShiftFunction(name: string, move: (day: number, count: number) => number): IFormulaEagerFunction {
+	return plainFunction({
+		name,
+		parameters: [['date'], ['number']],
+		result: FormulaTypes.date,
+		evaluate: ([date, count]) => {
+			const whole = wholeNumber(name, count, 'count');
+
+			if (isFormulaFault(whole)) {
+				return whole;
+			}
+
+			return dateResult(move(dayOf(date), whole));
+		}
+	});
+}
+
+/**
+ * @param name A function that makes a duration.
+ * @param unit The seconds in its unit.
+ * @returns The function.
+ */
+function durationFunction(name: string, unit: IDecimal): IFormulaEagerFunction {
+	return plainFunction({
+		name,
+		parameters: [['number']],
+		result: FormulaTypes.duration,
+		evaluate: ([count]) => fittedDuration(multiplyDecimals(decimalPart(count), unit))
+	});
+}
+
+/**
+ * @param name A function that measures a duration.
+ * @param unit The seconds in its unit.
+ * @returns The function.
+ */
+function measureFunction(name: string, unit: IDecimal): IFormulaEagerFunction {
+	return plainFunction({
+		name,
+		parameters: [['duration']],
+		result: FormulaTypes.number,
+		evaluate: ([duration]) => {
+			const measured = divideExactly(decimalPart(duration), unit);
+
+			if (isFormulaFault(measured)) {
+				return measured;
+			}
+
+			return fittedNumber(measured);
+		}
+	});
+}
+
+/**
+ * @param list A list of numbers or durations.
+ * @param total The total of its values.
+ * @returns The total as the list's kind: a number, or a duration.
+ */
+function totalOfKind(list: IFormulaListValue, total: IDecimal): FormulaComputed {
+	if (list.element.kind === 'duration') {
+		return fittedDuration(total);
+	}
+
+	return fittedNumber(total);
+}
+
+/**
+ * @param name A function of a list of numbers or durations.
+ * @param combine What it makes of the values that are not empty and of their total.
+ * @returns The function.
+ */
+function totalFunction(
+	name: string,
+	combine: (list: IFormulaListValue, count: number, total: IDecimal) => FormulaComputed
+): IFormulaEagerFunction {
+	return {
+		name,
+		minArguments: 1,
+		maxArguments: 1,
+		resultType: ([list]) => {
+			const totalList = list.kind === 'list' && isFormulaKind(list.element, ...TOTAL_KINDS);
+
+			if (!totalList) {
+				return argumentMismatch(name, 0, 'a list of numbers or durations', list);
+			}
+
+			return list.element;
+		},
+		evaluate: ([value], context) => {
+			const list = listOf(value);
+			const items = presentItems(list, context);
+
+			if (isFormulaFault(items)) {
+				return items;
+			}
+
+			const total = items.reduce((sum, item) => addDecimals(sum, decimalPart(item)), ZERO_DECIMAL);
+
+			return combine(list, items.length, total);
+		}
+	};
+}
+
+/** `if(condition, then, else)`: computes only the branch it takes; an empty condition takes `else`. */
+const IF: FormulaFunction = {
+	name: 'if',
+	lazy: true,
+	minArguments: 3,
+	maxArguments: 3,
+	resultType: ([condition, then, otherwise]) => {
+		if (!isFormulaKind(condition, 'boolean', 'null')) {
+			return argumentMismatch('if', 0, 'a yes-or-no value', condition);
+		}
+
+		const branches = unifyFormulaTypes(then, otherwise);
+
+		if (branches === null) {
+			return {
+				argument: 2,
+				message: `The two results of if must be of one kind; here ${describeFormulaType(then)} and ${describeFormulaType(otherwise)}.`
+			};
+		}
+
+		return branches;
+	},
+	evaluate: ([condition, then, otherwise]) => {
+		const value = condition();
+
+		if (isFormulaFault(value)) {
+			return value;
+		}
+
+		const decided = conditionOf(value, 'if');
+
+		if (isFormulaFault(decided)) {
+			return decided;
+		}
+
+		if (decided === true) {
+			return then();
+		}
+
+		return otherwise();
+	}
+};
+
+/** `coalesce(a, b, …)`: the first value that is not empty, computing no further. */
+const COALESCE: FormulaFunction = {
+	name: 'coalesce',
+	lazy: true,
+	minArguments: 2,
+	maxArguments: Number.POSITIVE_INFINITY,
+	resultType: (argumentTypes) => sharedType('coalesce', argumentTypes, null),
+	evaluate: (args) => {
+		for (const argument of args) {
+			const value = argument();
+
+			if (value !== null) {
+				return value;
+			}
+		}
+
+		return null;
+	}
+};
+
+/** `is_blank(value)`: true when nothing is there: an empty value, an empty text or an empty list. */
+const IS_BLANK: FormulaFunction = {
+	name: 'is_blank',
+	acceptsEmpty: true,
+	minArguments: 1,
+	maxArguments: 1,
+	resultType: () => FormulaTypes.boolean,
+	evaluate: ([value]) => {
+		if (value === null) {
+			return booleanValue(true);
+		}
+
+		if (value.type === 'text') {
+			return booleanValue(value.value.length === 0);
+		}
+
+		if (value.type === 'list') {
+			return booleanValue(value.items.length === 0);
+		}
+
+		return booleanValue(false);
+	}
+};
+
+/** `abs(number)` and `abs(duration)`. */
+const ABS: FormulaFunction = plainFunction({
+	name: 'abs',
+	parameters: [['number', 'duration']],
+	result: sameAsFirst,
+	evaluate: ([value]) => {
+		if (value.type === 'duration') {
+			return durationValue(absoluteDecimal(value.seconds));
+		}
+
+		return fittedNumber(absoluteDecimal(decimalPart(value)));
+	}
+});
+
+/** `contains(text, part)`, and `contains(list, value)` for a list holding the value. */
+const CONTAINS: FormulaFunction = {
+	name: 'contains',
+	minArguments: 2,
+	maxArguments: 2,
+	resultType: ([container, part]) => {
+		if (container.kind === 'list') {
+			const sameKind = unifyFormulaTypes(container.element, part) !== null;
+
+			if (!sameKind) {
+				return argumentMismatch('contains', 1, describeFormulaType(container.element), part);
+			}
+
+			return FormulaTypes.boolean;
+		}
+
+		if (!isFormulaKind(container, 'text', 'null')) {
+			return argumentMismatch('contains', 0, 'a text or a list', container);
+		}
+
+		if (!isFormulaKind(part, 'text', 'null')) {
+			return argumentMismatch('contains', 1, 'a text', part);
+		}
+
+		return FormulaTypes.boolean;
+	},
+	evaluate: ([container, part]) => {
+		if (container !== null && container.type === 'list') {
+			return booleanValue(container.items.some((item) => compareFormulaValues(item, part) === 0));
+		}
+
+		return booleanValue(textOf(container).includes(textOf(part)));
+	}
+};
+
+/** `today()`: the day the evaluation was given as today. */
+const TODAY: FormulaFunction = plainFunction({
+	name: 'today',
+	parameters: [],
+	result: FormulaTypes.date,
+	evaluate: (_values, context) => dateValue(context.today)
+});
+
+/**
+ * @param values A year, a month and a day.
+ * @returns The day of the calendar they name, or null when they name none.
+ */
+function calendarDayFrom(values: readonly FormulaValue[]): ICalendarDay | null {
+	const year = decimalToSafeInteger(decimalPart(values[0]));
+	const month = decimalToSafeInteger(decimalPart(values[1]));
+	const day = decimalToSafeInteger(decimalPart(values[2]));
+
+	if (year === null || month === null) {
+		return null;
+	}
+
+	if (day === null || !isCalendarDay(year, month, day)) {
+		return null;
+	}
+
+	return { year, month, day };
+}
+
+/** `date(year, month, day)`. */
+const DATE: FormulaFunction = plainFunction({
+	name: 'date',
+	parameters: [['number'], ['number'], ['number']],
+	result: FormulaTypes.date,
+	evaluate: (values) => {
+		const parts = calendarDayFrom(values);
+
+		if (parts === null) {
+			const written = values.map((value) => formatDecimal(decimalPart(value))).join('-');
+
+			return formulaFault(FormulaErrorCode.INVALID_DATE, `There is no day ${written} in the calendar.`);
+		}
+
+		return dateValue(dayNumberOf(parts));
+	}
+});
+
+/** `sum(list)`: the total of the values that are not empty; zero for none. */
+const SUM: FormulaFunction = totalFunction('sum', (list, _count, total) => totalOfKind(list, total));
+
+/** `average(list)`: the mean of the values that are not empty; empty for none. */
+const AVERAGE: FormulaFunction = totalFunction('average', (list, count, total) => {
+	if (count === 0) {
+		return null;
+	}
+
+	const mean = divideExactly(total, decimalFromInteger(count));
+
+	if (isFormulaFault(mean)) {
+		return mean;
+	}
+
+	return totalOfKind(list, mean);
+});
+
+/** `count(list)`: how many values are not empty. */
+const COUNT: FormulaFunction = {
+	name: 'count',
+	minArguments: 1,
+	maxArguments: 1,
+	resultType: ([list]) => {
+		if (list.kind !== 'list') {
+			return argumentMismatch('count', 0, 'a list', list);
+		}
+
+		return FormulaTypes.number;
+	},
+	evaluate: ([value], context) => {
+		const items = presentItems(listOf(value), context);
+
+		if (isFormulaFault(items)) {
+			return items;
+		}
+
+		return wholeNumberValue(items.length);
+	}
+};
+
+/** Every function of the language, in the order the file comment lists them. */
+const BUILT_IN_FUNCTIONS: readonly FormulaFunction[] = [
+	IF,
+	COALESCE,
+	IS_BLANK,
+	ABS,
+	roundingFunction('round', DecimalRounding.HALF_AWAY_FROM_ZERO),
+	roundingFunction('round_up', DecimalRounding.CEILING),
+	roundingFunction('round_down', DecimalRounding.FLOOR),
+	extremeFunction('min', -1),
+	extremeFunction('max', 1),
+	plainFunction({
+		name: 'len',
+		parameters: [['text']],
+		result: FormulaTypes.number,
+		evaluate: ([text]) => wholeNumberValue(Array.from(textOf(text)).length)
+	}),
+	textFunction('lower', (text) => text.toLowerCase()),
+	textFunction('upper', (text) => text.toUpperCase()),
+	textFunction('trim', (text) => text.trim()),
+	sliceFunction('left', (characters, count) => characters.slice(0, count)),
+	sliceFunction('right', (characters, count) => characters.slice(Math.max(0, characters.length - count))),
+	CONTAINS,
+	textTestFunction('starts_with', (text, part) => text.startsWith(part)),
+	textTestFunction('ends_with', (text, part) => text.endsWith(part)),
+	TODAY,
+	DATE,
+	datePartFunction('year', 'year'),
+	datePartFunction('month', 'month'),
+	datePartFunction('day', 'day'),
+	dateShiftFunction('add_days', (day, count) => day + count),
+	dateShiftFunction('add_months', addMonthsToDay),
+	betweenFunction('days_between', (start, end) => end - start),
+	betweenFunction('months_between', wholeMonthsBetween),
+	betweenFunction('years_between', (start, end) => Math.trunc(wholeMonthsBetween(start, end) / 12)),
+	durationFunction('hours', SECONDS_PER_HOUR),
+	durationFunction('minutes', SECONDS_PER_MINUTE),
+	measureFunction('to_hours', SECONDS_PER_HOUR),
+	measureFunction('to_minutes', SECONDS_PER_MINUTE),
+	SUM,
+	COUNT,
+	AVERAGE
+];
+
+/**
+ * The catalogue with more functions: a feature's own, such as a lookup in its tables.
+ *
+ * @param extra The functions to add, named in lower case.
+ * @returns The catalogue.
+ * @throws Error when an added function takes the name of one already there: a name means one thing in every
+ * formula, so a feature cannot redefine `round` for its own formulas. This is a mistake in code, not in a formula.
+ */
+export function createFormulaFunctions(extra: readonly FormulaFunction[] = []): FormulaFunctions {
+	const catalogue = new Map<string, FormulaFunction>();
+
+	for (const definition of [...BUILT_IN_FUNCTIONS, ...extra]) {
+		if (catalogue.has(definition.name)) {
+			throw new Error(`The formula function "${definition.name}" is defined twice.`);
+		}
+
+		catalogue.set(definition.name, definition);
+	}
+
+	return catalogue;
+}
+
+/** The functions every formula may call. */
+export const FORMULA_FUNCTIONS: FormulaFunctions = createFormulaFunctions();

@@ -266,7 +266,9 @@ describe('checkFormula', () => {
 		]);
 	});
 
-	it('checks against no function at all when the context names none', () => {
+	it('checks against the functions of the language when the context names none', () => {
+		expect(compileFormula('round(1.5)', { schema: order }).ok).toBe(true);
+
 		const outcome = compileFormula('twice(1)', { schema: order });
 
 		expect(outcome.ok === false && outcome.errors[0].code).toBe(FormulaErrorCode.UNKNOWN_FUNCTION);
