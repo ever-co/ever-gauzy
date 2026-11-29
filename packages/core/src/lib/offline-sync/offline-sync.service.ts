@@ -944,7 +944,7 @@ export class OfflineSyncService {
 		key: IIdempotencyKey
 	): Promise<OfflineException> {
 		try {
-			const resolved = await this.recordResolution(kind, exceptionId, resolution);
+			const resolved = await this.recordResolution(kind, exceptionId, resolution, key);
 			await this.completeKeyQuietly(key, { responseBody: { exceptionId, resolution } });
 			return resolved;
 		} catch (error) {
@@ -962,12 +962,14 @@ export class OfflineSyncService {
 	 * The choice is recorded before the kind carries it out. If marking the exception resolved then fails, the next
 	 * attempt finds the recorded choice: the same choice is carried out again, and any other one is refused. It is
 	 * recorded only while no choice is, so an attempt that read the exception before another attempt (one that took
-	 * over its stale lease) recorded a choice is refused as well, rather than writing its own over that one.
+	 * over its stale lease) recorded a choice is refused as well, rather than writing its own over that one. It is
+	 * marked resolved only while it still holds the choice this attempt carried out.
 	 */
 	private async recordResolution(
 		kind: IOfflineOperationKind,
 		exceptionId: ID,
-		resolution: string
+		resolution: string,
+		key: IIdempotencyKey
 	): Promise<OfflineException> {
 		const exception = await this.exceptionService.findOneByIdString(exceptionId);
 		if (exception.status === OfflineExceptionStatus.RESOLVED) {
@@ -979,12 +981,22 @@ export class OfflineSyncService {
 		if (resolvedMeanwhile) {
 			return this.alreadyResolved(resolvedMeanwhile, resolution);
 		}
-		await this.carryOut(kind, exception, resolution, userId);
-		await this.exceptionService.update(exceptionId, {
-			status: OfflineExceptionStatus.RESOLVED,
-			resolvedAt: new Date()
-		});
+		await this.carryOut(kind, exception, resolution, userId, key);
+		const isResolvedNow = await this.exceptionService.resolveIfChosen(exceptionId, resolution);
+		if (!isResolvedNow) {
+			return this.refuseReplacedChoice(exceptionId, resolution);
+		}
 		return this.exceptionService.findOneByIdString(exceptionId);
+	}
+
+	/** The choice this attempt carried out is no longer the recorded one, so the attempt that recorded it decides. */
+	private async refuseReplacedChoice(exceptionId: ID, resolution: string): Promise<OfflineException> {
+		const current = await this.exceptionService.findOneByIdString(exceptionId);
+		if (current.status === OfflineExceptionStatus.RESOLVED) {
+			return this.alreadyResolved(current, resolution);
+		}
+		this.assertNoOtherChoice(current, resolution);
+		throw resolutionInterrupted();
 	}
 
 	/**
@@ -1036,7 +1048,8 @@ export class OfflineSyncService {
 		kind: IOfflineOperationKind,
 		exception: OfflineException,
 		resolution: string,
-		userId: ID
+		userId: ID,
+		key: IIdempotencyKey
 	): Promise<void> {
 		if (!kind.resolve) {
 			return;
@@ -1045,15 +1058,22 @@ export class OfflineSyncService {
 			await kind.resolve({ exception, resolution, userId });
 		} catch (error) {
 			if (isClientError(error)) {
-				await this.forgetChoiceQuietly(exception.id);
+				await this.forgetRefusedChoiceQuietly(exception.id, resolution, key);
 			}
 			throw error;
 		}
 	}
 
-	private async forgetChoiceQuietly(exceptionId: ID): Promise<void> {
+	/**
+	 * Forgets a refused choice only while this attempt still holds the exception's key: an attempt that took the key
+	 * over is carrying the same choice out, and decides about it. An exception resolved meanwhile keeps its choice.
+	 */
+	private async forgetRefusedChoiceQuietly(exceptionId: ID, resolution: string, key: IIdempotencyKey): Promise<void> {
 		try {
-			await this.exceptionService.update(exceptionId, { resolution: null, resolvedByUserId: null });
+			const isStillHeld = await this.failIfStillHeld(key);
+			if (isStillHeld) {
+				await this.exceptionService.forgetChoiceIfOpen(exceptionId, resolution);
+			}
 		} catch (error) {
 			this.logger.warn(`The choice of an offline exception could not be forgotten: ${errorMessageOf(error)}`);
 		}

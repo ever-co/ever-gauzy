@@ -1500,4 +1500,85 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'keeps the choice another attempt resolved an exception with when a stalled attempt is then refused it',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			stallNextClaim();
+			const stalledResolution = holdNextResolution();
+			const stalledAttempt = service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+			await stalledResolution.reached;
+
+			const resolved = await service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+			failNextResolution = new ConflictException('This pick was moved already.');
+			stalledResolution.release();
+
+			expect(resolved.status).toBe(OfflineExceptionStatus.RESOLVED);
+			await expect(stalledAttempt).rejects.toThrow('This pick was moved already.');
+			expect(await dataSource.query(`SELECT "resolution", "status" FROM "offline_exception"`)).toEqual([
+				{ resolution: 'PICK_ELSEWHERE', status: 'RESOLVED' }
+			]);
+			const replayed = await service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+			expect(replayed.resolution).toBe('PICK_ELSEWHERE');
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'keeps a choice an attempt that took over a stalled one is still carrying out when the stalled one is refused it',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			stallNextClaim();
+			const stalledResolution = holdNextResolution();
+			const stalledAttempt = service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+			await stalledResolution.reached;
+			const takeoverResolution = holdNextResolution();
+			const takeoverAttempt = service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+			await takeoverResolution.reached;
+
+			failNextResolution = new ConflictException('No other bin holds this item.');
+			stalledResolution.release();
+
+			await expect(stalledAttempt).rejects.toThrow('No other bin holds this item.');
+			expect(await dataSource.query(`SELECT "resolution", "status" FROM "offline_exception"`)).toEqual([
+				{ resolution: 'PICK_ELSEWHERE', status: 'OPEN' }
+			]);
+			takeoverResolution.release();
+			const resolved = await takeoverAttempt;
+
+			expect(resolved.status).toBe(OfflineExceptionStatus.RESOLVED);
+			expect(resolved.resolution).toBe('PICK_ELSEWHERE');
+			expect(resolutions).toEqual([`${emptied}:PICK_ELSEWHERE`]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'never marks an exception resolved once the choice its attempt carried out is no longer the recorded one',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			const resolution = holdNextResolution();
+			const attempt = service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+			await resolution.reached;
+			// Meanwhile the choice was forgotten, and another attempt recorded its own.
+			await dataSource.query(`UPDATE "offline_exception" SET "resolution" = ? WHERE "id" = ?`, [
+				'SHORT_PICK',
+				emptied
+			]);
+			resolution.release();
+
+			await expect(attempt).rejects.toThrow('being resolved with SHORT_PICK');
+			expect(await dataSource.query(`SELECT "resolution", "status" FROM "offline_exception"`)).toEqual([
+				{ resolution: 'SHORT_PICK', status: 'OPEN' }
+			]);
+		}),
+		TIMEOUT
+	);
 });

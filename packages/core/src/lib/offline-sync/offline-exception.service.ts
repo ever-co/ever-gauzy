@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { IsNull, UpdateResult } from 'typeorm';
-import { ID } from '@gauzy/contracts';
+import { FindOptionsWhere, IsNull, UpdateResult } from 'typeorm';
+import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
+import { ID, OfflineExceptionStatus } from '@gauzy/contracts';
 import { TenantAwareCrudService } from '../core/crud';
 import { OfflineException } from './offline-exception.entity';
 import { MikroOrmOfflineExceptionRepository } from './repository/mikro-orm-offline-exception.repository';
@@ -37,8 +38,44 @@ export class OfflineExceptionService extends TenantAwareCrudService<OfflineExcep
 		id: ID,
 		choice: Pick<OfflineException, 'resolution' | 'resolvedByUserId'>
 	): Promise<boolean> {
+		return this.updateIfMatched({ id, resolution: IsNull() }, choice);
+	}
+
+	/**
+	 * Forgets a choice its kind refused, while the exception is open and still holds that choice.
+	 *
+	 * @param id The exception.
+	 * @param resolution The choice refused.
+	 * @returns False when the exception was resolved meanwhile or holds another choice, and nothing was written.
+	 */
+	async forgetChoiceIfOpen(id: ID, resolution: string): Promise<boolean> {
+		return this.updateIfMatched(
+			{ id, status: OfflineExceptionStatus.OPEN, resolution },
+			{ resolution: null, resolvedByUserId: null }
+		);
+	}
+
+	/**
+	 * Marks the exception resolved while it still holds the choice that was carried out.
+	 *
+	 * @param id The exception.
+	 * @param resolution The choice carried out.
+	 * @returns False when the exception holds another choice or none, and nothing was written.
+	 */
+	async resolveIfChosen(id: ID, resolution: string): Promise<boolean> {
+		return this.updateIfMatched(
+			{ id, resolution },
+			{ status: OfflineExceptionStatus.RESOLVED, resolvedAt: new Date() }
+		);
+	}
+
+	/** The tenant-aware update reads the row first and answers a row the criteria no longer match as not found. */
+	private async updateIfMatched(
+		criteria: FindOptionsWhere<OfflineException>,
+		patch: QueryDeepPartialEntity<OfflineException>
+	): Promise<boolean> {
 		try {
-			const written = await this.update({ id, resolution: IsNull() }, choice);
+			const written = await this.update(criteria, patch);
 			return (written as UpdateResult).affected !== 0;
 		} catch (error) {
 			if (error instanceof NotFoundException) {
