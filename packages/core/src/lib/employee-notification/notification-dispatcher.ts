@@ -25,6 +25,10 @@ import { TypeOrmEmployeeNotificationRepository } from './repository/type-orm-emp
  * What a plugin binds to send notices its own way (preferences, outside channels, bundling). Features do not inject
  * it: they inject {@link NotificationDispatcher}, which sends through the core's employee notifications while nothing
  * is bound.
+ *
+ * The binding is made where `EmployeeNotificationModule` sees it: in the installation's global composition module
+ * (`apps/api/src/plugin-composition.ts`), as every port is. A binding in a plugin's own module stays in that module,
+ * and notices then still go through the core's employee notifications.
  */
 export const NOTIFICATION_DISPATCHER = Symbol('NOTIFICATION_DISPATCHER');
 

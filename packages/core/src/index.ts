@@ -151,7 +151,8 @@ export {
 } from './lib/employee-notification/notification-category.registry';
 export type { INotificationCategoryFiling } from './lib/employee-notification/notification-category.registry';
 // How a package sends a notice: it imports `EmployeeNotificationModule` and injects `NotificationDispatcher`. A plugin
-// that sends notices its own way binds `NOTIFICATION_DISPATCHER` and files in-app entries through
+// that sends notices its own way has `NOTIFICATION_DISPATCHER` bound in `apps/api/src/plugin-composition.ts` (a
+// binding in the plugin's own module is not seen by the core) and files in-app entries through
 // `EmployeeNotificationDispatcher`.
 export { EmployeeNotificationModule } from './lib/employee-notification/employee-notification.module';
 export {

@@ -2,7 +2,7 @@ import '../core/entities/internal';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ClsService } from 'nestjs-cls';
-import { Logger } from '@nestjs/common';
+import { Global, Logger, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FindOperator } from 'typeorm';
 import {
@@ -461,6 +461,56 @@ describe('NotificationDispatcher with a dispatcher bound', () => {
 	const answer = {
 		recipients: [{ employeeId: MARIE, notificationId: 'n1', outcome: NotificationDispatchOutcomeEnum.SENT }]
 	};
+
+	/** Where a feature injects the dispatcher from: the core's notification module, which imports no plugin. */
+	function notificationsModule(employeeNotifications: INotificationDispatcher) {
+		@Module({
+			providers: [
+				NotificationDispatcher,
+				{ provide: EmployeeNotificationDispatcher, useValue: employeeNotifications }
+			],
+			exports: [NotificationDispatcher]
+		})
+		class Notifications {}
+		return Notifications;
+	}
+
+	it('takes a binding the installation makes in its global composition module', async () => {
+		const bound: INotificationDispatcher = { notify: jest.fn().mockResolvedValue(answer) };
+		const employeeNotifications = { notify: jest.fn() };
+		@Global()
+		@Module({
+			providers: [{ provide: NOTIFICATION_DISPATCHER, useValue: bound }],
+			exports: [NOTIFICATION_DISPATCHER]
+		})
+		class Composition {}
+
+		const module = await Test.createTestingModule({
+			imports: [Composition, notificationsModule(employeeNotifications)]
+		}).compile();
+		await module.get(NotificationDispatcher).notify(notice);
+
+		expect(bound.notify).toHaveBeenCalledWith(notice);
+		expect(employeeNotifications.notify).not.toHaveBeenCalled();
+	});
+
+	it("does not see a binding kept in a plugin's own module, and sends through employee notifications", async () => {
+		const bound: INotificationDispatcher = { notify: jest.fn().mockResolvedValue(answer) };
+		const employeeNotifications = { notify: jest.fn().mockResolvedValue(answer) };
+		@Module({
+			providers: [{ provide: NOTIFICATION_DISPATCHER, useValue: bound }],
+			exports: [NOTIFICATION_DISPATCHER]
+		})
+		class AcmePlugin {}
+
+		const module = await Test.createTestingModule({
+			imports: [AcmePlugin, notificationsModule(employeeNotifications)]
+		}).compile();
+		await module.get(NotificationDispatcher).notify(notice);
+
+		expect(bound.notify).not.toHaveBeenCalled();
+		expect(employeeNotifications.notify).toHaveBeenCalledWith(notice);
+	});
 
 	it('hands the notice to the bound dispatcher, and the core files nothing', async () => {
 		const bound: INotificationDispatcher = { notify: jest.fn().mockResolvedValue(answer) };
