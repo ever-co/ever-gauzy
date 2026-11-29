@@ -29,12 +29,16 @@ import {
 } from '@gauzy/contracts';
 import { DEFAULT_ROLE_PERMISSIONS } from '../role-permission/default-role-permissions';
 import { PermissionGuard, TenantPermissionGuard } from '../shared/guards';
-import { OfflineExceptionQueryDTO, OfflineSyncBatchDTO } from './dto';
+import { OfflineExceptionQueryDTO, OfflineOperationDTO, OfflineSyncBatchDTO } from './dto';
 import { OfflineSyncController } from './offline-sync.controller';
 import type { OfflineSyncService } from './offline-sync.service';
 
 const TASK = '9c000000-0000-4000-8000-0000000000c1';
 const EXCEPTION = '9c000000-0000-4000-8000-0000000000e1';
+
+const PAYLOAD_NUL_MESSAGE = 'payload of operation "scan-000001" must not contain a NUL character in any text or key';
+const NUL_IN_NESTED_TEXT = { lines: [{ bin: { code: 'BIN-A1\u0000' } }] };
+const NUL_IN_NESTED_KEY = { lines: [{ bin: { 'code\u0000': 'BIN-A1' } }] };
 
 const OFFLINE_SYNC_PERMISSIONS = [
 	PermissionsEnum.OFFLINE_OPERATIONS_SYNC,
@@ -213,7 +217,27 @@ describe('OfflineSyncController', () => {
 			{ operations: [operationOf({ capturedAt: '2026-11-20T08:00:00+24:00' })] },
 			'operations'
 		],
-		['an operation that is a list', { operations: [[]] }, 'operations']
+		['an operation that is a list', { operations: [[]] }, 'operations'],
+		[
+			'a NUL in a text deep in a payload',
+			{ operations: [operationOf({ payload: NUL_IN_NESTED_TEXT })] },
+			'operations'
+		],
+		[
+			'a NUL in a key deep in a payload',
+			{ operations: [operationOf({ payload: NUL_IN_NESTED_KEY })] },
+			'operations'
+		],
+		[
+			'a NUL in a text of a list in a payload',
+			{ operations: [operationOf({ payload: { serials: ['SN-1', 'SN-2\u0000'] } })] },
+			'operations'
+		],
+		[
+			'a NUL in a key at the top of a payload',
+			{ operations: [operationOf({ payload: { '\u0000': 1 } })] },
+			'operations'
+		]
 	])('refuses a batch with %s', async (_case, body, property) => {
 		const batch = { deviceId: 'scanner-7', operations: [operationOf()], ...body };
 
@@ -241,6 +265,46 @@ describe('OfflineSyncController', () => {
 		expect(Object.values(error?.constraints ?? {})).toEqual(['deviceId must not contain a NUL character']);
 	});
 
+	it('names the operation whose payload holds a NUL', async () => {
+		const body = { deviceId: 'scanner-7', operations: [operationOf({ payload: NUL_IN_NESTED_TEXT })] };
+		const [error] = await validate(plainToInstance(OfflineSyncBatchDTO, body), { whitelist: true });
+		const [operationError] = error.children ?? [];
+		const [payloadError] = operationError?.children ?? [];
+
+		expect(payloadError?.property).toBe('payload');
+		expect(Object.values(payloadError?.constraints ?? {})).toEqual([PAYLOAD_NUL_MESSAGE]);
+	});
+
+	it('reads a payload nested deeper than the call stack to its end', async () => {
+		let payload: Record<string, unknown> = { code: 'BIN-A1\u0000' };
+		for (let depth = 0; depth < 100_000; depth += 1) {
+			payload = { next: payload };
+		}
+		// Built as instances: the body transform that runs before validation reads a payload this deep recursively.
+		const operation = Object.assign(new OfflineOperationDTO(), operationOf({ payload }));
+		const batch = Object.assign(new OfflineSyncBatchDTO(), { deviceId: 'scanner-7', operations: [operation] });
+
+		const errors = await validate(batch, { whitelist: true });
+
+		expect(errors.map((error) => error.property)).toEqual(['operations']);
+	});
+
+	it('lets through a payload with emoji, quotes, backslashes and an escaped NUL written out', async () => {
+		const { controller, offlineSyncService } = controllerOver();
+		const escapedNul = '\\u0000';
+		const payload = {
+			note: 'Box for Marie 📦, "fragile" 🙂',
+			path: 'C:\\bins\\A1',
+			escapedNul,
+			[`key "with" \\ and ${escapedNul}`]: [escapedNul, { nested: `quote " and ${escapedNul}` }]
+		};
+
+		await postBatch(controller, { deviceId: 'scanner-7', operations: [operationOf({ payload })] });
+
+		expect(escapedNul).toHaveLength(6);
+		expect(offlineSyncService.syncBatch.mock.calls[0][0].operations[0].payload).toEqual(payload);
+	});
+
 	it('lets a well-formed upload through the route validation to the service', async () => {
 		const { controller, offlineSyncService } = controllerOver();
 
@@ -250,7 +314,17 @@ describe('OfflineSyncController', () => {
 	});
 
 	it.each([
-		['a device id ending in a NUL', { deviceId: 'scanner-7\u0000' }, 'deviceId must not contain a NUL character']
+		['a device id ending in a NUL', { deviceId: 'scanner-7\u0000' }, 'deviceId must not contain a NUL character'],
+		[
+			'a NUL in a text deep in a payload',
+			{ operations: [operationOf({ payload: NUL_IN_NESTED_TEXT })] },
+			`operations.0.${PAYLOAD_NUL_MESSAGE}`
+		],
+		[
+			'a NUL in a key deep in a payload',
+			{ operations: [operationOf({ payload: NUL_IN_NESTED_KEY })] },
+			`operations.0.${PAYLOAD_NUL_MESSAGE}`
+		]
 	])('refuses an upload with %s before the service claims or stores anything', async (_case, body, message) => {
 		const { controller, offlineSyncService } = controllerOver();
 

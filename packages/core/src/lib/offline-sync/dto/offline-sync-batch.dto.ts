@@ -17,7 +17,9 @@ import {
 	MaxLength,
 	Min,
 	NotContains,
-	ValidateNested
+	ValidateBy,
+	ValidateNested,
+	ValidationArguments
 } from 'class-validator';
 import {
 	ID,
@@ -42,7 +44,10 @@ const ZONED_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\
  */
 const NO_WHITESPACE = /^\S+$/;
 
-/** PostgreSQL stores no NUL character in a text column, so an id holding one could never be stored or looked up. */
+/**
+ * PostgreSQL stores no NUL character in a text column or a jsonb document: an id holding one could never be stored or
+ * looked up, nor a payload holding one stored.
+ */
 const NUL = '\u0000';
 
 /** What the two checks of a client operation id accept, as the API description states it. */
@@ -50,6 +55,47 @@ const CLIENT_OPERATION_ID_PATTERN = '^[^\\s\\u0000]+$';
 
 function NotContainsNul(): PropertyDecorator {
 	return NotContains(NUL, { message: '$property must not contain a NUL character' });
+}
+
+function isUnreadObject(value: unknown, read: WeakSet<object>): value is object {
+	if (value === null || typeof value !== 'object') {
+		return false;
+	}
+	return !read.has(value);
+}
+
+/** A key is queued as a text to read, next to its value. */
+function queueEntries(object: object, pending: unknown[]): void {
+	for (const [key, entry] of Object.entries(object)) {
+		pending.push(key, entry);
+	}
+}
+
+/**
+ * Whether a NUL character is in a text or a key of the value, at any depth. The walk keeps its own list of what is
+ * left to read and reads each object once, so neither a value nested deeper than the call stack nor a cycle stops it.
+ */
+function holdsNulAnywhere(value: unknown): boolean {
+	const pending: unknown[] = [value];
+	const read = new WeakSet<object>();
+	while (pending.length > 0) {
+		const current = pending.pop();
+		if (typeof current === 'string' && current.includes(NUL)) {
+			return true;
+		}
+		if (isUnreadObject(current, read)) {
+			read.add(current);
+			queueEntries(current, pending);
+		}
+	}
+	return false;
+}
+
+/** The id is quoted as JSON, so an id holding a space or a NUL reads in the message as it was sent. */
+function payloadNulMessage(args: ValidationArguments): string {
+	const operation = args.object as Partial<IOfflineOperationInput>;
+	const operationId = JSON.stringify(operation.clientOperationId);
+	return `payload of operation ${operationId} must not contain a NUL character in any text or key`;
 }
 
 /** One action a device captured offline. */
@@ -84,9 +130,19 @@ export class OfflineOperationDTO implements IOfflineOperationInput {
 	@Max(MAX_SEQUENCE)
 	readonly sequence: number;
 
-	@ApiPropertyOptional({ type: () => Object, description: 'What was captured; each kind validates its own.' })
+	@ApiPropertyOptional({
+		type: () => Object,
+		description: 'What was captured; each kind validates its own. No text or key in it may hold a NUL.'
+	})
 	@IsOptional()
 	@IsObject()
+	@ValidateBy({
+		name: 'payloadHasNoNul',
+		validator: {
+			validate: (payload: unknown) => !holdsNulAnywhere(payload),
+			defaultMessage: payloadNulMessage
+		}
+	})
 	readonly payload?: Record<string, unknown>;
 
 	@ApiProperty({ type: () => String, format: 'date-time', description: 'When the action happened on the device.' })
