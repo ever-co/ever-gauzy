@@ -247,7 +247,8 @@ describe('a request approval decided outside its answer, and the request-approva
 			{
 				approval = true,
 				approvalOrganizationId = ORGANIZATION,
-				approvalType = ApprovalPolicyTypesStringEnum.TIME_OFF
+				approvalType = ApprovalPolicyTypesStringEnum.TIME_OFF,
+				ownApproval = null as Row | null
 			} = {}
 		) {
 			const writes: string[] = [];
@@ -284,7 +285,9 @@ describe('a request approval decided outside its answer, and the request-approva
 				update: jest.fn(async (entity: { name: string }, _criteria: Row, columns: Row) => {
 					writes.push(`${entity.name}:${columns['status']}`);
 					return { affected: 1 };
-				})
+				}),
+				// The leave's own approval, when the route's lookup found another one.
+				findOne: jest.fn(async () => copy(ownApproval))
 			};
 			const leaves = {
 				findOneBy: jest.fn(async () => copy(leave)),
@@ -345,6 +348,57 @@ describe('a request approval decided outside its answer, and the request-approva
 
 			expect(writes).toEqual([`TimeOffRequest:${StatusTypesEnum.DENIED}`, `RequestApproval:${REFUSED}`]);
 			expect(onSettledOutside).not.toHaveBeenCalled();
+		});
+
+		/** The leave's own approval, beside the one the route's lookup found. */
+		const leaveOwnApproval = () => ({
+			id: 'approval-own',
+			requestId: 'time-off-1',
+			requestType: ApprovalPolicyTypesStringEnum.TIME_OFF,
+			tenantId: TENANT,
+			organizationId: ORGANIZATION,
+			status: REQUESTED
+		});
+
+		it.each([
+			['another organization', { approvalOrganizationId: OTHER_ORGANIZATION }],
+			['another type', { approvalType: ApprovalPolicyTypesStringEnum.EQUIPMENT_SHARING }]
+		])(
+			"tells the router of the leave's own approval when the route wrote one of %s, and writes as before",
+			async (_, found) => {
+				const { router, onSettledOutside } = routerAnswering({ handled: false });
+				const { decide, manager, writes } = timeOffRoute(router, { ...found, ownApproval: leaveOwnApproval() });
+
+				await decide(StatusTypesEnum.APPROVED);
+
+				expect(writes).toEqual([`TimeOffRequest:${StatusTypesEnum.APPROVED}`, `RequestApproval:${APPROVED}`]);
+				expect(manager.findOne).toHaveBeenCalledWith(RequestApproval, {
+					where: {
+						requestId: 'time-off-1',
+						requestType: ApprovalPolicyTypesStringEnum.TIME_OFF,
+						tenantId: TENANT,
+						organizationId: ORGANIZATION
+					},
+					loadEagerRelations: false
+				});
+				expect(onSettledOutside).toHaveBeenCalledTimes(1);
+				const [request, status, , transaction] = onSettledOutside.mock.calls[0];
+				expect(request).toMatchObject({ id: 'approval-own', status: APPROVED });
+				expect(status).toBe(APPROVED);
+				expect(transaction).toBe(manager);
+			}
+		);
+
+		it('reads no other approval when no router is bound', async () => {
+			const { decide, manager, writes } = timeOffRoute(undefined, {
+				approvalOrganizationId: OTHER_ORGANIZATION,
+				ownApproval: leaveOwnApproval()
+			});
+
+			await decide(StatusTypesEnum.APPROVED);
+
+			expect(writes).toEqual([`TimeOffRequest:${StatusTypesEnum.APPROVED}`, `RequestApproval:${APPROVED}`]);
+			expect(manager.findOne).not.toHaveBeenCalled();
 		});
 
 		it('refuses the decision, out of its transaction, when the router refuses', async () => {

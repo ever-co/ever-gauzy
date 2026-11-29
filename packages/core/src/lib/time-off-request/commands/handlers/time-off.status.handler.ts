@@ -1,6 +1,6 @@
 import { ICommandHandler, CommandHandler } from '@nestjs/cqrs';
 import { Inject, NotFoundException, Optional } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
+import { EntityManager, IsNull } from 'typeorm';
 import { isMySQL, isPostgres } from '@gauzy/config';
 import {
 	ApprovalPolicyTypesStringEnum,
@@ -140,34 +140,64 @@ export class TimeOffStatusHandler implements ICommandHandler<TimeOffStatusComman
 	}
 
 	/**
-	 * Tells a bound request-approval router, on the decision's transaction, that the leave's own route decided its
-	 * request approval.
+	 * Tells a bound request-approval router, on the decision's transaction, that the leave's own route decided the
+	 * leave's own request approval. Nothing is read when no router is bound.
 	 *
-	 * Only the leave's own approval, a time-off approval in the leave's organization: `POST /request-approval` stores
-	 * the `requestId` and `requestType` it is given, so an approval of another organization of the tenant, or one of
-	 * another type, can name this leave, and the router would then close that workflow on this leave's decision.
+	 * The lookup above matches the leave's id and tenant alone, as it always has, and `POST /request-approval` stores
+	 * the `requestId` and `requestType` it is given: the approval it found and wrote may be another organization's, or
+	 * one of another type, that names this leave. The router is never told about such an approval, which would close
+	 * another workflow on this leave's decision; it is told about the leave's own approval, read on the transaction
+	 * when it is not the one written. Its stored status follows the decision only when it is the row written.
 	 *
-	 * @param requestApproval The approval the decision wrote, as its lock read it.
+	 * @param written The approval the decision wrote, as its lock read it.
 	 * @param leave The leave, as its lock read it.
 	 * @param status The decision.
 	 * @param manager The decision's transaction.
 	 */
 	private async notifySettledOutside(
-		requestApproval: RequestApproval,
+		written: RequestApproval,
 		leave: TimeOffRequest,
 		status: StatusTypesEnum,
 		manager: EntityManager
 	): Promise<void> {
-		if (!isApprovalOfLeave(requestApproval, leave)) {
+		if (!this.requestApprovalRouter) {
 			return;
 		}
-		requestApproval.status = StatusTypesMapRequestApprovalEnum[status];
-		await notifyRequestApprovalSettledOutside(
-			this.requestApprovalRouter,
-			requestApproval,
-			requestApproval.status,
-			manager
-		);
+		const ownApproval = await this.leaveOwnApproval(written, leave, manager);
+		if (!ownApproval) {
+			return;
+		}
+		ownApproval.status = StatusTypesMapRequestApprovalEnum[status];
+		await notifyRequestApprovalSettledOutside(this.requestApprovalRouter, ownApproval, ownApproval.status, manager);
+	}
+
+	/**
+	 * The leave's own request approval: the approval written when it is that one, else the leave's time-off approval in
+	 * the leave's organization, read without a lock (every writer takes the approval's lock before the leave's, and
+	 * the leave's is held now).
+	 *
+	 * @param written The approval the decision wrote.
+	 * @param leave The leave.
+	 * @param manager The decision's transaction.
+	 */
+	private async leaveOwnApproval(
+		written: RequestApproval,
+		leave: TimeOffRequest,
+		manager: EntityManager
+	): Promise<RequestApproval | null> {
+		if (isApprovalOfLeave(written, leave)) {
+			return written;
+		}
+		const organizationId = leave.organizationId ?? IsNull();
+		return await manager.findOne(RequestApproval, {
+			where: {
+				requestId: leave.id,
+				requestType: ApprovalPolicyTypesStringEnum.TIME_OFF,
+				tenantId: leave.tenantId,
+				organizationId
+			},
+			loadEagerRelations: false
+		});
 	}
 }
 
