@@ -31,5 +31,13 @@ export const CATALOG_FEATURES: PluginFeatureContribution[] = [
 		icon: 'layers-outline',
 		defaultEnabled: false,
 		dependsOn: ['FEATURE_CATALOG']
+	},
+	{
+		code: 'FEATURE_ITEM_MASTER',
+		name: 'Item master',
+		description: 'Item kinds, brands, inherited defaults, barcodes, attributes and bundles.',
+		icon: 'grid-outline',
+		defaultEnabled: false,
+		dependsOn: ['FEATURE_CATALOG']
 	}
 ];
