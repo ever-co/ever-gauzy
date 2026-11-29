@@ -395,10 +395,7 @@ export class OfflineSyncService {
 		return answer;
 	}
 
-	/**
-	 * An earlier operation of the same queue left unsettled by another upload holds this one too. An unexpected failure
-	 * answers this operation with a retry and lets the rest of the batch go on.
-	 */
+	/** An unexpected failure answers this operation with a retry and lets the rest of the batch go on. */
 	private async syncOperationSafely(
 		kind: IOfflineOperationKind,
 		operation: IOfflineOperationInput,
@@ -406,15 +403,6 @@ export class OfflineSyncService {
 		scope: IOfflineSyncScope
 	): Promise<IOfflineOperationResult> {
 		try {
-			const isHeld = await this.operationService.hasUnsettledBefore({
-				ownerType: kind.ownerType,
-				ownerId: operation.ownerId,
-				deviceId,
-				sequence: operation.sequence
-			});
-			if (isHeld) {
-				return retryOf(operation, IdempotencyService.DEFAULT_STALE_LOCK_MS);
-			}
 			return await this.claimAndApply(kind, operation, deviceId, scope);
 		} catch (error) {
 			this.logger.warn(
@@ -499,7 +487,28 @@ export class OfflineSyncService {
 		} catch (error) {
 			return this.answerAfterLostInsert(kind, operation, scope, key, error);
 		}
-		return this.decideAndSettle(kind, received, scope, key);
+		return this.applyInTurn(kind, received, scope, key);
+	}
+
+	/**
+	 * A received operation waits while an earlier operation of its queue is not settled. It is stored before that check,
+	 * so of two uploads of one queue the later operation finds the earlier one as soon as that one is received. One its
+	 * sender may not apply is refused at once, so it never holds its queue.
+	 */
+	private async applyInTurn(
+		kind: IOfflineOperationKind,
+		operation: OfflineOperation,
+		scope: IOfflineSyncScope,
+		key: IIdempotencyKey
+	): Promise<IOfflineOperationResult> {
+		if (!holdsEvery(kind.permissions)) {
+			return this.decideAndSettle(kind, operation, scope, key);
+		}
+		const isHeld = await this.operationService.hasUnsettledBefore(operation);
+		if (isHeld) {
+			return this.waitInQueue(operation, key);
+		}
+		return this.decideAndSettle(kind, operation, scope, key);
 	}
 
 	/** The insert lost a race to another operation under the same id, or failed: the stored row decides. */

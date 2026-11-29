@@ -7,6 +7,7 @@ jest.mock('@gauzy/config', () => {
 import '../core/entities/internal';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
 import { BadRequestException, Logger } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { DataSource, EntityTarget, ObjectLiteral } from 'typeorm';
@@ -104,6 +105,7 @@ describe('OfflineSyncService on SQLite', () => {
 	let resolveAttempts: string[];
 	let resolutions: string[];
 	let failNextResolution: boolean;
+	let heldPick: { reach: () => void; released: Promise<void> } | null;
 	let sequence = 0;
 
 	const pick: IOfflineOperationKind<IPickPayload> = {
@@ -112,6 +114,7 @@ describe('OfflineSyncService on SQLite', () => {
 		permissions: [PICK],
 		resolvePermissions: [SUPERVISE],
 		apply: async ({ operationId, payload }) => {
+			await waitWhileHeld();
 			if (payload.binId === 'BIN-HOLE') {
 				return {
 					outcome: OfflineOperationOutcome.EXCEPTION,
@@ -220,6 +223,30 @@ describe('OfflineSyncService on SQLite', () => {
 	const storedOperations = (): Promise<Array<{ clientOperationId: string; outcome: string }>> =>
 		dataSource.query(`SELECT "clientOperationId", "outcome" FROM "offline_operation" ORDER BY "sequence"`);
 
+	/** Holds the next pick once it starts, until `release` is called; `reached` settles when that pick waits. */
+	function holdNextPick(): { reached: Promise<void>; release: () => void } {
+		let reach: () => void = () => undefined;
+		let release: () => void = () => undefined;
+		const reached = new Promise<void>((resolve) => {
+			reach = resolve;
+		});
+		const released = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		heldPick = { reach, released };
+		return { reached, release };
+	}
+
+	async function waitWhileHeld(): Promise<void> {
+		const hold = heldPick;
+		heldPick = null;
+		if (!hold) {
+			return;
+		}
+		hold.reach();
+		await hold.released;
+	}
+
 	/** Lets the lease of every retry key still held go stale, as when the upload holding it was interrupted. */
 	const letLeasesGoStale = () =>
 		dataSource.query(
@@ -315,6 +342,7 @@ describe('OfflineSyncService on SQLite', () => {
 		resolveAttempts = [];
 		resolutions = [];
 		failNextResolution = false;
+		heldPick = null;
 
 		const kinds = new OfflineOperationKindRegistry();
 		kinds.register(pick);
@@ -963,6 +991,60 @@ describe('OfflineSyncService on SQLite', () => {
 
 			expect(outcomes(recovered)).toEqual(['APPLIED']);
 			expect(flakyAttempts).toEqual([recovered.results[0].operationId, recovered.results[0].operationId]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'holds an operation of a queue another upload is still receiving an earlier operation of',
+		inRequest(async () => {
+			const first = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			const second = operation('floor.pick', { binId: 'BIN-A1', quantity: 2 });
+			const firstPick = holdNextPick();
+			// The first upload stores its operation only once the second upload has started claiming its own.
+			let letFirstIn: () => void = () => undefined;
+			const secondClaiming = new Promise<void>((resolve) => {
+				letFirstIn = resolve;
+			});
+			const create = OfflineOperationService.prototype.create;
+			jest.spyOn(OfflineOperationService.prototype, 'create').mockImplementation(async function (
+				this: OfflineOperationService,
+				...args: Parameters<OfflineOperationService['create']>
+			) {
+				const [row] = args;
+				if (row.clientOperationId === first.clientOperationId) {
+					await secondClaiming;
+				}
+				return create.apply(this, args);
+			});
+			const claim = IdempotencyService.prototype.claim;
+			const secondKey = createHash('sha256').update(second.clientOperationId).digest('hex');
+			jest.spyOn(IdempotencyService.prototype, 'claim').mockImplementation(async function (
+				this: IdempotencyService,
+				...args: Parameters<IdempotencyService['claim']>
+			) {
+				const [input] = args;
+				if (input.key === secondKey) {
+					letFirstIn();
+					await firstPick.reached;
+				}
+				return claim.apply(this, args);
+			});
+
+			const firstUpload = sync([first]);
+			const secondUpload = await sync([second]);
+
+			expect(outcomes(secondUpload)).toEqual(['RETRY']);
+			expect(picked).toEqual([]);
+
+			firstPick.release();
+			const applied = await firstUpload;
+			const resent = await sync([second]);
+
+			expect(outcomes(applied)).toEqual(['APPLIED']);
+			expect(outcomes(resent)).toEqual(['APPLIED']);
+			expect(picked).toEqual([applied.results[0].operationId, resent.results[0].operationId]);
+			expect(stock.get('BIN-A1')).toBe(7);
 		}),
 		TIMEOUT
 	);
