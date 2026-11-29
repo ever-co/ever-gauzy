@@ -2,6 +2,7 @@ import { GauzyCorePlugin as Plugin } from '@gauzy/plugin';
 import { INTEGRATION_HUB_FEATURE_CONTRIBUTIONS } from './integration-hub.features';
 import { IntegrationHubModule } from './integration-hub.module';
 import { INTEGRATION_HUB_PERMISSION_CONTRIBUTIONS } from './integration-hub.permissions';
+import { INTEGRATION_HUB_SETTING_CONTRIBUTIONS } from './integration-hub.settings';
 
 /**
  * The integration hub: the event and API catalogues, screens and depth on the core webhook engine, inbound
@@ -15,6 +16,7 @@ import { INTEGRATION_HUB_PERMISSION_CONTRIBUTIONS } from './integration-hub.perm
 @Plugin({
 	imports: [IntegrationHubModule],
 	permissions: INTEGRATION_HUB_PERMISSION_CONTRIBUTIONS,
-	features: INTEGRATION_HUB_FEATURE_CONTRIBUTIONS
+	features: INTEGRATION_HUB_FEATURE_CONTRIBUTIONS,
+	settings: INTEGRATION_HUB_SETTING_CONTRIBUTIONS
 })
 export class IntegrationHubPlugin {}
