@@ -19,17 +19,24 @@
 
 ## Phase 1 — Contracts, entities, migrations
 
-- [ ] **T1**. Contracts in `packages/contracts/src/lib/admin-console.model.ts` (interfaces, enums, contribution shapes,
+- [x] **T1**. Contracts in `packages/contracts/src/lib/admin-console.model.ts`
+  (interfaces, enums, contribution shapes,
       event payloads; export from `index.ts`). Test: type-level spec compiles against sample payloads.
-- [ ] **T2**. Plugin scaffold `packages/plugins/admin-console` (package, project, tsconfig, jest, eslint, path
+- [x] **T2**. Plugin scaffold `packages/plugins/admin-console` (package,
+  project, tsconfig, jest, eslint, path
       mapping), `admin-console.plugin.ts` declaring `PluginContributions`: `admin-console.features.ts`
       (`FEATURE_ADMIN_CONSOLE`, default off), `admin-console.permissions.ts` (fifteen keys with `defaultFor`),
       `admin-console.settings.ts` (`admin.telemetry.*`, `admin.backup.*`); registered in `apps/api/src/plugins.ts`.
       Test: plugin list spec; contributions in the catalogues; routes answer `404` with the feature off.
-- [ ] **T3**. Migration `packages/plugins/admin-console/src/lib/database/migrations/1791000029100-CreateAdminJobsAndErrorsTables.ts`
+- [x] **T3**. Migration
+  `packages/plugins/admin-console/src/lib/database/migrations/1791000029100-CreateAdminJobsAndErrorsTables.ts`
       on the shared core migration helpers of `procurement` T4 (`@gauzy/core`) (summary, control, run
       request, heartbeat, error group, occurrence) for PostgreSQL, MySQL and SQLite. Test: migration spec on SQLite; up
       twice is a no-op. Migration timestamps: `1791000029100` to `1791000029199` (`packages/plugins/admin-console`); `1791000029900` to `1791000029999` (`packages/core`).
+  T1 to T3 done in PR #12250 (239beca274). T2 also lists FEATURE_ADMIN_CONSOLE
+  in the core feature catalogue with its labels and seeds its row with disabled
+  toggles on existing installations (1791000029170). The usage meter types stay
+  with T5 (#12235).
 - [ ] **T4** (parallel). Migrations for health and backups (backup, restore, drill with `operationId`) + entities and
       MikroORM repositories. Files:
       `packages/plugins/admin-console/src/lib/database/migrations/1791000029110-CreateAdminHealthTables.ts`,
