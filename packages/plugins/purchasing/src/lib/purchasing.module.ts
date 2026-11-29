@@ -27,6 +27,7 @@ import { TypeOrmPurchaseOrderLineRepository } from './purchase-order-line/reposi
 import { PurchaseApprovalService } from './purchase-approval/purchase-approval.service';
 import { PurchaseOrder } from './purchase-order/purchase-order.entity';
 import { PurchaseOrderController } from './purchase-order/purchase-order.controller';
+import { PurchaseOrderFlowService } from './purchase-order/purchase-order-flow.service';
 import { PurchaseOrderService } from './purchase-order/purchase-order.service';
 import { MikroOrmPurchaseOrderRepository } from './purchase-order/repository/mikro-orm-purchase-order.repository';
 import { TypeOrmPurchaseOrderRepository } from './purchase-order/repository/type-orm-purchase-order.repository';
@@ -85,6 +86,7 @@ export const ALL_PURCHASING_ENTITIES = [
 	],
 	providers: [
 		PurchaseOrderService,
+		PurchaseOrderFlowService,
 		PurchaseOrderLineService,
 		GoodsReceiptService,
 		GoodsReceiptLineService,
