@@ -71,10 +71,10 @@
   migration helpers (`@gauzy/core`, `procurement` T4), no copy in the plugin. Test: migration specs on SQLite (up twice); mapping under both ORMs. Migration timestamps: `1791000037100` to `1791000037199` (`packages/plugins/report-builder`).
   T1, T3 and T4 done in PR #12256 (4b6ad97e31). T1 extends the file #12224
   created. T3 also lists FEATURE_REPORT_BUILDER in the core feature catalogue
-  with its labels and seeds its row (1791000037150); the worker hosts the plugin
-  with the schedule tasks, since it has no queue yet. T4 stores JSON as longtext
-  on MySQL; the unique keys do not cover rows without an organization, so the
-  definition service checks those.
+  with its labels and seeds its row (1791000037150); the worker does not host
+  the plugin yet: it joins with the schedule tasks, as the plugin has no queue
+  before them. T4 stores JSON as longtext on MySQL; its unique keys count a
+  missing organization as the nil UUID, so tenant-wide rows are unique too.
 - [ ] **T5**. Seed `rb/database/migrations/1791000037990-SeedPlatformReportCatalogue.ts` (timestamp after T51's
   `1791000037900`, plan §3 Migrations) with its "Platform" category keyed `FEATURE_REPORT_BUILDER` in
   the shared catalogue feature filter (T51); default grants through `defaultFor` (no permission seed). Test: idempotent
