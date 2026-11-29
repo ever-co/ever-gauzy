@@ -80,12 +80,31 @@ export class PricingFeatureDatabase {
 		private readonly cleanUp: () => Promise<void>
 	) {}
 
+	/** The caller owns the database once it is returned; one whose schema fails is closed here, as nobody else can. */
 	static async open(dialect: PricingTestDialect): Promise<PricingFeatureDatabase> {
 		const database = await PricingFeatureDatabase.connect(dialect);
-		for (const statement of tables(dialect)) {
-			await database.dataSource.query(statement);
+		try {
+			await database.createTables();
+		} catch (error) {
+			await database.closeQuietly();
+			throw error;
 		}
 		return database;
+	}
+
+	private async createTables(): Promise<void> {
+		for (const statement of tables(this.dialect)) {
+			await this.dataSource.query(statement);
+		}
+	}
+
+	/** A failure to close after a failed setup would replace the setup error, which is the one that says what broke. */
+	private async closeQuietly(): Promise<void> {
+		try {
+			await this.close();
+		} catch {
+			return;
+		}
 	}
 
 	private static async connect(dialect: PricingTestDialect): Promise<PricingFeatureDatabase> {
