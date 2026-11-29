@@ -14,6 +14,15 @@ export interface IReportCategoryInput {
 	iconClass?: string;
 }
 
+/** The rows of one page: `skip` is a row offset and a `take` of zero is an empty page, as the base read reads them. */
+function pageOf<T>(rows: T[], skip?: number, take?: number): T[] {
+	const start = skip ?? 0;
+	if (take === undefined || take === null) {
+		return rows.slice(start);
+	}
+	return rows.slice(start, start + take);
+}
+
 /** The longest text any member of a catalogue row may hold: the columns are plain `varchar`s. */
 export const REPORT_CATALOGUE_TEXT_MAX = 255;
 
@@ -47,16 +56,21 @@ export class ReportCategoryService extends CrudService<ReportCategory> {
 	}
 
 	/**
-	 * Lists the catalogue's categories, leaving out those whose feature is off for the caller's tenant. The total
-	 * drops by the categories left out of this page.
+	 * Lists the catalogue's categories, leaving out those whose feature is off for the caller's tenant. The page
+	 * (`skip`, `take`) is cut after the filter, so a hidden category never leaves a page short, and the total counts
+	 * the listed categories. The catalogue holds a handful of categories, which this reads whole.
 	 *
 	 * @param options The read, as the base class takes it.
 	 * @returns The listed categories.
 	 */
 	public async findAll(options?: IFindManyOptions<ReportCategory>): Promise<IPagination<ReportCategory>> {
-		const page = await super.findAll(options);
-		const listed = await listCategoriesThrough(this.reportFeatureFilter, page.items);
-		return { ...page, items: listed, total: page.total - (page.items.length - listed.length) };
+		const { skip, take, ...unpaged } = (options ?? {}) as IFindManyOptions<ReportCategory> & {
+			skip?: number;
+			take?: number;
+		};
+		const all = await super.findAll(unpaged as IFindManyOptions<ReportCategory>);
+		const listed = await listCategoriesThrough(this.reportFeatureFilter, all.items);
+		return { items: pageOf(listed, skip, take), total: listed.length };
 	}
 
 	/**

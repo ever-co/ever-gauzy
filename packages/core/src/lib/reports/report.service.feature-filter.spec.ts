@@ -27,7 +27,10 @@ const CATALOGUE = [TIME_ACTIVITY, WEEKLY_LIMITS, PIPELINE, FORECAST];
 
 /** The filter over a fixed category table and a tenant with only the features in `enabled` on. */
 function filterWith(enabled: string[], categories = [TIME_TRACKING, SALES]) {
-	const featureService = { isFeatureEnabled: jest.fn(async (code: string) => enabled.includes(code)) };
+	const featureService = {
+		isFeatureEnabled: jest.fn(async (code: string) => enabled.includes(code)),
+		isFeatureEnabledIn: jest.fn(async (code: string) => enabled.includes(code))
+	};
 	const typeOrmCategories = { find: jest.fn(async () => categories) };
 	const filter = new ReportFeatureFilter(featureService as never, typeOrmCategories as never, {} as never);
 	return { filter, featureService, typeOrmCategories };
@@ -81,8 +84,8 @@ describe('the report catalogue feature filter', () => {
 			expect(idsOf(menu)).toEqual(['time-activity', 'weekly-limits']);
 		});
 
-		it('gives a new organization a switch for the platform’s own reports only', async () => {
-			const { filter } = filterWith([]);
+		it('gives a new organization a switch for the platform’s own reports only, judged for that organization', async () => {
+			const { filter, featureService } = filterWith([]);
 			const reports = { find: jest.fn(async () => CATALOGUE) };
 			const switches = { save: jest.fn(async (rows: unknown[]) => rows) };
 			const service = new ReportOrganizationService(
@@ -96,6 +99,11 @@ describe('the report catalogue feature filter', () => {
 			const created = await service.bulkCreateOrganizationReport({ id: ORGANIZATION, tenantId: TENANT } as never);
 
 			expect(created.map((row) => row.report?.id)).toEqual(['time-activity', 'weekly-limits']);
+			expect(featureService.isFeatureEnabledIn).toHaveBeenCalledWith('FEATURE_CRM_FORECASTING', {
+				tenantId: TENANT,
+				organizationId: ORGANIZATION
+			});
+			expect(featureService.isFeatureEnabled).not.toHaveBeenCalled();
 		});
 
 		it('leaves out a category whose feature is off', async () => {
@@ -109,6 +117,45 @@ describe('the report catalogue feature filter', () => {
 			const page = await service.findAll();
 
 			expect(page).toEqual({ items: [TIME_TRACKING], total: 1 });
+		});
+
+		it('cuts the category page after the filter, so a hidden category never leaves it short', async () => {
+			const OPERATIONS = { id: 'operations', name: 'Operations', featureKey: null };
+			const { filter } = filterWith([], [SALES, TIME_TRACKING, OPERATIONS]);
+			const service = new ReportCategoryService({} as never, {} as never, filter);
+			const read = jest
+				.spyOn(CrudService.prototype, 'findAll')
+				.mockResolvedValue({ items: [SALES, TIME_TRACKING, OPERATIONS], total: 3 } as never);
+
+			const first = await service.findAll({ skip: 0, take: 1 } as never);
+			const second = await service.findAll({ skip: 1, take: 1 } as never);
+
+			expect(first).toEqual({ items: [TIME_TRACKING], total: 2 });
+			expect(second).toEqual({ items: [OPERATIONS], total: 2 });
+			expect(read.mock.calls[0][0]).not.toHaveProperty('take');
+		});
+
+		it('hides a category read without its key column', async () => {
+			const { filter } = filterWith([]);
+			const service = new ReportCategoryService({} as never, {} as never, filter);
+			const selected = [
+				{ id: 'time-tracking', name: 'Time Tracking' },
+				{ id: 'sales', name: 'Sales' }
+			];
+			jest.spyOn(CrudService.prototype, 'findAll').mockResolvedValue({ items: selected, total: 2 } as never);
+
+			const page = await service.findAll({ select: { id: true, name: true } } as never);
+
+			expect(page.items.map((category) => category.id)).toEqual(['time-tracking']);
+		});
+
+		it('leaves out the reports a category was read with when their own feature is off', async () => {
+			const { filter } = filterWith([]);
+			const withReports = [{ ...TIME_TRACKING, reports: [TIME_ACTIVITY, FORECAST] }];
+
+			const [category] = await filter.listedCategories(withReports);
+
+			expect(category.reports.map((report) => report.id)).toEqual(['time-activity']);
 		});
 	});
 

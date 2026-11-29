@@ -106,8 +106,9 @@ export class ReportOrganizationService extends TenantAwareCrudService<ReportOrga
                     break;
             }
 
-            // A report whose feature is off for the tenant gets no switch: the new organization's menu stays as today's.
-            const listed = await listReportsThrough(this.reportFeatureFilter, reports);
+            // A report whose feature is off for the new organization gets no switch: its menu starts as today's. Judged
+            // for that organization, not for the one its creator is acting in.
+            const listed = await listReportsThrough(this.reportFeatureFilter, reports, { tenantId, organizationId });
 
             // Create ReportOrganization instances based on fetched reports
             const reportOrganizations: ReportOrganization[] = listed.map((report: IReport) =>
