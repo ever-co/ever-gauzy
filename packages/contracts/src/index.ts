@@ -20,6 +20,7 @@ export * from './lib/auth.model';
 export * from './lib/availability-slots.model';
 export * from './lib/base-entity.model';
 export * from './lib/broadcast.model';
+export * from './lib/business-document.model';
 export * from './lib/camshot.model';
 export * from './lib/candidate-criterions-rating.model';
 export * from './lib/candidate-document.model';
