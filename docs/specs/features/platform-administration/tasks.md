@@ -62,10 +62,16 @@
 - [ ] **T7**. `InstallationOperatorGuard` in the plugin reusing `mayWriteGlobalSettings` /
       `isListedInstallationOperator` from `tenant-setting/global-setting-writer.ts`. Test: single-tenant super admin
       passes, multi-tenant without list refused, listed user passes.
-- [ ] **T8**. Scheduler seam: `SchedulerJobGate` interface and `attachJobGate()` in `packages/scheduler`
+- [x] **T8**. Scheduler seam: `SchedulerJobGate` interface and `attachJobGate()`
+  in `packages/scheduler`
       (`scheduler.service.ts`, `scheduler-job-runner.service.ts`), optional `triggerNow(jobId, { trigger,
       requestedBy })`; paused ticks recorded as skipped with reason. Test: runner specs with and without a gate; gate
       errors never break a run.
+  Done in PR #12261 (d4361f2fff). The runner has setJobGate and the service
+  attachJobGate, following setRunRecorder and attachRunRecorder. The ledger has
+  no paused status, so the worker writes a paused tick as SKIPPED_OVERLAP with
+  the reason paused until T10 maps it; the gate answers pause only (a schedule
+  override needs a timer re-arm no task names).
 
 ## Phase 2 — Services, endpoints, events
 
