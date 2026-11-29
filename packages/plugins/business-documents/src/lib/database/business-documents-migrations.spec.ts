@@ -1,6 +1,6 @@
 /**
- * The plugin's migration set, run on a real SQLite file database before its first table lands: the platform
- * receives the set, running it changes nothing, and each migration opens on the core helpers.
+ * The plugin's migration set, run on a real SQLite file database: the platform receives the set, running it twice
+ * adds no table of the plugin's, and each migration opens on the core helpers.
  */
 // The core barrel boots the whole application graph; the set calls only the migration helpers.
 jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
@@ -18,6 +18,8 @@ import {
 	startBusinessDocumentsMigration
 } from './business-documents-migration-start';
 import { BUSINESS_DOCUMENTS_MIGRATIONS } from './business-documents-migrations';
+import { SeedBusinessDocumentsFeature1791000070190 } from './migrations/1791000070190-SeedBusinessDocumentsFeature';
+import { CREATE_FEATURE_ORGANIZATION_TABLE, CREATE_FEATURE_TABLE } from './testing/platform-feature-tables';
 
 jest.setTimeout(60_000);
 
@@ -61,21 +63,24 @@ describe('business documents migration set', () => {
 		await dataSource.initialize();
 		await dataSource.query(`CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL)`);
 		await dataSource.query(`CREATE TABLE "organization" ("id" varchar PRIMARY KEY NOT NULL, "tenantId" varchar)`);
+		await dataSource.query(CREATE_FEATURE_TABLE);
+		await dataSource.query(CREATE_FEATURE_ORGANIZATION_TABLE);
 	});
 
 	afterEach(async () => {
 		await dataSource.destroy();
 	});
 
-	it('hands its migrations to the platform, none before the first table lands', () => {
+	it('hands its migrations to the platform: the flag row seed before the first table lands', () => {
 		expect(getMigrationsFromPlugins([BusinessDocumentsPlugin])).toEqual(BUSINESS_DOCUMENTS_MIGRATIONS);
-		expect(BUSINESS_DOCUMENTS_MIGRATIONS).toEqual([]);
+		expect(BUSINESS_DOCUMENTS_MIGRATIONS).toEqual([SeedBusinessDocumentsFeature1791000070190]);
 	});
 
-	it('runs on SQLite, twice, and leaves every table as it was', async () => {
+	it('runs on SQLite, twice: the second run runs nothing and no table of the plugin is added', async () => {
 		const before = await tableNames();
 
-		expect(await dataSource.runMigrations({ transaction: 'each' })).toEqual([]);
+		const first = await dataSource.runMigrations({ transaction: 'each' });
+		expect(first.map((migration) => migration.name)).toEqual([SeedBusinessDocumentsFeature1791000070190.name]);
 		expect(await dataSource.runMigrations({ transaction: 'each' })).toEqual([]);
 		expect(await dataSource.showMigrations()).toBe(false);
 
