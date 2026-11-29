@@ -236,7 +236,10 @@
 			"TEAM_DASHBOARD": "No tienes ningún equipo.",
 			"PLUGIN": "No has instalado ningún complemento.",
 			"PLUGIN_MARKETPLACE": "Este complemento no está disponible en el mercado",
-			"LOADING": "Cargando..."
+			"LOADING": "Cargando...",
+			"GOAL_TEMPLATE": "No ha creado ninguna plantilla de objetivo.",
+			"KPI_TEMPLATE": "No ha creado ninguna plantilla de KPI.",
+			"ARCHIVED": "No hay registros archivados."
 		},
 		"QUEUE": "Cola",
 		"ATTEMPTS": "Intentos",
@@ -2536,6 +2539,7 @@
 		"GOAL_SETTINGS": "Configuración de metas",
 		"NO_DESCRIPTION": "Sin descripción",
 		"PROGRESS": "Progreso",
+		"CURRENT_TARGET": "Actual / objetivo",
 		"EXPECTED": "Esperado",
 		"UPDATES": "Actualizaciones",
 		"UPDATE": "Actualizar",
@@ -2590,12 +2594,29 @@
 			"ADD_KPI_TO_KEY_RESULT": "¿Agregar KPI al tipo de resultado clave?",
 			"ADD_TASK_TO_KEY_RESULT": "¿Agregar tarea al tipo de resultado clave?",
 			"GENERAL": "General",
-			"KPI": "KPI: Los KPI (Key Performance Indicators, por sus siglas en inglés), también conocidos como indicadores clave de desempeño, son una herramienta utilizada para medir y evaluar el progreso hacia los objetivos y metas de una organización. Estos indicadores generalmente se basan en métricas cuantificables y permiten a las empresas evaluar su rendimiento en áreas como ventas, productividad, satisfacción del cliente, entre otros. Los KPI son importantes para el éxito empresarial, ya que proporcionan información en tiempo real sobre el desempeño de la organización y ayudan a guiar la toma de decisiones estratégicas.",
+			"KPI": "KPI",
 			"DELETE_TIME_FRAME_TITLE": "Eliminar Marco de Tiempo",
 			"DELETE_TIME_FRAME_CONFIRMATION": "¿Estás seguro/a de que quieres eliminar el Time Frame?",
 			"DELETE_KPI_TITLE": "Borrar KPI",
 			"DELETE_KPI_CONFIRMATION": "¿Estás seguro de que quieres eliminar el KPI?",
-			"ANNUAL": "Anual"
+			"ANNUAL": "Anual",
+			"TEMPLATE": "Plantilla de objetivo",
+			"KPI_TEMPLATE": "Plantilla de KPI",
+			"KPI_TEMPLATES": "Plantillas de KPI",
+			"ADD_TEMPLATE": "Añadir plantilla de objetivo",
+			"EDIT_TEMPLATE": "Editar plantilla de objetivo",
+			"ADD_KPI_TEMPLATE": "Añadir plantilla de KPI",
+			"EDIT_KPI_TEMPLATE": "Editar plantilla de KPI",
+			"DELETE_TEMPLATE_TITLE": "Eliminar plantilla de objetivo",
+			"DELETE_TEMPLATE_CONFIRMATION": "¿Seguro que desea eliminar esta plantilla de objetivo y sus resultados clave? Esta acción no se puede deshacer.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Eliminar plantilla de KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "¿Seguro que desea eliminar esta plantilla de KPI? Esta acción no se puede deshacer.",
+			"NO_KPI_TEMPLATE_HINT": "Añada primero una plantilla de KPI en la pestaña Plantillas de KPI.",
+			"ARCHIVED": "Archivados",
+			"GUIDE": {
+				"TITLE": "Objetivos y resultados clave",
+				"DESCRIPTION": "Mida cada objetivo con resultados clave y siga su progreso en la página de objetivos."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No hay resultados clave para mostrar.",
@@ -2669,6 +2690,12 @@
 			"KPI_DESCRIPTION": "Escriba una breve descripción para brindar algo de contexto a su KPI.",
 			"KPI_METRIC": "Unidad de medida de KPI",
 			"KPI_LEAD": "Persona encargada de actualizar los valores de este KPI."
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Gestión de producto",
+			"SALES": "Ventas",
+			"HR": "RR. HH.",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -5509,6 +5536,7 @@
 		"INTEGRATION_HUB": "Centro de integraciones",
 		"GLOBAL_SEARCH": "Búsqueda global",
 		"BUSINESS_DOCUMENTS": "Documentos comerciales",
+		"ORGANIZATION_STRUCTURE": "Estructura organizativa",
 		"ADVANCED_ACCESS_CONTROL": "Control de acceso avanzado",
 		"MULTI-CURRENCY_PRICING": "Precios en varias monedas",
 		"MULTI-REGION_PRICING": "Precios en varias regiones",
@@ -5690,6 +5718,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Series de numeración, flujo de documentos, conjuntos de cambios, recurrencia y ejecuciones masivas para documentos comerciales."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Perfiles de empresa, árboles de grupos, valores predeterminados heredados y registros compartidos entre organizaciones."
 		},
 		"ADVANCED_ACCESS_CONTROL": {
 			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Paquetes de roles, perfiles de acceso, reglas de campos, uso compartido, tipos de usuario, políticas de inicio de sesión y de claves y el registro de auditoría."
@@ -6160,7 +6191,16 @@
 			"MODULE_CREATED": "¡Módulo creado con éxito!",
 			"MODULE_UPDATED": "¡Módulo actualizado con éxito!",
 			"MODULE_SAVE_ERROR": "Error al guardar el módulo. Por favor, inténtelo de nuevo.",
-			"PASSWORD_REQUIRED": "La contraseña es obligatoria."
+			"PASSWORD_REQUIRED": "La contraseña es obligatoria.",
+			"GOAL_TEMPLATE_CREATED": "Se añadió la plantilla de objetivo '{{ name }}'",
+			"GOAL_TEMPLATE_UPDATED": "Se modificó la plantilla de objetivo '{{ name }}'",
+			"GOAL_TEMPLATE_DELETED": "Se eliminó la plantilla de objetivo '{{ name }}'",
+			"KPI_TEMPLATE_CREATED": "Se añadió la plantilla de KPI '{{ name }}'",
+			"KPI_TEMPLATE_UPDATED": "Se modificó la plantilla de KPI '{{ name }}'",
+			"KPI_TEMPLATE_DELETED": "Se eliminó la plantilla de KPI '{{ name }}'",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' se ha archivado",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' se ha restaurado",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' se mide en resultados clave de: {{ users }}. Cambie primero esos resultados clave."
 		}
 	},
 	"ACCEPT_INVITE": {

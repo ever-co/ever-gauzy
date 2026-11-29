@@ -165,6 +165,7 @@ COPY --chown=node:node packages/plugins/entitlement/package.json ./packages/plug
 COPY --chown=node:node packages/plugins/marketplace/package.json ./packages/plugins/marketplace/
 COPY --chown=node:node packages/plugins/search/package.json ./packages/plugins/search/
 COPY --chown=node:node packages/plugins/business-documents/package.json ./packages/plugins/business-documents/
+COPY --chown=node:node packages/plugins/organization-structure/package.json ./packages/plugins/organization-structure/
 COPY --chown=node:node packages/plugins/admin-console/package.json ./packages/plugins/admin-console/
 
 # We do not build Wakatime plugin here, because it is used in Desktop Apps for now
@@ -339,6 +340,7 @@ COPY --chown=node:node packages/plugins/entitlement/package.json ./packages/plug
 COPY --chown=node:node packages/plugins/marketplace/package.json ./packages/plugins/marketplace/
 COPY --chown=node:node packages/plugins/search/package.json ./packages/plugins/search/
 COPY --chown=node:node packages/plugins/business-documents/package.json ./packages/plugins/business-documents/
+COPY --chown=node:node packages/plugins/organization-structure/package.json ./packages/plugins/organization-structure/
 COPY --chown=node:node packages/plugins/admin-console/package.json ./packages/plugins/admin-console/
 
 # We do not build here Wakatime plugin, because it used in Desktop Apps for now

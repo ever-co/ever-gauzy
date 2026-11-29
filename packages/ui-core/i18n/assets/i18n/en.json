@@ -249,7 +249,10 @@
 			"TEAM_DASHBOARD": "You don't have any teams.",
 			"PLUGIN": "There are no plugins available.",
 			"PLUGIN_MARKETPLACE": "No plugins available to display.",
-			"HISTORY": "There's no history"
+			"HISTORY": "There's no history",
+			"GOAL_TEMPLATE": "You have not created any goal templates.",
+			"KPI_TEMPLATE": "You have not created any KPI templates.",
+			"ARCHIVED": "There are no archived records."
 		},
 		"QUEUE": "Queue",
 		"ATTEMPTS": "Attempts",
@@ -3018,6 +3021,7 @@
 		"GOAL_SETTINGS": "Goals Settings",
 		"NO_DESCRIPTION": "No Description",
 		"PROGRESS": "Progress",
+		"CURRENT_TARGET": "Current / target",
 		"EXPECTED": "Expected",
 		"UPDATES": "Updates",
 		"UPDATE": "Update",
@@ -3077,7 +3081,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Are you sure you want to delete Time Frame?",
 			"DELETE_KPI_TITLE": "Delete KPI",
 			"DELETE_KPI_CONFIRMATION": "Are you sure you want to delete KPI?",
-			"ANNUAL": "Annual"
+			"ANNUAL": "Annual",
+			"TEMPLATE": "Goal Template",
+			"KPI_TEMPLATE": "KPI Template",
+			"KPI_TEMPLATES": "KPI Templates",
+			"ADD_TEMPLATE": "Add Goal Template",
+			"EDIT_TEMPLATE": "Edit Goal Template",
+			"ADD_KPI_TEMPLATE": "Add KPI Template",
+			"EDIT_KPI_TEMPLATE": "Edit KPI Template",
+			"DELETE_TEMPLATE_TITLE": "Delete Goal Template",
+			"DELETE_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this goal template and its key results? This can't be undone.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Delete KPI Template",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this KPI template? This can't be undone.",
+			"NO_KPI_TEMPLATE_HINT": "Add a KPI template first, in the KPI Templates tab.",
+			"ARCHIVED": "Archived",
+			"GUIDE": {
+				"TITLE": "Objectives and key results",
+				"DESCRIPTION": "Measure each objective with key results and follow its progress on the Goals page."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No Key Results to display.",
@@ -3151,6 +3172,12 @@
 			"KPI_DESCRIPTION": "Write a short description to give some context to your KPI",
 			"KPI_METRIC": "KPI measurable unit",
 			"KPI_LEAD": "Person who is responsible for updating the values of this KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Product Management",
+			"SALES": "Sales",
+			"HR": "HR",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -6070,6 +6097,7 @@
 		"INTEGRATION_HUB": "Integration hub",
 		"GLOBAL_SEARCH": "Global search",
 		"BUSINESS_DOCUMENTS": "Business documents",
+		"ORGANIZATION_STRUCTURE": "Organization structure",
 		"ADVANCED_ACCESS_CONTROL": "Advanced access control",
 		"MULTI-CURRENCY_PRICING": "Multi-currency pricing",
 		"MULTI-REGION_PRICING": "Multi-region pricing",
@@ -6251,6 +6279,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Numbering series, document flow, change sets, recurrence and bulk runs for business documents."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Company profiles, group trees, inherited defaults and records shared across organizations."
 		},
 		"ADVANCED_ACCESS_CONTROL": {
 			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Role bundles, access profiles, field rules, sharing, user types, sign-in and key policies and the audit trail."
@@ -6737,7 +6768,16 @@
 			"GOAL_CREATION_FAILED": "Goal could not be created",
 			"KPI_CREATION_FAILED": "KPI '{{ name }}' could not be created",
 			"MODULE_DELETED": "Module was removed",
-			"SETTINGS_UPDATE_ERROR": "Error while updating settings, please try again"
+			"SETTINGS_UPDATE_ERROR": "Error while updating settings, please try again",
+			"GOAL_TEMPLATE_CREATED": "Goal template '{{ name }}' was added",
+			"GOAL_TEMPLATE_UPDATED": "Goal template '{{ name }}' was changed",
+			"GOAL_TEMPLATE_DELETED": "Goal template '{{ name }}' was removed",
+			"KPI_TEMPLATE_CREATED": "KPI template '{{ name }}' was added",
+			"KPI_TEMPLATE_UPDATED": "KPI template '{{ name }}' was changed",
+			"KPI_TEMPLATE_DELETED": "KPI template '{{ name }}' was removed",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' was archived",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' was restored",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' is measured by key results of: {{ users }}. Change those key results first."
 		}
 	},
 	"ACCEPT_INVITE": {

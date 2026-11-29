@@ -235,7 +235,10 @@
 			"PRODUCT_TYPE_NO_DATA": "Вы не создали ни одного типа продукта.",
 			"TEAM_DASHBOARD": "У вас нет ни одной команды.",
 			"PLUGIN": "Вы не установили ни одного плагина.",
-			"PLUGIN_MARKETPLACE": "Этот плагин недоступен на рынке"
+			"PLUGIN_MARKETPLACE": "Этот плагин недоступен на рынке",
+			"GOAL_TEMPLATE": "Вы не создали ни одного шаблона цели.",
+			"KPI_TEMPLATE": "Вы не создали ни одного шаблона KPI.",
+			"ARCHIVED": "Архивных записей нет."
 		},
 		"QUEUE": "Очередь",
 		"ATTEMPTS": "Попытки",
@@ -2581,6 +2584,7 @@
 		"GOAL_SETTINGS": "Настройки целей",
 		"NO_DESCRIPTION": "Нет описания",
 		"PROGRESS": "Прогресс",
+		"CURRENT_TARGET": "Текущее / цель",
 		"EXPECTED": "Ожидается",
 		"UPDATES": "Обновления",
 		"UPDATE": "Обновить",
@@ -2640,7 +2644,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Вы уверены, что хотите удалить рамки времени?",
 			"DELETE_KPI_TITLE": "Удалить KPI",
 			"DELETE_KPI_CONFIRMATION": "Вы уверены, что хотите удалить KPI?",
-			"ANNUAL": "Годовой"
+			"ANNUAL": "Годовой",
+			"TEMPLATE": "Шаблон цели",
+			"KPI_TEMPLATE": "Шаблон KPI",
+			"KPI_TEMPLATES": "Шаблоны KPI",
+			"ADD_TEMPLATE": "Добавить шаблон цели",
+			"EDIT_TEMPLATE": "Изменить шаблон цели",
+			"ADD_KPI_TEMPLATE": "Добавить шаблон KPI",
+			"EDIT_KPI_TEMPLATE": "Изменить шаблон KPI",
+			"DELETE_TEMPLATE_TITLE": "Удалить шаблон цели",
+			"DELETE_TEMPLATE_CONFIRMATION": "Вы уверены, что хотите удалить этот шаблон цели и его ключевые результаты? Это действие нельзя отменить.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Удалить шаблон KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Вы уверены, что хотите удалить этот шаблон KPI? Это действие нельзя отменить.",
+			"NO_KPI_TEMPLATE_HINT": "Сначала добавьте шаблон KPI на вкладке «Шаблоны KPI».",
+			"ARCHIVED": "Архив",
+			"GUIDE": {
+				"TITLE": "Цели и ключевые результаты",
+				"DESCRIPTION": "Измеряйте каждую цель ключевыми результатами и следите за её прогрессом на странице целей."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Нет ключевых результатов для отображения.",
@@ -2714,6 +2735,12 @@
 			"KPI_DESCRIPTION": "Напишите краткое описание, чтобы дать контекст вашему KPI",
 			"KPI_METRIC": "Измеримый блок KPI",
 			"KPI_LEAD": "Лицо, ответственное за обновление значений этого КПП"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Управление продуктом",
+			"SALES": "Продажи",
+			"HR": "Кадры",
+			"MARKETING": "Маркетинг"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -5532,6 +5559,7 @@
 		"INTEGRATION_HUB": "Центр интеграций",
 		"GLOBAL_SEARCH": "Глобальный поиск",
 		"BUSINESS_DOCUMENTS": "Деловые документы",
+		"ORGANIZATION_STRUCTURE": "Структура организаций",
 		"ADVANCED_ACCESS_CONTROL": "Расширенный контроль доступа",
 		"MULTI-CURRENCY_PRICING": "Мультивалютные цены",
 		"MULTI-REGION_PRICING": "Цены по нескольким регионам",
@@ -5713,6 +5741,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Серии нумерации, поток документов, наборы изменений, повторение и массовые запуски для деловых документов."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Профили компаний, деревья групп, наследуемые значения по умолчанию и записи, общие для нескольких организаций."
 		},
 		"ADVANCED_ACCESS_CONTROL": {
 			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Пакеты ролей, профили доступа, правила полей, совместный доступ, типы пользователей, политики входа и ключей и журнал аудита."
@@ -6179,7 +6210,16 @@
 			"MODULE_CREATED": "Модуль успешно создан!",
 			"MODULE_UPDATED": "Модуль успешно обновлен!",
 			"MODULE_SAVE_ERROR": "Не удалось сохранить модуль. Попробуйте еще раз.",
-			"PASSWORD_REQUIRED": "Требуется пароль."
+			"PASSWORD_REQUIRED": "Требуется пароль.",
+			"GOAL_TEMPLATE_CREATED": "Шаблон цели '{{ name }}' добавлен",
+			"GOAL_TEMPLATE_UPDATED": "Шаблон цели '{{ name }}' изменён",
+			"GOAL_TEMPLATE_DELETED": "Шаблон цели '{{ name }}' удалён",
+			"KPI_TEMPLATE_CREATED": "Шаблон KPI '{{ name }}' добавлен",
+			"KPI_TEMPLATE_UPDATED": "Шаблон KPI '{{ name }}' изменён",
+			"KPI_TEMPLATE_DELETED": "Шаблон KPI '{{ name }}' удалён",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' перемещён в архив",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' восстановлен",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' используется ключевыми результатами: {{ users }}. Сначала измените эти ключевые результаты."
 		}
 	},
 	"ACCEPT_INVITE": {

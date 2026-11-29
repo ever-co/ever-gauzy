@@ -236,7 +236,10 @@
 			"TEAM_DASHBOARD": "Vous n'avez aucune équipe.",
 			"PLUGIN": "Vous n'avez installé aucun plugin.",
 			"PLUGIN_MARKETPLACE": "Ce plugin n'est pas disponible sur le marché",
-			"LOADING": "Chargement..."
+			"LOADING": "Chargement...",
+			"GOAL_TEMPLATE": "Vous n'avez créé aucun modèle d'objectif.",
+			"KPI_TEMPLATE": "Vous n'avez créé aucun modèle de KPI.",
+			"ARCHIVED": "Il n'y a aucun élément archivé."
 		},
 		"QUEUE": "File d'attente",
 		"ATTEMPTS": "Tentatives",
@@ -2535,6 +2538,7 @@
 		"GOAL_SETTINGS": "Paramètres des objectifs",
 		"NO_DESCRIPTION": "Pas de description.",
 		"PROGRESS": "Progrès.",
+		"CURRENT_TARGET": "Actuel / cible",
 		"EXPECTED": "Attendu",
 		"UPDATES": "Mises à jour",
 		"UPDATE": "Mettre à jour",
@@ -2594,7 +2598,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Êtes-vous sûr(e) de vouloir supprimer Time Frame ?",
 			"DELETE_KPI_TITLE": "Supprimer KPI",
 			"DELETE_KPI_CONFIRMATION": "Êtes-vous sûr(e) de vouloir supprimer KPI ?",
-			"ANNUAL": "Annuelle"
+			"ANNUAL": "Annuelle",
+			"TEMPLATE": "Modèle d'objectif",
+			"KPI_TEMPLATE": "Modèle de KPI",
+			"KPI_TEMPLATES": "Modèles de KPI",
+			"ADD_TEMPLATE": "Ajouter un modèle d'objectif",
+			"EDIT_TEMPLATE": "Modifier le modèle d'objectif",
+			"ADD_KPI_TEMPLATE": "Ajouter un modèle de KPI",
+			"EDIT_KPI_TEMPLATE": "Modifier le modèle de KPI",
+			"DELETE_TEMPLATE_TITLE": "Supprimer le modèle d'objectif",
+			"DELETE_TEMPLATE_CONFIRMATION": "Voulez-vous vraiment supprimer ce modèle d'objectif et ses résultats clés ? Cette action est irréversible.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Supprimer le modèle de KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Voulez-vous vraiment supprimer ce modèle de KPI ? Cette action est irréversible.",
+			"NO_KPI_TEMPLATE_HINT": "Ajoutez d'abord un modèle de KPI dans l'onglet Modèles de KPI.",
+			"ARCHIVED": "Archivés",
+			"GUIDE": {
+				"TITLE": "Objectifs et résultats clés",
+				"DESCRIPTION": "Mesurez chaque objectif par des résultats clés et suivez sa progression sur la page des objectifs."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Aucun résultat clé à afficher.",
@@ -2668,6 +2689,12 @@
 			"KPI_DESCRIPTION": "Écrivez une courte description pour donner un peu de contexte à vos indicateurs clés de performance (KPI).",
 			"KPI_METRIC": "Unité de mesure des KPI",
 			"KPI_LEAD": "Personne en charge de mettre à jour les valeurs de cet indicateur clé de performance (ICP)."
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Gestion de produit",
+			"SALES": "Ventes",
+			"HR": "RH",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -5508,6 +5535,7 @@
 		"INTEGRATION_HUB": "Hub d'intégrations",
 		"GLOBAL_SEARCH": "Recherche globale",
 		"BUSINESS_DOCUMENTS": "Documents commerciaux",
+		"ORGANIZATION_STRUCTURE": "Structure des organisations",
 		"ADVANCED_ACCESS_CONTROL": "Contrôle d'accès avancé",
 		"MULTI-CURRENCY_PRICING": "Tarification multidevise",
 		"MULTI-REGION_PRICING": "Tarification multirégion",
@@ -5689,6 +5717,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Séries de numérotation, flux des documents, ensembles de modifications, récurrence et traitements en masse pour les documents commerciaux."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Profils d'entreprise, arborescences de groupes, valeurs par défaut héritées et fiches partagées entre organisations."
 		},
 		"ADVANCED_ACCESS_CONTROL": {
 			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Lots de rôles, profils d'accès, règles de champs, partage, types d'utilisateurs, politiques de connexion et de clés et piste d'audit."
@@ -6158,7 +6189,16 @@
 			"MODULE_CREATED": "Module créé avec succès !",
 			"MODULE_UPDATED": "Module mis à jour avec succès !",
 			"MODULE_SAVE_ERROR": "Échec de l'enregistrement du module. Veuillez réessayer.",
-			"PASSWORD_REQUIRED": "Le mot de passe est requis."
+			"PASSWORD_REQUIRED": "Le mot de passe est requis.",
+			"GOAL_TEMPLATE_CREATED": "Le modèle d'objectif '{{ name }}' a été ajouté",
+			"GOAL_TEMPLATE_UPDATED": "Le modèle d'objectif '{{ name }}' a été modifié",
+			"GOAL_TEMPLATE_DELETED": "Le modèle d'objectif '{{ name }}' a été supprimé",
+			"KPI_TEMPLATE_CREATED": "Le modèle de KPI '{{ name }}' a été ajouté",
+			"KPI_TEMPLATE_UPDATED": "Le modèle de KPI '{{ name }}' a été modifié",
+			"KPI_TEMPLATE_DELETED": "Le modèle de KPI '{{ name }}' a été supprimé",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' a été archivé",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' a été restauré",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' est mesuré par des résultats clés de : {{ users }}. Modifiez d'abord ces résultats clés."
 		}
 	},
 	"ACCEPT_INVITE": {

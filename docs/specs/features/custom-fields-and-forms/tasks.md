@@ -74,13 +74,18 @@
   `packages/core/src/lib/api/sort-parser.ts`, `packages/core/src/lib/api/query-translator.ts`,
   `packages/core/src/lib/api/index.ts`. Test: `packages/core/src/lib/api/dynamic-query-fields.spec.ts`: unbound, `cf.`
   is refused as unknown; existing query protocol specs unchanged. (PR #12240, 394bd0aa94)
-- [ ] **T63**. Question sets (FR-92), core library: contracts and the shared checks (definition checks,
+- [x] **T63**. Question sets (FR-92), core library: contracts and the shared
+  checks (definition checks,
   `validateAnswers` on the isomorphic evaluator of T3), independent of this plugin and its flag; the components are T70
   and the consumers T71. Files: `packages/contracts/src/lib/question-set.model.ts`,
   `packages/utils/src/lib/question-set/question-set-definition.ts`, `packages/utils/src/lib/question-set/validate-answers.ts`,
   `packages/utils/src/lib/question-set/index.ts`. Test: `packages/utils/src/lib/question-set/validate-answers.spec.ts`:
   the same answers get the same verdict in the browser and on the server; a hidden required question is not required;
   answers to an earlier version validate against that version.
+  Note (2026-11-29, #12286): built as written. Questions are typed by
+  QuestionType (16 values) until T1's CustomFieldType exists, which should carry
+  the same values; answers are { questionSetVersion, values }; sections also
+  take a visible-when formula (FR-20).
 - [ ] **T70**. Question set components (FR-92): `ngx-question-set-editor` and `ngx-question-set-form` over the library
   of T63, independent of this plugin and its flag. Files:
   `packages/ui-core/shared/src/lib/question-set/question-set-editor.component.ts`,

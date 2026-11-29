@@ -235,7 +235,10 @@
 			"TEAM_DASHBOARD": "Nie masz żadnych zespołów",
 			"PLUGIN": "Nie zainstalowano żadnych wtyczek.",
 			"PLUGIN_MARKETPLACE": "Ta wtyczka nie jest dostępna na rynku",
-			"LOADING": "Ładuje..."
+			"LOADING": "Ładuje...",
+			"GOAL_TEMPLATE": "Nie utworzono żadnych szablonów celów.",
+			"KPI_TEMPLATE": "Nie utworzono żadnych szablonów KPI.",
+			"ARCHIVED": "Brak zarchiwizowanych pozycji."
 		},
 		"QUEUE": "Kolejka",
 		"ATTEMPTS": "Próby",
@@ -2533,6 +2536,7 @@
 		"GOAL_SETTINGS": "Ustawienia celów",
 		"NO_DESCRIPTION": "Brak opisu",
 		"PROGRESS": "Postęp",
+		"CURRENT_TARGET": "Obecnie / cel",
 		"EXPECTED": "Oczekiwany",
 		"UPDATES": "Aktualizacje",
 		"UPDATE": "Aktualizuj",
@@ -2592,7 +2596,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Czy na pewno chcesz usunąć Ramy czasowe?",
 			"DELETE_KPI_TITLE": "Usuń wskaźnik KPI",
 			"DELETE_KPI_CONFIRMATION": "Czy na pewno chcesz usunąć KPI?",
-			"ANNUAL": "Roczny"
+			"ANNUAL": "Roczny",
+			"TEMPLATE": "Szablon celu",
+			"KPI_TEMPLATE": "Szablon KPI",
+			"KPI_TEMPLATES": "Szablony KPI",
+			"ADD_TEMPLATE": "Dodaj szablon celu",
+			"EDIT_TEMPLATE": "Edytuj szablon celu",
+			"ADD_KPI_TEMPLATE": "Dodaj szablon KPI",
+			"EDIT_KPI_TEMPLATE": "Edytuj szablon KPI",
+			"DELETE_TEMPLATE_TITLE": "Usuń szablon celu",
+			"DELETE_TEMPLATE_CONFIRMATION": "Czy na pewno chcesz usunąć ten szablon celu i jego kluczowe rezultaty? Tej operacji nie można cofnąć.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Usuń szablon KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Czy na pewno chcesz usunąć ten szablon KPI? Tej operacji nie można cofnąć.",
+			"NO_KPI_TEMPLATE_HINT": "Najpierw dodaj szablon KPI na karcie Szablony KPI.",
+			"ARCHIVED": "Zarchiwizowane",
+			"GUIDE": {
+				"TITLE": "Cele i wyniki kluczowe",
+				"DESCRIPTION": "Mierz każdy cel wynikami kluczowymi i śledź jego postęp na stronie celów."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Brak wyników kluczowych do wyświetlenia",
@@ -2666,6 +2687,12 @@
 			"KPI_DESCRIPTION": "Napisz krótki opis, aby dostarczyć pewnego kontekstu dla Twojego KPI",
 			"KPI_METRIC": "Jednostka miary KPI",
 			"KPI_LEAD": "Osoba odpowiedzialna za aktualizację wartości tego KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Zarządzanie produktem",
+			"SALES": "Sprzedaż",
+			"HR": "HR",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -5506,6 +5533,7 @@
 		"INTEGRATION_HUB": "Centrum integracji",
 		"GLOBAL_SEARCH": "Wyszukiwanie globalne",
 		"BUSINESS_DOCUMENTS": "Dokumenty biznesowe",
+		"ORGANIZATION_STRUCTURE": "Struktura organizacji",
 		"ADVANCED_ACCESS_CONTROL": "Zaawansowana kontrola dostępu",
 		"MULTI-CURRENCY_PRICING": "Ceny w wielu walutach",
 		"MULTI-REGION_PRICING": "Ceny w wielu regionach",
@@ -5687,6 +5715,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Serie numeracji, przepływ dokumentów, zestawy zmian, cykliczność i przebiegi zbiorcze dla dokumentów biznesowych."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Profile firm, drzewa grup, dziedziczone wartości domyślne i rekordy współdzielone między organizacjami."
 		},
 		"ADVANCED_ACCESS_CONTROL": {
 			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Pakiety ról, profile dostępu, reguły pól, udostępnianie, typy użytkowników, zasady logowania i kluczy oraz dziennik audytu."
@@ -6157,7 +6188,16 @@
 			"MODULE_CREATED": "Moduł został pomyślnie utworzony!",
 			"MODULE_UPDATED": "Moduł został pomyślnie zaktualizowany!",
 			"MODULE_SAVE_ERROR": "Nie udało się zapisać modułu. Spróbuj ponownie.",
-			"PASSWORD_REQUIRED": "Hasło jest wymagane."
+			"PASSWORD_REQUIRED": "Hasło jest wymagane.",
+			"GOAL_TEMPLATE_CREATED": "Dodano szablon celu '{{ name }}'",
+			"GOAL_TEMPLATE_UPDATED": "Zmieniono szablon celu '{{ name }}'",
+			"GOAL_TEMPLATE_DELETED": "Usunięto szablon celu '{{ name }}'",
+			"KPI_TEMPLATE_CREATED": "Dodano szablon KPI '{{ name }}'",
+			"KPI_TEMPLATE_UPDATED": "Zmieniono szablon KPI '{{ name }}'",
+			"KPI_TEMPLATE_DELETED": "Usunięto szablon KPI '{{ name }}'",
+			"GOAL_SETTING_ARCHIVED": "Zarchiwizowano '{{ name }}'",
+			"GOAL_SETTING_RESTORED": "Przywrócono '{{ name }}'",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' jest mierzony przez kluczowe rezultaty: {{ users }}. Najpierw zmień te kluczowe rezultaty."
 		}
 	},
 	"ACCEPT_INVITE": {

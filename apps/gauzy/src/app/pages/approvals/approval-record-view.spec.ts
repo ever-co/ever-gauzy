@@ -2,7 +2,7 @@ import { Injector } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { RequestApprovalStatusTypesEnum } from '@gauzy/contracts';
 import { RequestApprovalService } from '@gauzy/ui-core/core';
-import { GoalSettingsService } from '@gauzy/ui-core/core';
+import { GoalService, GoalSettingsService } from '@gauzy/ui-core/core';
 import { TIME_FRAME_RECORD_VIEW } from '../goal-settings/goal-settings-record-view';
 import { APPROVAL_RECORD_VIEW, buildApprovalViewSections } from './approval-record-view';
 
@@ -41,7 +41,9 @@ describe('record pages translate their status badge with the sections', () => {
 			[
 				GoalSettingsService,
 				{ getAllTimeFrames: async () => ({ items: [{ id: ID, name: 'Q4', status: 'Active' }] }) }
-			]
+			],
+			// The time frame page also loads the frame's objectives.
+			[GoalService, { getAllGoals: async () => ({ items: [] }) }]
 		]);
 		injector = { get: (token: unknown) => services.get(token) } as Injector;
 	});

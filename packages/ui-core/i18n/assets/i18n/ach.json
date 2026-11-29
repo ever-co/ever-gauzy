@@ -182,7 +182,10 @@
 			"ESTIMATE": "crwdns11399:0crwdne11399:0",
 			"EVENT_TYPE": "crwdns11401:0crwdne11401:0",
 			"PRODUCT_TYPE_NO_DATA": "crwdns11481:0crwdne11481:0",
-			"TEAM_DASHBOARD": "crwdns11521:0crwdne11521:0"
+			"TEAM_DASHBOARD": "crwdns11521:0crwdne11521:0",
+			"GOAL_TEMPLATE": "You have not created any goal templates.",
+			"KPI_TEMPLATE": "You have not created any KPI templates.",
+			"ARCHIVED": "There are no archived records."
 		},
 		"TRANSACTION_TYPE": "crwdns7534:0crwdne7534:0",
 		"AMOUNT": "crwdns7536:0crwdne7536:0",
@@ -2417,6 +2420,7 @@
 		"GOAL_SETTINGS": "crwdns7638:0crwdne7638:0",
 		"NO_DESCRIPTION": "crwdns4980:0crwdne4980:0",
 		"PROGRESS": "crwdns4982:0crwdne4982:0",
+		"CURRENT_TARGET": "Current / target",
 		"EXPECTED": "crwdns9554:0crwdne9554:0",
 		"UPDATES": "crwdns4984:0crwdne4984:0",
 		"UPDATE": "crwdns4986:0crwdne4986:0",
@@ -2476,7 +2480,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "crwdns8778:0crwdne8778:0",
 			"DELETE_KPI_TITLE": "crwdns8780:0crwdne8780:0",
 			"DELETE_KPI_CONFIRMATION": "crwdns8782:0crwdne8782:0",
-			"ANNUAL": "crwdns9578:0crwdne9578:0"
+			"ANNUAL": "crwdns9578:0crwdne9578:0",
+			"TEMPLATE": "Goal Template",
+			"KPI_TEMPLATE": "KPI Template",
+			"KPI_TEMPLATES": "KPI Templates",
+			"ADD_TEMPLATE": "Add Goal Template",
+			"EDIT_TEMPLATE": "Edit Goal Template",
+			"ADD_KPI_TEMPLATE": "Add KPI Template",
+			"EDIT_KPI_TEMPLATE": "Edit KPI Template",
+			"DELETE_TEMPLATE_TITLE": "Delete Goal Template",
+			"DELETE_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this goal template and its key results? This can't be undone.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Delete KPI Template",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this KPI template? This can't be undone.",
+			"NO_KPI_TEMPLATE_HINT": "Add a KPI template first, in the KPI Templates tab.",
+			"ARCHIVED": "Archived",
+			"GUIDE": {
+				"TITLE": "Objectives and key results",
+				"DESCRIPTION": "Measure each objective with key results and follow its progress on the Goals page."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "crwdns7418:0crwdne7418:0",
@@ -2551,6 +2572,12 @@
 			"KPI_DESCRIPTION": "crwdns7660:0crwdne7660:0",
 			"KPI_METRIC": "crwdns7662:0crwdne7662:0",
 			"KPI_LEAD": "crwdns7664:0crwdne7664:0"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Product Management",
+			"SALES": "Sales",
+			"HR": "HR",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -5270,6 +5297,7 @@
 		"INTEGRATION_HUB": "Integration hub",
 		"GLOBAL_SEARCH": "Global search",
 		"BUSINESS_DOCUMENTS": "Business documents",
+		"ORGANIZATION_STRUCTURE": "Organization structure",
 		"ADVANCED_ACCESS_CONTROL": "Advanced access control",
 		"MULTI-CURRENCY_PRICING": "Multi-currency pricing",
 		"MULTI-REGION_PRICING": "Multi-region pricing",
@@ -5451,6 +5479,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Numbering series, document flow, change sets, recurrence and bulk runs for business documents."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Company profiles, group trees, inherited defaults and records shared across organizations."
 		},
 		"ADVANCED_ACCESS_CONTROL": {
 			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Role bundles, access profiles, field rules, sharing, user types, sign-in and key policies and the audit trail."
@@ -5917,7 +5948,16 @@
 			"MODULE_CREATED": "Module neno kibalo niber.",
 			"MODULE_UPDATED": "Module neno me kicari maber.",
 			"MODULE_SAVE_ERROR": "Kwero module ma neno opire.",
-			"PASSWORD_REQUIRED": "Iye nyig mato bedo muko."
+			"PASSWORD_REQUIRED": "Iye nyig mato bedo muko.",
+			"GOAL_TEMPLATE_CREATED": "Goal template '{{ name }}' was added",
+			"GOAL_TEMPLATE_UPDATED": "Goal template '{{ name }}' was changed",
+			"GOAL_TEMPLATE_DELETED": "Goal template '{{ name }}' was removed",
+			"KPI_TEMPLATE_CREATED": "KPI template '{{ name }}' was added",
+			"KPI_TEMPLATE_UPDATED": "KPI template '{{ name }}' was changed",
+			"KPI_TEMPLATE_DELETED": "KPI template '{{ name }}' was removed",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' was archived",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' was restored",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' is measured by key results of: {{ users }}. Change those key results first."
 		}
 	},
 	"ACCEPT_INVITE": {

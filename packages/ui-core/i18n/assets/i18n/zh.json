@@ -249,7 +249,10 @@
 			"TEAM_DASHBOARD": "你没有任何团队",
 			"PLUGIN": "您尚未安装任何插件。",
 			"PLUGIN_MARKETPLACE": "该插件在市场上不可用",
-			"HISTORY": "没有历史记录"
+			"HISTORY": "没有历史记录",
+			"GOAL_TEMPLATE": "你还没有创建任何目标模板。",
+			"KPI_TEMPLATE": "你还没有创建任何KPI模板。",
+			"ARCHIVED": "没有已归档的记录。"
 		},
 		"QUEUE": "队列",
 		"ATTEMPTS": "尝试次数",
@@ -3020,6 +3023,7 @@
 		"GOAL_SETTINGS": "目标设定",
 		"NO_DESCRIPTION": "没有描述",
 		"PROGRESS": "进展",
+		"CURRENT_TARGET": "当前 / 目标",
 		"EXPECTED": "预期的",
 		"UPDATES": "更新",
 		"UPDATE": "更新",
@@ -3079,7 +3083,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "您确定要删除时间框架吗？",
 			"DELETE_KPI_TITLE": "删除KPI",
 			"DELETE_KPI_CONFIRMATION": "你确定要删除KPI吗？",
-			"ANNUAL": "年度"
+			"ANNUAL": "年度",
+			"TEMPLATE": "目标模板",
+			"KPI_TEMPLATE": "KPI模板",
+			"KPI_TEMPLATES": "KPI模板",
+			"ADD_TEMPLATE": "添加目标模板",
+			"EDIT_TEMPLATE": "编辑目标模板",
+			"ADD_KPI_TEMPLATE": "添加KPI模板",
+			"EDIT_KPI_TEMPLATE": "编辑KPI模板",
+			"DELETE_TEMPLATE_TITLE": "删除目标模板",
+			"DELETE_TEMPLATE_CONFIRMATION": "确定要删除此目标模板及其关键结果吗?此操作无法撤销。",
+			"DELETE_KPI_TEMPLATE_TITLE": "删除KPI模板",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "确定要删除此KPI模板吗?此操作无法撤销。",
+			"NO_KPI_TEMPLATE_HINT": "请先在“KPI模板”选项卡中添加KPI模板。",
+			"ARCHIVED": "已归档",
+			"GUIDE": {
+				"TITLE": "目标与关键结果",
+				"DESCRIPTION": "用关键结果衡量每个目标，并在目标页面跟踪其进度。"
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "没有要显示的关键结果。",
@@ -3153,6 +3174,12 @@
 			"KPI_DESCRIPTION": "写一个简短的描述来为您的关键绩效指标提供一些背景。",
 			"KPI_METRIC": "KPI可衡量单位",
 			"KPI_LEAD": "负责更新该关键绩效指标数值的人。"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "产品管理",
+			"SALES": "销售",
+			"HR": "人力资源",
+			"MARKETING": "市场营销"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -6073,6 +6100,7 @@
 		"INTEGRATION_HUB": "集成中心",
 		"GLOBAL_SEARCH": "全局搜索",
 		"BUSINESS_DOCUMENTS": "业务单据",
+		"ORGANIZATION_STRUCTURE": "组织结构",
 		"ADVANCED_ACCESS_CONTROL": "高级访问控制",
 		"MULTI-CURRENCY_PRICING": "多币种定价",
 		"MULTI-REGION_PRICING": "多区域定价",
@@ -6254,6 +6282,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "业务单据的编号序列、单据流、变更集、周期性和批量运行。"
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "公司资料、集团层级、继承的默认值以及在组织之间共享的记录。"
 		},
 		"ADVANCED_ACCESS_CONTROL": {
 			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "角色包、访问配置文件、字段规则、共享、用户类型、登录和密钥策略以及审计跟踪。"
@@ -6740,7 +6771,16 @@
 			"GOAL_CREATION_FAILED": "无法创建目标",
 			"KPI_CREATION_FAILED": "无法创建 KPI“{{ name }}”",
 			"MODULE_DELETED": "模块已移除",
-			"SETTINGS_UPDATE_ERROR": "更新设置时出错，请重试"
+			"SETTINGS_UPDATE_ERROR": "更新设置时出错，请重试",
+			"GOAL_TEMPLATE_CREATED": "目标模板'{{ name }}'已添加",
+			"GOAL_TEMPLATE_UPDATED": "目标模板'{{ name }}'已更改",
+			"GOAL_TEMPLATE_DELETED": "目标模板'{{ name }}'已删除",
+			"KPI_TEMPLATE_CREATED": "KPI模板'{{ name }}'已添加",
+			"KPI_TEMPLATE_UPDATED": "KPI模板'{{ name }}'已更改",
+			"KPI_TEMPLATE_DELETED": "KPI模板'{{ name }}'已删除",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}'已归档",
+			"GOAL_SETTING_RESTORED": "'{{ name }}'已恢复",
+			"GOAL_SETTING_IN_USE": "以下目标的关键结果正在使用'{{ name }}':{{ users }}。请先更改这些关键结果。"
 		}
 	},
 	"ACCEPT_INVITE": {

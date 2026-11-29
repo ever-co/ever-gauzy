@@ -94,6 +94,8 @@
 						<span role="columnheader" class="col-owner">{{ 'GOALS_PAGE.FORM.LABELS.OWNER' | translate }}</span>
 						<span role="columnheader" class="col-lead">{{ 'GOALS_PAGE.FORM.LABELS.LEAD' | translate }}</span>
 						<span role="columnheader" class="col-session">{{ 'GOALS_PAGE.SESSION' | translate }}</span>
+						<span role="columnheader" class="col-value">{{ 'GOALS_PAGE.CURRENT_TARGET' | translate }}</span>
+						<span role="columnheader" class="col-updated">{{ 'SM_TABLE.LAST_UPDATED' | translate }}</span>
 						<span role="columnheader" class="col-progress">{{ 'GOALS_PAGE.PROGRESS' | translate }}</span>
 						<span role="columnheader" class="col-actions"></span>
 					</div>
@@ -113,10 +115,19 @@
 					@let groupGoals = goalsForGroup(group);
 					@if (groupGoals.length) {
 					<div class="goals-group" role="row">
-						<span role="cell">{{ groupTitle(group) }}</span>
+						<span role="cell">
+							{{ groupTitle(group) }}
+							@if (timeFrameOf(group); as timeFrame) {
+							<span class="group-dates">
+								{{ timeFrame.startDate | dateFormat : null : 'll' }} –
+								{{ timeFrame.endDate | dateFormat : null : 'll' }}
+							</span>
+							}
+						</span>
 					</div>
 					@for (goal of groupGoals; track goal.id) {
 					@let expanded = isExpanded(goal);
+					@let row = rows.get(goal.id);
 					<!-- The objective: a click opens its details beside the list. -->
 					<div
 						class="goals-row goal-row"
@@ -146,14 +157,31 @@
 							<span class="name-text" [title]="goal.name">{{ goal.name }}</span>
 						</span>
 						<span role="cell" class="col-level">{{ levelTitle(goal.level) }}</span>
-						<span role="cell" class="col-status"></span>
+						<!-- The status that asks for the most attention among its key results. -->
+						<span role="cell" class="col-status">
+							@if (row?.status) {
+							<ng-container
+								*ngTemplateOutlet="status; context: { $implicit: statusKey(row.status) }"
+							></ng-container>
+							}
+						</span>
 						<span role="cell" class="col-owner" [title]="goalOwnerName(goal)">{{ goalOwnerName(goal) }}</span>
 						<span role="cell" class="col-lead" [title]="employeeName(goal.lead)">{{ employeeName(goal.lead) }}</span>
-						<span role="cell" class="col-session">{{ goal.deadline }}</span>
+						<span role="cell" class="col-session" [class.overdue]="row?.overdue" [title]="deadlineTitle(row)">{{
+							goal.deadline
+						}}</span>
+						<span role="cell" class="col-value">
+							@if (row?.keyResults; as keyResults) {
+							<b>{{ keyResults.done }}</b> / {{ keyResults.total }} {{ 'GOALS_PAGE.KEY_RESULTS' | translate }}
+							}
+						</span>
+						<span role="cell" class="col-updated">{{ row?.updatedAt | dateFormat : null : 'll' }}</span>
 						<span role="cell" class="col-progress">
-							<ng-container
-								*ngTemplateOutlet="progress; context: { $implicit: goal.progress, tooltip: 'GOALS_PAGE.TOOLTIPS.PROGRESS' | translate }"
-							></ng-container>
+							<ga-goal-progress
+								[value]="goal.progress ?? 0"
+								[expected]="row?.expected"
+								[hint]="'GOALS_PAGE.TOOLTIPS.PROGRESS' | translate"
+							></ga-goal-progress>
 						</span>
 						<span role="cell" class="col-actions">
 							<button
@@ -200,6 +228,7 @@
 					     siblings of the objective's, so `data-parent-goal-id` names their objective (the e2e hook);
 					     `data-goal-id` stays on the objective row alone, which closeGoalDetails() focuses by it. -->
 					@for (keyResult of goal.keyResults; track keyResult.id) {
+					@let row = rows.get(keyResult.id);
 					<div
 						class="goals-row key-result-row"
 						role="row"
@@ -214,12 +243,9 @@
 						</span>
 						<span role="cell" class="col-level"></span>
 						<span role="cell" class="col-status">
-							<span class="status" [attr.data-status]="statusKey(keyResult.status)">
-								<span class="status-dot" aria-hidden="true"></span>
-								<span class="status-label">{{
-									'KEY_RESULT_PAGE.UPDATE.STATUS.' + statusKey(keyResult.status) | translate
-								}}</span>
-							</span>
+							<ng-container
+								*ngTemplateOutlet="status; context: { $implicit: statusKey(keyResult.status) }"
+							></ng-container>
 						</span>
 						<span role="cell" class="col-owner" [title]="employeeName(keyResult.owner)">{{
 							employeeName(keyResult.owner)
@@ -227,19 +253,26 @@
 						<span role="cell" class="col-lead" [title]="employeeName(keyResult.lead)">{{
 							employeeName(keyResult.lead)
 						}}</span>
-						<span role="cell" class="col-session">{{ keyResult.hardDeadline | date }}</span>
+						<span role="cell" class="col-session" [class.overdue]="row?.overdue" [title]="deadlineTitle(row)">{{
+							row?.deadline | date
+						}}</span>
+						<span role="cell" class="col-value">
+							@if (row?.value; as value) {
+							<b>{{ value.current | number }}</b> / {{ value.target | number }} {{ value.unit }}
+							} @else if (row?.type) {
+							{{ 'KEY_RESULT_PAGE.TYPE.' + row.type.toUpperCase().replace('/', '_OR_') | translate }}
+							}
+						</span>
+						<span role="cell" class="col-updated">{{ row?.updatedAt | dateFormat : null : 'll' }}</span>
 						<span role="cell" class="col-progress">
-							<ng-container
-								*ngTemplateOutlet="
-									progress;
-									context: {
-										$implicit: keyResult.progress,
-										tooltip:
-											'KEY_RESULT_PAGE.TOOLTIPS.PROGRESS'
-											| translate : { weight: calculateKeyResultWeight(keyResult.weight, goal) }
-									}
+							<ga-goal-progress
+								[value]="keyResult.progress ?? 0"
+								[expected]="row?.expected"
+								[hint]="
+									'KEY_RESULT_PAGE.TOOLTIPS.PROGRESS'
+										| translate : { weight: calculateKeyResultWeight(keyResult.weight, goal) }
 								"
-							></ng-container>
+							></ga-goal-progress>
 						</span>
 						<span role="cell" class="col-actions">
 							<button
@@ -319,18 +352,11 @@
 	</nb-card-body>
 </nb-card>
 
-<!-- A row's progress: a thin bar with the percentage beside it. Not `.progress` / `.progress-bar`: those are
-     Bootstrap's own classes, and the app loads Bootstrap. -->
-<ng-template #progress let-value let-tooltip="tooltip">
-	<span class="row-progress">
-		<nb-progress-bar
-			class="row-progress-bar"
-			[nbTooltip]="tooltip"
-			[value]="value"
-			[status]="value < 50 ? 'warning' : value < 75 ? 'info' : 'success'"
-			size="tiny"
-		></nb-progress-bar>
-		<span class="row-progress-percent">{{ value }}%</span>
+<!-- A status: a dot and a word. -->
+<ng-template #status let-key>
+	<span class="status" [attr.data-status]="key">
+		<span class="status-dot" aria-hidden="true"></span>
+		<span class="status-label">{{ 'KEY_RESULT_PAGE.UPDATE.STATUS.' + key | translate }}</span>
 	</span>
 </ng-template>
 

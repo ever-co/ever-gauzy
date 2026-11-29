@@ -79,6 +79,10 @@ $row-padding-x: 0.75rem;
   line-height: 1rem;
   color: $text;
 
+  .col-progress {
+    min-width: 9rem;
+  }
+
   th,
   td {
     height: 2.5rem;
@@ -119,11 +123,11 @@ $row-padding-x: 0.75rem;
     }
   }
 
-  // The title takes about a third of the row and truncates past it; the other
+  // The title takes about a quarter of the row and truncates past it; the other
   // columns share the rest, so the row reads across without a gap after the
   // title. (`max-width: 0` lets the ellipsis work inside a table cell.)
   .col-title {
-    width: 32%;
+    width: 24%;
     max-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -238,8 +242,18 @@ tr:focus-within .row-actions {
 }
 
 // ─── Columns that give way as the list narrows ──────────────────────────────
-// Title, state and the actions always; the counts and lists first, then the
-// signals. Everything stays on the initiative's own page, a click away.
+// Title, state, progress and the actions always; what came with the progress
+// first, then the counts and lists, then the signals. Everything stays on the initiative's own page, a click away.
+@container initiatives (max-width: 94rem) {
+  .initiatives-table {
+    .col-goals,
+    .col-steward,
+    .col-assessed {
+      display: none;
+    }
+  }
+}
+
 @container initiatives (max-width: 56rem) {
   .initiatives-table {
     .col-teams,
@@ -257,7 +271,7 @@ tr:focus-within .row-actions {
       display: none;
     }
 
-    // Title, state and actions are all that is left: the title takes the room.
+    // Title, state, progress and actions are all that is left: the title takes the room.
     .col-title {
       width: 100%;
     }

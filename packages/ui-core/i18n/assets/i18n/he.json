@@ -235,7 +235,10 @@
 			"TEAM_DASHBOARD": "אין לך שום צוותים.",
 			"PLUGIN": "לא התקנת שום תוסף.",
 			"PLUGIN_MARKETPLACE": "תוסף זה אינו זמין בשוק",
-			"HISTORY": "אין היסטוריה"
+			"HISTORY": "אין היסטוריה",
+			"GOAL_TEMPLATE": "לא יצרתם תבניות מטרה.",
+			"KPI_TEMPLATE": "לא יצרתם תבניות KPI.",
+			"ARCHIVED": "אין רשומות בארכיון."
 		},
 		"QUEUE": "תור",
 		"ATTEMPTS": "ניסיונות",
@@ -2574,6 +2577,7 @@
 		"GOAL_SETTINGS": "Goals Settings",
 		"NO_DESCRIPTION": "No Description",
 		"PROGRESS": "Progress",
+		"CURRENT_TARGET": "נוכחי / יעד",
 		"EXPECTED": "Expected",
 		"UPDATES": "Updates",
 		"UPDATE": "Update",
@@ -2633,7 +2637,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Are you sure you want to delete Time Frame?",
 			"DELETE_KPI_TITLE": "Delete KPI",
 			"DELETE_KPI_CONFIRMATION": "Are you sure you want to delete KPI?",
-			"ANNUAL": "Annual"
+			"ANNUAL": "Annual",
+			"TEMPLATE": "תבנית מטרה",
+			"KPI_TEMPLATE": "תבנית KPI",
+			"KPI_TEMPLATES": "תבניות KPI",
+			"ADD_TEMPLATE": "הוספת תבנית מטרה",
+			"EDIT_TEMPLATE": "עריכת תבנית מטרה",
+			"ADD_KPI_TEMPLATE": "הוספת תבנית KPI",
+			"EDIT_KPI_TEMPLATE": "עריכת תבנית KPI",
+			"DELETE_TEMPLATE_TITLE": "מחיקת תבנית מטרה",
+			"DELETE_TEMPLATE_CONFIRMATION": "האם למחוק את תבנית המטרה ואת תוצאות המפתח שלה? לא ניתן לבטל פעולה זו.",
+			"DELETE_KPI_TEMPLATE_TITLE": "מחיקת תבנית KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "האם למחוק את תבנית ה-KPI? לא ניתן לבטל פעולה זו.",
+			"NO_KPI_TEMPLATE_HINT": "הוסיפו תחילה תבנית KPI בלשונית תבניות KPI.",
+			"ARCHIVED": "בארכיון",
+			"GUIDE": {
+				"TITLE": "יעדים ותוצאות מפתח",
+				"DESCRIPTION": "מדדו כל יעד באמצעות תוצאות מפתח ועקבו אחר התקדמותו בדף היעדים."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No Key Results to display.",
@@ -2707,6 +2728,12 @@
 			"KPI_DESCRIPTION": "Write a short description to give some context to your KPI",
 			"KPI_METRIC": "KPI measurable unit",
 			"KPI_LEAD": "Person who is responsible for updating the values of this KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "ניהול מוצר",
+			"SALES": "מכירות",
+			"HR": "משאבי אנוש",
+			"MARKETING": "שיווק"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -5525,6 +5552,7 @@
 		"INTEGRATION_HUB": "מרכז אינטגרציות",
 		"GLOBAL_SEARCH": "חיפוש גלובלי",
 		"BUSINESS_DOCUMENTS": "מסמכים עסקיים",
+		"ORGANIZATION_STRUCTURE": "מבנה הארגון",
 		"ADVANCED_ACCESS_CONTROL": "בקרת גישה מתקדמת",
 		"MULTI-CURRENCY_PRICING": "תמחור בריבוי מטבעות",
 		"MULTI-REGION_PRICING": "תמחור בריבוי אזורים",
@@ -5706,6 +5734,9 @@
 		},
 		"BUSINESS_DOCUMENTS": {
 			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "סדרות מספור, זרימת מסמכים, ערכות שינויים, חזרתיות והרצות מרוכזות למסמכים עסקיים."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "פרופילי חברות, עצי קבוצות, ערכי ברירת מחדל בירושה ורשומות משותפות בין ארגונים."
 		},
 		"ADVANCED_ACCESS_CONTROL": {
 			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "חבילות תפקידים, פרופילי גישה, כללי שדות, שיתוף, סוגי משתמשים, מדיניות כניסה ומפתחות ויומן ביקורת."
@@ -6172,7 +6203,16 @@
 			"MODULE_CREATED": "המודול נוצר בהצלחה!",
 			"MODULE_UPDATED": "המודול עודכן בהצלחה!",
 			"MODULE_SAVE_ERROR": "שמירת המודול נכשלה. אנא נסה שוב.",
-			"PASSWORD_REQUIRED": "נדרשת סיסמה."
+			"PASSWORD_REQUIRED": "נדרשת סיסמה.",
+			"GOAL_TEMPLATE_CREATED": "תבנית המטרה '{{ name }}' נוספה",
+			"GOAL_TEMPLATE_UPDATED": "תבנית המטרה '{{ name }}' שונתה",
+			"GOAL_TEMPLATE_DELETED": "תבנית המטרה '{{ name }}' הוסרה",
+			"KPI_TEMPLATE_CREATED": "תבנית ה-KPI '{{ name }}' נוספה",
+			"KPI_TEMPLATE_UPDATED": "תבנית ה-KPI '{{ name }}' שונתה",
+			"KPI_TEMPLATE_DELETED": "תבנית ה-KPI '{{ name }}' הוסרה",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' הועבר לארכיון",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' שוחזר",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' נמדד על ידי תוצאות מפתח של: {{ users }}. שנו תחילה את תוצאות המפתח האלה."
 		}
 	},
 	"ACCEPT_INVITE": {

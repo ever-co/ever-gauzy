@@ -31,9 +31,21 @@ import {
 	SharedModule
 } from '@gauzy/ui-core/shared';
 import { EditKpiComponent } from './edit-kpi/edit-kpi.component';
+import { EditGoalTemplateComponent } from './edit-goal-template/edit-goal-template.component';
+import { EditKpiTemplateComponent } from './edit-kpi-template/edit-kpi-template.component';
+import { ActionsFitDirective } from './actions-fit.directive';
+import { GoalSettingsGuideComponent } from './goal-settings-guide/goal-settings-guide.component';
 
 @NgModule({
-	declarations: [GoalSettingsComponent, EditTimeFrameComponent, EditKpiComponent],
+	declarations: [
+		GoalSettingsComponent,
+		EditTimeFrameComponent,
+		EditKpiComponent,
+		EditGoalTemplateComponent,
+		EditKpiTemplateComponent,
+		GoalSettingsGuideComponent,
+		ActionsFitDirective
+	],
 	imports: [
 		CommonModule,
 		NbCardModule,
