@@ -49,12 +49,19 @@
   tenant-wide toggle an enabled one. The FR-6 menu entry comes with T30.
 - [ ] **T6**. Permission contributions in `tax/tax.permissions.ts` (19 new values, groups, `defaultFor`). Test:
   permission catalogue spec.
-- [ ] **T7**. Entity changes: columns on `tax/tax-rate/tax-rate.entity.ts`, `tax/tax-rate-part/tax-rate-part.entity.ts`,
+- [x] **T7**. Entity changes: columns on `tax/tax-rate/tax-rate.entity.ts`,
+  `tax/tax-rate-part/tax-rate-part.entity.ts`,
   `tax/tax-regime/tax-regime.entity.ts`, `packages/core/src/lib/tax-line/tax-line.entity.ts`. Test: dual-ORM mapping
   parity spec.
-- [ ] **T8**. Migration `AddTaxEngineColumns` in `tax/database/migrations/` (three dialects, backfill of
+- [x] **T8**. Migration `AddTaxEngineColumns` in `tax/database/migrations/`
+  (three dialects, backfill of
   `calculationBasis`). Files: `tax/database/migrations/1791000078110-AddTaxEngineColumns.ts`. Test: migration spec on
   SQLite; PostgreSQL and MySQL in the migration smoke suite.
+  T7 and T8 done in PR #12264 (7c13f84ae3). The migration also widens
+  tax_line.ownerType from 16 to 24 so PURCHASE_ORDER_LINE fits. Regime pack
+  columns are sourcePackKey, sourcePackVersion and isLocallyModified. Keeping
+  calculationBasis in step with isCompound and amountType on later writes is not
+  owned by a task yet (T14 or T22).
 - [ ] **T9**. Entities and repositories `tax/tax-document` (tax state only; totals stay in `business_document_totals`),
   `tax/tax-item-override` (target, action, dates; conditions as `rule` rows), `tax/tax-charge-rule`; migration
   `CreateTaxDocumentTables`. Files: `tax/tax-document/tax-document.entity.ts`,
