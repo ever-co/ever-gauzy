@@ -12,6 +12,8 @@ import { ScopeCollectionOrgSlugToMerchandising1791000000627 } from './database/m
 import { CreateItemMasterTables1791000022110 } from './database/migrations/1791000022110-CreateItemMasterTables';
 import { ExtendProductRelation1791000022120 } from './database/migrations/1791000022120-ExtendProductRelation';
 import { BackfillItemBarcodes1791000022130 } from './database/migrations/1791000022130-BackfillItemBarcodes';
+import { EnableCatalogForActiveTenants1791000022140 } from './database/migrations/1791000022140-EnableCatalogForActiveTenants';
+import { SeedItemMasterFeature1791000022150 } from './database/migrations/1791000022150-SeedItemMasterFeature';
 import { resolvers } from './graphql/resolvers';
 import { schemaExtensions } from './graphql/schema-extensions';
 import { ProductChannel } from './product-channel/product-channel.entity';
@@ -96,7 +98,9 @@ import { ItemDefault } from './item-default/item-default.entity';
 		ScopeCollectionOrgSlugToMerchandising1791000000627,
 		CreateItemMasterTables1791000022110,
 		ExtendProductRelation1791000022120,
-		BackfillItemBarcodes1791000022130
+		BackfillItemBarcodes1791000022130,
+		EnableCatalogForActiveTenants1791000022140,
+		SeedItemMasterFeature1791000022150
 	],
 	/**
 	 * The permissions this plugin contributes to the platform role model.
