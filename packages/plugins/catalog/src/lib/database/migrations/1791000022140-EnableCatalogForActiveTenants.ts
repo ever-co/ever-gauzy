@@ -2,13 +2,15 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 import * as chalk from 'chalk';
 import { lockMigrations, migrationDialect } from '@gauzy/core';
 import {
+	CATALOG_MIGRATION_LOCK,
 	findLiveTenantsWithoutTenantWideToggle,
 	hasFeatureTables,
 	IMigrationSql,
 	insertTenantWideToggle,
 	MYSQL_SQL,
 	POSTGRES_SQL,
-	SQLITE_SQL
+	SQLITE_SQL,
+	withMysqlNamedLock
 } from '../migration-support';
 
 /** The feature code the catalogue controllers start reading with this release. */
@@ -46,7 +48,7 @@ export class EnableCatalogForActiveTenants1791000022140 implements MigrationInte
 
 	public async up(queryRunner: QueryRunner): Promise<void> {
 		console.log(chalk.yellow(this.name + ' start running!'));
-		await lockMigrations(queryRunner, 'gauzy-catalog:migrations');
+		await lockMigrations(queryRunner, CATALOG_MIGRATION_LOCK);
 
 		switch (migrationDialect(queryRunner)) {
 			case 'postgres':
@@ -74,7 +76,7 @@ export class EnableCatalogForActiveTenants1791000022140 implements MigrationInte
 	}
 
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await this.enableCatalog(queryRunner, MYSQL_SQL);
+		await withMysqlNamedLock(queryRunner, () => this.enableCatalog(queryRunner, MYSQL_SQL));
 	}
 
 	public async sqliteUpQueryRunner(queryRunner: QueryRunner): Promise<void> {

@@ -3,13 +3,15 @@ import * as chalk from 'chalk';
 import { randomUUID } from 'node:crypto';
 import { lockMigrations, migrationDialect } from '@gauzy/core';
 import {
+	CATALOG_MIGRATION_LOCK,
 	findLiveTenantsWithoutTenantWideToggle,
 	hasFeatureTables,
 	IMigrationSql,
 	insertTenantWideToggle,
 	MYSQL_SQL,
 	POSTGRES_SQL,
-	SQLITE_SQL
+	SQLITE_SQL,
+	withMysqlNamedLock
 } from '../migration-support';
 
 /** The `FEATURE_ITEM_MASTER` catalogue row, as the fresh-install seed writes it. */
@@ -41,7 +43,7 @@ export class SeedItemMasterFeature1791000022150 implements MigrationInterface {
 
 	public async up(queryRunner: QueryRunner): Promise<void> {
 		console.log(chalk.yellow(this.name + ' start running!'));
-		await lockMigrations(queryRunner, 'gauzy-catalog:migrations');
+		await lockMigrations(queryRunner, CATALOG_MIGRATION_LOCK);
 
 		switch (migrationDialect(queryRunner)) {
 			case 'postgres':
@@ -69,7 +71,7 @@ export class SeedItemMasterFeature1791000022150 implements MigrationInterface {
 	}
 
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await seedItemMaster(queryRunner, MYSQL_SQL);
+		await withMysqlNamedLock(queryRunner, () => seedItemMaster(queryRunner, MYSQL_SQL));
 	}
 
 	public async sqliteUpQueryRunner(queryRunner: QueryRunner): Promise<void> {

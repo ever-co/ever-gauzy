@@ -2,6 +2,9 @@ import { QueryRunner } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { quoteIdentifierFor } from '@gauzy/core';
 
+/** The lock the catalog data migrations take: the PostgreSQL advisory lock and the MySQL named lock. */
+export const CATALOG_MIGRATION_LOCK = 'gauzy-catalog:migrations';
+
 /** How a dialect quotes a name, writes a positional parameter and stores "on" and "off" in a boolean column. */
 export interface IMigrationSql {
 	readonly quote: (name: string) => string;
@@ -88,4 +91,23 @@ export async function insertTenantWideToggle(
 		`INSERT INTO ${quote('feature_organization')} (${columns}) VALUES (${parameter(1)}, ${parameter(2)}, ${parameter(3)}, ${toggle.state})`,
 		[randomUUID(), toggle.tenantId, toggle.featureId]
 	);
+}
+
+/**
+ * Runs `work` while holding a MySQL named lock, so two instances upgrading one database run a data migration one
+ * after the other: MySQL has no transaction-scoped advisory lock, and these migrations read and then insert. The lock
+ * belongs to the session and is released in `finally`, also when `work` fails.
+ */
+export async function withMysqlNamedLock(queryRunner: QueryRunner, work: () => Promise<void>): Promise<void> {
+	const [row] = await queryRunner.query('SELECT GET_LOCK(?, 120) AS `acquired`', [CATALOG_MIGRATION_LOCK]);
+	const acquired = Number(row?.acquired) === 1;
+	if (!acquired) {
+		throw new Error(`Could not acquire the MySQL migration lock ${CATALOG_MIGRATION_LOCK}.`);
+	}
+
+	try {
+		await work();
+	} finally {
+		await queryRunner.query('SELECT RELEASE_LOCK(?)', [CATALOG_MIGRATION_LOCK]);
+	}
 }
