@@ -1,0 +1,252 @@
+import { In } from 'typeorm';
+import { ApiQueryError } from './query-ast';
+import type { ApiQuerySchema } from './query-schema';
+import { parseFilter } from './filter-parser';
+import { parseSort } from './sort-parser';
+import { toApiQuery } from './query-parser';
+import {
+	DynamicQueryCondition,
+	DynamicQueryField,
+	DynamicQueryFieldResolver,
+	DynamicQuerySort,
+	findDynamicQueryField,
+	registerDynamicQueryFields
+} from './dynamic-query-fields';
+
+/**
+ * The dynamic-field hook of the query protocol.
+ *
+ * A contacts list declares its own fields; a tenant's custom fields are `cf.<key>`, which no declaration can list.
+ * Unbound, `cf.` is what it always was. Bound, the parsers ask the resolver what `cf.<key>` is.
+ */
+
+const contacts: ApiQuerySchema = {
+	resource: 'contact',
+	filterable: ['id', 'name', 'status'],
+	sortable: ['name', 'createdAt'],
+	kinds: { id: 'ID', name: 'STRING', status: 'ENUM' }
+};
+
+/** The fields of the contacts resource, as a custom-field package would answer them. */
+const CONTACT_FIELDS: Readonly<Record<string, DynamicQueryField>> = {
+	renewal: { kind: 'DATE', filterable: true, sortable: true },
+	region: { kind: 'STRING', filterable: true, sortable: false },
+	notes: { kind: 'STRING', filterable: false, sortable: true }
+};
+
+/** How a condition reads once a resolver wrote it: its key, operator, value and negation. */
+function spelled(condition: DynamicQueryCondition): string {
+	return `${condition.field.key}:${condition.op}:${condition.value}:${condition.negate}`;
+}
+
+/** A resolver over {@link CONTACT_FIELDS} that keys every condition on the record's id, as a semi-join does. */
+function contactFieldResolver(): DynamicQueryFieldResolver & { resolve: jest.Mock } {
+	return {
+		resolve: jest.fn((resource: string, key: string) => {
+			if (resource !== 'contact') {
+				return undefined;
+			}
+			return CONTACT_FIELDS[key];
+		}),
+		toTypeOrmWhere: (condition: DynamicQueryCondition) => ({ id: In([spelled(condition)]) }),
+		toMikroOrmWhere: (condition: DynamicQueryCondition) => ({ id: { $in: [spelled(condition)] } }),
+		toTypeOrmOrder: (sort: DynamicQuerySort) => ({ [`${sort.field.key}Value`]: sort.direction }),
+		toMikroOrmOrder: (sort: DynamicQuerySort) => ({ [`values.${sort.field.key}`]: sort.direction })
+	};
+}
+
+/** The catalogue code a call raises, or `undefined` when it does not raise. */
+function codeOf(call: () => unknown): string | undefined {
+	try {
+		call();
+		return undefined;
+	} catch (error) {
+		return (error as ApiQueryError).code;
+	}
+}
+
+const RENEWAL = { prefix: 'cf', key: 'renewal', resource: 'contact' };
+
+const releases: Array<() => void> = [];
+
+/** Binds the contacts resolver to `cf` for one case. */
+function bindContactFields(): DynamicQueryFieldResolver & { resolve: jest.Mock } {
+	const resolver = contactFieldResolver();
+	releases.push(registerDynamicQueryFields('cf', resolver));
+	return resolver;
+}
+
+afterEach(() => {
+	while (releases.length > 0) {
+		releases.pop()?.();
+	}
+});
+
+describe('dynamic query fields, unbound', () => {
+	it('refuses a cf. filter as an unknown field of a resource that lists its fields', () => {
+		expect(codeOf(() => parseFilter({ 'cf.renewal': { lt: '2026-12-01' } }, contacts))).toBe(
+			'QUERY_UNKNOWN_FILTER_FIELD'
+		);
+		expect(codeOf(() => toApiQuery({ filter: { 'cf.renewal': { lt: '2026-12-01' } } }, contacts))).toBe(
+			'QUERY_UNKNOWN_FILTER_FIELD'
+		);
+	});
+
+	it('refuses a cf. sort as a field the resource does not sort by', () => {
+		expect(codeOf(() => parseSort('cf.renewal', contacts))).toBe('QUERY_SORT_NOT_ALLOWED');
+	});
+
+	it('passes a cf. path through as a declared path where nothing is declared, as before', () => {
+		const node = parseFilter({ 'cf.renewal': 'x' });
+
+		expect(node).toEqual({ kind: 'condition', path: ['cf', 'renewal'], op: 'eq', value: 'x' });
+		expect(node).not.toHaveProperty('dynamic');
+		expect(parseSort('cf.renewal')).toEqual([{ field: 'cf.renewal', direction: 'ASC' }]);
+	});
+
+	it('finds no dynamic field', () => {
+		expect(findDynamicQueryField('cf.renewal', contacts)).toBeUndefined();
+	});
+});
+
+describe('registerDynamicQueryFields', () => {
+	it('refuses a second resolver for one prefix, and keeps the first', () => {
+		const first = bindContactFields();
+
+		expect(() => registerDynamicQueryFields('cf', contactFieldResolver())).toThrow(
+			'Dynamic query fields "cf." are registered twice'
+		);
+		findDynamicQueryField('cf.renewal', contacts);
+		expect(first.resolve).toHaveBeenCalledWith('contact', 'renewal');
+	});
+
+	it.each([['cf.'], ['CF'], [''], ['custom fields']])('refuses "%s", which is not a prefix', (prefix) => {
+		expect(() => registerDynamicQueryFields(prefix, contactFieldResolver())).toThrow(
+			'is not a dynamic query field prefix'
+		);
+	});
+
+	it('unbinds the resolver again, and cf. is refused as before', () => {
+		const release = registerDynamicQueryFields('cf', contactFieldResolver());
+		release();
+
+		expect(codeOf(() => parseFilter({ 'cf.renewal': { lt: '2026-12-01' } }, contacts))).toBe(
+			'QUERY_UNKNOWN_FILTER_FIELD'
+		);
+	});
+
+	it('leaves a newer resolver bound when an older one is released', () => {
+		const releaseOld = registerDynamicQueryFields('cf', contactFieldResolver());
+		releaseOld();
+		const newer = bindContactFields();
+		releaseOld();
+
+		expect(findDynamicQueryField('cf.renewal', contacts)?.field).toBe(CONTACT_FIELDS['renewal']);
+		expect(newer.resolve).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('dynamic query fields, bound: the filter parser', () => {
+	it('reads a known field with the kind its resolver gives, and marks the condition', () => {
+		bindContactFields();
+
+		expect(parseFilter({ 'cf.renewal': { lt: '2026-12-01' } }, contacts)).toEqual({
+			kind: 'condition',
+			path: ['cf', 'renewal'],
+			op: 'lt',
+			value: '2026-12-01',
+			dynamic: RENEWAL
+		});
+	});
+
+	it('checks the operator and the value against that kind', () => {
+		bindContactFields();
+
+		expect(codeOf(() => parseFilter({ 'cf.renewal': { like: '2026%' } }, contacts))).toBe(
+			'QUERY_UNSUPPORTED_OPERATOR'
+		);
+		expect(codeOf(() => parseFilter({ 'cf.renewal': { lt: '2026-02-31' } }, contacts))).toBe(
+			'VALIDATION_INVALID_DATE_RANGE'
+		);
+	});
+
+	it('refuses a key the resolver does not know, or does not let be filtered on, as an unknown field', () => {
+		const resolver = bindContactFields();
+
+		expect(codeOf(() => parseFilter({ 'cf.vehicle': 'van' }, contacts))).toBe('QUERY_UNKNOWN_FILTER_FIELD');
+		expect(resolver.resolve).toHaveBeenCalledWith('contact', 'vehicle');
+		expect(codeOf(() => parseFilter({ 'cf.notes': 'late' }, contacts))).toBe('QUERY_UNKNOWN_FILTER_FIELD');
+	});
+
+	it('does not ask the resolver about a key that cannot name a field', () => {
+		const resolver = bindContactFields();
+
+		expect(codeOf(() => parseFilter({ 'cf.renewal-date': 'x' }, contacts))).toBe('QUERY_UNKNOWN_FILTER_FIELD');
+		expect(resolver.resolve).not.toHaveBeenCalled();
+	});
+
+	it('leaves the declared fields beside it as they were', () => {
+		bindContactFields();
+
+		expect(parseFilter({ status: 'ACTIVE', 'cf.region': 'North' }, contacts)).toEqual({
+			kind: 'and',
+			children: [
+				{ kind: 'condition', path: ['status'], op: 'eq', value: 'ACTIVE' },
+				{
+					kind: 'condition',
+					path: ['cf', 'region'],
+					op: 'eq',
+					value: 'North',
+					dynamic: { prefix: 'cf', key: 'region', resource: 'contact' }
+				}
+			]
+		});
+	});
+
+	it('keeps a field the resource declares itself as a declared field', () => {
+		const resolver = bindContactFields();
+		const declaring: ApiQuerySchema = {
+			...contacts,
+			filterable: ['cf.renewal'],
+			kinds: { 'cf.renewal': 'STRING' }
+		};
+
+		expect(parseFilter({ 'cf.renewal': 'soon' }, declaring)).toEqual({
+			kind: 'condition',
+			path: ['cf', 'renewal'],
+			op: 'eq',
+			value: 'soon'
+		});
+		expect(resolver.resolve).not.toHaveBeenCalled();
+	});
+
+	it('asks nothing where no resource is declared, and passes the path through as before', () => {
+		const resolver = bindContactFields();
+
+		expect(parseFilter({ 'cf.renewal': 'x' })).toEqual({
+			kind: 'condition',
+			path: ['cf', 'renewal'],
+			op: 'eq',
+			value: 'x'
+		});
+		expect(resolver.resolve).not.toHaveBeenCalled();
+	});
+});
+
+describe('dynamic query fields, bound: the sort parser', () => {
+	it('marks a key its resolver lets be sorted by, beside the declared keys', () => {
+		bindContactFields();
+
+		expect(parseSort('name,-cf.renewal', contacts)).toEqual([
+			{ field: 'name', direction: 'ASC' },
+			{ field: 'cf.renewal', direction: 'DESC', dynamic: RENEWAL }
+		]);
+	});
+
+	it('refuses a key the resolver does not let be sorted by, or does not know', () => {
+		bindContactFields();
+
+		expect(codeOf(() => parseSort('cf.region', contacts))).toBe('QUERY_SORT_NOT_ALLOWED');
+		expect(codeOf(() => parseSort('cf.vehicle', contacts))).toBe('QUERY_SORT_NOT_ALLOWED');
+	});
+});
