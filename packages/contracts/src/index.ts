@@ -164,6 +164,7 @@ export * from './lib/product.model';
 export * from './lib/project.model';
 export * from './lib/proposal.model';
 export * from './lib/reaction.model';
+export * from './lib/record-type.model';
 export * from './lib/recurring-expense.model';
 export * from './lib/region-country.model';
 export * from './lib/region.model';
