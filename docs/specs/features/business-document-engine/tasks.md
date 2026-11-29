@@ -88,6 +88,11 @@
   with numbers, a link's source document and a recurring document are RESTRICT
   references written by the set's helper. JSON columns are text as the plan
   says, 64 KB on MySQL: T27 may need longtext there.
+  Before T14 registers the entities: (1) move the money and quantity columns from `ColumnNumericTransformerPipe`
+  to the string-preserving `ColumnDecimalStringTransformerPipe` (#12258) with a round-trip test, since a number
+  loses digits near 10^14 with six decimals (Greptile P1 and CodeRabbit on #12274); (2) add a schema drift spec
+  (`createSchemaBuilder().log()`, as core's migration specs do) or state that the drift is accepted (helper-named
+  indexes and keys, no `createdByUserId` / `updatedByUserId` / `deletedByUserId` keys).
 - [ ] **T9**. Default role grants through the permission contributions' `defaultFor` (no migration); existing tenants
   through the platform permission reload. Files: `bd/business-documents.permissions.ts`. Test: `bd/business-documents.permissions.spec.ts`: grants per role on a new tenant and after a reload.
 - [x] **T61**. Core: `SequenceService.allocateWithin(manager, key, options)` (lock or compare-and-swap on the caller's
