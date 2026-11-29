@@ -149,6 +149,14 @@ describe('EmailService.sendOrderConfirmation', () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 
+	it('reads a recipient written with a display name by the address inside its angle brackets', async () => {
+		await expect(
+			service.sendOrderConfirmation({ ...confirmation, email: 'Marie <marie@example.com>' })
+		).resolves.toBe(false);
+
+		expect(send).not.toHaveBeenCalled();
+	});
+
 	it.each(['buyer@example.com.au', 'buyer@notexample.com'])(
 		'emails %s, whose domain only contains the blocked one',
 		async (email) => {
