@@ -5253,6 +5253,7 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Inventory ledger and reservations",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Warehouse management",
+		"STOCK_VALUATION": "Stock valuation",
 		"FULFILLMENT": "Fulfillment",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Returns, claims and exchanges",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Subscriptions and recurring billing",
@@ -5402,6 +5403,9 @@
 		},
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Zones, bins, pick waves, pick lists, packing and carrier manifests."
+		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Valuation layers, costing methods, landed cost, stock closing and integrity checks."
 		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Shipping profiles and options, fulfillments, labels and the packing and manifest flow."

@@ -5488,6 +5488,7 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "سجل المخزون والحجوزات",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "إدارة المستودعات",
+		"STOCK_VALUATION": "تقييم المخزون",
 		"FULFILLMENT": "تنفيذ الطلبات",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "المرتجعات والمطالبات والاستبدالات",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "الاشتراكات والفوترة المتكررة",
@@ -5637,6 +5638,9 @@
 		},
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "المناطق ومواقع التخزين وموجات الانتقاء وقوائم الانتقاء والتغليف وبيانات شحن الناقلين."
+		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "طبقات التقييم وطرق احتساب التكلفة وتكاليف الشحن والاستيراد وإقفال المخزون وفحوصات السلامة."
 		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "ملفات الشحن وخياراته وعمليات التنفيذ والملصقات وسير عمل التغليف وبيانات الشحن."
