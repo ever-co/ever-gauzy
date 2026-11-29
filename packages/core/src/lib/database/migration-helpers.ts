@@ -29,6 +29,11 @@ export interface MigrationForeignKeySpec {
 	readonly column: string;
 	readonly references: string;
 	readonly onDelete: 'CASCADE' | 'SET NULL';
+	/**
+	 * The update rule, `NO ACTION` when not stated. A core table states `CASCADE` on its organization key, as the
+	 * base entity declares it, so TypeORM's schema diff finds nothing to change.
+	 */
+	readonly onUpdate?: 'CASCADE' | 'NO ACTION';
 }
 
 const SQLITE_DRIVERS: readonly string[] = [DatabaseTypeEnum.sqlite, DatabaseTypeEnum.betterSqlite3, 'sqljs'];
@@ -117,6 +122,40 @@ export async function lockMigrations(queryRunner: QueryRunner, key: string): Pro
 		return;
 	}
 	await queryRunner.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
+}
+
+/** How long a MySQL migration waits for a named lock another process holds before it refuses to go on. */
+export const MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS = 120;
+
+/**
+ * Runs `work` under a MySQL named lock, so that two processes running the same migration on one MySQL database run
+ * its check and its write one after the other: MySQL has no transaction-scoped advisory lock, and a probe does not
+ * stop two inserts of a row no unique index protects. The lock belongs to the connection and is released when
+ * `work` ends, failed or not. A lock not obtained within the timeout refuses the migration. Elsewhere `work` runs
+ * at once: PostgreSQL serializes through `lockMigrations`, and SQLite has one writer.
+ *
+ * @param name The lock's name, at most 64 characters, for example `gauzy-procurement:migrations`.
+ */
+export async function withMysqlNamedLock<T>(
+	queryRunner: QueryRunner,
+	name: string,
+	work: () => Promise<T>
+): Promise<T> {
+	if (migrationDialect(queryRunner) !== 'mysql') {
+		return work();
+	}
+	const [row] = await queryRunner.query('SELECT GET_LOCK(?, ?) AS `acquired`', [
+		name,
+		MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS
+	]);
+	if (Number(row?.acquired) !== 1) {
+		throw new Error(`Could not acquire the MySQL migration lock ${name}.`);
+	}
+	try {
+		return await work();
+	} finally {
+		await queryRunner.query('SELECT RELEASE_LOCK(?)', [name]);
+	}
 }
 
 /** Whether the table has a column of that name. */
@@ -274,9 +313,10 @@ export async function addForeignKeyIfMissing(
 	const columnName = quoteIdentifierFor(dialect, foreignKey.column);
 	const referencedTable = quoteIdentifierFor(dialect, foreignKey.references);
 	const referencedId = quoteIdentifierFor(dialect, 'id');
+	const onUpdate = updateRuleOf(foreignKey);
 	await runDdlAcceptingConcurrentCreation(
 		queryRunner,
-		`ALTER TABLE ${tableName} ADD CONSTRAINT ${constraintName} FOREIGN KEY (${columnName}) REFERENCES ${referencedTable}(${referencedId}) ON DELETE ${foreignKey.onDelete} ON UPDATE NO ACTION`,
+		`ALTER TABLE ${tableName} ADD CONSTRAINT ${constraintName} FOREIGN KEY (${columnName}) REFERENCES ${referencedTable}(${referencedId}) ON DELETE ${foreignKey.onDelete} ON UPDATE ${onUpdate}`,
 		() => hasConstraint(queryRunner, table, foreignKey.name)
 	);
 }
@@ -321,12 +361,22 @@ export function tenantOrganizationForeignKeys(prefix: string): MigrationForeignK
 
 /** The same foreign keys, written inline for a SQLite `CREATE TABLE`. */
 export function sqliteTenantOrganizationForeignKeys(prefix: string): string {
-	return tenantOrganizationForeignKeys(prefix).map(sqliteForeignKeyClause).join(', ');
+	return sqliteForeignKeys(tenantOrganizationForeignKeys(prefix));
+}
+
+/** Foreign keys written inline for a SQLite `CREATE TABLE`, which declares them there only. */
+export function sqliteForeignKeys(foreignKeys: readonly MigrationForeignKeySpec[]): string {
+	return foreignKeys.map(sqliteForeignKeyClause).join(', ');
 }
 
 function sqliteForeignKeyClause(foreignKey: MigrationForeignKeySpec): string {
 	const name = quoteIdentifierFor('sqlite', foreignKey.name);
 	const column = quoteIdentifierFor('sqlite', foreignKey.column);
 	const references = quoteIdentifierFor('sqlite', foreignKey.references);
-	return `CONSTRAINT ${name} FOREIGN KEY (${column}) REFERENCES ${references} ("id") ON DELETE ${foreignKey.onDelete} ON UPDATE NO ACTION`;
+	const onUpdate = updateRuleOf(foreignKey);
+	return `CONSTRAINT ${name} FOREIGN KEY (${column}) REFERENCES ${references} ("id") ON DELETE ${foreignKey.onDelete} ON UPDATE ${onUpdate}`;
+}
+
+function updateRuleOf(foreignKey: MigrationForeignKeySpec): string {
+	return foreignKey.onUpdate ?? 'NO ACTION';
 }

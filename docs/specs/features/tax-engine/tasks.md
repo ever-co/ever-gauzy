@@ -23,12 +23,14 @@
 
 ## Phase 1 — Contracts, entities, migrations
 
-- [ ] **T1**. Contracts: `packages/contracts/src/lib/tax-engine.model.ts` (enums, document state, breakdown, trace,
+- [x] **T1**. Contracts: `packages/contracts/src/lib/tax-engine.model.ts`
+  (enums, document state, breakdown, trace,
   override, account mapping, registration, register entry, period, simulation, port shapes incl. `ITaxReturnLayouts`);
   additive values in `tax-line.model.ts` (`TaxLineOwnerType`) and `rule.model.ts` (`RuleOwnerType.TAX_REGIME`,
   `RuleOwnerType.TAX_ITEM_OVERRIDE`); export from `index.ts`.
   Test: contract compile spec and enum-parity spec.
-- [ ] **T2**. Withholding contracts: `packages/contracts/src/lib/withholding.model.ts`. Test: compile spec.
+- [x] **T2**. Withholding contracts:
+  `packages/contracts/src/lib/withholding.model.ts`. Test: compile spec.
 - [ ] **T3**. Optional invoice fields (`taxMode`, `priceIncludesTax`, `taxRegimeId`, `taxSummary`) in
   `packages/contracts/src/lib/invoice.model.ts` and the invoice DTOs in `packages/core/src/lib/invoice/dto/`. Test:
   DTO validation spec (legacy payloads still valid).
@@ -47,8 +49,14 @@
   `FeatureModule`), `tax.plugin.ts` (registers the step) and the new
   `tax.features.ts`. The step also gives every live tenant without a
   tenant-wide toggle an enabled one. The FR-6 menu entry comes with T30.
-- [ ] **T6**. Permission contributions in `tax/tax.permissions.ts` (19 new values, groups, `defaultFor`). Test:
+- [x] **T6**. Permission contributions in `tax/tax.permissions.ts` (19 new
+  values, groups, `defaultFor`). Test:
   permission catalogue spec.
+  T1, T2 and T6 done in PR #12260 (4c243da460). T1 also needed
+  packages/core/src/lib/rule/rule.validator.ts (scopes for the two new rule
+  owners). tax_line.ownerType was varchar(16) and PURCHASE_ORDER_LINE has 19
+  characters; T8 (PR #12264) widens it to varchar(24). The defaultFor grants of
+  T13 for the nineteen new values landed with T6.
 - [x] **T7**. Entity changes: columns on `tax/tax-rate/tax-rate.entity.ts`,
   `tax/tax-rate-part/tax-rate-part.entity.ts`,
   `tax/tax-regime/tax-regime.entity.ts`, `packages/core/src/lib/tax-line/tax-line.entity.ts`. Test: dual-ORM mapping

@@ -62,6 +62,34 @@ describe('the operator and scope tables', () => {
 		expect(isScopeAllowedForOwnerType('UNKNOWN' as RuleOwnerType, RuleScope.ORDER)).toBe(false);
 	});
 
+	it('lets a numbering series and a recurrence skip read the document, its party and the request', () => {
+		for (const ownerType of [RuleOwnerType.DOCUMENT_SERIES, RuleOwnerType.DOCUMENT_RECURRENCE_SKIP]) {
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.ORDER)).toBe(true);
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.CUSTOMER)).toBe(true);
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.CONTEXT)).toBe(true);
+			// Neither is evaluated per line or against a buy-and-get action.
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.ITEM)).toBe(false);
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.BUY)).toBe(false);
+		}
+	});
+
+	it('lets a regime determination rule read the document, its lines, its addresses, its party and the request', () => {
+		const scopes = [RuleScope.ORDER, RuleScope.ITEM, RuleScope.SHIPPING, RuleScope.CUSTOMER, RuleScope.CONTEXT];
+
+		for (const scope of scopes) {
+			expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_REGIME, scope)).toBe(true);
+		}
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_REGIME, RuleScope.BUY)).toBe(false);
+	});
+
+	it('lets an item tax override condition read only the document regime and the destination', () => {
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_ITEM_OVERRIDE, RuleScope.ORDER)).toBe(true);
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_ITEM_OVERRIDE, RuleScope.SHIPPING)).toBe(true);
+		// The override already names its item, and its dates are columns of its own.
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_ITEM_OVERRIDE, RuleScope.ITEM)).toBe(false);
+		expect(isScopeAllowedForOwnerType(RuleOwnerType.TAX_ITEM_OVERRIDE, RuleScope.CUSTOMER)).toBe(false);
+	});
+
 	it('accepts a pattern that is a full match, and refuses one whose cost depends on its input', () => {
 		expect(isSafePattern('[A-Z]{2}[0-9]{4}')).toBe(true);
 		expect(isSafePattern('(a)\\1')).toBe(false);

@@ -70,8 +70,10 @@ export interface IFeatureCatalogueEntry {
 /**
  * The module flags: one per capability area.
  *
- * The default-on eight are the ones whose capability is additive to an installation that already
- * holds the underlying tables — an enabled module with no data changes nothing observable. The
+ * The default-on nine are the ones whose capability is additive to an installation that already
+ * holds the underlying tables — an enabled module with no data changes nothing observable. Fulfillment
+ * joined them when its routes started reading the code, so a new tenant gets the routes an existing
+ * one keeps. The
  * default-off ones are enabled by an explicit business decision (see the appendix's rationale
  * column), so they get a catalogue row and no enabled toggle.
  */
@@ -173,9 +175,9 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		description: 'Shipping profiles and options, fulfillments, labels and the packing and manifest flow.',
 		image: null,
 		link: 'pages/sales/fulfillments',
-		status: 'info',
+		status: 'success',
 		icon: 'cube-outline',
-		defaultEnabled: false
+		defaultEnabled: true
 	},
 	{
 		name: 'Returns, claims and exchanges',
@@ -235,6 +237,16 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		link: 'pages/search',
 		status: 'info',
 		icon: 'search-outline',
+		defaultEnabled: false
+	},
+	{
+		name: 'Business documents',
+		code: 'FEATURE_BUSINESS_DOCUMENTS',
+		description: 'Numbering series, document flow, change sets, recurrence and bulk runs for business documents.',
+		image: null,
+		link: 'pages/settings/numbering',
+		status: 'info',
+		icon: 'file-text-outline',
 		defaultEnabled: false
 	}
 ];
@@ -419,7 +431,7 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 	}
 ];
 
-/** The 33 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 34 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */
