@@ -23,6 +23,22 @@
 		</div>
 	</nb-card-header>
 	<nb-card-body [nbSpinner]="loading" nbSpinnerStatus="primary" nbSpinnerSize="large">
+		@if (noGoals === false) {
+		<!-- The columns of every row, named once, over the list that scrolls. -->
+		<div class="goal-columns" aria-hidden="true">
+			<div class="goal-columns-frame">
+				<div class="goal-row">
+					<span>{{ 'SM_TABLE.NAME' | translate }}</span>
+					<span class="col-owner">{{ 'GOALS_PAGE.FORM.LABELS.OWNER' | translate }}</span>
+					<span class="col-status">{{ 'SM_TABLE.STATUS' | translate }}</span>
+					<span class="col-value">{{ 'GOALS_PAGE.CURRENT_TARGET' | translate }}</span>
+					<span class="col-deadline">{{ 'GOALS_PAGE.FORM.LABELS.DEADLINE' | translate }}</span>
+					<span class="col-updated">{{ 'SM_TABLE.LAST_UPDATED' | translate }}</span>
+					<span class="col-progress">{{ 'GOALS_PAGE.PROGRESS' | translate }}</span>
+				</div>
+			</div>
+		</div>
+		}
 		<div class="goals-container">
 			@if (noGoals === true) {
 			<div class="h-100">
@@ -39,16 +55,16 @@
 						     rows below so the three columns line up down the page. -->
 						<nb-accordion-item-header (click)="onClickObjective(goal, goalIndex(goal))">
 							<div class="goal-row">
-								<span class="goal-name">{{ goal.name }}</span>
-								<span class="goal-percent">{{ goal.progress }}%</span>
-								<nb-progress-bar
-									class="goal-bar"
-									nbTooltip="{{ 'GOALS_PAGE.TOOLTIPS.PROGRESS' | translate }}"
+								<span class="goal-name" [title]="goal.name">{{ goal.name }}</span>
+								<ng-container
+									*ngTemplateOutlet="cells; context: { $implicit: rows.get(goal.id) }"
+								></ng-container>
+								<ga-goal-progress
+									class="col-progress"
 									[value]="goal.progress"
-									[status]="goal.progress < 50 ? 'warning' : goal.progress < 75 ? 'info' : 'success'"
-									size="tiny"
-								>
-								</nb-progress-bar>
+									[expected]="rows.get(goal.id)?.expected"
+									[hint]="'GOALS_PAGE.TOOLTIPS.PROGRESS' | translate"
+								></ga-goal-progress>
 							</div>
 						</nb-accordion-item-header>
 						@for (keyResult of goal.keyResults; track keyResult.id) {
@@ -63,25 +79,19 @@
 								(click)="onClickKeyResult(keyResult, goalIndex(goal))"
 								class="goal-row key-result keyResult"
 							>
-								<span class="goal-name">{{ keyResult.name }}</span>
-								<span class="goal-percent">{{ keyResult.progress }}%</span>
-								<nb-progress-bar
-									class="goal-bar"
-									nbTooltip="{{
+								<span class="goal-name" [title]="keyResult.name">{{ keyResult.name }}</span>
+								<ng-container
+									*ngTemplateOutlet="cells; context: { $implicit: rows.get(keyResult.id) }"
+								></ng-container>
+								<ga-goal-progress
+									class="col-progress"
+									[value]="keyResult.progress"
+									[expected]="rows.get(keyResult.id)?.expected"
+									[hint]="
 										'KEY_RESULT_PAGE.TOOLTIPS.PROGRESS'
 											| translate : { weight: calculateKeyResultWeight(keyResult.weight, goal) }
-									}}"
-									[value]="keyResult.progress"
-									[status]="
-										keyResult.progress < 50
-											? 'warning'
-											: keyResult.progress < 75
-											? 'info'
-											: 'success'
 									"
-									size="tiny"
-								>
-								</nb-progress-bar>
+								></ga-goal-progress>
 							</div>
 						</nb-accordion-item-body>
 						}
@@ -105,6 +115,70 @@
 		</div>
 	</nb-card-body>
 </nb-card>
+<!-- The cells an objective and a key result share, between the name and the progress. -->
+<ng-template #cells let-row>
+	<span class="col-owner">
+		@if (row?.owner; as owner) {
+		<span class="owner-avatar" aria-hidden="true">
+			@if (owner.imageUrl) {
+			<img [src]="owner.imageUrl" alt="" />
+			} @else {
+			{{ owner.name.charAt(0) }}
+			}
+		</span>
+		<span class="cell-text" [title]="owner.name">{{ owner.name }}</span>
+		} @else {
+		<span class="cell-none">—</span>
+		}
+	</span>
+	<span class="col-status">
+		@if (row?.status; as status) {
+		<span class="status-pill" [attr.data-status]="status">
+			{{ 'KEY_RESULT_PAGE.UPDATE.STATUS.' + status.toUpperCase().replace(' ', '_') | translate }}
+		</span>
+		} @else {
+		<span class="cell-none">—</span>
+		}
+	</span>
+	<span class="col-value">
+		@if (row?.value; as value) {
+		<span class="cell-text">
+			<b>{{ value.current | number }}</b> / {{ value.target | number }} {{ value.unit }}
+		</span>
+		} @else if (row?.keyResults) {
+		<span class="cell-text">
+			<b>{{ row.keyResults.done }}</b> / {{ row.keyResults.total }} {{ 'GOALS_PAGE.KEY_RESULTS' | translate }}
+		</span>
+		} @else if (row?.type) {
+		<span class="cell-text">
+			{{ 'KEY_RESULT_PAGE.TYPE.' + row.type.toUpperCase().replace('/', '_OR_') | translate }}
+		</span>
+		} @else {
+		<span class="cell-none">—</span>
+		}
+	</span>
+	<span class="col-deadline">
+		@if (row?.deadline) {
+		<span
+			class="cell-text"
+			[class.overdue]="row.overdue"
+			[nbTooltip]="'DASHBOARD_PAGE.PROJECT_MANAGEMENT_VIEW.OVERDUE' | translate"
+			[nbTooltipDisabled]="!row.overdue"
+		>
+			{{ row.deadline | dateFormat : null : 'll' }}
+		</span>
+		} @else {
+		<span class="cell-none">—</span>
+		}
+	</span>
+	<span class="col-updated">
+		@if (row?.updatedAt) {
+		<span class="cell-text">{{ row.updatedAt | dateFormat : null : 'll' }}</span>
+		} @else {
+		<span class="cell-none">—</span>
+		}
+	</span>
+</ng-template>
 <ng-template #actionButtons>
 	<div class="btn-group actions">
 		<button nbButton status="basic" class="action secondary" size="small" (click)="openKeyResultDetails()">

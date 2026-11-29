@@ -39,7 +39,6 @@ import {
 	NbButtonModule,
 	NbIconModule,
 	NbSpinnerModule,
-	NbProgressBarModule,
 	NbAccordionModule,
 	NbTooltipModule,
 	NbPopoverModule,
@@ -47,6 +46,7 @@ import {
 } from '@nebular/theme';
 import { SharedModule } from '@gauzy/ui-core/shared';
 import { GoalsComponentsModule } from './goals-components.module';
+import { GoalProgressComponent } from './goal-progress/goal-progress.component';
 import { buildGoalRows, IGoalRow } from './goal-rows';
 import { GauzyButtonActionModule } from '@gauzy/ui-core/shared';
 
@@ -59,13 +59,13 @@ import { GauzyButtonActionModule } from '@gauzy/ui-core/shared';
 	changeDetection: ChangeDetectionStrategy.Eager,
 	imports: [
 		GoalsComponentsModule,
+		GoalProgressComponent,
 		CommonModule,
 		TranslatePipe,
 		NbCardModule,
 		NbButtonModule,
 		NbIconModule,
 		NbSpinnerModule,
-		NbProgressBarModule,
 		NbAccordionModule,
 		NbTooltipModule,
 		// `[nbPopover]` drives the Add Objective / Group By / Filter menus, whose bodies are `nb-list`s.

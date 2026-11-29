@@ -1,27 +1,24 @@
 @use 'gauzy/_gauzy-table' as *;
 @use 'gauzy/_gauzy-table-hub' as ga-hub;
 
-// Objectives and their key results as one list: every row carries the same three
-// columns — name, percentage, bar — so the numbers line up down the page, and all
-// of its text is 12px, the size the rest of the app's list pages use.
+// Objectives and their key results as one list: every row carries the same columns,
+// from the name to the progress, so they line up down the page under one header row,
+// and all of its text is 12px, the size the rest of the app's list pages use.
 //
 // Every custom property below carries a fallback: `--gauzy-card-*` and friends are
 // undefined in material-light / material-dark (those two register against
 // Nebular's own parents in `themes.scss` and never pick up the `gauzy-*` keys),
 // and a `var()` with no fallback makes the browser throw the declaration away.
 $row-inset: 1rem;
-// Objective and key-result rows breathe at 1.3rem top and bottom: at the 0.6rem
-// they carried before, the row was barely taller than its own 1rem line box.
-$row-padding-y: 1.3rem;
+// With the owner's picture in the row, its line box is 1.5rem: the row keeps the height
+// it had at 1.3rem around a 1rem line.
+$row-padding-y: 1.05rem;
 $row-gap: 0.75rem;
 $chevron: 1.75rem;
 // The chevron is positioned absolutely at `right: 1rem` by Nebular, so it sits
 // OVER the row: every row keeps this much clear on its end instead — the offset,
 // the chevron itself, and one gap before it.
 $chevron-slot: calc(1rem + 1.75rem + 0.75rem);
-$percent-width: 2.75rem;
-$bar-width: 12rem;
-$bar-height: 5px;
 $divider: 1px solid var(--gauzy-border-default-color, rgba(126, 126, 143, 0.18));
 $muted: var(--gauzy-text-color-2, rgba(126, 126, 143, 1));
 
@@ -56,6 +53,7 @@ $muted: var(--gauzy-text-color-2, rgba(126, 126, 143, 1));
       min-height: 0;
       height: auto;
       overflow: auto;
+      scrollbar-gutter: stable;
       @include nb-ltr(padding, 0 0.5rem 0 0);
       @include nb-rtl(padding, 0 0 0 0.5rem);
       // One rhythm for the whole list: groups apart, objectives within a group
@@ -122,20 +120,51 @@ $muted: var(--gauzy-text-color-2, rgba(126, 126, 143, 1));
     color: $muted;
   }
 
-  // Name | percentage | bar. The key-result rows repeat it and hold the chevron's
-  // width open on the end, so their bars sit under the objective's bar.
+  // Every row: the columns share its width, so on a wide screen the name does not take
+  // all that the others leave. A key result indents its name rather than its row, which
+  // keeps its cells under its objective's.
   .goal-row {
+    --row-columns: minmax(8rem, 1.6fr) minmax(8.5rem, 1.1fr) minmax(8rem, 1fr) minmax(9.5rem, 1.2fr)
+      minmax(6.25rem, 0.9fr) minmax(6.25rem, 0.9fr) minmax(11rem, 1.5fr);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) $percent-width $bar-width;
+    grid-template-columns: var(--row-columns);
     align-items: center;
     gap: $row-gap;
     // Shares the header's line with the chevron rather than running under it.
     flex: 1 1 auto;
     min-width: 0;
+    font-size: 12px;
+    line-height: 1rem;
+
+    > span {
+      min-width: 0;
+    }
+  }
+
+  // The names of the columns: over the list, with the same gutters, so they line up with
+  // its rows whether or not it scrolls.
+  .goal-columns {
+    flex: 0 0 auto;
+    overflow: hidden;
+    scrollbar-gutter: stable;
+    @include nb-ltr(padding, 0 0.5rem 0.25rem 0);
+    @include nb-rtl(padding, 0 0 0.25rem 0.5rem);
+  }
+
+  .goal-columns-frame {
+    // The accordion's own border and width.
+    border: 1px solid transparent;
+    container-type: inline-size;
+
+    .goal-row {
+      @include nb-ltr(padding, 0.25rem $chevron-slot 0.25rem $row-inset);
+      @include nb-rtl(padding, 0.25rem $row-inset 0.25rem $chevron-slot);
+      font-weight: 600;
+      color: $muted;
+    }
   }
 
   .goal-name {
-    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -144,29 +173,87 @@ $muted: var(--gauzy-text-color-2, rgba(126, 126, 143, 1));
     color: var(--gauzy-text-color-1, inherit);
   }
 
-  .goal-percent {
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1rem;
-    text-align: end;
+  .cell-text {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
-    color: var(--gauzy-text-color-1, inherit);
-  }
+    color: $muted;
 
-  .goal-bar ::ng-deep {
-    .progress-container {
-      height: $bar-height;
-      border-radius: 9999px;
-      background-color: var(--gauzy-hover-tint, rgba(126, 126, 143, 0.12));
+    b {
+      font-weight: 600;
+      color: var(--gauzy-text-color-1, inherit);
     }
 
-    .progress-value {
-      border-radius: 9999px;
+    &.overdue {
+      color: nb-theme(color-danger-default);
+    }
+  }
 
-      // The bar is 5px tall; the percentage is already spelled out beside it.
-      span {
-        display: none;
-      }
+  .cell-none {
+    font-weight: 400;
+    color: $muted;
+  }
+
+  .col-owner {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .owner-avatar {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--gauzy-hover-tint, rgba(126, 126, 143, 0.12));
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    text-transform: uppercase;
+    color: $muted;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  // The status pill of the key result dialog.
+  .status-pill {
+    display: inline-block;
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    background-color: var(--gauzy-hover-tint, rgba(126, 126, 143, 0.12));
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1rem;
+    white-space: nowrap;
+
+    &::first-letter {
+      text-transform: uppercase;
+    }
+
+    &[data-status='on track'] {
+      background-color: nb-theme(color-success-transparent-200);
+      color: nb-theme(color-success-default);
+    }
+
+    &[data-status='needs attention'] {
+      background-color: nb-theme(color-warning-transparent-200);
+      color: nb-theme(color-warning-default);
+    }
+
+    &[data-status='off track'] {
+      background-color: nb-theme(color-danger-transparent-200);
+      color: nb-theme(color-danger-default);
     }
   }
 
@@ -175,16 +262,13 @@ $muted: var(--gauzy-text-color-2, rgba(126, 126, 143, 1));
   .key-result {
     cursor: pointer;
     border-top: $divider;
-    // The same end slot as the header above, so a key result's bar sits exactly
-    // under its objective's bar.
-    @include nb-ltr(padding, $row-padding-y $chevron-slot $row-padding-y 2rem);
-    @include nb-rtl(padding, $row-padding-y 2rem $row-padding-y $chevron-slot);
+    // The same insets as the header above, so a key result's cells sit exactly under
+    // its objective's.
+    @include nb-ltr(padding, $row-padding-y $chevron-slot $row-padding-y $row-inset);
+    @include nb-rtl(padding, $row-padding-y $row-inset $row-padding-y $chevron-slot);
 
     .goal-name {
-      font-weight: 400;
-    }
-
-    .goal-percent {
+      padding-inline-start: 1rem;
       font-weight: 400;
     }
   }
@@ -201,20 +285,64 @@ $muted: var(--gauzy-text-color-2, rgba(126, 126, 143, 1));
   }
 }
 
-// Percentage and bar hold 16.25rem of every row, and the chevron slot and the
-// key results' indent take another 5.5rem off the accordion: at this width a
-// key result's name is down to about 8rem, and below it the name would shrink
-// to nothing while the bar ran past the row's end, where `overflow: hidden`
-// clips it. So the name takes a line of its own, with the percentage and a bar
-// that fills the rest of the row under it.
+// Where the columns do not fit, the ones that say least about progress leave first, so
+// the name keeps its 8rem and the progress its bar.
+@container (max-width: 67rem) {
+  :host .goal-row {
+    --row-columns: minmax(8rem, 1.6fr) minmax(8rem, 1.1fr) minmax(7.75rem, 1fr) minmax(9rem, 1.2fr)
+      minmax(6.25rem, 0.9fr) minmax(10rem, 1.5fr);
+  }
+
+  :host .col-updated {
+    display: none;
+  }
+}
+
+@container (max-width: 58rem) {
+  :host .goal-row {
+    --row-columns: minmax(8rem, 1.6fr) minmax(7.75rem, 1fr) minmax(9rem, 1.2fr) minmax(6.25rem, 0.9fr)
+      minmax(10rem, 1.5fr);
+  }
+
+  :host .col-owner {
+    display: none;
+  }
+}
+
+@container (max-width: 49rem) {
+  :host .goal-row {
+    --row-columns: minmax(8rem, 1.6fr) minmax(7.75rem, 1fr) minmax(6.25rem, 0.9fr) minmax(9rem, 1.5fr);
+  }
+
+  :host .col-value {
+    display: none;
+  }
+}
+
+@container (max-width: 38rem) {
+  :host .goal-row {
+    --row-columns: minmax(8rem, 1.6fr) minmax(7.75rem, 1fr) minmax(8rem, 1.5fr);
+  }
+
+  :host .col-deadline {
+    display: none;
+  }
+}
+
+// Below this the name would shrink to nothing, so it takes a line of its own, with the
+// status and the progress under it. The header row has nothing left to line up with.
 @container (max-width: 30rem) {
   :host .goal-row {
-    grid-template-columns: $percent-width minmax(0, 1fr);
+    --row-columns: 7.75rem minmax(0, 1fr);
     row-gap: 0.5rem;
   }
 
   :host .goal-name {
     grid-column: 1 / -1;
+  }
+
+  :host .goal-columns-frame .goal-row {
+    display: none;
   }
 }
 
