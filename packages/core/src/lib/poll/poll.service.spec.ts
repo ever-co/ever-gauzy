@@ -148,7 +148,6 @@ describe('PollService on SQLite', () => {
 		const eventBus = { publish: (event: PollEvent) => published.push(event) } as unknown as EventBus;
 		service = new PollService(
 			dataSource.getRepository(Poll) as never,
-			dataSource.getRepository(PollOption) as never,
 			dataSource.getRepository(PollVote) as never,
 			registry,
 			eventBus
@@ -230,6 +229,23 @@ describe('PollService on SQLite', () => {
 			expect(view.myOptionIds).toHaveLength(1);
 			expect(Object.values(countsOf(view)).reduce((sum, votes) => sum + (votes ?? 0), 0)).toBe(1);
 			expect(await dataSource.getRepository(PollVote).count({ where: { pollId: poll.id } })).toBe(1);
+		});
+
+		it('shows counts that agree with the number of voters when a ballot lands while the poll is read', async () => {
+			const poll = await service.create(newPoll());
+			meanwhile = async (action) => {
+				if (action !== 'read') {
+					return;
+				}
+				meanwhile = null;
+				await as(PAUL, () => service.vote(poll.id, { optionIds: [optionId(poll, 'Friday')] }));
+			};
+
+			const view = await service.findOne(poll.id);
+
+			const counted = Object.values(countsOf(view)).reduce((sum, votes) => sum + (votes ?? 0), 0);
+			expect(counted).toBe(view.totalVotes);
+			expect((await service.findOne(poll.id)).totalVotes).toBe(1);
 		});
 
 		it('counts each voter once on a poll of several answers, up to its maximum', async () => {

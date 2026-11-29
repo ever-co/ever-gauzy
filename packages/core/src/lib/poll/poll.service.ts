@@ -29,7 +29,6 @@ import { PollVote } from './poll-vote.entity';
 import { anonymousVoterHashes } from './poll-voter-key';
 import { ballotProblemOf, isPollOpen, pollCreationProblemOf, pollViewOf, voterCountDelta } from './poll.rules';
 import { TypeOrmPollRepository } from './repository/type-orm-poll.repository';
-import { TypeOrmPollOptionRepository } from './repository/type-orm-poll-option.repository';
 import { TypeOrmPollVoteRepository } from './repository/type-orm-poll-vote.repository';
 
 /** The refusal of a ballot on a poll that takes no more votes. */
@@ -69,7 +68,6 @@ interface IPollVoter {
 export class PollService implements ICorePolls {
 	constructor(
 		private readonly typeOrmPollRepository: TypeOrmPollRepository,
-		private readonly typeOrmPollOptionRepository: TypeOrmPollOptionRepository,
 		private readonly typeOrmPollVoteRepository: TypeOrmPollVoteRepository,
 		private readonly hostPolicies: PollHostAccessRegistry,
 		@Optional() private readonly eventBus?: EventBus
@@ -109,6 +107,7 @@ export class PollService implements ICorePolls {
 		const tenantId = this.tenantIdOrFail();
 		const polls = await this.typeOrmPollRepository.find({
 			where: { tenantId, entity: input.entity, entityId: input.entityId },
+			relations: { options: true },
 			order: { createdAt: 'ASC' }
 		});
 		return await this.viewsOf(polls, false);
@@ -126,7 +125,7 @@ export class PollService implements ICorePolls {
 		const poll = await this.pollOrFail(id);
 		await this.hostOrFail('vote', poll.entity, poll.entityId, poll);
 		const optionIds = input.optionIds ?? [];
-		const options = await this.optionsOf([poll]);
+		const options = poll.options ?? [];
 		const problem = ballotProblemOf(
 			poll,
 			optionIds,
@@ -171,7 +170,9 @@ export class PollService implements ICorePolls {
 	/** The poll in the caller's tenant; its host's policy is asked by the caller of this. */
 	private async pollOrFail(id: ID): Promise<Poll> {
 		const tenantId = this.tenantIdOrFail();
-		const poll = await this.typeOrmPollRepository.findOne({ where: { id, tenantId } });
+		// With its options in one statement, so its number of voters and their counts are one snapshot: `find`, since
+		// `findOne` with a joined relation reads the id first and the rows in a second statement.
+		const [poll] = await this.typeOrmPollRepository.find({ where: { id, tenantId }, relations: { options: true } });
 		if (!poll) {
 			throw new NotFoundException(POLL_NOT_FOUND);
 		}
@@ -302,13 +303,6 @@ export class PollService implements ICorePolls {
 		return RequestContext.currentUserId();
 	}
 
-	private async optionsOf(polls: Poll[]): Promise<PollOption[]> {
-		return await this.typeOrmPollOptionRepository.find({
-			where: { tenantId: polls[0].tenantId, pollId: In(polls.map((poll) => poll.id)) },
-			order: { position: 'ASC' }
-		});
-	}
-
 	/** The choices of the reader (the caller's user, or the guest a host names) on each poll. */
 	private async choicesOfReader(polls: Poll[], guestKeyHash?: string): Promise<PollVote[]> {
 		const userId = RequestContext.currentUserId();
@@ -352,7 +346,6 @@ export class PollService implements ICorePolls {
 		if (polls.length === 0) {
 			return [];
 		}
-		const options = await this.optionsOf(polls);
 		const choices = await this.choicesOfReader(polls, guestKeyHash);
 		let votersByOption: Map<ID, ID[]> | undefined;
 		if (withVoters) {
@@ -362,7 +355,7 @@ export class PollService implements ICorePolls {
 		return polls.map((poll) =>
 			pollViewOf({
 				poll,
-				options: options.filter((option) => option.pollId === poll.id),
+				options: poll.options ?? [],
 				myOptionIds: choices.filter((choice) => choice.pollId === poll.id).map((choice) => choice.optionId),
 				votersByOption,
 				now
