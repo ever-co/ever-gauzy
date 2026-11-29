@@ -77,7 +77,9 @@ export class PollService implements ICorePolls {
 	 * Adds a poll to a host record, in the record's organization, the caller as its author.
 	 *
 	 * @param input The host record, the question, the options and the answer rules.
-	 * @param manager A transaction of the caller's to join (a host that stores its own record with the poll).
+	 * @param manager A transaction of the caller's to join (a host that stores its own record with the poll). No
+	 *        `created` event is published then: that transaction may still roll back, and the host announces its record,
+	 *        the poll with it, once it commits.
 	 * @throws BadRequestException for a record type without a host policy, or options and rules that do not hold.
 	 */
 	async create(input: IPollCreateInput, manager?: EntityManager): Promise<IPollView> {
@@ -90,7 +92,9 @@ export class PollService implements ICorePolls {
 		const poll = await this.inTransaction(manager, (transaction) =>
 			this.insertPoll(transaction, input, host, tenantId)
 		);
-		this.publish('created', poll, RequestContext.currentUserId());
+		if (!manager) {
+			this.publish('created', poll, RequestContext.currentUserId());
+		}
 		return pollViewOf({ poll, options: poll.options ?? [], myOptionIds: [], now: new Date() });
 	}
 

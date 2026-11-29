@@ -187,6 +187,21 @@ describe('PollService on SQLite', () => {
 			]);
 		});
 
+		it('announces nothing when it joins a host’s transaction, which may still roll back', async () => {
+			const rolledBack = await failureOf(() =>
+				dataSource.transaction(async (manager) => {
+					await service.create(newPoll({ question: 'Team lunch on Friday?' }), manager);
+					throw new Error('The host could not store its message.');
+				})
+			);
+
+			expect((rolledBack as Error).message).toBe('The host could not store its message.');
+			expect(published).toEqual([]);
+			expect(await dataSource.getRepository(Poll).count({ where: { question: 'Team lunch on Friday?' } })).toBe(
+				0
+			);
+		});
+
 		it('refuses a record type without a host policy, a record Omar cannot read, and Lea, who may not add one', async () => {
 			const broadcast = await failureOf(() => service.create(newPoll({ entity: BaseEntityEnum.Broadcast })));
 			expect(broadcast).toBeInstanceOf(BadRequestException);
