@@ -29,7 +29,13 @@ import { registerPipelineTools } from './pipelines';
 import { registerSkillTools } from './skills';
 import { registerCollaborationTools } from './collaboration';
 import { collaborationScopesOf } from './collaboration/scopes';
-import { EXISTING_TOOL_GROUPS, ExistingToolGroupKey, registerToolGroup, toolGroupAccess } from './tool-groups';
+import {
+	EXISTING_TOOL_GROUPS,
+	ExistingToolGroupKey,
+	McpToolGroup,
+	registerToolGroup,
+	toolGroupAccess
+} from './tool-groups';
 
 type RegisterGroup = (server: McpServer, sessionId?: string) => void;
 
@@ -76,6 +82,22 @@ function sessionScopesOf(sessionId: string | undefined): ReadonlySet<string> | u
 	return collaborationScopesOf(sessionId);
 }
 
+/** Registers each group the deployment enables, under what the session's scopes allow among `grantedAmong`. */
+function registerGroups<K extends string>(
+	server: McpServer,
+	groups: ReadonlyArray<McpToolGroup & { key: K }>,
+	registerOf: Readonly<Record<K, RegisterGroup>>,
+	grantedAmong: readonly McpToolGroup[],
+	scopes: ReadonlySet<string> | undefined,
+	sessionId: string | undefined
+): void {
+	for (const group of groups) {
+		const access = toolGroupAccess(group, scopes, grantedAmong);
+		const register = (target: McpServer) => registerOf[group.key](target, sessionId);
+		registerToolGroup(server, group, register, access);
+	}
+}
+
 /**
  * Register every MCP tool module on the given server.
  * Shared by production server bootstrap and schema regression tests.
@@ -84,11 +106,7 @@ export function registerAllMcpTools(server: McpServer, sessionId?: string): void
 	// The groups that exist today: each on unless its switch (GAUZY_MCP_TOOLS_<GROUP>) is exactly `false`, and all of
 	// them for a session whose scopes name none of their `<group>:read|write` scopes.
 	const scopes = sessionScopesOf(sessionId);
-	for (const group of EXISTING_TOOL_GROUPS) {
-		const access = toolGroupAccess(group, scopes, EXISTING_TOOL_GROUPS);
-		const register = (target: McpServer) => REGISTER_EXISTING_GROUP[group.key](target, sessionId);
-		registerToolGroup(server, group, register, access);
-	}
+	registerGroups(server, EXISTING_TOOL_GROUPS, REGISTER_EXISTING_GROUP, EXISTING_TOOL_GROUPS, scopes, sessionId);
 	// The collaboration groups (chat, docs, inbox): each enabled per deployment, each under the session's scopes.
 	registerCollaborationTools(server, sessionId);
 }
