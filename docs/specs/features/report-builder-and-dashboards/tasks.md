@@ -44,7 +44,8 @@
 
 ## Phase 1 — Contracts, entities, migrations
 
-- [ ] **T1**. Contracts `packages/contracts/src/lib/report-builder.model.ts` (dataset, field, measure, dimension,
+- [x] **T1**. Contracts `packages/contracts/src/lib/report-builder.model.ts`
+  (dataset, field, measure, dimension,
   parameter, definition document, chart, card, dashboard template, run, result page, drill token, schedule, provider and
   port interfaces); export from `packages/contracts/src/index.ts`. Test: definition document schema validation spec.
 - [x] **T2**. `PluginContributions.reports` (`datasets`, `definitions`, `dashboardTemplates`) in
@@ -53,12 +54,14 @@
   registries of `plugin-contribution.registry.ts`; helpers
   `registerReportDatasets`, `registerReportDefinitions`, `registerDashboardTemplates`; duplicate keys refused and
   listed in the contributions report. Test: registry spec (duplicates, versions, lookup by catalogue slug). (PR #12224, 0f54948f18)
-- [ ] **T3**. Plugin scaffold `packages/plugins/report-builder` (package, project, tsconfig, jest, eslint),
+- [x] **T3**. Plugin scaffold `packages/plugins/report-builder` (package,
+  project, tsconfig, jest, eslint),
   `rb/report-builder-enabled.ts` (exact `true`); `PluginContributions` on `@GauzyCorePlugin`:
   `rb/report-builder.features.ts` (`FEATURE_REPORT_BUILDER`), `rb/report-builder.permissions.ts` (with `defaultFor`),
   `rb/report-builder.settings.ts` (`reports.maxSchedulesPerUser`, 50); `apps/api/src/plugins.ts`,
   `apps/worker/src/plugins.ts`; `.env.sample`. Test: flag and contribution specs; plugin list specs.
-- [ ] **T4**. Entities `rb/entities/` (`report-definition.entity.ts`, `report-definition-version.entity.ts`,
+- [x] **T4**. Entities `rb/entities/` (`report-definition.entity.ts`,
+  `report-definition-version.entity.ts`,
   `report-measure.entity.ts`, `report-user-setting.entity.ts`, `report-run.entity.ts`, `report-snapshot.entity.ts`,
   `report-snapshot-row.entity.ts`, `report-schedule.entity.ts`, `report-schedule-run.entity.ts`,
   `report-delivery.entity.ts`, `report-dashboard-setting.entity.ts`, `report-dashboard-user-layout.entity.ts`,
@@ -66,6 +69,12 @@
   `1791000037110-CreateReportRunTables.ts`, `1791000037120-CreateReportSnapshotTables.ts`,
   `1791000037130-CreateReportScheduleTables.ts`, `1791000037140-CreateReportDashboardTables.ts` on the shared core
   migration helpers (`@gauzy/core`, `procurement` T4), no copy in the plugin. Test: migration specs on SQLite (up twice); mapping under both ORMs. Migration timestamps: `1791000037100` to `1791000037199` (`packages/plugins/report-builder`).
+  T1, T3 and T4 done in PR #12256 (4b6ad97e31). T1 extends the file #12224
+  created. T3 also lists FEATURE_REPORT_BUILDER in the core feature catalogue
+  with its labels and seeds its row (1791000037150); the worker hosts the plugin
+  with the schedule tasks, since it has no queue yet. T4 stores JSON as longtext
+  on MySQL; the unique keys do not cover rows without an organization, so the
+  definition service checks those.
 - [ ] **T5**. Seed `rb/database/migrations/1791000037990-SeedPlatformReportCatalogue.ts` (timestamp after T51's
   `1791000037900`, plan §3 Migrations) with its "Platform" category keyed `FEATURE_REPORT_BUILDER` in
   the shared catalogue feature filter (T51); default grants through `defaultFor` (no permission seed). Test: idempotent
