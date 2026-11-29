@@ -2,7 +2,13 @@ import { ICommandHandler, CommandHandler } from '@nestjs/cqrs';
 import { Inject, NotFoundException, Optional } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { isMySQL, isPostgres } from '@gauzy/config';
-import { ID, REQUEST_APPROVAL_ROUTER, StatusTypesEnum, StatusTypesMapRequestApprovalEnum } from '@gauzy/contracts';
+import {
+	ApprovalPolicyTypesStringEnum,
+	ID,
+	REQUEST_APPROVAL_ROUTER,
+	StatusTypesEnum,
+	StatusTypesMapRequestApprovalEnum
+} from '@gauzy/contracts';
 import { RequestContext } from '../../../core/context';
 import { RequestApproval } from '../../../core/entities/internal';
 import { TimeOffStatusCommand } from '../time-off.status.command';
@@ -137,9 +143,9 @@ export class TimeOffStatusHandler implements ICommandHandler<TimeOffStatusComman
 	 * Tells a bound request-approval router, on the decision's transaction, that the leave's own route decided its
 	 * request approval.
 	 *
-	 * Only the leave's own approval, the one in the leave's organization: `POST /request-approval` stores the
-	 * `requestId` it is given, so an approval of another organization of the tenant can name this leave, and the
-	 * router would then close that organization's workflow on this leave's decision.
+	 * Only the leave's own approval, a time-off approval in the leave's organization: `POST /request-approval` stores
+	 * the `requestId` and `requestType` it is given, so an approval of another organization of the tenant, or one of
+	 * another type, can name this leave, and the router would then close that workflow on this leave's decision.
 	 *
 	 * @param requestApproval The approval the decision wrote, as its lock read it.
 	 * @param leave The leave, as its lock read it.
@@ -152,10 +158,7 @@ export class TimeOffStatusHandler implements ICommandHandler<TimeOffStatusComman
 		status: StatusTypesEnum,
 		manager: EntityManager
 	): Promise<void> {
-		const approvalOrganizationId = requestApproval.organizationId ?? null;
-		const leaveOrganizationId = leave.organizationId ?? null;
-		const isLeaveOwnApproval = approvalOrganizationId === leaveOrganizationId;
-		if (!isLeaveOwnApproval) {
+		if (!isApprovalOfLeave(requestApproval, leave)) {
 			return;
 		}
 		requestApproval.status = StatusTypesMapRequestApprovalEnum[status];
@@ -166,4 +169,18 @@ export class TimeOffStatusHandler implements ICommandHandler<TimeOffStatusComman
 			manager
 		);
 	}
+}
+
+/**
+ * Whether a request approval is the leave's own: a time-off approval in the leave's organization.
+ *
+ * @param requestApproval The approval.
+ * @param leave The leave.
+ */
+function isApprovalOfLeave(requestApproval: RequestApproval, leave: TimeOffRequest): boolean {
+	const isTimeOffApproval = requestApproval.requestType === ApprovalPolicyTypesStringEnum.TIME_OFF;
+	const approvalOrganizationId = requestApproval.organizationId ?? null;
+	const leaveOrganizationId = leave.organizationId ?? null;
+	const isInLeaveOrganization = approvalOrganizationId === leaveOrganizationId;
+	return isTimeOffApproval && isInLeaveOrganization;
 }

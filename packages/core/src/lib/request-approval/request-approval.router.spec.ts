@@ -244,7 +244,11 @@ describe('a request approval decided outside its answer, and the request-approva
 		/** The leave and its approval, over a manager whose writes are logged in order. */
 		function timeOffRoute(
 			router?: CoreRequestApprovalRouter,
-			{ approval = true, approvalOrganizationId = ORGANIZATION } = {}
+			{
+				approval = true,
+				approvalOrganizationId = ORGANIZATION,
+				approvalType = ApprovalPolicyTypesStringEnum.TIME_OFF
+			} = {}
 		) {
 			const writes: string[] = [];
 			const leave = {
@@ -256,6 +260,7 @@ describe('a request approval decided outside its answer, and the request-approva
 			const approvalRow = {
 				id: 'approval-1',
 				requestId: 'time-off-1',
+				requestType: approvalType,
 				tenantId: TENANT,
 				organizationId: approvalOrganizationId,
 				status: REQUESTED
@@ -327,6 +332,18 @@ describe('a request approval decided outside its answer, and the request-approva
 			await decide(StatusTypesEnum.APPROVED);
 
 			expect(writes).toEqual([`TimeOffRequest:${StatusTypesEnum.APPROVED}`, `RequestApproval:${APPROVED}`]);
+			expect(onSettledOutside).not.toHaveBeenCalled();
+		});
+
+		it('tells the router nothing about an approval of another type that names the leave, and writes as before', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			const { decide, writes } = timeOffRoute(router, {
+				approvalType: ApprovalPolicyTypesStringEnum.EQUIPMENT_SHARING
+			});
+
+			await decide(StatusTypesEnum.DENIED);
+
+			expect(writes).toEqual([`TimeOffRequest:${StatusTypesEnum.DENIED}`, `RequestApproval:${REFUSED}`]);
 			expect(onSettledOutside).not.toHaveBeenCalled();
 		});
 
