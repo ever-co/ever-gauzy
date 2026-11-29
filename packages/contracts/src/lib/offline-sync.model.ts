@@ -65,7 +65,13 @@ export interface IOfflineOperationInput {
 	kind: string;
 	/** The record the operation works on: a warehouse task, a visit, an operation card. */
 	ownerId: ID;
-	/** Position in the device's queue: the operations of one owner apply in this order. */
+	/**
+	 * Position in the device's queue: the operations of one owner apply in this order.
+	 *
+	 * A device sends one upload per queue (one owner's operations on that device) at a time. The platform holds an
+	 * operation while an earlier operation of its queue is stored and not settled, but a predecessor it has not stored
+	 * yet cannot hold a later sequence: of two overlapping uploads of one queue, the later operation may apply first.
+	 */
 	sequence: number;
 	/** What was captured. Each kind validates its own. */
 	payload?: Record<string, unknown>;
@@ -233,10 +239,19 @@ export interface IOfflineOperationKind<TPayload extends object = object> {
 	permissions: string[];
 	/** Every permission needed to list and resolve the exceptions of this kind; at least one. */
 	resolvePermissions: string[];
+	/**
+	 * Applies one operation and answers its decision. It may be called more than once for the same `operationId`:
+	 * after an interruption, and while an attempt whose lease went stale still runs beside the attempt that took it
+	 * over. Either attempt may store its answer first, and the first answer stored is the operation's, so `apply`
+	 * reaches the same decision for the same `operationId` and carries its effect out once.
+	 */
 	apply(context: IOfflineOperationContext<TPayload>): Promise<IOfflineOperationDecision>;
 	/**
 	 * Carries out a picked choice. Without it, picking a choice only records it. It may be called again with the same
 	 * choice when recording the resolution failed, so it carries one choice out once per exception.
+	 *
+	 * A refusal it throws as an HTTP 4xx error forgets the choice, so another one can be picked. After any other error
+	 * the choice stays recorded, since it may have been carried out, and only that choice can be picked again.
 	 */
 	resolve?(context: IOfflineExceptionResolutionContext): Promise<void>;
 }
