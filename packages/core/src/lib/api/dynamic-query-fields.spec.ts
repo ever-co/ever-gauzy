@@ -1,9 +1,16 @@
-import { In } from 'typeorm';
-import { ApiQueryError } from './query-ast';
+import { FindOperator, In, InstanceChecker } from 'typeorm';
+import { ApiQuery, ApiQueryError, FilterNode, SortKey } from './query-ast';
 import type { ApiQuerySchema } from './query-schema';
 import { parseFilter } from './filter-parser';
 import { parseSort } from './sort-parser';
 import { toApiQuery } from './query-parser';
+import {
+	cursorToFilterNode,
+	toFindManyOptions,
+	toMikroOrmFindOptions,
+	toMikroOrmWhere,
+	toWhereClause
+} from './query-translator';
 import {
 	DynamicQueryCondition,
 	DynamicQueryField,
@@ -17,7 +24,8 @@ import {
  * The dynamic-field hook of the query protocol.
  *
  * A contacts list declares its own fields; a tenant's custom fields are `cf.<key>`, which no declaration can list.
- * Unbound, `cf.` is what it always was. Bound, the parsers ask the resolver what `cf.<key>` is.
+ * Unbound, `cf.` is what it always was. Bound, the parsers ask the resolver what `cf.<key>` is and the translator asks
+ * it how each engine reads it.
  */
 
 const contacts: ApiQuerySchema = {
@@ -63,6 +71,25 @@ function codeOf(call: () => unknown): string | undefined {
 	} catch (error) {
 		return (error as ApiQueryError).code;
 	}
+}
+
+/** A query with nothing in it but what a case sets. */
+function query(overrides: Partial<ApiQuery> = {}): ApiQuery {
+	return {
+		resource: 'contact',
+		sort: [],
+		page: { mode: 'OFFSET', number: 1, limit: 10 },
+		expand: [],
+		withDeleted: false,
+		context: {},
+		legacy: false,
+		...overrides
+	};
+}
+
+/** The values an operator was built over, when it is one. */
+function operatorValues(operator: unknown): unknown[] {
+	return (operator as FindOperator<unknown[]>).value as unknown[];
 }
 
 const RENEWAL = { prefix: 'cf', key: 'renewal', resource: 'contact' };
@@ -248,5 +275,91 @@ describe('dynamic query fields, bound: the sort parser', () => {
 
 		expect(codeOf(() => parseSort('cf.region', contacts))).toBe('QUERY_SORT_NOT_ALLOWED');
 		expect(codeOf(() => parseSort('cf.vehicle', contacts))).toBe('QUERY_SORT_NOT_ALLOWED');
+	});
+});
+
+describe('dynamic query fields, bound: the translator', () => {
+	it('hands a TypeORM condition to the resolver, and merges it with the declared ones', () => {
+		bindContactFields();
+		const where = toWhereClause(
+			parseFilter({ status: 'ACTIVE', 'cf.renewal': { lt: '2026-12-01' } }, contacts)
+		) as Record<string, unknown>;
+
+		expect(Object.keys(where)).toEqual(['status', 'id']);
+		expect(operatorValues(where['id'])).toEqual(['renewal:lt:2026-12-01:false']);
+	});
+
+	it('combines two TypeORM conditions the resolver keys on one column with And', () => {
+		bindContactFields();
+		const where = toWhereClause(
+			parseFilter({ 'cf.renewal': { gte: '2026-01-01', lt: '2026-12-01' }, 'cf.region': 'North' }, contacts)
+		) as Record<string, unknown>;
+		const combined = where['id'] as FindOperator<FindOperator<unknown>[]>;
+
+		expect(InstanceChecker.isFindOperator(combined)).toBe(true);
+		expect(combined.type).toBe('and');
+		const parts = JSON.stringify(combined);
+		expect(parts).toContain('renewal:gte:2026-01-01:false');
+		expect(parts).toContain('renewal:lt:2026-12-01:false');
+		expect(parts).toContain('region:eq:North:false');
+	});
+
+	it('tells the resolver a condition is negated', () => {
+		bindContactFields();
+		const condition = parseFilter({ 'cf.region': 'North' }, contacts) as FilterNode;
+		const negated: FilterNode = { kind: 'and', negated: true, children: [condition] };
+
+		expect(operatorValues((toWhereClause(negated) as Record<string, unknown>)['id'])).toEqual([
+			'region:eq:North:true'
+		]);
+		expect(toMikroOrmWhere(negated)).toEqual({ id: { $in: ['region:eq:North:true'] } });
+	});
+
+	it('hands a MikroORM condition to the resolver, inside the tree', () => {
+		bindContactFields();
+
+		expect(
+			toMikroOrmWhere(parseFilter({ status: 'ACTIVE', 'cf.renewal': { lt: '2026-12-01' } }, contacts))
+		).toEqual({
+			$and: [{ status: { $eq: 'ACTIVE' } }, { id: { $in: ['renewal:lt:2026-12-01:false'] } }]
+		});
+	});
+
+	it('orders by the resolver fragment of each engine, in the order of the sort keys', () => {
+		bindContactFields();
+		const sorted = query({ sort: parseSort('-cf.renewal,name', contacts) });
+
+		expect(Object.entries(toFindManyOptions(sorted).order)).toEqual([
+			['renewalValue', 'DESC'],
+			['name', 'ASC']
+		]);
+		expect(Object.entries(toMikroOrmFindOptions(sorted).orderBy)).toEqual([
+			['values.renewal', 'DESC'],
+			['name', 'ASC']
+		]);
+	});
+
+	it('resumes a cursor on a dynamic sort through the resolver', () => {
+		bindContactFields();
+		const sort: SortKey[] = parseSort('cf.renewal', contacts);
+		const resume = cursorToFilterNode({ sortValue: '2026-06-01', id: 'c-17' }, sort);
+
+		expect(toMikroOrmWhere(resume)).toEqual({
+			$or: [
+				{ id: { $in: ['renewal:gt:2026-06-01:false'] } },
+				{ $and: [{ id: { $in: ['renewal:eq:2026-06-01:false'] } }, { id: { $gt: 'c-17' } }] }
+			]
+		});
+	});
+
+	it('refuses a marked field whose resolver was unbound since the query was read', () => {
+		const release = registerDynamicQueryFields('cf', contactFieldResolver());
+		const filter = parseFilter({ 'cf.renewal': { lt: '2026-12-01' } }, contacts);
+		const sort = parseSort('cf.renewal', contacts);
+		release();
+
+		expect(codeOf(() => toWhereClause(filter))).toBe('QUERY_UNKNOWN_FILTER_FIELD');
+		expect(codeOf(() => toMikroOrmWhere(filter))).toBe('QUERY_UNKNOWN_FILTER_FIELD');
+		expect(codeOf(() => toFindManyOptions(query({ sort })))).toBe('QUERY_SORT_NOT_ALLOWED');
 	});
 });

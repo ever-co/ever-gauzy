@@ -1,8 +1,11 @@
 import {
+	And,
 	Between,
 	Equal,
+	FindOperator,
 	ILike,
 	In,
+	InstanceChecker,
 	IsNull,
 	JsonContains,
 	LessThan,
@@ -16,6 +19,7 @@ import {
 	API_QUERY_LIMITS,
 	ApiQuery,
 	ApiQueryError,
+	DynamicQueryFieldRef,
 	FieldSelection,
 	FilterNode,
 	FilterOperator,
@@ -24,6 +28,7 @@ import {
 import type { CursorPayload } from './cursor';
 import type { ApiQuerySchema } from './query-schema';
 import { toSkip } from './query-parser';
+import { DynamicQueryFieldResolver, DynamicQuerySort, dynamicQueryFieldResolver } from './dynamic-query-fields';
 
 /**
  * The one place a query becomes storage options.
@@ -177,6 +182,68 @@ function prototypePathRefused(path: readonly string[]): ApiQueryError {
 	});
 }
 
+/** A condition node of the filter tree. */
+type FilterCondition = Extract<FilterNode, { kind: 'condition' }>;
+
+/**
+ * The TypeORM operators a dynamic-field resolver wrote.
+ *
+ * A resolver keys its conditions on a column of its choosing (a semi-join keys them on the record's id), so two of
+ * them can land on one column of one conjunction. Those are combined with `And`; two operators of declared fields on
+ * one column keep the merge they always had.
+ */
+const dynamicOperators = new WeakSet<object>();
+
+/** Notes the operators of a resolver's TypeORM fragment as dynamic. */
+function markDynamicOperators(fragment: Record<string, unknown>): void {
+	for (const value of Object.values(fragment)) {
+		if (InstanceChecker.isFindOperator(value)) {
+			dynamicOperators.add(value);
+		}
+	}
+}
+
+/**
+ * Two operators on one column, combined, when a dynamic-field resolver wrote either of them.
+ *
+ * @returns The combined operator, or `undefined` when the pair is not two operators or neither is dynamic.
+ */
+function combineDynamicOperators(existing: unknown, incoming: unknown): FindOperator<unknown> | undefined {
+	if (!InstanceChecker.isFindOperator(existing)) {
+		return undefined;
+	}
+	if (!InstanceChecker.isFindOperator(incoming)) {
+		return undefined;
+	}
+	const eitherIsDynamic = dynamicOperators.has(existing) || dynamicOperators.has(incoming);
+	if (!eitherIsDynamic) {
+		return undefined;
+	}
+	const combined = And(existing, incoming);
+	dynamicOperators.add(combined);
+	return combined;
+}
+
+/**
+ * The resolver of a dynamic field, for the translation of a filter condition or a sort key the parser marked as one.
+ *
+ * @param field The dynamic field.
+ * @param refusal The code a filter (`QUERY_UNKNOWN_FILTER_FIELD`) or a sort (`QUERY_SORT_NOT_ALLOWED`) is refused with.
+ * @throws ApiQueryError With `refusal` when the prefix has been unbound since the query was parsed: the field then
+ *   means nothing, and translating it as a declared path would query a column that does not exist.
+ */
+function resolverOf(
+	field: DynamicQueryFieldRef,
+	refusal: 'QUERY_UNKNOWN_FILTER_FIELD' | 'QUERY_SORT_NOT_ALLOWED'
+): DynamicQueryFieldResolver {
+	const resolver = dynamicQueryFieldResolver(field.prefix);
+	if (!resolver) {
+		const path = `${field.prefix}.${field.key}`;
+		throw new ApiQueryError(refusal, `"${path}" is not a field of "${field.resource}".`, { field: path });
+	}
+	return resolver;
+}
+
 /**
  * Assigns a value at a dotted path, creating the intermediate objects.
  *
@@ -200,6 +267,11 @@ function setPath(target: Record<string, unknown>, path: readonly string[], value
 		throw prototypePathRefused(path);
 	}
 	const existing = node[last];
+	const combined = combineDynamicOperators(existing, value);
+	if (combined) {
+		node[last] = combined;
+		return target;
+	}
 	// Two conditions on the same relation share one relation object; two conditions on the same field
 	// cannot, and silently keeping one of them would drop half the filter.
 	if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
@@ -229,6 +301,20 @@ function disjunctionLimitExceeded(): ApiQueryError {
 }
 
 /**
+ * One condition as a TypeORM where clause: a declared field's operator at its path, or the fragment a dynamic field's
+ * resolver writes.
+ */
+function typeOrmConditionClause(node: FilterCondition, negate: boolean): Record<string, unknown> {
+	if (!node.dynamic) {
+		return setPath({}, node.path, typeOrmCondition(node.op, node.value, negate));
+	}
+	const resolver = resolverOf(node.dynamic, 'QUERY_UNKNOWN_FILTER_FIELD');
+	const fragment = resolver.toTypeOrmWhere({ field: node.dynamic, op: node.op, value: node.value, negate });
+	markDynamicOperators(fragment);
+	return fragment;
+}
+
+/**
  * Distributes a filter into the list-of-conjunctions shape TypeORM reads as a disjunction.
  *
  * @param node The filter node.
@@ -238,7 +324,7 @@ function disjunctionLimitExceeded(): ApiQueryError {
  */
 function toTypeOrmAlternatives(node: FilterNode, negate: boolean): Array<Record<string, unknown>> {
 	if (node.kind === 'condition') {
-		return [setPath({}, node.path, typeOrmCondition(node.op, node.value, negate))];
+		return [typeOrmConditionClause(node, negate)];
 	}
 
 	// De Morgan: negating a group flips the connective and negates each member. This is the only
@@ -349,6 +435,18 @@ function mikroOrmCondition(op: FilterOperator, value: unknown, negate: boolean):
 }
 
 /**
+ * One condition as a MikroORM where clause: a declared field's operator at its path, or the fragment a dynamic field's
+ * resolver writes.
+ */
+function mikroOrmConditionClause(node: FilterCondition, negate: boolean): Record<string, unknown> {
+	if (!node.dynamic) {
+		return setPath({}, node.path, mikroOrmCondition(node.op, node.value, negate));
+	}
+	const resolver = resolverOf(node.dynamic, 'QUERY_UNKNOWN_FILTER_FIELD');
+	return resolver.toMikroOrmWhere({ field: node.dynamic, op: node.op, value: node.value, negate });
+}
+
+/**
  * Compiles a filter into the where clause MikroORM reads.
  *
  * The tree is passed through rather than distributed: that engine understands `$and` and `$or`
@@ -364,7 +462,7 @@ export function toMikroOrmWhere(filter?: FilterNode): Record<string, unknown> | 
 	}
 	const build = (node: FilterNode, negate: boolean): Record<string, unknown> | undefined => {
 		if (node.kind === 'condition') {
-			return setPath({}, node.path, mikroOrmCondition(node.op, node.value, negate));
+			return mikroOrmConditionClause(node, negate);
 		}
 		const flipped = negate !== (node.negated === true);
 		const sameKind = node.kind === 'and';
@@ -406,10 +504,30 @@ function toSelectObject(selection?: FieldSelection): Record<string, unknown> | u
 	return select;
 }
 
+/** How one engine spells a dynamic field's sort key: the fragment its resolver writes for that engine. */
+type DynamicOrderSpelling = (resolver: DynamicQueryFieldResolver, sort: DynamicQuerySort) => Record<string, unknown>;
+
+const TYPEORM_DYNAMIC_ORDER: DynamicOrderSpelling = (resolver, sort) => resolver.toTypeOrmOrder(sort);
+
+const MIKRO_ORM_DYNAMIC_ORDER: DynamicOrderSpelling = (resolver, sort) => resolver.toMikroOrmOrder(sort);
+
+/** Adds a dynamic field's sort key to the ordering, after the keys before it. */
+function addDynamicOrder(order: Record<string, unknown>, sort: DynamicQuerySort, spelling: DynamicOrderSpelling): void {
+	const resolver = resolverOf(sort.field, 'QUERY_SORT_NOT_ALLOWED');
+	const fragment = spelling(resolver, sort);
+	for (const [path, direction] of Object.entries(fragment)) {
+		setPath(order, [path], direction);
+	}
+}
+
 /** Builds the ordering object, nesting a relation path the way the engines expect it. */
-function toOrderObject(sort: readonly SortKey[]): Record<string, unknown> {
+function toOrderObject(sort: readonly SortKey[], spelling: DynamicOrderSpelling): Record<string, unknown> {
 	const order: Record<string, unknown> = {};
 	for (const key of sort) {
+		if (key.dynamic) {
+			addDynamicOrder(order, { field: key.dynamic, direction: key.direction }, spelling);
+			continue;
+		}
 		setPath(order, key.field.split('.').filter((segment) => segment.length > 0), key.direction);
 	}
 	return order;
@@ -427,7 +545,7 @@ export function toFindManyOptions(query: ApiQuery, schema?: ApiQuerySchema): Api
 	void schema;
 	return {
 		where: toWhereClause(query.filter),
-		order: toOrderObject(query.sort),
+		order: toOrderObject(query.sort, TYPEORM_DYNAMIC_ORDER),
 		select: toSelectObject(query.fields),
 		relations: toRelationsObject(query.expand),
 		skip: toSkip(query),
@@ -447,13 +565,29 @@ export function toMikroOrmFindOptions(query: ApiQuery, schema?: ApiQuerySchema):
 	void schema;
 	return {
 		where: toMikroOrmWhere(query.filter),
-		orderBy: toOrderObject(query.sort),
+		orderBy: toOrderObject(query.sort, MIKRO_ORM_DYNAMIC_ORDER),
 		populate: [...query.expand],
 		fields: query.fields ? [...query.fields.paths] : undefined,
 		offset: toSkip(query),
 		limit: query.page.limit,
 		withDeleted: query.withDeleted
 	};
+}
+
+/** The comparison that reads past a sort value: below it for a descending key, above it otherwise. */
+function operatorBeyond(key: SortKey): FilterOperator {
+	if (key.direction === 'DESC') {
+		return 'lt';
+	}
+	return 'gt';
+}
+
+/** A condition on a sort key's value; a dynamic field's key gives a condition its resolver translates. */
+function sortValueCondition(key: SortKey, op: FilterOperator, value: unknown): FilterNode {
+	if (!key.dynamic) {
+		return { kind: 'condition', path: [key.field], op, value };
+	}
+	return { kind: 'condition', path: [key.dynamic.prefix, key.dynamic.key], op, value, dynamic: key.dynamic };
 }
 
 /**
@@ -479,18 +613,8 @@ export function cursorToFilterNode(payload: CursorPayload, sort: readonly SortKe
 	}
 
 	const leading = sort[0];
-	const beyond: FilterNode = {
-		kind: 'condition',
-		path: [leading.field],
-		op: leading.direction === 'DESC' ? 'lt' : 'gt',
-		value: payload.sortValue
-	};
-	const sameValue: FilterNode = {
-		kind: 'condition',
-		path: [leading.field],
-		op: 'eq',
-		value: payload.sortValue
-	};
+	const beyond = sortValueCondition(leading, operatorBeyond(leading), payload.sortValue);
+	const sameValue = sortValueCondition(leading, 'eq', payload.sortValue);
 	const beyondId: FilterNode = { kind: 'condition', path: ['id'], op: 'gt', value: payload.id };
 
 	return { kind: 'or', children: [beyond, { kind: 'and', children: [sameValue, beyondId] }] };
