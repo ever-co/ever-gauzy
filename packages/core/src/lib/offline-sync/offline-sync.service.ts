@@ -98,7 +98,11 @@ function answerTo(
 	return { clientOperationId: operation.clientOperationId, kind: operation.kind, outcome, ...details };
 }
 
-function refusalOf(operation: IOfflineOperationInput, code: string, message: string): IOfflineOperationResult {
+function refusalOf(
+	operation: Pick<IOfflineOperationInput, 'clientOperationId' | 'kind'>,
+	code: string,
+	message: string
+): IOfflineOperationResult {
 	return answerTo(operation, OfflineOperationOutcome.REFUSED, { error: { code, message } });
 }
 
@@ -109,7 +113,7 @@ function retryOf(operation: IOfflineOperationInput, retryAfterMs: number): IOffl
 const PERMISSION_DENIED_MESSAGE = 'You do not have the permission this operation needs.';
 
 /** A replay is answered only to someone who may apply the operation now; the stored operation is left as it is. */
-function deniedOf(operation: IOfflineOperationInput): IOfflineOperationResult {
+function deniedOf(operation: Pick<IOfflineOperationInput, 'clientOperationId' | 'kind'>): IOfflineOperationResult {
 	return refusalOf(operation, ApiErrorCode.PERMISSION_DENIED, PERMISSION_DENIED_MESSAGE);
 }
 
@@ -521,7 +525,32 @@ export class OfflineSyncService {
 			await this.completeKeyQuietly(key, answerCompletion(stored.result));
 			return duplicateOf(stored.result);
 		}
-		return this.decideAndSettle(kind, stored, scope, key);
+		return this.resumeAndSettle(kind, stored, scope, key);
+	}
+
+	/**
+	 * An interrupted operation that already raised its exception is settled with that exception, without being applied
+	 * again: what the kind would answer now no longer matters, the exception records what happened.
+	 */
+	private async resumeAndSettle(
+		kind: IOfflineOperationKind,
+		operation: OfflineOperation,
+		scope: IOfflineSyncScope,
+		key: IIdempotencyKey
+	): Promise<IOfflineOperationResult> {
+		const raised = await this.exceptionService.findByOperationId(operation.id);
+		if (!raised) {
+			return this.decideAndSettle(kind, operation, scope, key);
+		}
+		if (!holdsEvery(kind.permissions)) {
+			await this.discardKeyQuietly(key);
+			return deniedOf(operation);
+		}
+		const answer = answerTo(operation, OfflineOperationOutcome.EXCEPTION, {
+			operationId: operation.id,
+			exceptionId: raised.id
+		});
+		return this.settle(operation, answer, key);
 	}
 
 	private async decideAndSettle(
@@ -532,6 +561,14 @@ export class OfflineSyncService {
 	): Promise<IOfflineOperationResult> {
 		const decision = await this.decide(kind, operation, scope);
 		const answer = await this.answerFor(operation, decision);
+		return this.settle(operation, answer, key);
+	}
+
+	private async settle(
+		operation: OfflineOperation,
+		answer: IOfflineOperationResult,
+		key: IIdempotencyKey
+	): Promise<IOfflineOperationResult> {
 		await this.operationService.update(operation.id, {
 			outcome: answer.outcome,
 			result: answer,

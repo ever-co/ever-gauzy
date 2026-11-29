@@ -843,4 +843,44 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'settles an interrupted pick with the exception it already raised, without picking again',
+		inRequest(async () => {
+			const take = operation('floor.pick', { binId: 'BIN-B2', quantity: 1 });
+			const update = OfflineOperationService.prototype.update;
+			let hasFailed = false;
+			jest.spyOn(OfflineOperationService.prototype, 'update').mockImplementation(async function (
+				this: OfflineOperationService,
+				...args: Parameters<OfflineOperationService['update']>
+			) {
+				const [, patch] = args;
+				const settlesAnException =
+					(patch as { outcome?: string }).outcome === OfflineOperationOutcome.EXCEPTION;
+				if (settlesAnException && !hasFailed) {
+					hasFailed = true;
+					throw new Error('the database went away');
+				}
+				return update.apply(this, args);
+			});
+
+			expect(outcomes(await sync([take]))).toEqual(['RETRY']);
+			const [raised] = await dataSource.query(`SELECT "id" FROM "offline_exception"`);
+			stock.set('BIN-B2', 5);
+			// The lease of the interrupted upload has gone stale.
+			await dataSource.query(
+				`UPDATE "idempotency_key" SET "lockedAt" = '2000-01-01 00:00:00' WHERE "status" = 'IN_PROGRESS'`
+			);
+
+			const resent = await sync([take]);
+
+			expect(outcomes(resent)).toEqual(['EXCEPTION']);
+			expect(resent.results[0].exceptionId).toBe(raised.id);
+			expect(picked).toEqual([]);
+			expect(stock.get('BIN-B2')).toBe(5);
+			expect(await dataSource.query(`SELECT "id" FROM "offline_exception"`)).toHaveLength(1);
+			expect((await storedOperations()).map((row) => row.outcome)).toEqual(['EXCEPTION']);
+		}),
+		TIMEOUT
+	);
 });
