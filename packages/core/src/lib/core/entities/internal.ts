@@ -208,6 +208,7 @@ export * from '../../time-tracking/time-slot-session/time-slot-session.entity';
 export * from '../../time-tracking/timesheet/timesheet-project-change-request.entity';
 export * from '../../time-tracking/timesheet/timesheet.entity';
 export * from '../../employee-notification/employee-notification.entity';
+export * from '../../employee-notification/employee-notification-receipt.entity';
 export * from '../../employee-notification-setting/employee-notification-setting.entity';
 export * from '../../user-organization/user-organization.entity';
 export * from '../../user/user.entity';
