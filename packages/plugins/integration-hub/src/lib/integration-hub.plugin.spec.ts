@@ -2,6 +2,8 @@
  * The plugin's contributions, read the way the platform reads them at boot: the kernel's registries, built from a
  * configured plugin list that holds this plugin only.
  */
+// The core barrel boots the whole application graph; the plugin's migrations call only its migration helpers.
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
 jest.mock('@gauzy/config', () => ({
 	...jest.requireActual('@gauzy/config'),
 	getConfig: () => ({ plugins: [jest.requireActual('./integration-hub.plugin').IntegrationHubPlugin] })

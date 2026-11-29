@@ -1,4 +1,5 @@
 import { GauzyCorePlugin as Plugin } from '@gauzy/plugin';
+import { INTEGRATION_HUB_MIGRATIONS } from './database/integration-hub-migrations';
 import { INTEGRATION_HUB_FEATURE_CONTRIBUTIONS } from './integration-hub.features';
 import { IntegrationHubModule } from './integration-hub.module';
 import { INTEGRATION_HUB_PERMISSION_CONTRIBUTIONS } from './integration-hub.permissions';
@@ -15,6 +16,7 @@ import { INTEGRATION_HUB_SETTING_CONTRIBUTIONS } from './integration-hub.setting
  */
 @Plugin({
 	imports: [IntegrationHubModule],
+	migrations: INTEGRATION_HUB_MIGRATIONS,
 	permissions: INTEGRATION_HUB_PERMISSION_CONTRIBUTIONS,
 	features: INTEGRATION_HUB_FEATURE_CONTRIBUTIONS,
 	settings: INTEGRATION_HUB_SETTING_CONTRIBUTIONS

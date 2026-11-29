@@ -7,3 +7,7 @@ export * from './lib/integration-hub.module';
 export * from './lib/integration-hub.features';
 export * from './lib/integration-hub.permissions';
 export * from './lib/integration-hub.settings';
+
+export * from './lib/database/integration-hub-migration-start';
+export * from './lib/database/integration-hub-migrations';
+export * from './lib/database/migrations';
