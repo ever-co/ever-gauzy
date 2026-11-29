@@ -27,6 +27,17 @@ import {
 import { EditTimeFrameComponent } from './edit-time-frame/edit-time-frame.component';
 import { buildKpiViewSections, buildTimeFrameViewSections } from './goal-settings-record-view';
 
+/** The settings an organization that has never saved any starts from. */
+const DEFAULT_GENERAL_SETTINGS = {
+	maxObjectives: 5,
+	maxKeyResults: 5,
+	employeeCanCreateObjective: true,
+	canOwnObjectives: GoalOwnershipEnum.EMPLOYEES_AND_TEAMS,
+	canOwnKeyResult: GoalOwnershipEnum.EMPLOYEES_AND_TEAMS,
+	krTypeKPI: true,
+	krTypeTask: true
+};
+
 @UntilDestroy({ checkProperties: true })
 @Component({
     selector: 'ga-goal-settings',
@@ -66,6 +77,9 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	public loading: boolean;
 	private _goalSettings$: Subject<any> = this.subject$;
 	private _refresh$: Subject<any> = new Subject();
+	/** The General tab's saves, one after the other: two at once would create the settings twice. */
+	private _generalSettingsSave: Promise<void> = Promise.resolve();
+	private _pendingGeneralSettingsSaves = 0;
 
 	constructor(
 		public readonly translateService: TranslateService,
@@ -146,16 +160,50 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			});
 	}
 
-	async saveGeneralSettings() {
-		await this.goalSettingService
-			.updateGeneralSettings(this.goalGeneralSettings.id, this.generalSettingsForm.value)
-			.then((res) => {
-				if (res) {
-					this.toastrService.success('TOASTR.MESSAGE.GOAL_GENERAL_SETTING_UPDATED');
-					this._refresh$.next(true);
-					this._loadTableData(null);
-				}
-			});
+	/** Saves the General tab as it is now; an organization's first save creates its settings. */
+	saveGeneralSettings(): Promise<void> {
+		const { organization } = this;
+		if (!organization) {
+			return Promise.resolve();
+		}
+		const settings = this.generalSettingsForm.value;
+		this._pendingGeneralSettingsSaves++;
+		this._generalSettingsSave = this._generalSettingsSave.then(() =>
+			this._saveGeneralSettings(organization, settings)
+		);
+		return this._generalSettingsSave;
+	}
+
+	private async _saveGeneralSettings(organization: IOrganization, settings: IGoalGeneralSetting): Promise<void> {
+		try {
+			const existing = await this._findGeneralSettings(organization);
+			if (existing) {
+				await this.goalSettingService.updateGeneralSettings(existing.id, settings);
+			} else {
+				const { id: organizationId, tenantId } = organization;
+				await this.goalSettingService.createGeneralSettings({ ...settings, organizationId, tenantId });
+			}
+			this.toastrService.success('TOASTR.MESSAGE.GOAL_GENERAL_SETTING_UPDATED');
+		} catch (error) {
+			this.toastrService.danger(error);
+		} finally {
+			this._pendingGeneralSettingsSaves--;
+		}
+		// Read again what was saved, unless a later change is still on its way: the form holds it already.
+		if (
+			this._pendingGeneralSettingsSaves === 0 &&
+			this.selectedTab === 'general' &&
+			organization.id === this.organization?.id
+		) {
+			this._refresh$.next(true);
+			await this._loadTableData(this.selectedTab);
+		}
+	}
+
+	private async _findGeneralSettings(organization: IOrganization): Promise<IGoalGeneralSetting | undefined> {
+		const { id, tenantId } = organization;
+		const { items } = await this.goalSettingService.getAllGeneralSettings({ organization: { id }, tenantId });
+		return items.pop();
 	}
 
 	tabChange(e) {
@@ -257,13 +305,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 					}
 				});
 			} else {
-				await this.goalSettingService.getAllGeneralSettings(findObj).then((generalSettings) => {
-					const { items } = generalSettings;
-					this.goalGeneralSettings = items.pop();
-					this.generalSettingsForm.patchValue({
-						...this.goalGeneralSettings
-					});
-				});
+				this.goalGeneralSettings = await this._findGeneralSettings(this.organization);
+				this.generalSettingsForm.patchValue({ ...DEFAULT_GENERAL_SETTINGS, ...this.goalGeneralSettings });
 			}
 			this._loadGridLayoutData();
 			this.setPagination({
