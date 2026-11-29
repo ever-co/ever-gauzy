@@ -29,23 +29,38 @@
 
 ## Phase 1 — Contracts, entities, migrations
 
-- [ ] **T1**. Contracts `packages/contracts/src/lib/business-document.model.ts` (enums, registration, adapter, engine
+- [x] **T1**. Contracts `packages/contracts/src/lib/business-document.model.ts`
+  (enums, registration, adapter, engine
   facade, snapshot, finding, event, series, number, link, roll-up, tolerance, change set, totals, recurrence, bulk run,
   flow, effects); `RuleOwnerType` gains `DOCUMENT_SERIES`, `DOCUMENT_RECURRENCE_SKIP`; export from `index.ts`. Files:
   `packages/contracts/src/lib/business-document.model.ts`, `packages/contracts/src/lib/rule.model.ts`,
   `packages/contracts/src/lib/recurrence.model.ts` (new: `IRecurrenceRule` and its enums), `packages/contracts/src/index.ts`. Test:
   `packages/contracts/src/lib/business-document.model.spec.ts`, contract compile spec and enum snapshot.
-- [ ] **T2**. Plugin scaffold `packages/plugins/business-documents` (package, project, tsconfig, jest, eslint,
+- [x] **T2**. Plugin scaffold `packages/plugins/business-documents` (package,
+  project, tsconfig, jest, eslint,
   `business-documents.plugin.ts`, `business-documents.module.ts`), feature contribution `FEATURE_BUSINESS_DOCUMENTS`
   (default off) in `bd/business-documents.features.ts`, setting contributions in `bd/business-documents.settings.ts`
   (change-set expiry, price tolerance, series pick, `businessDocuments.typePolicies` at `ORGANIZATION` scope), path mapping,
   `apps/api/src/plugins.ts` entry. Files: `packages/plugins/business-documents/{package.json,project.json,tsconfig.json,jest.config.ts,eslint.config.cjs,src/index.ts}`,
   `bd/{business-documents.plugin.ts,business-documents.module.ts,business-documents.features.ts,business-documents.settings.ts,business-documents.types.ts}`,
   `tsconfig.json`, `apps/api/src/plugins.ts`. Test: `bd/business-documents.plugin.spec.ts` plugin list spec; flag off → routes `404`; owners' numbering and statuses unchanged.
-- [ ] **T3**. Permissions `bd/business-documents.permissions.ts` (eleven keys with labels, groups and `defaultFor`;
+- [x] **T3**. Permissions `bd/business-documents.permissions.ts` (eleven keys
+  with labels, groups and `defaultFor`;
   series and counters use the core `SEQUENCES_VIEW` / `SEQUENCES_EDIT`). Files: `bd/business-documents.permissions.ts`.
   Test: `bd/business-documents.permissions.spec.ts` catalogue spec.
-- [ ] **T4**. Plugin migration set `bd/database/migrations/` on the shared core migration helpers of `procurement` T4 (`@gauzy/core`), no copy in the plugin. Files: `bd/database/migrations/index.ts`, `bd/database/business-documents-migrations.ts`. Test: `bd/database/business-documents-migrations.spec.ts`, an empty migration run on SQLite. Migration timestamps: `1791000070100` to `1791000070199` (`packages/plugins/business-documents`).
+- [x] **T4**. Plugin migration set `bd/database/migrations/` on the shared core
+  migration helpers of `procurement` T4 (`@gauzy/core`), no copy in the plugin.
+  Files: `bd/database/migrations/index.ts`,
+  `bd/database/business-documents-migrations.ts`. Test:
+  `bd/database/business-documents-migrations.spec.ts`, an empty migration run on
+  SQLite. Migration timestamps: `1791000070100` to `1791000070199`
+  (`packages/plugins/business-documents`).
+  T1 to T4 done in PR #12249 (a42b62c5a4). The link type is
+  `IBusinessDocumentLink` (contracts already export `IDocumentLink`); a document
+  recurrence extends the merged `IRecurrenceRule`, which has no `weekday` or
+  `month` (both come from `startOn`). The flag row is seeded for existing
+  installations (`1791000070190-SeedBusinessDocumentsFeature`). The `defaultFor`
+  grants of T9 landed with T3.
 - [ ] **T5**. Entities and MikroORM repositories `bd/entities/` for document, line, line roll-up, link (with
   `ownerLinkId`); migration `CreateBusinessDocumentIndexTables`. Files:
   `bd/entities/{business-document.entity.ts,business-document-line.entity.ts,business-document-line-rollup.entity.ts,business-document-link.entity.ts,index.ts}`,
@@ -66,14 +81,14 @@
   `bd/database/create-business-document-automation-tables.migration.spec.ts`.
 - [ ] **T9**. Default role grants through the permission contributions' `defaultFor` (no migration); existing tenants
   through the platform permission reload. Files: `bd/business-documents.permissions.ts`. Test: `bd/business-documents.permissions.spec.ts`: grants per role on a new tenant and after a reload.
-- [ ] **T61**. Core: `SequenceService.allocateWithin(manager, key, options)` (lock or compare-and-swap on the caller's
+- [x] **T61**. Core: `SequenceService.allocateWithin(manager, key, options)` (lock or compare-and-swap on the caller's
   transaction) and `advanceSeries(id, nextValue)` (forward only) in `packages/core/src/lib/sequence/sequence.service.ts`;
   `POST /sequences/:id/advance` and the `keyPrefix` filter in `sequence.controller.ts`; optional
   `SEQUENCE_COUNTER_GUARD` token consulted by `advanceSeries` and `resetSeries`. Files:
   `packages/core/src/lib/sequence/{sequence.service.ts,sequence.controller.ts,sequence-counter-guard.ts,dto/}`. Test:
   `packages/core/src/lib/sequence/sequence.service.spec.ts`, `sequence.service.orm-parity.spec.ts`: rollback returns
   the value, advance refused at or below the current value and for a guarded key; existing allocation and
-  administration specs (`sequence.administration.spec.ts`) unchanged.
+  administration specs (`sequence.administration.spec.ts`) unchanged. (PR #12223, 05ad3cd001)
 - [x] **T62**. Core recurrence module `packages/core/src/lib/recurrence/` lifted from `invoice-schedule.rules.ts`
   (day-key periods, re-exports kept in `invoice-schedule.rules.ts`), extended with daily, quarterly, half-yearly and
   yearly cadences, intervals and last-day rules, plus the run helper (claim before create, author permission re-read,

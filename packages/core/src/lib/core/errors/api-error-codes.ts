@@ -417,6 +417,37 @@ export const ApiErrorCode = {
 	SCREENSHOT_CAPTURE_ACKNOWLEDGEMENT_REQUIRED: 'SCREENSHOT_CAPTURE_ACKNOWLEDGEMENT_REQUIRED',
 
 	/* ------------------------------------------------------------------ *
+	 * Time tracking and tasks — a write a bound write guard refused (`time-tracking.ports.ts`), answered with
+	 * `422`. Only a feature that binds a guard returns them; an installation that binds none never does.
+	 * ------------------------------------------------------------------ */
+
+	/** A time entry of an approved, locked timesheet would be added, changed or deleted. */
+	TIMESHEET_LOCKED: 'TIMESHEET_LOCKED',
+	/** A holder of the approval permission approves their own timesheet where the organization refuses it. */
+	TIMESHEET_SELF_APPROVAL: 'TIMESHEET_SELF_APPROVAL',
+	/** Time would be tracked on a done or cancelled task where the organization refuses it. */
+	TASK_CLOSED_NO_TIME: 'TASK_CLOSED_NO_TIME',
+	/** A dependency between two tasks would close a cycle. */
+	TASK_DEPENDENCY_CYCLE: 'TASK_DEPENDENCY_CYCLE',
+	/** A task would move to a done status while a task it depends on is still open. */
+	TASK_PREDECESSOR_OPEN: 'TASK_PREDECESSOR_OPEN',
+	/** An open task would sit under a done parent where the organization refuses it. */
+	TASK_PARENT_DONE: 'TASK_PARENT_DONE',
+
+	/* ------------------------------------------------------------------ *
+	 * Task templates — a plan of tasks that cannot be turned into tasks
+	 * ------------------------------------------------------------------ */
+
+	/** The template is inactive or archived, so no task is created from it. Returned with `422`. */
+	TASK_TEMPLATE_INACTIVE: 'TASK_TEMPLATE_INACTIVE',
+	/**
+	 * The template's keys do not hold together: two tasks share a key, a parent or a dependency names a key the
+	 * template does not hold, a task depends on itself, or parents or dependencies form a cycle. `details` names the
+	 * keys, and the chain of a dependency cycle. Returned with `422`.
+	 */
+	TASK_TEMPLATE_INVALID: 'TASK_TEMPLATE_INVALID',
+
+	/* ------------------------------------------------------------------ *
 	 * Platform — the floor every route falls back to
 	 * ------------------------------------------------------------------ */
 

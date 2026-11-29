@@ -6,6 +6,8 @@ import { AddOrderLineKindShapeCheck1791000000430 } from './migrations/1791000000
 import { AddOrderVersionedColumns1791000000560 } from './migrations/1791000000560-AddOrderVersionedColumns';
 import { AddOrderCartUniqueIndex1791000000782 } from './migrations/1791000000782-AddOrderCartUniqueIndex';
 import { AddOrderTransactionPaymentFactUniqueIndex1791000000793 } from './migrations/1791000000793-AddOrderTransactionPaymentFactUniqueIndex';
+import { EnableOrderFeatureForTenantsWithOrders1791000020180 } from './migrations/1791000020180-EnableOrderFeatureForTenantsWithOrders';
+import { AddMissingOrderFeatureToggles1791000020185 } from './migrations/1791000020185-AddMissingOrderFeatureToggles';
 import { SeedOrderConfirmationEmailTemplate1791000020190 } from './migrations/1791000020190-SeedOrderConfirmationEmailTemplate';
 
 export { CreateOrderTables1791000000220 } from './migrations/1791000000220-CreateOrderTables';
@@ -16,6 +18,8 @@ export { AddOrderLineKindShapeCheck1791000000430 } from './migrations/1791000000
 export { AddOrderVersionedColumns1791000000560 } from './migrations/1791000000560-AddOrderVersionedColumns';
 export { AddOrderCartUniqueIndex1791000000782 } from './migrations/1791000000782-AddOrderCartUniqueIndex';
 export { AddOrderTransactionPaymentFactUniqueIndex1791000000793 } from './migrations/1791000000793-AddOrderTransactionPaymentFactUniqueIndex';
+export { EnableOrderFeatureForTenantsWithOrders1791000020180 } from './migrations/1791000020180-EnableOrderFeatureForTenantsWithOrders';
+export { AddMissingOrderFeatureToggles1791000020185 } from './migrations/1791000020185-AddMissingOrderFeatureToggles';
 export { SeedOrderConfirmationEmailTemplate1791000020190 } from './migrations/1791000020190-SeedOrderConfirmationEmailTemplate';
 
 /**
@@ -38,6 +42,10 @@ export { SeedOrderConfirmationEmailTemplate1791000020190 } from './migrations/17
  *
  * All seven files carry all three dialects and a `down()` that reverses what the file changed.
  *
+ * The two data steps that follow switch `FEATURE_ORDER` on before the order routes read it: for the tenants that
+ * hold orders or carts, then for every live tenant without a tenant-wide toggle. Their `down()` changes nothing,
+ * for the reason each file states.
+ *
  * The template seed that follows writes the kernel's default `order-confirmation` email template on an installation
  * set up before it existed; its `down()` changes nothing, because a tenant may have edited the template since.
  *
@@ -54,5 +62,7 @@ export const ALL_ORDER_MIGRATIONS = [
 	AddOrderCartUniqueIndex1791000000782,
 	// One payment-side money fact is one ledger row (Q7-W1b).
 	AddOrderTransactionPaymentFactUniqueIndex1791000000793,
+	EnableOrderFeatureForTenantsWithOrders1791000020180,
+	AddMissingOrderFeatureToggles1791000020185,
 	SeedOrderConfirmationEmailTemplate1791000020190
 ];

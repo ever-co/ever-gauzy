@@ -28,7 +28,8 @@ const STUBBED = Array.from(PLUGINS_SOURCE.matchAll(/from '((?:@gauzy\/plugin-|\.
 		name !== '@gauzy/plugin-email-provider-postmark' &&
 		name !== '@gauzy/plugin-email-provider-mailgun' &&
 		name !== '@gauzy/plugin-email-provider-sendgrid' &&
-		name !== '@gauzy/plugin-email-provider-ses'
+		name !== '@gauzy/plugin-email-provider-ses' &&
+		name !== '@gauzy/plugin-business-documents'
 );
 
 class AuthZitadelPlugin {}
@@ -53,6 +54,7 @@ class EmailProviderPostmarkPlugin {}
 class InboxEmailPlugin {}
 class InboxDeliveryPlugin {}
 class EmailProviderResendPlugin {}
+class BusinessDocumentsPlugin {}
 
 /** A stand-in plugin class; `init()` mimics the configurable plugins. */
 function stubPluginClass() {
@@ -167,6 +169,7 @@ function loadPlugins(env: Record<string, string | undefined>, before?: () => voi
 				EmailProviderSesPlugin,
 				isSesEnabled: jest.requireActual('../../../packages/plugins/email-provider-ses/src/lib/ses-enabled').isSesEnabled
 			}));
+			jest.doMock('@gauzy/plugin-business-documents', () => ({ BusinessDocumentsPlugin }));
 			// eslint-disable-next-line @typescript-eslint/no-var-requires
 			plugins = require('./plugins').plugins;
 		});
@@ -642,6 +645,16 @@ describe('API plugin list: Amazon SES email provider', () => {
 	it('comes after the Inbox email plugin', () => {
 		const plugins = loadPlugins({ GAUZY_INBOX_ENABLED: 'true', GAUZY_INBOX_EMAIL_ENABLED: 'true', EMAIL_PROVIDER_SES_ENABLED: 'true' });
 		expect(plugins.indexOf(EmailProviderSesPlugin)).toBeGreaterThan(plugins.indexOf(InboxEmailPlugin));
+	});
+});
+
+describe('API plugin list: business documents', () => {
+	it.each([
+		['with no switch set', {}],
+		['with every optional plugin switched off', { GAUZY_INBOX_ENABLED: 'false', GAUZY_REALTIME_ENABLED: 'false', GAUZY_TASK_AUTOMATIONS_ENABLED: 'false' }]
+	])('loads the plugin once %s: its routes are switched per tenant by FEATURE_BUSINESS_DOCUMENTS', (_name, env) => {
+		const plugins = loadPlugins(env);
+		expect(plugins.filter((plugin) => plugin === BusinessDocumentsPlugin)).toHaveLength(1);
 	});
 });
 
