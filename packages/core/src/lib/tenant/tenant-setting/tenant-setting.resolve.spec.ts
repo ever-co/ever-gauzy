@@ -51,6 +51,7 @@ const ACME_GROUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0';
 const ACME_PARIS = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 const ACME_LYON = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
 const ACME_NANTES = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3';
+const ACME_RENNES = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4';
 const PARIS_SHOP = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1';
 
 /** The settings a plugin of the installation declares. */
@@ -125,6 +126,7 @@ const ROWS: SettingRow[] = [
 	channel('acme.overReceiptPercent', '9'),
 	organization(ACME_PARIS, 'acme.overReceiptPercent', '5'),
 	organization(ACME_LYON, 'acme.overReceiptPercent', '10'),
+	organization(ACME_RENNES, 'acme.overReceiptPercent', ''),
 	tenant('acme.overReceiptPercent', '2'),
 	channel('spec.enforced', 'channel'),
 	organization(ACME_PARIS, 'spec.enforced', 'organization'),
@@ -425,6 +427,15 @@ function exercise(open: () => Promise<Database>): void {
 			expect(await read(ACME_PARIS)).toEqual({ value: 5, source: SettingSource.ORGANIZATION });
 			expect(await read(ACME_LYON)).toEqual({ value: 10, source: SettingSource.ORGANIZATION });
 			expect(await read(ACME_NANTES)).toEqual({ value: 2, source: SettingSource.TENANT });
+		});
+
+		it('reports the declared default as the source when the stored value does not decode', async () => {
+			const resolved = await build().resolve(['acme.overReceiptPercent'], {
+				tenantId: ACME,
+				organizationId: ACME_RENNES
+			});
+
+			expect(resolved['acme.overReceiptPercent']).toEqual({ value: 0, source: SettingSource.DEFAULT });
 		});
 
 		it('reads only tenant-wide rows at the tenant level when no organization is named', async () => {

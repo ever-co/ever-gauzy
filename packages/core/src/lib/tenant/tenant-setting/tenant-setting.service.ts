@@ -311,6 +311,9 @@ export class TenantSettingService extends TenantAwareCrudService<TenantSetting> 
 		const declaration = this.pluginSettingRegistry?.find(name);
 		const stored = pickSettingLevel(name, levels, declaration?.scope);
 		if (stored && declaration) {
+			if (!this.pluginSettingRegistry.isDecodable(name, stored.value)) {
+				return { value: declaration.default, source: SettingSource.DEFAULT };
+			}
 			return { ...stored, value: this.pluginSettingRegistry.decode(name, stored.value) };
 		}
 		if (stored) {

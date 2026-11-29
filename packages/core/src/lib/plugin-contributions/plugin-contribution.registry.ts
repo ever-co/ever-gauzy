@@ -239,6 +239,25 @@ export class PluginSettingRegistry implements OnModuleInit {
 	 * @param raw The value as stored, or `undefined` when nothing is stored.
 	 * @returns The decoded value, falling back to the declared default.
 	 */
+	/**
+	 * Whether a stored value decodes to a value of its own; `decode` answers the declared default when it does not
+	 * (nothing stored, or JSON that does not parse).
+	 */
+	isDecodable(key: string, raw: string | undefined | null): boolean {
+		if (raw === undefined || raw === null || raw === '') {
+			return false;
+		}
+		if (this.contributions.get(key)?.type !== 'json') {
+			return true;
+		}
+		try {
+			JSON.parse(raw);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	decode(key: string, raw: string | undefined | null): unknown {
 		const declaration = this.contributions.get(key);
 		const fallback = declaration?.default;
