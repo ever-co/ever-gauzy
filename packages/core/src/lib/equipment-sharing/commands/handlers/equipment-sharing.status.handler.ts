@@ -1,7 +1,12 @@
 import { ICommandHandler, CommandHandler } from '@nestjs/cqrs';
-import { NotFoundException } from '@nestjs/common';
-import { IEquipmentSharing } from '@gauzy/contracts';
+import { Inject, NotFoundException, Optional } from '@nestjs/common';
+import { IEquipmentSharing, IRequestApproval, REQUEST_APPROVAL_ROUTER } from '@gauzy/contracts';
+import type { MultiOrmEntityManager } from '../../../core/entities/subscribers/entity-event-subscriber.types';
 import { RequestApprovalService } from '../../../request-approval/request-approval.service';
+import {
+	CoreRequestApprovalRouter,
+	notifyRequestApprovalSettledOutside
+} from '../../../request-approval/request-approval.router';
 import { EquipmentSharingStatusCommand } from '../equipment-sharing.status.command';
 import { EquipmentSharingService } from '../../equipment-sharing.service';
 
@@ -9,7 +14,10 @@ import { EquipmentSharingService } from '../../equipment-sharing.service';
 export class EquipmentSharingStatusHandler implements ICommandHandler<EquipmentSharingStatusCommand> {
 	constructor(
 		private readonly _equipmentSharingService: EquipmentSharingService,
-		private readonly _requestApprovalService: RequestApprovalService
+		private readonly _requestApprovalService: RequestApprovalService,
+		@Optional()
+		@Inject(REQUEST_APPROVAL_ROUTER)
+		private readonly _requestApprovalRouter?: CoreRequestApprovalRouter
 	) {}
 
 	/**
@@ -49,6 +57,25 @@ export class EquipmentSharingStatusHandler implements ICommandHandler<EquipmentS
 		// decision can no longer land between the two writes and leave the rows disagreeing. The approval is the one
 		// read above, in the caller's scope, locked and written by its own id: another organization's approval that
 		// carries the same `requestId` is not touched, and one that is gone by then refuses the decision (404).
-		return await this._equipmentSharingService.decideWithRequestApproval(id, status, requestApproval.id);
+		const onDecided = (manager: MultiOrmEntityManager) =>
+			this.notifySettledOutside(requestApproval, status, manager);
+		return await this._equipmentSharingService.decideWithRequestApproval(id, status, requestApproval.id, onDecided);
+	}
+
+	/**
+	 * Tells a bound request-approval router, on the decision's transaction, that the sharing's own route decided its
+	 * request approval.
+	 *
+	 * @param requestApproval The sharing's request approval.
+	 * @param status The decision.
+	 * @param manager The decision's transaction.
+	 */
+	private async notifySettledOutside(
+		requestApproval: IRequestApproval,
+		status: number,
+		manager: MultiOrmEntityManager
+	): Promise<void> {
+		requestApproval.status = status;
+		await notifyRequestApprovalSettledOutside(this._requestApprovalRouter, requestApproval, status, manager);
 	}
 }

@@ -69,7 +69,7 @@ import {
 	ITeamApproverSlot,
 	RequestApprovalVerdict
 } from './request-approval-decision';
-import { CoreRequestApprovalRouter } from './request-approval.router';
+import { CoreRequestApprovalRouter, notifyRequestApprovalSettledOutside } from './request-approval.router';
 import type { MultiOrmEntityManager } from '../core/entities/subscribers/entity-event-subscriber.types';
 
 /** The two kinds of document a request approval moves when it is decided. */
@@ -876,6 +876,9 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 	 * the same transaction, so an approver's answer committed in the meantime is not overwritten: the settle gets a
 	 * conflict instead, as it would have had it read the request a moment later.
 	 *
+	 * The request is decided outside its own answer, so a bound request-approval router is told so on the same
+	 * transaction, once the status is written.
+	 *
 	 * @param id The request.
 	 * @param status The decision.
 	 * @throws ConflictException when the request has already been decided.
@@ -888,7 +891,7 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 		});
 		const tenantId = RequestContext.currentTenantId() ?? requestApproval.tenantId;
 
-		return await this.answerTransaction(async (transaction) => {
+		return await this.answerTransaction(async (transaction, manager) => {
 			const locked = await transaction.lockRequest(requestApproval.id, tenantId);
 			// The organization boundary of the scoped read, again on the locked row (see `answer`).
 			if (!locked || !isWithinOrganizationBoundary(locked.organizationId)) {
@@ -902,6 +905,7 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 			await transaction.writeRequestStatus(requestApproval.id, tenantId, status);
 
 			requestApproval.status = status;
+			await notifyRequestApprovalSettledOutside(this.requestApprovalRouter, requestApproval, status, manager);
 			return requestApproval;
 		});
 	}

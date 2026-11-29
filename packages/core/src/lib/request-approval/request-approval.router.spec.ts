@@ -1,14 +1,26 @@
 // Must stay first: loads the entity graph before the service and the handler pull an entity.
 import '../core/entities/internal';
 
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { IRequestApprovalRouteResult, RequestApprovalStatusTypesEnum, StatusTypesEnum } from '@gauzy/contracts';
 import { CrudService } from '../core/crud/crud.service';
+import { RequestApproval } from '../core/entities/internal';
+import type { MultiOrmEntityManager } from '../core/entities/subscribers/entity-event-subscriber.types';
 import { MultiORMEnum } from '../core/utils';
+import { EquipmentSharingStatusCommand } from '../equipment-sharing/commands/equipment-sharing.status.command';
+import { EquipmentSharingStatusHandler } from '../equipment-sharing/commands/handlers/equipment-sharing.status.handler';
+import {
+	EquipmentSharingService,
+	IEquipmentSharingDecisionTransaction
+} from '../equipment-sharing/equipment-sharing.service';
+import { TimeOffStatusCommand } from '../time-off-request/commands/time-off.status.command';
+import { TimeOffStatusHandler } from '../time-off-request/commands/handlers/time-off.status.handler';
 import { CoreRequestApprovalRouter } from './request-approval.router';
 import {
 	ADMIN,
+	FakeTransactionManager,
 	MARIE,
+	ORGANIZATION,
 	TENANT,
 	Row,
 	answerHarness,
@@ -140,6 +152,232 @@ describe('RequestApprovalService.answer and the request-approval router', () => 
 
 			await expect(answer(APPROVED)).rejects.toBeInstanceOf(ForbiddenException);
 			expect(store.commits).toEqual([]);
+		});
+	});
+});
+
+describe('a request approval decided outside its answer, and the request-approval router', () => {
+	beforeEach(() => {
+		jest.spyOn(CrudService.prototype, 'ormType', 'get').mockReturnValue(MultiORMEnum.TypeORM);
+		asUser(ADMIN);
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	describe('RequestApprovalService.updateStatusRequestApprovalByAdmin (a platform flow settling its own requests)', () => {
+		it('tells the router on the transaction, once the status is written', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			onSettledOutside.mockImplementation(async (_request, _status, _actor, transaction) => {
+				fakeManagerOf(transaction).write('router:decided-outside');
+			});
+			const { store, service } = answerHarness(timeOffApprovalRow(), router);
+
+			const settled = await service.updateStatusRequestApprovalByAdmin('approval-1', APPROVED);
+
+			expect(settled.status).toBe(APPROVED);
+			expect(store.commits).toEqual([`request:approval-1:${APPROVED}`, 'router:decided-outside']);
+			expect(onSettledOutside).toHaveBeenCalledTimes(1);
+			const [request, status, actor, transaction] = onSettledOutside.mock.calls[0];
+			expect(request).toMatchObject({ id: 'approval-1', status: APPROVED });
+			expect(status).toBe(APPROVED);
+			expect(actor).toEqual({ userId: ADMIN.id, employeeId: null, isTenantAdmin: true });
+			expect(fakeManagerOf(transaction)).toBe(store.managers[0]);
+		});
+
+		it('writes nothing when the router refuses', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			onSettledOutside.mockRejectedValue(new ConflictException('The workflow was decided meanwhile.'));
+			const { store, service } = answerHarness(timeOffApprovalRow(), router);
+
+			await expect(service.updateStatusRequestApprovalByAdmin('approval-1', REFUSED)).rejects.toBeInstanceOf(
+				ConflictException
+			);
+			expect(store.commits).toEqual([]);
+		});
+
+		it('does not tell the router about a request it did not decide (already decided: 409)', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			const { service } = answerHarness(timeOffApprovalRow({ status: APPROVED }), router);
+
+			await expect(service.updateStatusRequestApprovalByAdmin('approval-1', REFUSED)).rejects.toBeInstanceOf(
+				ConflictException
+			);
+			expect(onSettledOutside).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('TimeOffStatusHandler (PUT /time-off-request/approval|denied/:id)', () => {
+		/** The leave and its approval, over a manager whose writes are logged in order. */
+		function timeOffRoute(router?: CoreRequestApprovalRouter, { approval = true } = {}) {
+			const writes: string[] = [];
+			const leave = { id: 'time-off-1', tenantId: TENANT, status: StatusTypesEnum.REQUESTED };
+			const approvalRow = { id: 'approval-1', requestId: 'time-off-1', tenantId: TENANT, status: REQUESTED };
+			const queryOf = (row: Row | null) => ({
+				where: jest.fn().mockReturnThis(),
+				setLock: jest.fn().mockReturnThis(),
+				getOne: jest.fn(async () => copy(row))
+			});
+			const approvalQuery = queryOf(approvalRow);
+			if (!approval) {
+				approvalQuery.getOne.mockResolvedValue(null);
+			}
+			const manager = {
+				createQueryBuilder: jest.fn((entity: unknown) => {
+					if (entity === RequestApproval) {
+						return approvalQuery;
+					}
+					return queryOf(leave);
+				}),
+				update: jest.fn(async (entity: { name: string }, _criteria: Row, columns: Row) => {
+					writes.push(`${entity.name}:${columns['status']}`);
+					return { affected: 1 };
+				})
+			};
+			const leaves = {
+				findOneBy: jest.fn(async () => copy(leave)),
+				manager: {
+					transaction: jest.fn(async (work: (manager: unknown) => Promise<void>) => await work(manager))
+				}
+			};
+			const balances = { settle: jest.fn(async () => undefined) };
+			const handler = new TimeOffStatusHandler(leaves as never, {} as never, balances as never, router);
+			const decide = (status: StatusTypesEnum) => handler.execute(new TimeOffStatusCommand('time-off-1', status));
+			return { decide, manager, writes };
+		}
+
+		it('tells the router, on the decision transaction, after both statuses are written', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			const { decide, manager, writes } = timeOffRoute(router);
+
+			await decide(StatusTypesEnum.DENIED);
+
+			expect(writes).toEqual([`TimeOffRequest:${StatusTypesEnum.DENIED}`, `RequestApproval:${REFUSED}`]);
+			expect(onSettledOutside).toHaveBeenCalledTimes(1);
+			const [request, status, actor, transaction] = onSettledOutside.mock.calls[0];
+			expect(request).toMatchObject({ id: 'approval-1', status: REFUSED });
+			expect(status).toBe(REFUSED);
+			expect(actor).toEqual({ userId: ADMIN.id, employeeId: null, isTenantAdmin: true });
+			expect(transaction).toBe(manager);
+			const lastWrite = Math.max(...manager.update.mock.invocationCallOrder);
+			expect(lastWrite).toBeLessThan(onSettledOutside.mock.invocationCallOrder[0]);
+		});
+
+		it('tells the router nothing about a leave that has no request approval', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			const { decide, writes } = timeOffRoute(router, { approval: false });
+
+			await decide(StatusTypesEnum.APPROVED);
+
+			expect(writes).toEqual([`TimeOffRequest:${StatusTypesEnum.APPROVED}`]);
+			expect(onSettledOutside).not.toHaveBeenCalled();
+		});
+
+		it('refuses the decision, out of its transaction, when the router refuses', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			onSettledOutside.mockRejectedValue(new ConflictException('The workflow was decided meanwhile.'));
+			const { decide } = timeOffRoute(router);
+
+			await expect(decide(StatusTypesEnum.APPROVED)).rejects.toBeInstanceOf(ConflictException);
+		});
+	});
+
+	describe('EquipmentSharingStatusHandler (PUT /equipment-sharing/approval|refuse/:id)', () => {
+		/** The sharing's decision, over a transaction whose writes commit when its body returns. */
+		class DecisionService extends EquipmentSharingService {
+			readonly commits: string[] = [];
+			readonly managers: FakeTransactionManager[] = [];
+
+			constructor() {
+				super(
+					{ metadata: { tableName: 'equipment_sharing' } } as never,
+					{} as never,
+					{} as never,
+					{ dbConnectionOptions: { type: 'postgres' } } as never
+				);
+			}
+
+			protected async decisionTransaction<R>(
+				work: (transaction: IEquipmentSharingDecisionTransaction, manager: MultiOrmEntityManager) => Promise<R>
+			): Promise<R> {
+				const manager = new FakeTransactionManager();
+				this.managers.push(manager);
+				const statements: IEquipmentSharingDecisionTransaction = {
+					lockRequestApproval: async (id) => ({
+						id,
+						requestId: 'sharing-1',
+						organizationId: ORGANIZATION,
+						createdByUserId: 'user-requester'
+					}),
+					readRequesters: async () => ({ userIds: [], employeeIds: [] }),
+					writeSharingStatus: async (_criteria, status) => {
+						manager.write(`equipment-sharing:sharing-1:${status}`);
+						return 1;
+					},
+					writeRequestApprovalStatus: async (id, _tenantId, status) => {
+						manager.write(`request:${id}:${status}`);
+					}
+				};
+				const result = await work(statements, manager.asManager());
+				this.commits.push(...manager.pending);
+				return result;
+			}
+		}
+
+		function sharingRoute(router?: CoreRequestApprovalRouter) {
+			const service = new DecisionService();
+			const sharing = { id: 'sharing-1', tenantId: TENANT, organizationId: ORGANIZATION, version: 1 };
+			jest.spyOn(service, 'findOneByIdString').mockResolvedValue(sharing as never);
+			const approvals = {
+				findOneByWhereOptions: jest.fn(async () => ({
+					id: 'approval-1',
+					requestId: 'sharing-1',
+					organizationId: ORGANIZATION,
+					status: REQUESTED
+				}))
+			};
+			const handler = new EquipmentSharingStatusHandler(service, approvals as never, router);
+			const decide = (status: RequestApprovalStatusTypesEnum) =>
+				handler.execute(new EquipmentSharingStatusCommand('sharing-1', status));
+			return { service, decide };
+		}
+
+		it('tells the router on the decision transaction, after both statuses are written', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			onSettledOutside.mockImplementation(async (_request, _status, _actor, transaction) => {
+				fakeManagerOf(transaction).write('router:decided-outside');
+			});
+			const { service, decide } = sharingRoute(router);
+
+			await decide(APPROVED);
+
+			expect(service.commits).toEqual([
+				`equipment-sharing:sharing-1:${APPROVED}`,
+				`request:approval-1:${APPROVED}`,
+				'router:decided-outside'
+			]);
+			const [request, status, , transaction] = onSettledOutside.mock.calls[0];
+			expect(request).toMatchObject({ id: 'approval-1', status: APPROVED });
+			expect(status).toBe(APPROVED);
+			expect(fakeManagerOf(transaction)).toBe(service.managers[0]);
+		});
+
+		it('commits nothing when the router refuses', async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			onSettledOutside.mockRejectedValue(new ConflictException('The workflow was decided meanwhile.'));
+			const { service, decide } = sharingRoute(router);
+
+			await expect(decide(REFUSED)).rejects.toBeInstanceOf(ConflictException);
+			expect(service.commits).toEqual([]);
+		});
+
+		it('decides as before with no router bound', async () => {
+			const { service, decide } = sharingRoute();
+
+			await decide(REFUSED);
+
+			expect(service.commits).toEqual([
+				`equipment-sharing:sharing-1:${REFUSED}`,
+				`request:approval-1:${REFUSED}`
+			]);
 		});
 	});
 });

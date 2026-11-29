@@ -1,8 +1,8 @@
 import { ICommandHandler, CommandHandler } from '@nestjs/cqrs';
-import { NotFoundException } from '@nestjs/common';
+import { Inject, NotFoundException, Optional } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { isMySQL, isPostgres } from '@gauzy/config';
-import { ID, StatusTypesEnum, StatusTypesMapRequestApprovalEnum } from '@gauzy/contracts';
+import { ID, REQUEST_APPROVAL_ROUTER, StatusTypesEnum, StatusTypesMapRequestApprovalEnum } from '@gauzy/contracts';
 import { RequestContext } from '../../../core/context';
 import { RequestApproval } from '../../../core/entities/internal';
 import { TimeOffStatusCommand } from '../time-off.status.command';
@@ -11,13 +11,20 @@ import { TypeOrmTimeOffRequestRepository } from '../../repository/type-orm-time-
 import { TypeOrmRequestApprovalRepository } from '../../../request-approval/repository/type-orm-request-approval.repository';
 import { TimeOffBalanceDeductionService } from '../../../time-off-balance/time-off-balance-deduction.service';
 import { typeOrmTimeOffBalanceLedger } from '../../../time-off-balance/time-off-balance-ledger';
+import {
+	CoreRequestApprovalRouter,
+	notifyRequestApprovalSettledOutside
+} from '../../../request-approval/request-approval.router';
 
 @CommandHandler(TimeOffStatusCommand)
 export class TimeOffStatusHandler implements ICommandHandler<TimeOffStatusCommand> {
 	constructor(
 		private readonly typeOrmTimeOffRequestRepository: TypeOrmTimeOffRequestRepository,
 		private readonly typeOrmRequestApprovalRepository: TypeOrmRequestApprovalRepository,
-		private readonly timeOffBalanceDeductionService: TimeOffBalanceDeductionService
+		private readonly timeOffBalanceDeductionService: TimeOffBalanceDeductionService,
+		@Optional()
+		@Inject(REQUEST_APPROVAL_ROUTER)
+		private readonly requestApprovalRouter?: CoreRequestApprovalRouter
 	) {}
 
 	/**
@@ -120,6 +127,14 @@ export class TimeOffStatusHandler implements ICommandHandler<TimeOffStatusComman
 					RequestApproval,
 					{ id: requestApproval.id, tenantId },
 					{ status: StatusTypesMapRequestApprovalEnum[status] }
+				);
+				// Decided through the leave's own route: a bound request-approval router is told on this transaction.
+				requestApproval.status = StatusTypesMapRequestApprovalEnum[status];
+				await notifyRequestApprovalSettledOutside(
+					this.requestApprovalRouter,
+					requestApproval,
+					requestApproval.status,
+					manager
 				);
 			}
 		});
