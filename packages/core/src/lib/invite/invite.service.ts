@@ -717,8 +717,13 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 		}
 
 		// A resend mints a new token for an invitation that makes its invitee a manager, so it takes a caller who may send it.
+		// Its deleted teams count too: a team restored before the invitee accepts takes the grant.
 		if (invite.isTeamManager) {
-			await this.assertMayInviteTeamManagers(invite.teams ?? []);
+			const teamsOfInvitation = await this.findTeamsOfInvitation(inviteId);
+			if (!teamsOfInvitation) {
+				throw new ForbiddenException(INVITE_MANAGER_OF_UNMANAGED_TEAM);
+			}
+			await this.assertMayInviteTeamManagers(teamsOfInvitation);
 		}
 
 		// Invited organization

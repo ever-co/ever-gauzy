@@ -160,7 +160,7 @@ describe('InviteService - an invitation that makes its invitee a manager of its 
 	});
 
 	describe('resendEmail', () => {
-		function build(caller: Caller, isTeamManager: boolean) {
+		function build(caller: Caller, isTeamManager: boolean, teamsWithDeleted: object[] = [PLATFORM]) {
 			stubCaller(caller);
 			jest.spyOn(TenantAwareCrudService.prototype as any, 'update').mockResolvedValue({} as never);
 			const emailService = { inviteTeamMember: jest.fn(), inviteUser: jest.fn(), inviteEmployee: jest.fn() };
@@ -178,7 +178,9 @@ describe('InviteService - an invitation that makes its invitee a manager of its 
 					role: EMPLOYEE_ROLE,
 					teams: [PLATFORM],
 					isTeamManager
-				}))
+				})),
+				// The invitation's teams with the deleted ones, as the resend's team check reads them
+				findOneOrFailByOptions: jest.fn(async () => ({ success: true, record: { teams: teamsWithDeleted } }))
 			});
 			const resend = () =>
 				service.resendEmail({ inviteId: 'invite-1', inviteType: InvitationTypeEnum.TEAM } as any, 'en' as any);
@@ -194,6 +196,27 @@ describe('InviteService - an invitation that makes its invitee a manager of its 
 
 		it('lets a caller who acts for every employee resend it', async () => {
 			const { resend, emailService } = build({ actsForEveryEmployee: true }, true);
+
+			await resend();
+
+			expect(emailService.inviteTeamMember).toHaveBeenCalledTimes(1);
+		});
+
+		it('refuses a resend that names a deleted team the caller does not manage, as a restored team takes the grant', async () => {
+			const memberships = [{ organizationTeamId: PLATFORM.id, employeeId: DIANE, isManager: true }];
+			const deletedTeam = { id: 'team-design', name: 'Design', deletedAt: new Date('2026-11-20T00:00:00Z') };
+			const { resend, emailService } = build({ actsForEveryEmployee: false, memberships }, true, [
+				PLATFORM,
+				deletedTeam
+			]);
+
+			await expect(resend()).rejects.toBeInstanceOf(ForbiddenException);
+			expect(emailService.inviteTeamMember).not.toHaveBeenCalled();
+		});
+
+		it('lets a flagged manager of every team of the invitation resend it', async () => {
+			const memberships = [{ organizationTeamId: PLATFORM.id, employeeId: DIANE, isManager: true }];
+			const { resend, emailService } = build({ actsForEveryEmployee: false, memberships }, true);
 
 			await resend();
 
