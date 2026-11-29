@@ -410,12 +410,12 @@ describe('report builder table migrations', () => {
 			}
 		});
 
-		it('stores the organization key of MySQL beside the tables whose unique keys use it', async () => {
+		it('keeps the organization key of MySQL beside the tables whose unique keys use it', async () => {
 			const { queryRunner, statements } = recordingRunner(type);
 
 			await runMigrationsUp(queryRunner, TABLE_MIGRATIONS);
 
-			const generatedKey = `\`organizationKey\` varchar(36) GENERATED ALWAYS AS (IFNULL(\`organizationId\`, '${NO_ORGANIZATION}')) STORED`;
+			const generatedKey = `\`organizationKey\` varchar(36) GENERATED ALWAYS AS (IFNULL(\`organizationId\`, '${NO_ORGANIZATION}')) VIRTUAL`;
 			const tablesWithKey = statements
 				.filter((sql) => sql.includes(generatedKey))
 				.map((sql) => /^CREATE TABLE IF NOT EXISTS [`"](\w+)[`"]/.exec(sql)?.[1]);
@@ -426,4 +426,57 @@ describe('report builder table migrations', () => {
 			expect(tablesWithKey).toEqual(expected);
 		});
 	});
+
+	it('gives no MySQL table a STORED generated column over a column whose foreign key cascades or sets null', async () => {
+		const { queryRunner, statements } = recordingRunner('mysql');
+
+		await runMigrationsUp(queryRunner, TABLE_MIGRATIONS);
+
+		const storedBases = storedGeneratedBaseColumns(statements);
+		const actingKeys = statements.flatMap(foreignKeyThatWritesChild);
+		expect(actingKeys.map((key) => key.column)).toEqual(
+			expect.arrayContaining(['tenantId', 'organizationId', 'ownerUserId', 'definitionId'])
+		);
+		const refused = actingKeys.filter((key) => storedBases.get(key.table)?.has(key.column));
+		expect(refused).toEqual([]);
+	});
 });
+
+/** The columns each table's STORED generated columns read, from its MySQL `CREATE TABLE` statement. */
+function storedGeneratedBaseColumns(statements: readonly string[]): Map<string, Set<string>> {
+	const bases = new Map<string, Set<string>>();
+	for (const sql of statements) {
+		const table = /^CREATE TABLE IF NOT EXISTS `(\w+)`/.exec(sql)?.[1];
+		if (!table) {
+			continue;
+		}
+		const columns = new Set<string>();
+		for (const [, expression] of sql.matchAll(/GENERATED ALWAYS AS \((.+?)\) STORED/g)) {
+			for (const [, column] of expression.matchAll(/`(\w+)`/g)) {
+				columns.add(column);
+			}
+		}
+		bases.set(table, columns);
+	}
+	return bases;
+}
+
+/**
+ * A MySQL foreign key whose delete or update rule writes the child row (`CASCADE`, `SET NULL`, `SET DEFAULT`):
+ * InnoDB refuses those on a base column of a STORED generated column.
+ */
+function foreignKeyThatWritesChild(sql: string): Array<{ table: string; column: string }> {
+	const foreignKey =
+		/^ALTER TABLE `(\w+)` ADD CONSTRAINT `\w+` FOREIGN KEY \(`(\w+)`\).* ON DELETE (.+) ON UPDATE (.+)$/;
+	const match = foreignKey.exec(sql);
+	if (!match) {
+		return [];
+	}
+	const [, table, column, onDelete, onUpdate] = match;
+	const writesChild = (rule: string) => ['CASCADE', 'SET NULL', 'SET DEFAULT'].includes(rule);
+	const isActing = writesChild(onDelete) || writesChild(onUpdate);
+	if (!isActing) {
+		return [];
+	}
+	return [{ table, column }];
+}
