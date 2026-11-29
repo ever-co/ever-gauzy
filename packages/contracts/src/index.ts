@@ -120,6 +120,7 @@ export * from './lib/invoice-schedule.model';
 export * from './lib/recurrence.model';
 export * from './lib/invoice.model';
 export * from './lib/issue-type.model';
+export * from './lib/item-catalogue.model';
 export * from './lib/job-dead-letter.model';
 export * from './lib/job-execution.model';
 export * from './lib/job-matching.model';
