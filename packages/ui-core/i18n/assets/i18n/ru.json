@@ -5522,6 +5522,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Лицензионные права, активации и ключи",
 		"MARKETPLACE": "Маркетплейс",
 		"GLOBAL_SEARCH": "Глобальный поиск",
+		"BUSINESS_DOCUMENTS": "Деловые документы",
 		"MULTI-CURRENCY_PRICING": "Мультивалютные цены",
 		"MULTI-REGION_PRICING": "Цены по нескольким регионам",
 		"MULTI-LOCATION_ALLOCATION": "Распределение по нескольким складам",
@@ -5685,6 +5686,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Эндпоинты поиска, подсказок и фасетов и определения индексов, которые они используют."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Серии нумерации, поток документов, наборы изменений, повторение и массовые запуски для деловых документов."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Несколько валют в канале: использование курсов, переопределение валют и конвертация."

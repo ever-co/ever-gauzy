@@ -35,13 +35,18 @@
 - [ ] **T4**. Feature codes in `tax/tax.features.ts`: `FEATURE_TAX_DOCUMENTS`, `FEATURE_WITHHOLDING` (default off,
   depend on `FEATURE_TAX`); settings in `tax/tax.settings.ts` (mode, address basis, rounding, tolerances, checks,
   review schedule). Test: feature and settings contribution spec.
-- [ ] **T5** (parallel). `FeatureFlagGuard` and `@FeatureFlag(FEATURE_TAX)` on the three existing controllers and the
+- [x] **T5** (parallel). `FeatureFlagGuard` and `@FeatureFlag(FEATURE_TAX)` on
+  the three existing controllers and the
   resolvers in `tax/tax-category`, `tax/tax-rate`, `tax/tax-regime`, `tax/graphql`, preceded by a migration that
   switches `FEATURE_TAX` on for every tenant holding tax categories, rates or regimes. Files:
   `tax/tax-category/tax-category.controller.ts`, `tax/tax-rate/tax-rate.controller.ts`,
   `tax/tax-regime/tax-regime.controller.ts`, `tax/graphql/resolvers/{tax-category,tax-rate,tax-regime}.resolver.ts`,
   `tax/database/migrations/1791000078100-EnableTaxFeatureForTenantsWithTaxData.ts`, `tax/database/migrations/index.ts`.
   Test: controller spec (flag off → refused; flag on → unchanged answers); a tenant with tax data and the flag off before the migration keeps its routes. Migration timestamps: `1791000078100` to `1791000078199` (`packages/plugins/tax`).
+  Done in PR #12246 (a591133dc6). Also touched: `tax.module.ts` (imports
+  `FeatureModule`), `tax.plugin.ts` (registers the step) and the new
+  `tax.features.ts`. The step also gives every live tenant without a
+  tenant-wide toggle an enabled one. The FR-6 menu entry comes with T30.
 - [ ] **T6**. Permission contributions in `tax/tax.permissions.ts` (19 new values, groups, `defaultFor`). Test:
   permission catalogue spec.
 - [ ] **T7**. Entity changes: columns on `tax/tax-rate/tax-rate.entity.ts`, `tax/tax-rate-part/tax-rate-part.entity.ts`,

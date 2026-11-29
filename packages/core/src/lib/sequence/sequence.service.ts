@@ -517,8 +517,12 @@ export class SequenceService extends CrudService<Sequence> {
 	 * handed another organization's counters. The order is the series' own — by key — because that is
 	 * the order an operator reads a numbering configuration in.
 	 *
+	 * A request with no organization leaves it out of the read, and then the platform's organization boundary decides
+	 * which series are listed: a tenant admin, or a call with no signed-in user, lists every series of the tenant;
+	 * anyone else lists only the series stored without an organization.
+	 *
 	 * @param filter Optional narrowing by series key, by the start of the key, and by channel.
-	 * @returns The series of the caller's organization, by key.
+	 * @returns The series the caller may reach, by key.
 	 */
 	async listSeries(filter: { key?: string; keyPrefix?: string; channelId?: ID } = {}): Promise<Sequence[]> {
 		const tenantId = RequestContext.currentTenantId();
@@ -534,7 +538,8 @@ export class SequenceService extends CrudService<Sequence> {
 			order: { key: 'ASC' }
 		} as any);
 
-		const listed = series ?? [];
+		const found = series ?? [];
+		const listed = found.filter((row) => this.isInCallerOrganizationBoundary(row, organizationId));
 		const keyPrefix = filter.keyPrefix;
 
 		if (!keyPrefix) {
@@ -551,9 +556,9 @@ export class SequenceService extends CrudService<Sequence> {
 	 *
 	 * @param id The series id.
 	 * @returns The series.
-	 * @throws NotFoundException when no series of that id is in the caller's scope — the same answer a
-	 * series that does not exist gets, because a caller is never told that another organization holds
-	 * the identifier it asked about.
+	 * @throws NotFoundException when no series of that id is in the caller's scope or organization boundary. A series
+	 * that does not exist gets the same answer, because a caller is never told that another organization holds the
+	 * identifier it asked about.
 	 */
 	async findSeriesOrFail(id: ID): Promise<Sequence> {
 		const tenantId = RequestContext.currentTenantId();
@@ -567,13 +572,7 @@ export class SequenceService extends CrudService<Sequence> {
 			} as any
 		} as any);
 
-		if (!series?.length) {
-			throw new NotFoundException(
-				`${ApiErrorCode.RESOURCE_NOT_FOUND}: no numbering series '${String(id)}' exists in this organization.`
-			);
-		}
-
-		return series[0];
+		return this.reachableSeriesOrFail(series?.[0], id, organizationId);
 	}
 
 	/**
@@ -967,6 +966,24 @@ export class SequenceService extends CrudService<Sequence> {
 			...(organizationId ? { organizationId } : {})
 		});
 
+		return this.reachableSeriesOrFail(series, id, organizationId);
+	}
+
+	/**
+	 * The series a lookup by id found, when the caller may reach it.
+	 *
+	 * @param series What the lookup found.
+	 * @param id The series id the caller asked for.
+	 * @param organizationId The organization of the request.
+	 * @returns The series.
+	 * @throws NotFoundException when the lookup found none, or one outside the caller's organization boundary: both
+	 * get the same answer, so a caller is never told that another organization holds the identifier it asked about.
+	 */
+	private reachableSeriesOrFail(
+		series: Sequence | null | undefined,
+		id: ID,
+		organizationId: ID | undefined
+	): Sequence {
 		if (!series || !this.isInCallerOrganizationBoundary(series, organizationId)) {
 			throw new NotFoundException(
 				`${ApiErrorCode.RESOURCE_NOT_FOUND}: no numbering series '${String(id)}' exists in this organization.`
@@ -977,7 +994,7 @@ export class SequenceService extends CrudService<Sequence> {
 	}
 
 	/**
-	 * Whether a series found by id lies inside the caller's organization boundary.
+	 * Whether a series a read found lies inside the caller's organization boundary.
 	 *
 	 * A lookup made with the request's organization finds only that organization's series. A request with no
 	 * organization leaves it out of the lookup, and then the platform's boundary decides: a tenant admin, or a call
@@ -986,7 +1003,7 @@ export class SequenceService extends CrudService<Sequence> {
 	 *
 	 * @param series The series the lookup found.
 	 * @param organizationId The organization of the request.
-	 * @returns True when the caller may move the series.
+	 * @returns True when the caller may list, read, change or move the series.
 	 */
 	private isInCallerOrganizationBoundary(series: Sequence, organizationId: ID | undefined): boolean {
 		if (organizationId) {

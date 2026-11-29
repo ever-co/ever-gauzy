@@ -92,7 +92,9 @@ const ALLOWED_SCOPES: Record<RuleOwnerType, readonly RuleScope[]> = {
 		RuleScope.CONTEXT
 	],
 	[RuleOwnerType.WAREHOUSE_BIN]: [RuleScope.ITEM, RuleScope.ORDER, RuleScope.CONTEXT],
-	[RuleOwnerType.SELLER]: [RuleScope.CONTEXT, RuleScope.ITEM, RuleScope.ORDER]
+	[RuleOwnerType.SELLER]: [RuleScope.CONTEXT, RuleScope.ITEM, RuleScope.ORDER],
+	[RuleOwnerType.DOCUMENT_SERIES]: [RuleScope.ORDER, RuleScope.CUSTOMER, RuleScope.CONTEXT],
+	[RuleOwnerType.DOCUMENT_RECURRENCE_SKIP]: [RuleScope.ORDER, RuleScope.CUSTOMER, RuleScope.CONTEXT]
 };
 
 /**

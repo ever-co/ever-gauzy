@@ -81,6 +81,7 @@ import { PurchasingPlugin } from '@gauzy/plugin-purchasing';
 import { EntitlementPlugin } from '@gauzy/plugin-entitlement';
 import { MarketplacePlugin } from '@gauzy/plugin-marketplace';
 import { SearchPlugin } from '@gauzy/plugin-search';
+import { BusinessDocumentsPlugin } from '@gauzy/plugin-business-documents';
 
 import { SentryTracing as SentryPlugin } from './sentry';
 import { PosthogAnalytics as PosthogPlugin } from './posthog';
@@ -321,6 +322,11 @@ export const plugins = [
 	EntitlementPlugin,
 	MarketplacePlugin,
 	SearchPlugin,
+
+	// Business documents (one numbering, lifecycle, links and history for every document type a feature
+	// registers). Loaded everywhere and switched per tenant: routes answer only for tenants whose
+	// FEATURE_BUSINESS_DOCUMENTS toggle is on, and owners keep their own numbering and statuses until then.
+	BusinessDocumentsPlugin,
 
 	// Not a plugin: this installation's composition point, and the one entry here that carries no
 	// plugin metadata. It declares no table, migration or route — it is what binds the capabilities

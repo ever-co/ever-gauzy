@@ -136,6 +136,7 @@
 			"@gauzy/plugin-subscription": ["./packages/plugins/subscription/src/index.ts"],
 			"@gauzy/plugin-purchasing": ["./packages/plugins/purchasing/src/index.ts"],
 			"@gauzy/plugin-entitlement": ["./packages/plugins/entitlement/src/index.ts"],
+			"@gauzy/plugin-business-documents": ["./packages/plugins/business-documents/src/index.ts"],
 			"@gauzy/plugin-dashboard-time-track-angular-ui": [
 				"./packages/plugins/dashboard-time-track-angular-ui/src/index.ts"
 			],
@@ -148,6 +149,7 @@
 			"@gauzy/ui-react": ["./packages/ui-react/src/index.ts"],
 			"@gauzy/ui-react-components": ["./packages/ui-react-components/src/index.ts"],
 			"@gauzy/mcp-server": ["./packages/mcp-server/src/index.ts"],
+			"@gauzy/route-planner": ["./packages/route-planner/src/index.ts"],
 			"@gauzy/scheduler": ["./packages/scheduler/src/index.ts"],
 			"@gauzy/ui-auth": ["./packages/ui-auth/src/index.ts"],
 			"@gauzy/ui-config": ["./packages/ui-config/src/index.ts"],
