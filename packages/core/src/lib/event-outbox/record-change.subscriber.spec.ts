@@ -5,7 +5,15 @@
 import '../core/entities/internal';
 
 import { Logger } from '@nestjs/common';
-import { DataSource, EntityManager, EntityTarget, Logger as TypeOrmLogger, ObjectLiteral } from 'typeorm';
+import {
+	DataSource,
+	EntityManager,
+	EntitySubscriberInterface,
+	EntityTarget,
+	InsertEvent,
+	Logger as TypeOrmLogger,
+	ObjectLiteral
+} from 'typeorm';
 import { IEventConsumer } from '@gauzy/contracts';
 import { TYPEORM_INVALID_WHERE_VALUES_BEHAVIOR } from '@gauzy/config';
 import { coreEntities } from '../core/entities';
@@ -13,13 +21,14 @@ import {
 	Candidate,
 	Employee,
 	Expense,
+	Organization,
 	OrganizationProjectEmployee,
 	OrganizationTeamEmployee,
 	TimeLog,
 	TimeOffRequest,
 	Timesheet
 } from '../core/entities/internal';
-import { rowWithPlaceholders } from '../database/testing/insert-row';
+import { insertRow, rowWithPlaceholders } from '../database/testing/insert-row';
 import { EventConsumerRegistry } from './event-consumer.registry';
 import { EventDelivery } from './event-delivery.entity';
 import { EventOutbox } from './event-outbox.entity';
@@ -77,6 +86,7 @@ const EVERY_RECORD_CHANGE = RECORD_CHANGE_TYPES.flatMap((type) =>
 /** The tables a case writes, emptied before each case. */
 const TABLES = [
 	'event_outbox',
+	'organization',
 	'employee',
 	'organization_team_employee',
 	'organization_project_employee',
@@ -113,6 +123,27 @@ class StatementLog implements TypeOrmLogger {
 
 	log(): void {
 		return undefined;
+	}
+}
+
+/**
+ * Another listener of employee creations, shaped as `EmployeeSubscriber` is: it counts the organization's employees,
+ * then writes the count, on the save's own manager. Given a failure, it throws it once it has written.
+ */
+class EmployeeCountListener implements EntitySubscriberInterface<Employee> {
+	constructor(private readonly failure?: Error) {}
+
+	listenTo(): typeof Employee {
+		return Employee;
+	}
+
+	async afterInsert(event: InsertEvent<Employee>): Promise<void> {
+		const { organizationId, tenantId } = event.entity;
+		const totalEmployees = await event.manager.count(Employee, { where: { organizationId, tenantId } });
+		await event.manager.update(Organization, { id: organizationId, tenantId }, { totalEmployees });
+		if (this.failure) {
+			throw this.failure;
+		}
 	}
 }
 
@@ -219,6 +250,16 @@ describe('RecordChangeSubscriber (TypeORM, the core entities on real SQLite)', (
 
 	async function eventNames(): Promise<string[]> {
 		return (await storedEvents()).map((event) => `${event.eventName} ${event.aggregateId}`);
+	}
+
+	/** Runs a write with another listener on the data source, after the record-change subscriber. */
+	async function withListener<T>(listener: EntitySubscriberInterface, write: () => Promise<T>): Promise<T> {
+		dataSource.subscribers.push(listener);
+		try {
+			return await write();
+		} finally {
+			dataSource.subscribers.splice(dataSource.subscribers.indexOf(listener), 1);
+		}
 	}
 
 	it('maps each record type to the table of its core entity', () => {
@@ -437,7 +478,7 @@ describe('RecordChangeSubscriber (TypeORM, the core entities on real SQLite)', (
 			return dataSource.manager.create(OrganizationTeamEmployee, row as never);
 		});
 
-		// TypeORM runs the listeners of a batch together, and each append opens a savepoint on the batch's runner.
+		// TypeORM runs the listeners of a batch together; the appends run at its commit, each in a savepoint of its runner.
 		await dataSource.manager.save(OrganizationTeamEmployee, memberships);
 
 		const appended = (await eventNames()).sort();
@@ -611,5 +652,162 @@ describe('RecordChangeSubscriber (TypeORM, the core entities on real SQLite)', (
 		expect(employees).toEqual([{ id: MARIE }, { id: PAUL }]);
 		expect(await eventNames()).toEqual([`employee.created ${PAUL}`]);
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining(`The employee.created event of employee ${MARIE}`));
+	});
+
+	it('keeps what another listener of the save wrote when the append fails, and commits the save', async () => {
+		await insertRow(dataSource, Organization, { id: ORGANIZATION, tenantId: TENANT, name: 'Acme' });
+		listen({ consumerEvents: EVERY_RECORD_CHANGE });
+		const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		const append = outbox.append.bind(outbox);
+		jest.spyOn(outbox, 'append').mockImplementationOnce(async (manager, input) => {
+			const appended = await append(manager, input);
+			// The event row is written; the statement after it fails at the database.
+			await (manager as EntityManager).query(`INSERT INTO "missing_table" ("id") VALUES (?)`, [appended.id]);
+			return appended;
+		});
+
+		// The other listener runs its statements while the save's listeners run together.
+		await withListener(new EmployeeCountListener(), () => saveMarie());
+
+		expect(await dataSource.query(`SELECT "id" FROM "employee"`)).toEqual([{ id: MARIE }]);
+		expect(await dataSource.query(`SELECT "totalEmployees" FROM "organization"`)).toEqual([{ totalEmployees: 1 }]);
+		expect(await storedEvents()).toEqual([]);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining(`The employee.created event of employee ${MARIE}`));
+	});
+
+	it('rolls the whole save back when another listener of it fails, and leaves no transaction open', async () => {
+		await insertRow(dataSource, Organization, { id: ORGANIZATION, tenantId: TENANT, name: 'Acme' });
+		listen({ consumerEvents: EVERY_RECORD_CHANGE });
+		const failure = new Error('The organization count failed');
+
+		await expect(withListener(new EmployeeCountListener(failure), () => saveMarie())).rejects.toBe(failure);
+
+		expect(await dataSource.query(`SELECT "id" FROM "employee"`)).toEqual([]);
+		expect(await dataSource.query(`SELECT "totalEmployees" FROM "organization"`)).toEqual([
+			{ totalEmployees: null }
+		]);
+		expect(await storedEvents()).toEqual([]);
+		// A later save opens and commits a transaction of its own.
+		await saveMarie(ACME, PAUL);
+		expect(await eventNames()).toEqual([`employee.created ${PAUL}`]);
+	});
+
+	it('appends the changes of a transaction in order when it commits, after every write of it', async () => {
+		listen({ consumerEvents: EVERY_RECORD_CHANGE });
+		const marie = rowWithPlaceholders(dataSource, Employee, {
+			...ACME,
+			id: MARIE,
+			userId: MARIE_USER,
+			isActive: true
+		});
+		const membership = rowWithPlaceholders(dataSource, OrganizationTeamEmployee, {
+			...ACME,
+			id: TEAM_MEMBERSHIP,
+			organizationTeamId: TEAM,
+			employeeId: MARIE
+		});
+		let statementsOfTheWrites: string[] = [];
+		log.statements.length = 0;
+
+		await dataSource.transaction(async (manager) => {
+			const employee = await manager.save(Employee, manager.create(Employee, marie as never));
+			await manager.save(Employee, Object.assign(employee, { isActive: false }));
+			await manager.save(OrganizationTeamEmployee, manager.create(OrganizationTeamEmployee, membership as never));
+			statementsOfTheWrites = [...log.statements];
+		});
+		const atCommit = log.statements.slice(statementsOfTheWrites.length);
+
+		// Nothing was appended, and no savepoint opened, while the writes and their listeners ran.
+		expect(statementsOfTheWrites.some((statement) => /event_outbox|SAVEPOINT/.test(statement))).toBe(false);
+		expect(await eventNames()).toEqual([
+			`employee.created ${MARIE}`,
+			`employee.updated ${MARIE}`,
+			`organization_team_employee.created ${TEAM_MEMBERSHIP}`
+		]);
+		// The appends ran at the commit, each in its own savepoint, and the commit followed them.
+		expect(atCommit.filter((statement) => statement.startsWith('SAVEPOINT'))).toHaveLength(3);
+		expect(atCommit.filter((statement) => !/event_outbox|SAVEPOINT/.test(statement))).toEqual(['COMMIT']);
+		expect(atCommit[atCommit.length - 1]).toBe('COMMIT');
+	});
+
+	it('asks nothing and appends nothing for a transaction that rolls back, and appends anew on the same runner', async () => {
+		const policy = { appendsRecordChanges: jest.fn(() => true) };
+		listen({ policy });
+		const append = jest.spyOn(outbox, 'append');
+		const marie = rowWithPlaceholders(dataSource, Employee, { ...ACME, id: MARIE, userId: MARIE_USER });
+		const paul = rowWithPlaceholders(dataSource, Employee, { ...ACME, id: PAUL, userId: MARIE_USER });
+		const runner = dataSource.createQueryRunner();
+
+		try {
+			await runner.startTransaction();
+			await runner.manager.save(Employee, runner.manager.create(Employee, marie as never));
+			await runner.rollbackTransaction();
+			expect(policy.appendsRecordChanges).not.toHaveBeenCalled();
+			expect(append).not.toHaveBeenCalled();
+
+			// The runner's next transaction appends its own change, and nothing of the one rolled back.
+			await runner.startTransaction();
+			await runner.manager.save(Employee, runner.manager.create(Employee, paul as never));
+			await runner.commitTransaction();
+		} finally {
+			await runner.release();
+		}
+
+		expect(await dataSource.query(`SELECT "id" FROM "employee"`)).toEqual([{ id: PAUL }]);
+		expect(await eventNames()).toEqual([`employee.created ${PAUL}`]);
+		expect(policy.appendsRecordChanges).toHaveBeenCalledTimes(1);
+		expect(append).toHaveBeenCalledTimes(1);
+	});
+
+	it('appends at once, with no savepoint, for a write made outside a transaction', async () => {
+		listen({ consumerEvents: EVERY_RECORD_CHANGE });
+		const marie = rowWithPlaceholders(dataSource, Employee, { ...ACME, id: MARIE, userId: MARIE_USER });
+		log.statements.length = 0;
+
+		// `insert` through the query builder opens no transaction, and runs the insert listeners.
+		await dataSource.manager.insert(Employee, marie as never);
+		// An upsert runs them too, so the update of a stored row is told of as its creation.
+		await dataSource.manager.upsert(Employee, { ...marie, isActive: false } as never, ['id']);
+
+		expect(await eventNames()).toEqual([`employee.created ${MARIE}`, `employee.created ${MARIE}`]);
+		expect(log.statements.some((statement) => statement.includes('SAVEPOINT'))).toBe(false);
+		const firstWrite = log.statements.findIndex((statement) => statement.startsWith('INSERT INTO "employee"'));
+		const firstAppend = log.statements.findIndex((statement) => statement.includes('event_outbox'));
+		expect(firstWrite).toBeGreaterThanOrEqual(0);
+		expect(firstAppend).toBeGreaterThan(firstWrite);
+	});
+
+	it('appends the change of a write a savepoint kept, and nothing of one a savepoint rolled back', async () => {
+		listen({ consumerEvents: EVERY_RECORD_CHANGE });
+		const marie = rowWithPlaceholders(dataSource, Employee, { ...ACME, id: MARIE, userId: MARIE_USER });
+		const paul = rowWithPlaceholders(dataSource, Employee, { ...ACME, id: PAUL, userId: MARIE_USER });
+		const membership = rowWithPlaceholders(dataSource, OrganizationTeamEmployee, {
+			...ACME,
+			id: TEAM_MEMBERSHIP,
+			organizationTeamId: TEAM,
+			employeeId: MARIE
+		});
+
+		await dataSource.transaction(async (manager) => {
+			await manager.save(Employee, manager.create(Employee, marie as never));
+			// A savepoint released: its write joins the transaction, and so does its change.
+			await manager.transaction((savepoint) =>
+				savepoint.save(Employee, savepoint.create(Employee, paul as never))
+			);
+			// A savepoint rolled back: its write is undone, and so is its change, while the ones before it stay.
+			const refused = manager.transaction(async (savepoint) => {
+				await savepoint.save(
+					OrganizationTeamEmployee,
+					savepoint.create(OrganizationTeamEmployee, membership as never)
+				);
+				throw new Error('The membership was refused');
+			});
+			await expect(refused).rejects.toThrow('The membership was refused');
+		});
+
+		const employees = await dataSource.query(`SELECT "id" FROM "employee" ORDER BY "id"`);
+		expect(employees).toEqual([{ id: MARIE }, { id: PAUL }]);
+		expect(await dataSource.query(`SELECT "id" FROM "organization_team_employee"`)).toEqual([]);
+		expect(await eventNames()).toEqual([`employee.created ${MARIE}`, `employee.created ${PAUL}`]);
 	});
 });

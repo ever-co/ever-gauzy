@@ -10,7 +10,9 @@ import {
 	RecoverEvent,
 	RemoveEvent,
 	SoftRemoveEvent,
+	TransactionCommitEvent,
 	TransactionRollbackEvent,
+	TransactionStartEvent,
 	UpdateEvent
 } from 'typeorm';
 import { endsTransaction } from './ends-transaction';
@@ -27,20 +29,45 @@ import {
 /** A record as an ORM event hands it over. */
 type RecordRow = Record<string, unknown>;
 
+/** A change queued on its write's transaction, with the manager the write ran through. */
+interface IQueuedChange {
+	manager: EntityManager;
+	change: IRecordChange;
+}
+
 /**
  * Appends `<record_type>.created`, `.updated` and `.deleted` for the TypeORM writes of the record types of
  * `record-change-types.ts`, in the transaction of the write.
  *
- * It sees the writes that name their record: `save`, `insert`, `remove`, `softRemove` and `recover`. A statement
- * that names its rows by a criteria (`update`, `delete`, `softDelete` of a repository or a query builder) hands it no
- * record, and appends nothing.
+ * It sees the writes that name their record: `save`, `insert`, `remove`, `softRemove` and `recover`. `insert` and
+ * `upsert` through a repository or the query builder run the insert listeners too, so an upsert that updates a stored
+ * row is told of as its creation. A statement that names its rows by a criteria (`update`, `delete`, `softDelete` of a
+ * repository or a query builder) hands it no record, and appends nothing.
+ *
+ * TypeORM starts the listeners of a write together, every subscriber's, and awaits them together. An append made there
+ * would open its savepoint on the write's query runner while other listeners still send statements on it, and undoing
+ * a failed append would undo theirs too. So in a transaction a listener only queues the change on the runner, and the
+ * queued changes are appended when the transaction commits, before its `COMMIT`, once every listener of its writes has
+ * ended: one at a time, in the order of the writes, each through a savepoint of its own. A rollback drops the changes
+ * of the writes it undoes, whether it undoes the transaction or a savepoint of it. A write in no transaction is told
+ * of at once.
  *
  * A write of any other table costs a lookup by table name, and a write of one of these types with no consumer
- * registered for the event and no policy bound costs that check more: nothing is read or written.
+ * registered for the event and no policy bound costs that check more: nothing is read or written. A transaction costs
+ * the count, in memory, of the changes queued when each of its levels opened.
  */
 @Injectable()
 export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectLiteral> {
-	/** The append last queued on each query runner (see {@link inTurn}). */
+	/** The changes queued on each query runner's transaction, appended when it commits. */
+	private readonly queued = new WeakMap<QueryRunner, IQueuedChange[]>();
+
+	/**
+	 * For each level open on a query runner, the transaction then each savepoint of it, how many changes were queued
+	 * when it opened.
+	 */
+	private readonly levels = new WeakMap<QueryRunner, number[]>();
+
+	/** The append last queued on each query runner outside a transaction (see {@link inTurn}). */
 	private readonly turns = new WeakMap<QueryRunner, Promise<void>>();
 
 	constructor(
@@ -103,14 +130,58 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 		await this.record(event.manager, recordRestoration(type, removedRecordOf(event)));
 	}
 
+	/** Notes how many changes were queued on the runner when a level opened: its transaction, or a savepoint of it. */
+	afterTransactionStart(event: TransactionStartEvent): void {
+		const runner = event.queryRunner;
+		const levels = this.levels.get(runner) ?? [];
+		levels.push(this.queued.get(runner)?.length ?? 0);
+		this.levels.set(runner, levels);
+	}
+
 	/**
-	 * Ends what a runner's appends kept of a failure that ended its transaction (see {@link inTurn}), once that
-	 * transaction is rolled back: the runner's next transaction appends anew.
+	 * Appends the changes queued on the runner when its transaction commits, before the `COMMIT`: every listener of its
+	 * writes has ended by then. A savepoint released appends nothing yet, and its changes stay queued, now the
+	 * transaction's.
+	 */
+	beforeTransactionCommit(event: TransactionCommitEvent): Promise<void> | void {
+		const runner = event.queryRunner;
+		const releasesSavepoint = (this.levels.get(runner)?.length ?? 0) > 1;
+		if (releasesSavepoint || !this.queued.has(runner)) {
+			return;
+		}
+		return this.appendQueued(runner);
+	}
+
+	/**
+	 * Closes the level committed. Once the transaction has committed, it also ends what a runner's appends kept of a
+	 * failure that ended a transaction (see {@link inTurn}).
+	 */
+	afterTransactionCommit(event: TransactionCommitEvent): void {
+		const runner = event.queryRunner;
+		this.levels.get(runner)?.pop();
+		if (!runner.isTransactionActive) {
+			this.forget(runner);
+		}
+	}
+
+	/**
+	 * Drops the changes of the writes a rollback undid: those queued since the level it rolled back opened, the whole
+	 * transaction or a savepoint of it. Once the transaction is rolled back, it also ends what a runner's appends kept
+	 * of a failure that ended its transaction (see {@link inTurn}): the runner's next transaction appends anew.
 	 */
 	afterTransactionRollback(event: TransactionRollbackEvent): void {
 		const runner = event.queryRunner;
+		// A level opened before this subscriber listened is not known: its rollback drops every change queued.
+		const queuedWhenOpened = this.levels.get(runner)?.pop() ?? 0;
+		const queue = this.queued.get(runner);
+		if (queue) {
+			queue.length = Math.min(queue.length, queuedWhenOpened);
+			if (queue.length === 0) {
+				this.queued.delete(runner);
+			}
+		}
 		if (!runner.isTransactionActive) {
-			this.turns.delete(runner);
+			this.forget(runner);
 		}
 	}
 
@@ -125,12 +196,48 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 	}
 
 	/**
-	 * Appends the event of a change when something wants it, after the appends already queued on its query runner. The
-	 * turn is taken before the gate is asked, while the write's listeners are being started: a change queued behind a
-	 * failure that ended the transaction then fails with it, however late the policy answers.
+	 * Tells of a change. In a transaction it is only queued on the query runner, with no query, and appended when the
+	 * transaction commits (see {@link beforeTransactionCommit}).
+	 *
+	 * In no transaction, its event is appended at once when something wants it, after the appends already queued on
+	 * its query runner. The turn is taken before the gate is asked, while the write's listeners are being started: a
+	 * change queued behind a failure that ended the transaction then fails with it, however late the policy answers.
 	 */
 	private async record(manager: EntityManager, change: IRecordChange): Promise<void> {
-		await this.inTurn(manager.queryRunner, () => this.appendIfWanted(manager, change));
+		const runner = manager.queryRunner;
+		if (runner?.isTransactionActive) {
+			this.enqueue(runner, { manager, change });
+			return;
+		}
+		await this.inTurn(runner, () => this.appendIfWanted(manager, change));
+	}
+
+	private enqueue(runner: QueryRunner, queued: IQueuedChange): void {
+		const queue = this.queued.get(runner);
+		if (queue) {
+			queue.push(queued);
+			return;
+		}
+		this.queued.set(runner, [queued]);
+	}
+
+	/**
+	 * Appends the changes queued on a runner, one at a time, in the order they were queued, each when something wants
+	 * it. The queue is taken before the first append, so the savepoints of the appends find none. An append whose
+	 * failure ended the transaction fails the commit, and the changes behind it are not appended.
+	 */
+	private async appendQueued(runner: QueryRunner): Promise<void> {
+		const queue = this.queued.get(runner) ?? [];
+		this.queued.delete(runner);
+		for (const { manager, change } of queue) {
+			await this.appendIfWanted(manager, change);
+		}
+	}
+
+	private forget(runner: QueryRunner): void {
+		this.queued.delete(runner);
+		this.levels.delete(runner);
+		this.turns.delete(runner);
 	}
 
 	private async appendIfWanted(manager: EntityManager, change: IRecordChange): Promise<void> {
@@ -142,9 +249,9 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 	}
 
 	/**
-	 * Runs an append once the ones queued before it on the same query runner have ended. TypeORM runs the listeners of a
-	 * batch write together, while the savepoints of one runner must open and close in stack order: two opened at once
-	 * take one name, and the runner's depth no longer matches them.
+	 * Runs an append made in no transaction once the ones queued before it on the same query runner have ended. TypeORM
+	 * runs the listeners of a batch write together, while the save of each append opens a transaction of its own on the
+	 * runner: two at once would write in one.
 	 *
 	 * An append that failed alone lets the next one run. One whose failure ended the transaction fails the appends
 	 * queued behind it with that failure, so they fail their writes rather than run, and commit, outside it.
