@@ -155,17 +155,18 @@ const deletedCodes = (executed: ExecutedQuery[], table: string): string[] =>
 const laterCodes: string[] = catalogueCodes.filter((code) => !SHIPPED_CATALOGUE_CODES.includes(code));
 
 describe('the commerce feature catalogue', () => {
-	it('is the 35 codes the programme introduces, each exactly once', () => {
+	it('is the 39 codes the programme introduces, each exactly once', () => {
 		// Counted in its two halves as well as whole, so the number says where it comes from rather than
-		// standing as a bare total: eighteen module capabilities and seventeen detail capabilities. The
+		// standing as a bare total: nineteen module capabilities and twenty detail capabilities. The
 		// thirty-third is the marketplace payouts code, which the payout scheduler gained a flag of its
 		// own for — a capability that could not be switched from the marketplace flag beside it. The
 		// thirty-fourth is the business documents module and the thirty-fifth the integration hub, both off by
-		// default like every opt-in module.
-		expect(MODULE_FEATURES).toHaveLength(18);
-		expect(DETAIL_FEATURES).toHaveLength(17);
-		expect(COMMERCE_CATALOGUE).toHaveLength(35);
-		expect(new Set(catalogueCodes).size).toBe(35);
+		// default like every opt-in module. The last four are advanced access and its three areas (record rules,
+		// directories, privacy), all off.
+		expect(MODULE_FEATURES).toHaveLength(19);
+		expect(DETAIL_FEATURES).toHaveLength(20);
+		expect(COMMERCE_CATALOGUE).toHaveLength(39);
+		expect(new Set(catalogueCodes).size).toBe(39);
 		catalogueCodes.forEach((code) => expect(code).toMatch(/^FEATURE_[A-Z0-9_]+$/));
 	});
 
