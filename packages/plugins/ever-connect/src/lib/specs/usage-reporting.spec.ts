@@ -396,5 +396,99 @@ describe('usage reporting', () => {
 			expect(h.platform.callsTo(USAGE)).toHaveLength(1);
 			expect(revoked).toBe(1);
 		});
+
+		it('an audit write that fails after a report was taken: the pass goes on, the report is not sent again, and the entry is saved at the next heartbeat', async () => {
+			await linkAnotherOrganization();
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const reportedAt = h.clock.t;
+			const write = jest.spyOn(h.audit, 'record').mockRejectedValueOnce(new Error('database unavailable'));
+			try {
+				await h.states.retryPending();
+				// Both links were reported; the first audit write failed, the second was saved.
+				expect(h.platform.callsTo(USAGE)).toHaveLength(2);
+				expect((await h.auditRows()).filter((row) => row.action === 'usage.report')).toHaveLength(1);
+				const failed = write.mock.calls[0][0];
+
+				h.clock.t += 60_000;
+				await h.states.retryPending();
+				expect(h.platform.callsTo(USAGE)).toHaveLength(2);
+				expect(write).toHaveBeenCalledTimes(3);
+				expect(write.mock.calls[2][0]).toEqual({ ...failed, at: reportedAt });
+				const audit = (await h.auditRows()).filter((row) => row.action === 'usage.report');
+				expect(audit.map((row) => row.details['link_id']).sort()).toEqual([LINK_ID, OTHER_LINK].sort());
+
+				// Saved once: the next heartbeat writes nothing more.
+				h.clock.t += 60_000;
+				await h.states.retryPending();
+				expect(write).toHaveBeenCalledTimes(3);
+			} finally {
+				write.mockRestore();
+			}
+		});
+
+		it('an audit entry whose link is gone (organization deleted, history purged) is dropped, not saved', async () => {
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const write = jest.spyOn(h.audit, 'record').mockRejectedValueOnce(new Error('database unavailable'));
+			try {
+				await handler.retry();
+				expect(h.platform.callsTo(USAGE)).toHaveLength(1);
+				expect(write).toHaveBeenCalledTimes(1);
+
+				await h.store.deleteLink(LINK_ID);
+				h.clock.t += 60_000;
+				await handler.retry();
+				await handler.retry();
+				expect(write).toHaveBeenCalledTimes(1);
+				expect((await h.auditRows()).filter((row) => row.action === 'usage.report')).toEqual([]);
+			} finally {
+				write.mockRestore();
+			}
+		});
+
+		it('two reports of one day with the same count (switched off and on) keep both queued audit entries', async () => {
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const write = jest
+				.spyOn(h.audit, 'record')
+				.mockRejectedValueOnce(new Error('database unavailable'))
+				.mockRejectedValueOnce(new Error('database unavailable'));
+			try {
+				await handler.retry();
+				await h.setIntegration(USAGE_REPORTING, false);
+				await handler.onDisable((await h.store.integration(LINK_ID, USAGE_REPORTING)) as never);
+				await h.setIntegration(USAGE_REPORTING, true);
+				// Switched on again: today's count is sent at once, while the first entry is still queued.
+				await handler.onEnable((await h.store.integration(LINK_ID, USAGE_REPORTING)) as never);
+				expect(h.platform.callsTo(USAGE)).toHaveLength(2);
+				expect(write).toHaveBeenCalledTimes(2);
+
+				h.clock.t += 60_000;
+				await handler.retry();
+				expect(write).toHaveBeenCalledTimes(4);
+				expect((await h.auditRows()).filter((row) => row.action === 'usage.report')).toHaveLength(2);
+			} finally {
+				write.mockRestore();
+			}
+		});
+
+		it('overlapping heartbeats save a queued audit entry once', async () => {
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const write = jest.spyOn(h.audit, 'record').mockRejectedValueOnce(new Error('database unavailable'));
+			try {
+				await handler.retry();
+				expect(write).toHaveBeenCalledTimes(1);
+
+				h.clock.t += 60_000;
+				await Promise.all([handler.retry(), handler.retry()]);
+				expect(h.platform.callsTo(USAGE)).toHaveLength(1);
+				expect(write).toHaveBeenCalledTimes(2);
+				expect((await h.auditRows()).filter((row) => row.action === 'usage.report')).toHaveLength(1);
+			} finally {
+				write.mockRestore();
+			}
+		});
 	});
 });
