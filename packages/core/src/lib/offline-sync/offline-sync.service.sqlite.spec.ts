@@ -13,6 +13,7 @@ import { ClsService } from 'nestjs-cls';
 import { DataSource, EntityTarget, ObjectLiteral } from 'typeorm';
 import {
 	ID,
+	IOfflineOperationDecision,
 	IOfflineOperationInput,
 	IOfflineOperationKind,
 	IOfflineSyncBatchResult,
@@ -105,8 +106,35 @@ describe('OfflineSyncService on SQLite', () => {
 	let resolveAttempts: string[];
 	let resolutions: string[];
 	let failNextResolution: Error | null;
-	let heldPick: { reach: () => void; released: Promise<void> } | null;
+	let heldApply: { reach: () => void; released: Promise<void> } | null;
+	let decisions: Map<ID, IOfflineOperationDecision>;
+	let tallies: number;
 	let sequence = 0;
+
+	function pickFromBin(operationId: ID, payload: IPickPayload): IOfflineOperationDecision {
+		if (payload.binId === 'BIN-HOLE') {
+			return {
+				outcome: OfflineOperationOutcome.EXCEPTION,
+				reason: 'BIN_EMPTY',
+				choices: new Array<string>(1)
+			};
+		}
+		const left = stock.get(payload.binId) ?? 0;
+		if (left < payload.quantity) {
+			return {
+				outcome: OfflineOperationOutcome.EXCEPTION,
+				reason: 'BIN_EMPTY',
+				detail: { binId: payload.binId, left },
+				choices: ['PICK_ELSEWHERE', 'SHORT_PICK']
+			};
+		}
+		stock.set(payload.binId, left - payload.quantity);
+		picked.push(operationId);
+		return {
+			outcome: OfflineOperationOutcome.APPLIED,
+			result: { binId: payload.binId, left: left - payload.quantity }
+		};
+	}
 
 	const pick: IOfflineOperationKind<IPickPayload> = {
 		kind: 'floor.pick',
@@ -115,28 +143,14 @@ describe('OfflineSyncService on SQLite', () => {
 		resolvePermissions: [SUPERVISE],
 		apply: async ({ operationId, payload }) => {
 			await waitWhileHeld();
-			if (payload.binId === 'BIN-HOLE') {
-				return {
-					outcome: OfflineOperationOutcome.EXCEPTION,
-					reason: 'BIN_EMPTY',
-					choices: new Array<string>(1)
-				};
+			// A kind reaches one decision per operation and carries it out once, however often it is handed the operation.
+			const decided = decisions.get(operationId);
+			if (decided) {
+				return decided;
 			}
-			const left = stock.get(payload.binId) ?? 0;
-			if (left < payload.quantity) {
-				return {
-					outcome: OfflineOperationOutcome.EXCEPTION,
-					reason: 'BIN_EMPTY',
-					detail: { binId: payload.binId, left },
-					choices: ['PICK_ELSEWHERE', 'SHORT_PICK']
-				};
-			}
-			stock.set(payload.binId, left - payload.quantity);
-			picked.push(operationId);
-			return {
-				outcome: OfflineOperationOutcome.APPLIED,
-				result: { binId: payload.binId, left: left - payload.quantity }
-			};
+			const decision = pickFromBin(operationId, payload);
+			decisions.set(operationId, decision);
+			return decision;
 		},
 		resolve: async ({ exception, resolution }) => {
 			resolveAttempts.push(`${exception.id}:${resolution}`);
@@ -178,6 +192,19 @@ describe('OfflineSyncService on SQLite', () => {
 				throw new Error('the database went away');
 			}
 			return { outcome: OfflineOperationOutcome.APPLIED };
+		}
+	};
+
+	/** Against the contract, answers another result each time it is handed the same operation. */
+	const tally: IOfflineOperationKind = {
+		kind: 'floor.tally',
+		ownerType: 'floor_task',
+		permissions: [PICK],
+		resolvePermissions: [SUPERVISE],
+		apply: async () => {
+			await waitWhileHeld();
+			tallies += 1;
+			return { outcome: OfflineOperationOutcome.APPLIED, result: { tally: tallies } };
 		}
 	};
 
@@ -224,8 +251,8 @@ describe('OfflineSyncService on SQLite', () => {
 	const storedOperations = (): Promise<Array<{ clientOperationId: string; outcome: string }>> =>
 		dataSource.query(`SELECT "clientOperationId", "outcome" FROM "offline_operation" ORDER BY "sequence"`);
 
-	/** Holds the next pick once it starts, until `release` is called; `reached` settles when that pick waits. */
-	function holdNextPick(): { reached: Promise<void>; release: () => void } {
+	/** Holds the next pick or tally once it starts, until `release` is called; `reached` settles when it waits. */
+	function holdNextApply(): { reached: Promise<void>; release: () => void } {
 		let reach: () => void = () => undefined;
 		let release: () => void = () => undefined;
 		const reached = new Promise<void>((resolve) => {
@@ -234,13 +261,13 @@ describe('OfflineSyncService on SQLite', () => {
 		const released = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		heldPick = { reach, released };
+		heldApply = { reach, released };
 		return { reached, release };
 	}
 
 	async function waitWhileHeld(): Promise<void> {
-		const hold = heldPick;
-		heldPick = null;
+		const hold = heldApply;
+		heldApply = null;
 		if (!hold) {
 			return;
 		}
@@ -343,12 +370,15 @@ describe('OfflineSyncService on SQLite', () => {
 		resolveAttempts = [];
 		resolutions = [];
 		failNextResolution = null;
-		heldPick = null;
+		heldApply = null;
+		decisions = new Map();
+		tallies = 0;
 
 		const kinds = new OfflineOperationKindRegistry();
 		kinds.register(pick);
 		kinds.register(count);
 		kinds.register(flaky);
+		kinds.register(tally);
 		service = new OfflineSyncService(
 			kinds,
 			new OfflineOperationService(
@@ -1001,7 +1031,7 @@ describe('OfflineSyncService on SQLite', () => {
 		inRequest(async () => {
 			const first = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
 			const second = operation('floor.pick', { binId: 'BIN-A1', quantity: 2 });
-			const firstPick = holdNextPick();
+			const firstPick = holdNextApply();
 			// The first upload stores its operation only once the second upload has started claiming its own.
 			let letFirstIn: () => void = () => undefined;
 			const secondClaiming = new Promise<void>((resolve) => {
@@ -1054,7 +1084,7 @@ describe('OfflineSyncService on SQLite', () => {
 		'keeps the answer an operation was settled with when the attempt it was taken over from ends later',
 		inRequest(async () => {
 			const take = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
-			const firstPick = holdNextPick();
+			const firstPick = holdNextApply();
 			const supersededUpload = sync([take]);
 			await firstPick.reached;
 			await letLeasesGoStale();
@@ -1069,6 +1099,8 @@ describe('OfflineSyncService on SQLite', () => {
 				.getRepository(OfflineOperation)
 				.findOneByOrFail({ clientOperationId: take.clientOperationId });
 			expect(stored.result).toEqual(takeover.results[0]);
+			expect(picked).toEqual([takeover.results[0].operationId]);
+			expect(stock.get('BIN-A1')).toBe(9);
 		}),
 		TIMEOUT
 	);
@@ -1294,6 +1326,30 @@ describe('OfflineSyncService on SQLite', () => {
 
 			expect(outcomes(batch)).toEqual(['RETRY', 'APPLIED']);
 			expect(stock.get('BIN-A1')).toBe(8);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'keeps the first answer stored when the attempt taken over from reaches another decision later',
+		inRequest(async () => {
+			const tallied = operation('floor.tally', { binId: 'BIN-A1', quantity: 1 });
+			const firstTally = holdNextApply();
+			const supersededUpload = sync([tallied]);
+			await firstTally.reached;
+			await letLeasesGoStale();
+
+			const takeover = await sync([tallied]);
+			firstTally.release();
+			const superseded = await supersededUpload;
+
+			expect(tallies).toBe(2);
+			expect(takeover.results[0].result).toEqual({ tally: 1 });
+			expect(superseded.results).toEqual(takeover.results);
+			const stored = await dataSource
+				.getRepository(OfflineOperation)
+				.findOneByOrFail({ clientOperationId: tallied.clientOperationId });
+			expect(stored.result).toEqual(takeover.results[0]);
 		}),
 		TIMEOUT
 	);
