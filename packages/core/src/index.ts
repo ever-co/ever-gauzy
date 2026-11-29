@@ -589,6 +589,7 @@ export { GraphqlSubscriptionConsumer } from './lib/graphql/subscriptions/subscri
 export { GraphqlSubscriptionBusBridge } from './lib/graphql/subscriptions/subscription-bus-bridge';
 export type { SubscriptionEnvelope } from './lib/graphql/subscriptions/subscription-hub.service';
 export * from './lib/operation';
+export * from './lib/offline-sync';
 export * from './lib/webhook';
 export * from './lib/job-execution';
 export * from './lib/job-dead-letter';
