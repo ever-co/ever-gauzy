@@ -8,8 +8,14 @@ import { MigrationDialect, quoteIdentifierFor } from '@gauzy/core';
  */
 export const ORDER_FEATURE_CODE = 'FEATURE_ORDER';
 
-/** The lock the order plugin's data steps take on PostgreSQL, where the API and the worker migrate at once. */
+/**
+ * The lock the order plugin's data steps take, where the API and the worker migrate at once: a transaction-scoped
+ * advisory lock on PostgreSQL, a named lock on MySQL. MySQL refuses lock names over 64 characters.
+ */
 export const ORDER_MIGRATIONS_LOCK = 'gauzy-order:migrations';
+
+/** How long a MySQL run waits, in seconds, for another process's run of the same data steps. */
+const MYSQL_LOCK_WAIT_SECONDS = 120;
 
 /** The tenants a tenant-wide toggle is written for. */
 export type OrderFeatureToggleTenants = 'tenantsUsingOrders' | 'everyLiveTenant';
@@ -25,6 +31,32 @@ const NEW_ID: Record<MigrationDialect, string> = {
 	mysql: '(UUID())',
 	sqlite: `(lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6))))`
 };
+
+/**
+ * Runs `work` while holding the order data steps' MySQL named lock (`GET_LOCK`).
+ *
+ * MySQL has no migration-run lock, and the plugin lock does nothing there, so two processes booting together would
+ * both find a tenant without a toggle and both insert one. The lock is session-level: it is taken before the tenant
+ * selection and released with `RELEASE_LOCK` on the same connection after the inserts, failures included.
+ *
+ * @param work The data step's statements.
+ */
+export async function withOrderMigrationsMysqlLock(queryRunner: QueryRunner, work: () => Promise<void>): Promise<void> {
+	const [row] = await queryRunner.query(`SELECT GET_LOCK(?, ${MYSQL_LOCK_WAIT_SECONDS}) AS \`acquired\``, [
+		ORDER_MIGRATIONS_LOCK
+	]);
+	const acquired = Number(row?.acquired) === 1;
+
+	if (!acquired) {
+		throw new Error(`Could not acquire the MySQL migration lock ${ORDER_MIGRATIONS_LOCK}.`);
+	}
+
+	try {
+		await work();
+	} finally {
+		await queryRunner.query(`SELECT RELEASE_LOCK(?)`, [ORDER_MIGRATIONS_LOCK]);
+	}
+}
 
 /**
  * The condition that holds when a tenant holds an order or a cart.

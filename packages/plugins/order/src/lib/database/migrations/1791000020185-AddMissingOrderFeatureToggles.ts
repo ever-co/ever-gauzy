@@ -2,7 +2,11 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 import * as chalk from 'chalk';
 import { DatabaseTypeEnum } from '@gauzy/config';
 import { lockMigrations } from '@gauzy/core';
-import { addTenantOrderFeatureToggles, ORDER_MIGRATIONS_LOCK } from '../order-feature-toggles';
+import {
+	addTenantOrderFeatureToggles,
+	ORDER_MIGRATIONS_LOCK,
+	withOrderMigrationsMysqlLock
+} from '../order-feature-toggles';
 
 /**
  * Writes an enabled tenant-wide `FEATURE_ORDER` toggle for every live tenant that has none, orders or not.
@@ -74,6 +78,8 @@ export class AddMissingOrderFeatureToggles1791000020185 implements MigrationInte
 	 * @param queryRunner
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await addTenantOrderFeatureToggles(queryRunner, 'mysql', 'everyLiveTenant');
+		await withOrderMigrationsMysqlLock(queryRunner, () =>
+			addTenantOrderFeatureToggles(queryRunner, 'mysql', 'everyLiveTenant')
+		);
 	}
 }

@@ -266,23 +266,49 @@ describe('FEATURE_ORDER data steps on a real SQLite database', () => {
 	});
 });
 
+/** What the recording runner is told to answer: whether MySQL grants the named lock, and a statement that fails. */
+interface IRecordingScript {
+	lockGranted?: boolean;
+	failOn?: RegExp;
+}
+
+const MYSQL_GET_LOCK = 'SELECT GET_LOCK(?, 120) AS `acquired`';
+const MYSQL_RELEASE_LOCK = 'SELECT RELEASE_LOCK(?)';
+
 /**
  * A query runner that records what a data step asked for, for the two dialects no database is run on here.
  *
  * @param type The dialect.
+ * @param script What `GET_LOCK` answers (granted unless told otherwise) and which statement throws once recorded.
  */
-function recordingRunner(type: DatabaseTypeEnum) {
+function recordingRunner(type: DatabaseTypeEnum, script: IRecordingScript = {}) {
 	const calls: Array<{ sql: string; parameters: unknown[] }> = [];
+	const lockGranted = script.lockGranted ?? true;
 
 	return {
 		calls,
 		connection: { options: { type } },
 		query: async (sql: string, parameters: unknown[] = []) => {
 			calls.push({ sql, parameters });
+			if (script.failOn?.test(sql)) {
+				throw new Error('Deadlock found when trying to get lock');
+			}
+			if (sql === MYSQL_GET_LOCK) {
+				return [{ acquired: Number(lockGranted) }];
+			}
 			return [];
 		}
 	};
 }
+
+/** Both data steps, for the cases that hold for each. */
+const DATA_STEPS = [
+	[
+		'EnableOrderFeatureForTenantsWithOrders1791000020180',
+		() => new EnableOrderFeatureForTenantsWithOrders1791000020180()
+	],
+	['AddMissingOrderFeatureToggles1791000020185', () => new AddMissingOrderFeatureToggles1791000020185()]
+] as const;
 
 describe('FEATURE_ORDER data steps on PostgreSQL and MySQL', () => {
 	it('takes the order lock, then enables and inserts with PostgreSQL parameters, booleans and ids', async () => {
@@ -319,12 +345,14 @@ describe('FEATURE_ORDER data steps on PostgreSQL and MySQL', () => {
 		expect(runner.calls).toHaveLength(2);
 	});
 
-	it('quotes with backticks and writes MySQL booleans and ids, with no lock', async () => {
+	it('holds the MySQL named lock from before the update to after the insert, quoting with backticks', async () => {
 		const runner = recordingRunner(DatabaseTypeEnum.mysql);
 
 		await new EnableOrderFeatureForTenantsWithOrders1791000020180().up(runner as never);
 
-		const [update, insert] = runner.calls;
+		const [lock, update, insert, release] = runner.calls;
+		expect(lock).toEqual({ sql: MYSQL_GET_LOCK, parameters: [ORDER_MIGRATIONS_LOCK] });
+		expect(release).toEqual({ sql: MYSQL_RELEASE_LOCK, parameters: [ORDER_MIGRATIONS_LOCK] });
 		expect(update.sql).toBe(
 			'UPDATE `feature_organization` SET `isEnabled` = 1, `updatedAt` = CURRENT_TIMESTAMP WHERE `isEnabled` = 0 AND `deletedAt` IS NULL AND `featureId` IN (SELECT `id` FROM `feature` WHERE `code` = ?) AND (EXISTS (SELECT 1 FROM `order` `held_order` WHERE `held_order`.`tenantId` = `feature_organization`.`tenantId`) OR EXISTS (SELECT 1 FROM `commerce_cart` `held_cart` WHERE `held_cart`.`tenantId` = `feature_organization`.`tenantId`))'
 		);
@@ -332,7 +360,43 @@ describe('FEATURE_ORDER data steps on PostgreSQL and MySQL', () => {
 			'INSERT INTO `feature_organization` (`id`, `tenantId`, `featureId`, `isEnabled`) SELECT (UUID()), `tenant`.`id`, `feature`.`id`, 1 FROM `tenant`, `feature` WHERE `feature`.`code` = ? AND (EXISTS (SELECT 1 FROM `order` `held_order` WHERE `held_order`.`tenantId` = `tenant`.`id`) OR EXISTS (SELECT 1 FROM `commerce_cart` `held_cart` WHERE `held_cart`.`tenantId` = `tenant`.`id`)) AND NOT EXISTS (SELECT 1 FROM `feature_organization` `toggle` WHERE `toggle`.`featureId` = `feature`.`id` AND `toggle`.`tenantId` = `tenant`.`id` AND `toggle`.`organizationId` IS NULL AND `toggle`.`deletedAt` IS NULL)'
 		);
 		expect(insert.parameters).toEqual(['FEATURE_ORDER']);
-		expect(runner.calls).toHaveLength(2);
+		expect(runner.calls).toHaveLength(4);
+	});
+
+	it('holds the MySQL named lock around the missing toggles of every live tenant', async () => {
+		const runner = recordingRunner(DatabaseTypeEnum.mysql);
+
+		await new AddMissingOrderFeatureToggles1791000020185().up(runner as never);
+
+		const [lock, insert, release] = runner.calls;
+		expect(lock).toEqual({ sql: MYSQL_GET_LOCK, parameters: [ORDER_MIGRATIONS_LOCK] });
+		expect(insert.sql).toMatch(
+			/^INSERT INTO `feature_organization` .* AND `tenant`.`deletedAt` IS NULL AND NOT EXISTS/
+		);
+		expect(release).toEqual({ sql: MYSQL_RELEASE_LOCK, parameters: [ORDER_MIGRATIONS_LOCK] });
+		expect(runner.calls).toHaveLength(3);
+	});
+
+	it.each(DATA_STEPS)('%s releases the MySQL named lock last when a statement fails', async (_name, step) => {
+		const runner = recordingRunner(DatabaseTypeEnum.mysql, { failOn: /^INSERT/ });
+
+		await expect(step().up(runner as never)).rejects.toThrow('Deadlock found when trying to get lock');
+
+		expect(runner.calls[0].sql).toBe(MYSQL_GET_LOCK);
+		expect(runner.calls[runner.calls.length - 1]).toEqual({
+			sql: MYSQL_RELEASE_LOCK,
+			parameters: [ORDER_MIGRATIONS_LOCK]
+		});
+	});
+
+	it.each(DATA_STEPS)('%s writes nothing when MySQL does not grant the named lock', async (_name, step) => {
+		const runner = recordingRunner(DatabaseTypeEnum.mysql, { lockGranted: false });
+
+		await expect(step().up(runner as never)).rejects.toThrow(
+			`Could not acquire the MySQL migration lock ${ORDER_MIGRATIONS_LOCK}.`
+		);
+
+		expect(runner.calls).toEqual([{ sql: MYSQL_GET_LOCK, parameters: [ORDER_MIGRATIONS_LOCK] }]);
 	});
 
 	it('refuses a dialect it has no statements for', async () => {

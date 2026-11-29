@@ -5,7 +5,8 @@ import { lockMigrations, MigrationDialect } from '@gauzy/core';
 import {
 	addTenantOrderFeatureToggles,
 	enableStoredOrderFeatureToggles,
-	ORDER_MIGRATIONS_LOCK
+	ORDER_MIGRATIONS_LOCK,
+	withOrderMigrationsMysqlLock
 } from '../order-feature-toggles';
 
 /**
@@ -78,7 +79,7 @@ export class EnableOrderFeatureForTenantsWithOrders1791000020180 implements Migr
 	 * @param queryRunner
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await this.enableForTenantsUsingOrders(queryRunner, 'mysql');
+		await withOrderMigrationsMysqlLock(queryRunner, () => this.enableForTenantsUsingOrders(queryRunner, 'mysql'));
 	}
 
 	private async enableForTenantsUsingOrders(queryRunner: QueryRunner, dialect: MigrationDialect): Promise<void> {
