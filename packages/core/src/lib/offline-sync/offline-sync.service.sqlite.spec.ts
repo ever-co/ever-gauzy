@@ -1627,4 +1627,52 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'forgets a refused choice before its key is released, so no request carries the choice out meanwhile',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			failNextResolution = new ConflictException('No other bin holds this item.');
+			const racers: Array<Promise<unknown>> = [];
+			let freshResolution: IHoldHandle | null = null;
+			const forget = OfflineExceptionService.prototype.forgetChoiceIfOpen;
+			let hasRaced = false;
+			jest.spyOn(OfflineExceptionService.prototype, 'forgetChoiceIfOpen').mockImplementation(async function (
+				this: OfflineExceptionService,
+				...args: Parameters<OfflineExceptionService['forgetChoiceIfOpen']>
+			) {
+				if (!hasRaced) {
+					hasRaced = true;
+					// A replay of the key, then a fresh pick of the same choice, arrive while the refused one is forgotten.
+					const pickAgain = () =>
+						service
+							.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' })
+							.catch((error: unknown) => error);
+					racers.push(pickAgain());
+					await racers[0];
+					freshResolution = holdNextResolution();
+					racers.push(pickAgain());
+					await Promise.race([racers[1], freshResolution.reached]);
+				}
+				return forget.apply(this, args);
+			});
+
+			await expect(service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' })).rejects.toThrow(
+				'No other bin holds this item.'
+			);
+			freshResolution?.release();
+
+			for (const racer of racers) {
+				expect(await racer).toMatchObject({ code: ApiErrorCode.IDEMPOTENCY_IN_PROGRESS });
+			}
+			expect(resolveAttempts).toEqual([`${emptied}:PICK_ELSEWHERE`]);
+			expect(resolutions).toEqual([]);
+			const resolved = await service.resolveException(emptied, { resolution: 'SHORT_PICK' });
+			expect(resolved.resolution).toBe('SHORT_PICK');
+			expect(resolutions).toEqual([`${emptied}:SHORT_PICK`]);
+		}),
+		TIMEOUT
+	);
 });

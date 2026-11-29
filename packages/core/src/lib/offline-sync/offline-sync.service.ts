@@ -31,6 +31,7 @@ import { RequestContext } from '../core/context/request-context';
 import { ApiErrorCode, DEFAULT_CODE_BY_STATUS } from '../core/errors/api-error-codes';
 import { ApiException } from '../core/errors/api-exception';
 import { LegacyFindManyOptions } from '../core/utils';
+import { IdempotencyKey } from '../idempotency/idempotency-key.entity';
 import { MAX_RETENTION_SECONDS, stableStringify } from '../idempotency/idempotency.policy';
 import { IdempotencyService } from '../idempotency/idempotency.service';
 import { OfflineException } from './offline-exception.entity';
@@ -96,6 +97,15 @@ function retryKeyOf(clientOperationId: string): string {
 function leaseTakenOverFrom(key: IIdempotencyKey): Date {
 	const stampedAt = new Date(key.lockedAt ?? Date.now()).getTime();
 	return new Date(stampedAt + IdempotencyService.DEFAULT_STALE_LOCK_MS / 2);
+}
+
+/** The key's row while it still carries the lease this attempt holds, in one of the statuses given. */
+function heldLeaseOf(key: IIdempotencyKey, statuses: IdempotencyStatus[]): FindOptionsWhere<IdempotencyKey> {
+	return { id: key.id, status: In(statuses), lockedAt: LessThan(leaseTakenOverFrom(key)) };
+}
+
+function wroteAny(written: UpdateResult | IdempotencyKey): boolean {
+	return (written as UpdateResult).affected !== 0;
 }
 
 function resolveHash(exceptionId: ID): string {
@@ -868,14 +878,28 @@ export class OfflineSyncService {
 	 */
 	private async failIfStillHeld(key: IIdempotencyKey): Promise<boolean> {
 		const written = await this.idempotencyService.update(
-			{
-				id: key.id,
-				status: In([IdempotencyStatus.IN_PROGRESS, IdempotencyStatus.FAILED]),
-				lockedAt: LessThan(leaseTakenOverFrom(key))
-			},
+			heldLeaseOf(key, [IdempotencyStatus.IN_PROGRESS, IdempotencyStatus.FAILED]),
 			{ status: IdempotencyStatus.FAILED }
 		);
-		return (written as UpdateResult).affected !== 0;
+		return wroteAny(written);
+	}
+
+	/**
+	 * Renews the lease this attempt holds on a key, so for the stale window to come no other attempt can take the key
+	 * over, and none can claim it while it is not released.
+	 *
+	 * @returns False when another attempt holds the key now, or the key is settled or gone.
+	 */
+	private async renewIfStillHeld(key: IIdempotencyKey): Promise<boolean> {
+		const renewedAt = new Date();
+		const written = await this.idempotencyService.update(heldLeaseOf(key, [IdempotencyStatus.IN_PROGRESS]), {
+			lockedAt: renewedAt
+		});
+		const isRenewed = wroteAny(written);
+		if (isRenewed) {
+			key.lockedAt = renewedAt;
+		}
+		return isRenewed;
 	}
 
 	private resolvableKinds(): string[] {
@@ -1095,12 +1119,14 @@ export class OfflineSyncService {
 	}
 
 	/**
-	 * Forgets a refused choice only while this attempt still holds the exception's key: an attempt that took the key
-	 * over is carrying the same choice out, and decides about it. An exception resolved meanwhile keeps its choice.
+	 * Forgets a refused choice while this attempt's lease on the exception's key is renewed, before the key is failed and
+	 * released: no request can claim the key and find the choice still recorded. Once another attempt took the key over,
+	 * that attempt is carrying the same choice out, and decides about it. An exception resolved meanwhile keeps its
+	 * choice.
 	 */
 	private async forgetRefusedChoiceQuietly(exceptionId: ID, resolution: string, key: IIdempotencyKey): Promise<void> {
 		try {
-			const isStillHeld = await this.failIfStillHeld(key);
+			const isStillHeld = await this.renewIfStillHeld(key);
 			if (isStillHeld) {
 				await this.exceptionService.forgetChoiceIfOpen(exceptionId, resolution);
 			}
