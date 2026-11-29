@@ -598,6 +598,10 @@ export { TermsAcceptanceService } from './lib/terms-acceptance/terms-acceptance.
 // which reads the same counters outside any request (instance-wide, never per tenant).
 export { StatsModule } from './lib/stats/stats.module';
 export { StatsService } from './lib/stats/stats.service';
+// The usage meter behind `USAGE_METER`: plugins inject the token, a process with its own module graph imports
+// the module.
+export { UsageMeterModule } from './lib/stats/usage-meter.module';
+export { UsageMeterService } from './lib/stats/usage-meter.service';
 // The email transport seam (plan 04 §5.5, G-P4-5): a provider plugin (Resend, Postmark, ...) registers a resolver
 // that supplies an API transport per tenant / organization, and the Inbox sends its replies and forwards through
 // `EmailSendService.sendMessage`. With no resolver registered every send takes the SMTP chain as before. Exported at
