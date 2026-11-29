@@ -405,9 +405,9 @@ export interface IReportColumn {
 	/** Width in pixels. */
 	readonly width?: number;
 	readonly hidden?: boolean;
-	/** Shows the running total of the measure instead of its value. */
+	/** Shows the running total of the measure instead of its value; a measure column only. */
 	readonly runningTotal?: boolean;
-	/** Shows the measure as a share of the total. */
+	/** Shows the measure as a share of the total; a measure column only. */
 	readonly shareOfTotal?: boolean;
 }
 

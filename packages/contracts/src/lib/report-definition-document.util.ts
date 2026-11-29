@@ -309,8 +309,17 @@ class ReportDocumentChecker {
 		this.checkEnum(join(path, 'format'), column['format'], ReportValueFormat, false);
 		this.checkOptionalPositiveInteger(join(path, 'width'), column['width']);
 		this.checkOptionalBoolean(join(path, 'hidden'), column['hidden']);
-		this.checkOptionalBoolean(join(path, 'runningTotal'), column['runningTotal']);
-		this.checkOptionalBoolean(join(path, 'shareOfTotal'), column['shareOfTotal']);
+		this.checkMeasureFlag(join(path, 'runningTotal'), column['runningTotal'], readsOtherThanMeasure);
+		this.checkMeasureFlag(join(path, 'shareOfTotal'), column['shareOfTotal'], readsOtherThanMeasure);
+	}
+
+	/** A flag that works on the measure a column shows, so a column of a field or a formula cannot turn it on. */
+	private checkMeasureFlag(path: string, flag: unknown, readsOtherThanMeasure: boolean): void {
+		this.checkOptionalBoolean(path, flag);
+		const isOnWithoutMeasure = flag === true && readsOtherThanMeasure;
+		if (isOnWithoutMeasure) {
+			this.report(path, ReportDocumentProblemCode.CONFLICT);
+		}
 	}
 
 	private checkFilters(filters: unknown): void {

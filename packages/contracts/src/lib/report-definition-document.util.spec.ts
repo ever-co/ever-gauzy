@@ -167,6 +167,20 @@ describe('validateReportDefinitionDocument', () => {
 		]);
 	});
 
+	it('takes a running total or a share of the total on a measure column only', () => {
+		const columns = [
+			{ key: 'owner', field: 'ownerName', runningTotal: true },
+			{ key: 'stage', field: 'stage', runningTotal: false, shareOfTotal: false },
+			{ key: 'region', field: 'cf.region' },
+			{ key: 'value', measure: 'value_sum', runningTotal: true, shareOfTotal: true },
+			{ key: 'margin', formula: 'margin', shareOfTotal: true }
+		];
+		expect(problemsOf(withMembers({ columns }))).toEqual([
+			'columns.0.runningTotal CONFLICT',
+			'columns.4.shareOfTotal CONFLICT'
+		]);
+	});
+
 	it('refuses labels that are not texts per language', () => {
 		const columns = [...pipelineByOwner().columns, { key: 'count', measure: 'count', labels: { en: 3 } }];
 		expect(problemsOf(withMembers({ columns }))).toEqual(['columns.5.labels INVALID_TYPE']);
