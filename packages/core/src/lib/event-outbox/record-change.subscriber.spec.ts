@@ -451,6 +451,34 @@ describe('RecordChangeSubscriber (TypeORM, the core entities on real SQLite)', (
 		expect(await eventNames()).toContain(`employee.created ${MARIE}`);
 	});
 
+	it('fails the appends queued behind one whose failure ended the transaction, and appends anew afterwards', async () => {
+		listen({ consumerEvents: EVERY_RECORD_CHANGE });
+		// A MySQL deadlock, on which InnoDB has rolled the whole transaction back.
+		const deadlock = Object.assign(new Error('Deadlock found when trying to get lock'), {
+			code: 'ER_LOCK_DEADLOCK'
+		});
+		const append = jest.spyOn(outbox, 'append').mockRejectedValueOnce(deadlock);
+		const memberships = BATCH.map((id) => {
+			const row = rowWithPlaceholders(dataSource, OrganizationTeamEmployee, {
+				...ACME,
+				id,
+				organizationTeamId: TEAM,
+				employeeId: MARIE
+			});
+			return dataSource.manager.create(OrganizationTeamEmployee, row as never);
+		});
+
+		await expect(dataSource.manager.save(OrganizationTeamEmployee, memberships)).rejects.toBe(deadlock);
+
+		// The appends queued behind the failed one did not run outside the transaction.
+		expect(append).toHaveBeenCalledTimes(1);
+		expect(await storedEvents()).toEqual([]);
+		expect(await dataSource.query(`SELECT "id" FROM "organization_team_employee"`)).toEqual([]);
+		// The runner's next transaction appends as before.
+		await saveMarie();
+		expect(await eventNames()).toEqual([`employee.created ${MARIE}`]);
+	});
+
 	it('appends nothing for a statement-level update or delete, which names no record', async () => {
 		await saveMarie();
 		await save(OrganizationTeamEmployee, {

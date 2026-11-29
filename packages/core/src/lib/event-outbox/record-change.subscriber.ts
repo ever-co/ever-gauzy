@@ -10,8 +10,10 @@ import {
 	RecoverEvent,
 	RemoveEvent,
 	SoftRemoveEvent,
+	TransactionRollbackEvent,
 	UpdateEvent
 } from 'typeorm';
+import { endsTransaction } from './ends-transaction';
 import { EventOutboxService } from './event-outbox.service';
 import { RecordChangeEventsGate } from './record-change-events.policy';
 import {
@@ -101,6 +103,17 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 		await this.record(event.manager, recordRestoration(type, removedRecordOf(event)));
 	}
 
+	/**
+	 * Ends what a runner's appends kept of a failure that ended its transaction (see {@link inTurn}), once that
+	 * transaction is rolled back: the runner's next transaction appends anew.
+	 */
+	afterTransactionRollback(event: TransactionRollbackEvent): void {
+		const runner = event.queryRunner;
+		if (!runner.isTransactionActive) {
+			this.turns.delete(runner);
+		}
+	}
+
 	private async recordDeletion(event: RemoveEvent<ObjectLiteral>): Promise<void> {
 		const type = this.gate.watchedTypeOf(event.metadata?.tableName);
 		// A statement-level delete hands over no entity.
@@ -124,6 +137,9 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 	 * Runs an append once the ones queued before it on the same query runner have ended. TypeORM runs the listeners of a
 	 * batch write together, while the savepoints of one runner must open and close in stack order: two opened at once
 	 * take one name, and the runner's depth no longer matches them.
+	 *
+	 * An append that failed alone lets the next one run. One whose failure ended the transaction fails the appends
+	 * queued behind it with that failure, so they fail their writes rather than run, and commit, outside it.
 	 */
 	private inTurn(runner: QueryRunner | undefined, append: () => Promise<void>): Promise<void> {
 		if (!runner) {
@@ -131,9 +147,7 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 		}
 		const previous = this.turns.get(runner) ?? Promise.resolve();
 		const turn = previous.then(append);
-		// The next append waits for this one to end, failed or not.
-		const ended = turn.catch(() => undefined);
-		this.turns.set(runner, ended);
+		this.turns.set(runner, tailAfter(turn));
 		return turn;
 	}
 
@@ -151,6 +165,22 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 		} catch (error) {
 			this.gate.appendFailed(input, error);
 		}
+	}
+}
+
+/**
+ * What the next append on a runner waits for: the end of this one, which rejects only with a failure that ended the
+ * transaction. That rejection is marked handled, so it is no unhandled rejection when nothing is queued behind it.
+ */
+function tailAfter(turn: Promise<void>): Promise<void> {
+	const tail = turn.catch(keepIfTransactionEnded);
+	tail.catch(() => undefined);
+	return tail;
+}
+
+function keepIfTransactionEnded(error: unknown): void {
+	if (endsTransaction(error)) {
+		throw error;
 	}
 }
 
