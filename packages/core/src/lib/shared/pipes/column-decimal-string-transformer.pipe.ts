@@ -3,7 +3,14 @@ import { ValueTransformer } from 'typeorm';
 import { DecimalString, RoundingMode } from '@gauzy/contracts';
 import { isNotNullOrUndefined } from '@gauzy/utils';
 import { DECIMAL_SYNTAX_PATTERN, formatDecimalUnits, normalizeDecimalString, pow10 } from '../../money/decimal';
-import { roundingStrategies } from '../../money/rounding';
+import { HalfUpRoundingStrategy } from '../../money/rounding';
+
+/**
+ * Rounds a value read back to the column's scale, half up. Not the active money rounding strategy: an installation
+ * can swap that one (`MoneyService.useRoundingStrategy`), and a stored measurement such as a conversion factor must
+ * read the same whatever rounding policy money follows.
+ */
+const HALF_UP_ROUNDING = new HalfUpRoundingStrategy();
 
 /**
  * Keeps an exact decimal column a decimal string on the way in and on the way out.
@@ -90,7 +97,7 @@ export class ColumnDecimalStringTransformerPipe implements ValueTransformer {
 	}
 
 	private roundToScale(decimal: DecimalString): DecimalString {
-		const rounded = roundingStrategies.active.round(decimal, this.scale, RoundingMode.HALF_UP);
+		const rounded = HALF_UP_ROUNDING.round(decimal, this.scale, RoundingMode.HALF_UP);
 		return normalizeDecimalString(rounded);
 	}
 

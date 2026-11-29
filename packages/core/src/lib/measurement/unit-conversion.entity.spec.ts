@@ -28,6 +28,15 @@ describe('UnitConversion', () => {
 			(column) => column.target === UnitConversion && column.propertyName === propertyName
 		);
 
+	/** The options of a mapped column; a column the entity no longer maps fails here by name, not with a TypeError. */
+	const optionsOf = (propertyName: string): ColumnOptions => {
+		const column = columnOf(propertyName);
+		if (!column) {
+			throw new Error(`UnitConversion maps no "${propertyName}" column.`);
+		}
+		return column.options;
+	};
+
 	it('is registered with the ORMs on the unit_conversion table', () => {
 		const table = getMetadataArgsStorage().tables.find((entry) => entry.target === UnitConversion);
 
@@ -47,7 +56,8 @@ describe('UnitConversion', () => {
 
 	it('stores and reads a factor beyond the precision of a number digit for digit, on both ORMs', () => {
 		const factor = '123456789012.123456789012';
-		const options = columnOf('factor')?.options as ColumnOptions;
+		expect(columnOf('factor')).toBeDefined();
+		const options = optionsOf('factor');
 		const typeOrm = options.transformer as ValueTransformer;
 		const mikroOrm = parseMikroOrmColumnOptions({ type: options.type, options: { ...options } }).type as Type;
 
@@ -77,7 +87,7 @@ describe('UnitConversion', () => {
 	describe('saved and read on SQLite', () => {
 		const BOUNDARY_FACTOR = '999999999999.999999999999';
 		const BEYOND_COLUMN_FACTOR = '1000000000000';
-		const factorOptions = columnOf('factor')?.options as ColumnOptions;
+		const factorOptions = optionsOf('factor');
 
 		@Entity('unit_conversion_factor_fixture')
 		class TypeOrmFactorFixture {

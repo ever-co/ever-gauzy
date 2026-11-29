@@ -3,7 +3,10 @@ import { BadRequestException } from '@nestjs/common';
 import { BetterSqliteDriver } from '@mikro-orm/better-sqlite';
 import { Entity as MikroOrmEntity, MikroORM, PrimaryKey, Property } from '@mikro-orm/core';
 import { Column, DataSource, Entity, PrimaryColumn } from 'typeorm';
+import { DecimalString, RoundingMode } from '@gauzy/contracts';
 import { parseMikroOrmColumnOptions } from '../../core/decorators/entity/column.helper';
+import { MoneyService } from '../../money/money.service';
+import { HalfUpRoundingStrategy, RoundingStrategy, roundingStrategies } from '../../money/rounding';
 import { ColumnDecimalStringTransformerPipe } from './column-decimal-string-transformer.pipe';
 
 /** Twenty-four significant digits: a JavaScript number keeps about fifteen of them. */
@@ -100,6 +103,41 @@ describe('ColumnDecimalStringTransformerPipe', () => {
 		expect(() => pipe.to(1.5e-12)).toThrow(BadRequestException);
 		expect(() => pipe.to(1e-13)).toThrow(BadRequestException);
 		expect(() => pipe.to(1e21)).toThrow(BadRequestException);
+	});
+
+	describe('when the installation rounds money with a policy of its own', () => {
+		const halfUp = new HalfUpRoundingStrategy();
+		/** Rounds every value down, whatever mode the caller asks for. */
+		const roundDown: RoundingStrategy = {
+			key: 'spec-round-down',
+			round: (amount: DecimalString, decimals: number) => halfUp.round(amount, decimals, RoundingMode.DOWN),
+			allocate: (amount: DecimalString, weights: readonly DecimalString[], decimals: number) =>
+				halfUp.allocate(amount, weights, decimals, RoundingMode.DOWN),
+			roundToIncrement: (amount: DecimalString, increment: DecimalString, decimals: number) =>
+				halfUp.roundToIncrement(amount, increment, decimals, RoundingMode.DOWN)
+		};
+		let previousKey: string;
+
+		beforeEach(() => {
+			previousKey = roundingStrategies.active.key;
+			const money = new MoneyService();
+			money.registerRoundingStrategy(roundDown);
+			money.useRoundingStrategy(roundDown.key);
+		});
+
+		afterEach(() => {
+			// The registry is installation-wide: put back the strategy the cases after this one expect.
+			roundingStrategies.use(previousKey);
+		});
+
+		it('still reads a value SQLite stored with more digits than the column holds half up', () => {
+			// Control: money now rounds these down.
+			expect(roundingStrategies.active.round('0.0000000000005', 12, RoundingMode.HALF_UP)).toBe('0.000000000000');
+
+			expect(pipe.from(5e-13)).toBe('0.000000000001');
+			expect(pipe.from(2 / 3)).toBe('0.666666666667');
+			expect(pipe.from(-2 / 3)).toBe('-0.666666666667');
+		});
 	});
 
 	it('takes the limits of the column it serves', () => {
