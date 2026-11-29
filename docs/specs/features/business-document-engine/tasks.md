@@ -61,24 +61,33 @@
   `month` (both come from `startOn`). The flag row is seeded for existing
   installations (`1791000070190-SeedBusinessDocumentsFeature`). The `defaultFor`
   grants of T9 landed with T3.
-- [ ] **T5**. Entities and MikroORM repositories `bd/entities/` for document, line, line roll-up, link (with
+- [x] **T5**. Entities and MikroORM repositories `bd/entities/` for document,
+  line, line roll-up, link (with
   `ownerLinkId`); migration `CreateBusinessDocumentIndexTables`. Files:
   `bd/entities/{business-document.entity.ts,business-document-line.entity.ts,business-document-line-rollup.entity.ts,business-document-link.entity.ts,index.ts}`,
   `bd/repositories/` (`type-orm-` and `mikro-orm-` repository per entity),
   `bd/database/migrations/1791000070100-CreateBusinessDocumentIndexTables.ts`. Test:
   `bd/database/create-business-document-index-tables.migration.spec.ts` on SQLite (up twice), `bd/entities/business-document.entities.spec.ts` mapping spec for both ORMs.
-- [ ] **T6** (parallel). Entities series and number; migration `CreateBusinessDocumentNumberingTables`. Files:
+- [x] **T6** (parallel). Entities series and number; migration
+  `CreateBusinessDocumentNumberingTables`. Files:
   `bd/entities/{business-document-series.entity.ts,business-document-number.entity.ts}` with their repositories in
   `bd/repositories/`, `bd/database/migrations/1791000070110-CreateBusinessDocumentNumberingTables.ts`. Test:
   `bd/database/create-business-document-numbering-tables.migration.spec.ts`, migration and unique-index specs.
-- [ ] **T7** (parallel). Entities tolerance, change set (`openKey`), totals; migration
+- [x] **T7** (parallel). Entities tolerance, change set (`openKey`), totals;
+  migration
   `CreateBusinessDocumentControlTables`. Files: `bd/entities/{business-document-tolerance.entity.ts,business-document-change-set.entity.ts,business-document-totals.entity.ts}`
   with their repositories, `bd/database/migrations/1791000070120-CreateBusinessDocumentControlTables.ts`. Test:
   `bd/database/create-business-document-control-tables.migration.spec.ts`: one-open-change-set uniqueness on three dialects.
-- [ ] **T8** (parallel). Entities recurrence, recurrence run, bulk item (keyed by the core `operationId`); migration
+- [x] **T8** (parallel). Entities recurrence, recurrence run, bulk item (keyed
+  by the core `operationId`); migration
   `CreateBusinessDocumentAutomationTables`. Files: `bd/entities/{business-document-recurrence.entity.ts,business-document-recurrence-run.entity.ts,business-document-bulk-item.entity.ts}`
   with their repositories, `bd/database/migrations/1791000070130-CreateBusinessDocumentAutomationTables.ts`. Test:
   `bd/database/create-business-document-automation-tables.migration.spec.ts`.
+  T5 to T8 done in PR #12274 (9bc91a746d). The entities are not registered with
+  the plugin yet: the first service that reads them (T14) adds them. A series
+  with numbers, a link's source document and a recurring document are RESTRICT
+  references written by the set's helper. JSON columns are text as the plan
+  says, 64 KB on MySQL: T27 may need longtext there.
 - [ ] **T9**. Default role grants through the permission contributions' `defaultFor` (no migration); existing tenants
   through the platform permission reload. Files: `bd/business-documents.permissions.ts`. Test: `bd/business-documents.permissions.spec.ts`: grants per role on a new tenant and after a reload.
 - [x] **T61**. Core: `SequenceService.allocateWithin(manager, key, options)` (lock or compare-and-swap on the caller's
