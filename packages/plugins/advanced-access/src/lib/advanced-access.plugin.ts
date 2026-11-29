@@ -1,4 +1,5 @@
 import { GauzyCorePlugin as Plugin } from '@gauzy/plugin';
+import { ADVANCED_ACCESS_FEATURE_CONTRIBUTIONS } from './advanced-access.features';
 import { AdvancedAccessModule } from './advanced-access.module';
 
 /**
@@ -11,6 +12,7 @@ import { AdvancedAccessModule } from './advanced-access.module';
  * tenant until the feature is switched on.
  */
 @Plugin({
-	imports: [AdvancedAccessModule]
+	imports: [AdvancedAccessModule],
+	features: ADVANCED_ACCESS_FEATURE_CONTRIBUTIONS
 })
 export class AdvancedAccessPlugin {}
