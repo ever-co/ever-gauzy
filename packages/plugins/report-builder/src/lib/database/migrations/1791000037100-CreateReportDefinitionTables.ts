@@ -114,7 +114,10 @@ const REPORT_MEASURE: IReportBuilderTable = {
 	]
 };
 
-/** A user's own prompts and layout of one definition (too large for the user's interface preferences). */
+/**
+ * A user's own prompts and layout of one definition (too large for the user's interface preferences), per
+ * organization: a definition key is unique per organization, so one user may hold the same key in two of them.
+ */
 const REPORT_USER_SETTING: IReportBuilderTable = {
 	table: 'report_user_setting',
 	prefix: 'report_user_setting',
@@ -124,7 +127,14 @@ const REPORT_USER_SETTING: IReportBuilderTable = {
 		{ name: 'prompts', type: textColumn(false) },
 		{ name: 'layout', type: textColumn(false) }
 	],
-	indexes: [{ name: 'UQ_report_user_setting', columns: ['tenantId', 'userId', 'definitionKey'], unique: true }],
+	indexes: [
+		{
+			name: 'UQ_report_user_setting',
+			columns: ['tenantId', 'organizationId', 'userId', 'definitionKey'],
+			unique: true,
+			sharesMissingOrganization: true
+		}
+	],
 	foreignKeys: [{ name: 'FK_report_user_setting_user', column: 'userId', references: 'user', onDelete: 'CASCADE' }]
 };
 

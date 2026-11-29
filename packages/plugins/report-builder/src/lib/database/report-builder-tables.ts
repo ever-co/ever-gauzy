@@ -27,7 +27,7 @@ export interface IReportBuilderIndex extends MigrationIndexSpec {
 	 * For a unique key over `organizationId`: the tenant's own rows (no organization) share one scope, as the rows
 	 * of one organization do. No dialect compares two NULLs equal, so the raw column would let those rows repeat a
 	 * key; a missing organization counts as the nil UUID instead, in the index expression on PostgreSQL and SQLite
-	 * and through the stored `organizationKey` column on MySQL, which no entity maps.
+	 * and through the generated `organizationKey` column on MySQL, which no entity maps.
 	 */
 	readonly sharesMissingOrganization?: boolean;
 }
@@ -145,14 +145,19 @@ function foldsMissingOrganization(index: IReportBuilderIndex): boolean {
 	return index.unique === true && index.sharesMissingOrganization === true;
 }
 
-/** The stored `organizationKey` of a MySQL table with a key the tenant's own rows share; empty otherwise. */
+/**
+ * The `organizationKey` of a MySQL table with a key the tenant's own rows share; empty otherwise. VIRTUAL: the
+ * table's organization foreign key cascades from `organizationId`, and InnoDB refuses a cascading action on a base
+ * column of a STORED generated column. A unique index on a VIRTUAL column holds the same rule, as `noChannelKey`
+ * does on `sequence`.
+ */
 function mysqlOrganizationKeyColumn(spec: IReportBuilderTable): string {
 	if (!spec.indexes.some(foldsMissingOrganization)) {
 		return '';
 	}
 	const key = quoteIdentifierFor('mysql', MYSQL_ORGANIZATION_KEY);
 	const organizationId = quoteIdentifierFor('mysql', 'organizationId');
-	return `, ${key} varchar(36) GENERATED ALWAYS AS (IFNULL(${organizationId}, '${NO_ORGANIZATION}')) STORED`;
+	return `, ${key} varchar(36) GENERATED ALWAYS AS (IFNULL(${organizationId}, '${NO_ORGANIZATION}')) VIRTUAL`;
 }
 
 /** `organizationId` as a unique key the tenant's own rows share reads it on PostgreSQL or SQLite. */
@@ -174,7 +179,7 @@ function mysqlSharedOrganizationColumn(column: string): string {
 
 /**
  * Creates the index unless it exists. An expression index is written here, on PostgreSQL under the set's lock and
- * on SQLite with its single writer, so no other process creates it in between; MySQL indexes a stored column and
+ * on SQLite with its single writer, so no other process creates it in between; MySQL indexes a generated column and
  * goes through the shared helper.
  */
 async function createReportBuilderIndex(

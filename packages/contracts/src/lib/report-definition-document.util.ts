@@ -43,6 +43,9 @@ const FIELD_AGGREGATES: readonly unknown[] = [
 	ReportAggregate.MAXIMUM
 ];
 
+/** A character PostgreSQL cannot store in a text column, so no key column holds one. */
+const NUL = '\u0000';
+
 /** The operand members of a filter condition; a condition sets exactly one of them. */
 const OPERAND_MEMBERS = ['value', 'prompt', 'reference', 'relative'] as const;
 
@@ -279,7 +282,7 @@ class ReportDocumentChecker {
 		this.checkUniqueKey(path, measure['key'], this.measureKeys);
 		this.checkLabels(path, measure['labels']);
 		this.checkEnum(join(path, 'aggregate'), measure['aggregate'], ReportAggregate, true);
-		this.checkOptionalString(join(path, 'description'), measure['description']);
+		this.checkOptionalText(join(path, 'description'), measure['description']);
 		const readsField = FIELD_AGGREGATES.includes(measure['aggregate']);
 		this.checkStringWhen(join(path, 'field'), measure['field'], readsField);
 		const isRatio = measure['aggregate'] === ReportAggregate.RATIO;
@@ -309,8 +312,17 @@ class ReportDocumentChecker {
 		this.checkEnum(join(path, 'format'), column['format'], ReportValueFormat, false);
 		this.checkOptionalPositiveInteger(join(path, 'width'), column['width']);
 		this.checkOptionalBoolean(join(path, 'hidden'), column['hidden']);
-		this.checkOptionalBoolean(join(path, 'runningTotal'), column['runningTotal']);
-		this.checkOptionalBoolean(join(path, 'shareOfTotal'), column['shareOfTotal']);
+		this.checkMeasureFlag(join(path, 'runningTotal'), column['runningTotal'], readsOtherThanMeasure);
+		this.checkMeasureFlag(join(path, 'shareOfTotal'), column['shareOfTotal'], readsOtherThanMeasure);
+	}
+
+	/** A flag that works on the measure a column shows, so a column of a field or a formula cannot turn it on. */
+	private checkMeasureFlag(path: string, flag: unknown, readsOtherThanMeasure: boolean): void {
+		this.checkOptionalBoolean(path, flag);
+		const isOnWithoutMeasure = flag === true && readsOtherThanMeasure;
+		if (isOnWithoutMeasure) {
+			this.report(path, ReportDocumentProblemCode.CONFLICT);
+		}
 	}
 
 	private checkFilters(filters: unknown): void {
@@ -757,7 +769,12 @@ class ReportDocumentChecker {
 		if (!this.checkRequiredString(path, key)) {
 			return false;
 		}
-		if (String(key).length > REPORT_BUILDER_LIMITS.keyLength) {
+		const text = String(key);
+		if (text.includes(NUL)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return false;
+		}
+		if (characterCount(text) > REPORT_BUILDER_LIMITS.keyLength) {
 			this.report(path, ReportDocumentProblemCode.OUT_OF_RANGE);
 			return false;
 		}
@@ -865,6 +882,14 @@ class ReportDocumentChecker {
 			return;
 		}
 		this.checkRequiredString(path, value);
+	}
+
+	/** Free text, which may be empty, unlike a key, a reference or an expression. */
+	private checkOptionalText(path: string, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		this.checkType(path, typeof value === 'string');
 	}
 
 	/** A text that is required when `required` is true, and a text whenever it is given. */
@@ -984,6 +1009,11 @@ function isFiniteNumber(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** The length in characters, as a `varchar` column counts it: a character outside the BMP counts once. */
+function characterCount(text: string): number {
+	return Array.from(text).length;
+}
+
 /** A day of the calendar written `YYYY-MM-DD`, one that exists (no 30 February). */
 function isCalendarDay(value: unknown): value is string {
 	if (typeof value !== 'string') {
@@ -993,7 +1023,9 @@ function isCalendarDay(value: unknown): value is string {
 	if (!parts) {
 		return false;
 	}
-	const day = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
+	const day = new Date(0);
+	// `setUTCFullYear` takes the year as written, where `Date.UTC` reads 0 to 99 as 1900 to 1999.
+	day.setUTCFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
 	return day.toISOString().slice(0, 10) === value;
 }
 

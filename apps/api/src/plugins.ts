@@ -181,9 +181,11 @@ export const plugins = [
 	// Any other value keeps it off and is logged once.
 	...(isTaskAutomationsEnabled(process.env, (message) => console.warn(message)) ? [TaskAutomationsPlugin] : []),
 
-	// Report builder (report definitions over registered datasets, report cards on dashboards, schedules and exports).
-	// Off unless GAUZY_REPORT_BUILDER_ENABLED=true; when off it is not loaded at all (no route, no table, no role grant).
-	// Its routes answer only tenants whose FEATURE_REPORT_BUILDER toggle is on. Any other value is logged once.
+	// Report builder (report definitions over registered datasets, report cards on dashboards, schedules and exports),
+	// not usable yet: this release ships its tables, feature row and permissions only. Off unless
+	// GAUZY_REPORT_BUILDER_ENABLED=true; when off it is not loaded at all, and any other value is logged once. An
+	// installation that never turned it on has none of its tables and role grants; turning it off again stops its
+	// routes only, and its tables and role grants stay until its migrations are reverted by hand.
 	...reportBuilderPlugins(process.env, (message) => console.warn(message)),
 
 	// Integration hub (event and API catalogues, webhook screens, inbound endpoints, connected accounts, shared sync

@@ -123,6 +123,22 @@ describe('validateReportDefinitionDocument', () => {
 		expect(problemsOf(withMembers({ datasetKey: 'a'.repeat(96) }))).toEqual([]);
 	});
 
+	it('counts the length of a key in characters, as the key column does', () => {
+		const letter = '\u{1D400}';
+		const measures = [{ key: letter.repeat(49), aggregate: ReportAggregate.COUNT }];
+
+		expect(problemsOf(withMembers({ measures }))).toEqual([]);
+		expect(problemsOf(withMembers({ datasetKey: letter.repeat(96) }))).toEqual([]);
+		expect(problemsOf(withMembers({ datasetKey: letter.repeat(97) }))).toEqual(['datasetKey OUT_OF_RANGE']);
+	});
+
+	it('refuses a key holding a NUL character, which a key column cannot store', () => {
+		const measures = [{ key: 'value\u0000sum', aggregate: ReportAggregate.SUM, field: 'value' }];
+
+		expect(problemsOf(withMembers({ datasetKey: 'sales.\u0000deals' }))).toEqual(['datasetKey INVALID_TYPE']);
+		expect(problemsOf(withMembers({ measures }))).toEqual(['measures.0.key INVALID_TYPE']);
+	});
+
 	it('refuses two columns, prompts, measures or formulas with one key', () => {
 		const document = withMembers({
 			prompts: [
@@ -167,6 +183,20 @@ describe('validateReportDefinitionDocument', () => {
 		]);
 	});
 
+	it('takes a running total or a share of the total on a measure column only', () => {
+		const columns = [
+			{ key: 'owner', field: 'ownerName', runningTotal: true },
+			{ key: 'stage', field: 'stage', runningTotal: false, shareOfTotal: false },
+			{ key: 'region', field: 'cf.region' },
+			{ key: 'value', measure: 'value_sum', runningTotal: true, shareOfTotal: true },
+			{ key: 'margin', formula: 'margin', shareOfTotal: true }
+		];
+		expect(problemsOf(withMembers({ columns }))).toEqual([
+			'columns.0.runningTotal CONFLICT',
+			'columns.4.shareOfTotal CONFLICT'
+		]);
+	});
+
 	it('refuses labels that are not texts per language', () => {
 		const columns = [...pipelineByOwner().columns, { key: 'count', measure: 'count', labels: { en: 3 } }];
 		expect(problemsOf(withMembers({ columns }))).toEqual(['columns.5.labels INVALID_TYPE']);
@@ -183,6 +213,11 @@ describe('validateReportDefinitionDocument', () => {
 			'measures.1.expression REQUIRED',
 			'measures.2.aggregate UNKNOWN_VALUE'
 		]);
+	});
+
+	it('accepts an empty description of a measure', () => {
+		const measures = [{ key: 'value_sum', aggregate: ReportAggregate.SUM, field: 'value', description: '' }];
+		expect(problemsOf(withMembers({ measures }))).toEqual([]);
 	});
 
 	it('asks an aggregate that reads a field for its field, and lets a count count rows', () => {
@@ -452,6 +487,17 @@ describe('validateReportDefinitionDocument', () => {
 		]);
 		expect(problemsOf(chartWithTime({ grain: ReportDateGrain.MONTH, lastPeriods: 12 }))).toEqual([]);
 		expect(problemsOf(chartWithTime({ grain: ReportDateGrain.MONTH, range }))).toEqual([]);
+	});
+
+	it('reads a calendar day of a year below 100 as that year', () => {
+		const chartWithRange = (range: Record<string, unknown>) => {
+			const time = { grain: ReportDateGrain.DAY, range };
+			return withMembers({ chart: { kind: ReportChartKind.LINE, series: ['value'], time } });
+		};
+
+		expect(problemsOf(chartWithRange({ from: '0099-02-28', to: '0099-03-01' }))).toEqual([]);
+		expect(problemsOf(chartWithRange({ from: '0096-02-29' }))).toEqual([]);
+		expect(problemsOf(chartWithRange({ from: '0099-02-29' }))).toEqual(['chart.time.range.from INVALID_TYPE']);
 	});
 
 	describe('the type of every declared member', () => {
