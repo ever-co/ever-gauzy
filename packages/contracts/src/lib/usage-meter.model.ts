@@ -55,7 +55,10 @@ export interface IUsageMeterAddInput {
 	subjectId?: string | null;
 	metric: UsageMetric;
 	unit: UsageUnit;
-	/** The amount added: a finite number. */
+	/**
+	 * The amount added: a finite number with at most 9 decimal places and 19 digits before the point, which the counter
+	 * holds exactly. Anything finer is refused rather than rounded away, so round a computed amount to 9 places first.
+	 */
 	value: number;
 	/** When the usage happened. Defaults to now. */
 	at?: Date;

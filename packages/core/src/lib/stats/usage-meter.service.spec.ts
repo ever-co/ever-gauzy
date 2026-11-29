@@ -373,6 +373,29 @@ describeWhen(isOnSqlite)('UsageMeterService on SQLite', () => {
 			expect(await storedCounters(dataSource)).toEqual([]);
 		});
 
+		it('refuses a value the counter would round or could not hold, and counts integer and nine-decimal values', async () => {
+			const refused = [0.0000000004, 1.0000000001, -0.0000000001, 1e19, -1e19];
+			for (const value of refused) {
+				await expect(meter.add(tenantWideTokens(value))).rejects.toBeInstanceOf(BadRequestException);
+			}
+			expect(await storedCounters(dataSource)).toEqual([]);
+
+			const nineDecimalAdds = Array.from({ length: 10 }, () => meter.add(tenantWideTokens(0.000000004)));
+			await Promise.all(nineDecimalAdds);
+			await meter.add(tenantWideTokens(12));
+
+			const [month] = await meter.read({
+				tenantId: TENANT,
+				organizationId: null,
+				subjectKind: UsageSubjectKindEnum.TENANT,
+				subjectId: null,
+				metric: 'ai.tokens',
+				grain: UsageGrainEnum.MONTH,
+				from: WEDNESDAY
+			});
+			expect(month.value).toBeCloseTo(12.00000004, 9);
+		});
+
 		it('refuses a figure or a read with no tenant outside a request', async () => {
 			await expect(meter.add({ ...tenantWideTokens(1), tenantId: undefined })).rejects.toBeInstanceOf(
 				BadRequestException

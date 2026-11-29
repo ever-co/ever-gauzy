@@ -31,6 +31,13 @@ const SUBJECT_ID_MAX_LENGTH = 96;
 /** `COUNT`, `TOKENS` or a currency code: upper-case letters, at most eight, so one unit is always spelled one way. */
 const UNIT_PATTERN = /^[A-Z]{1,8}$/;
 
+/**
+ * What `numeric(28,9)` holds exactly: nine decimal places, and nineteen digits before the point. The column rounds
+ * anything finer, so ten additions of `0.0000000004` would leave a counter at zero.
+ */
+const VALUE_MAX_DECIMAL_PLACES = 9;
+const VALUE_LIMIT = 1e19;
+
 /** A metric name, or a subject id that is not a UUID: lower-case ASCII letters, digits and `.`, `_`, `:`, `-`. */
 const NAME_PATTERN = /^[a-z0-9._:-]+$/;
 
@@ -352,6 +359,26 @@ function assertCountable(input: IUsageMeterAddInput): void {
 	if (!Number.isFinite(input.value)) {
 		throw new BadRequestException('A usage value must be a finite number.');
 	}
+	assertStorableValue(input.value);
+}
+
+/** Refuses a value the counter column would round or could not hold. */
+function assertStorableValue(value: number): void {
+	const isTooLarge = Math.abs(value) >= VALUE_LIMIT;
+	const isTooPrecise = decimalPlaces(value) > VALUE_MAX_DECIMAL_PLACES;
+	if (isTooLarge || isTooPrecise) {
+		throw new BadRequestException(
+			`A usage value has at most 19 digits before the point and ${VALUE_MAX_DECIMAL_PLACES} after it: round it to ${VALUE_MAX_DECIMAL_PLACES} decimal places before adding it.`
+		);
+	}
+}
+
+/** The decimal places of a number as JavaScript writes it, exponent notation included: `4e-10` has ten. */
+function decimalPlaces(value: number): number {
+	const [mantissa, exponent = '0'] = String(Math.abs(value)).split('e');
+	const [, fraction = ''] = mantissa.split('.');
+	const places = fraction.length - Number(exponent);
+	return Math.max(places, 0);
 }
 
 /** Refuses a read the meter cannot answer. */
