@@ -126,7 +126,8 @@ async function explained<T>(action: string, call: () => Promise<T>): Promise<T> 
 	try {
 		return await call();
 	} catch (error) {
-		throw new Error(`${action}: ${sanitizeErrorMessage(error)}`, { cause: error });
+		// No cause: the HTTP error holds the request headers (the token), which the transports log in full
+		throw new Error(`${action}: ${sanitizeErrorMessage(error)}`);
 	}
 }
 
