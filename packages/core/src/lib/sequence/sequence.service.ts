@@ -296,6 +296,10 @@ export class SequenceService extends CrudService<Sequence> {
 	 * handed to the next document instead of being lost. The series is read under the same row lock
 	 * `allocate` takes where the dialect has one, and moved with the same compare-and-swap elsewhere.
 	 *
+	 * Gap-free only on PostgreSQL and MySQL, or under MikroORM on SQLite: TypeORM on SQLite shares one connection and
+	 * nests an overlapping caller's transaction as a savepoint, so an outer rollback also takes back a number the
+	 * inner caller already reported, as `allocate` does there today.
+	 *
 	 * There is no idempotency key here: the caller's transaction is the unit that is retried, and a
 	 * retried transaction allocates again only because the first one left nothing behind.
 	 *
