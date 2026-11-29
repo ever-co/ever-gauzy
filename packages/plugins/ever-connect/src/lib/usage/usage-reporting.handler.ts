@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleInit, Optional, Type } from '@nestjs/common';
-import { EverConnectAuditService } from '../ever-connect-audit.service';
+import { AuditEntry, EverConnectAuditService } from '../ever-connect-audit.service';
 import { EVER_CONNECT_CLOCK } from '../ever-connect.constants';
 import { EverConnectEntitlementService } from '../ever-connect-entitlement.service';
 import { EverConnectIntegrationStateService } from '../ever-connect-integration-state.service';
@@ -67,6 +67,11 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	private readonly offs = new Map<string, number>();
 	/** The links a pass stopped by a `429` left out: the next pass tries them first. */
 	private readonly deferred = new Set<string>();
+	/**
+	 * The audit entries of reports already taken (or refused) whose write failed: saved again at the next heartbeat,
+	 * without sending the report again. Kept in memory only, like the day of the last report.
+	 */
+	private readonly unaudited = new Map<string, AuditEntry>();
 
 	constructor(
 		private readonly platform: EverConnectPlatformService,
@@ -112,6 +117,9 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	 * the links it did not try are tried first at the next heartbeat (before the one that answered `429`).
 	 */
 	async retry(): Promise<void> {
+		for (const [key, entry] of [...this.unaudited]) {
+			await this.write(key, entry);
+		}
 		const rows = (await this.store.integrations({ name: USAGE_REPORTING })).filter((row) => row.enabled);
 		const left = (row: IntegrationRecord) => (this.deferred.has(row.scope) ? 0 : 1);
 		const last = (row: IntegrationRecord) => this.reported.get(row.scope) ?? '';
@@ -230,20 +238,39 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 		return link;
 	}
 
+	/**
+	 * Saves the audit entry of a report Ever Platform took or refused. The report is already settled at this point, so a
+	 * failed write never sends it again and never stops the pass: the entry is kept and saved again at the next heartbeat,
+	 * with the time of the report.
+	 */
 	private async record(
 		link: LinkRecord,
 		day: string,
 		quantity: number,
 		result: 'accepted' | 'refused'
 	): Promise<void> {
-		await this.audit.record({
+		const entry: AuditEntry = {
+			at: this.now(),
 			action: 'usage.report',
 			actorLabel: 'system',
 			tenantId: link.tenantId,
 			organizationId: link.organizationId,
 			integration: USAGE_REPORTING,
 			details: { link_id: link.linkId, period: day, count: quantity, result }
-		});
+		};
+		await this.write(`${link.linkId}:${day}:${quantity}:${result}`, entry);
+	}
+
+	private async write(key: string, entry: AuditEntry): Promise<void> {
+		try {
+			await this.audit.record(entry);
+			this.unaudited.delete(key);
+		} catch (error) {
+			this.unaudited.set(key, entry);
+			this.logger.warn(
+				`The audit entry of a usage report could not be saved now (${errorCode(error)}); it is saved again at the next heartbeat.`
+			);
+		}
 	}
 }
 

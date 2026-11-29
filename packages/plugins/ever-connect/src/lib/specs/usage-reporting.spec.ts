@@ -396,5 +396,35 @@ describe('usage reporting', () => {
 			expect(h.platform.callsTo(USAGE)).toHaveLength(1);
 			expect(revoked).toBe(1);
 		});
+
+		it('an audit write that fails after a report was taken: the pass goes on, the report is not sent again, and the entry is saved at the next heartbeat', async () => {
+			await linkAnotherOrganization();
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const reportedAt = h.clock.t;
+			const write = jest.spyOn(h.audit, 'record').mockRejectedValueOnce(new Error('database unavailable'));
+			try {
+				await h.states.retryPending();
+				// Both links were reported; the first audit write failed, the second was saved.
+				expect(h.platform.callsTo(USAGE)).toHaveLength(2);
+				expect((await h.auditRows()).filter((row) => row.action === 'usage.report')).toHaveLength(1);
+				const failed = write.mock.calls[0][0];
+
+				h.clock.t += 60_000;
+				await h.states.retryPending();
+				expect(h.platform.callsTo(USAGE)).toHaveLength(2);
+				expect(write).toHaveBeenCalledTimes(3);
+				expect(write.mock.calls[2][0]).toEqual({ ...failed, at: reportedAt });
+				const audit = (await h.auditRows()).filter((row) => row.action === 'usage.report');
+				expect(audit.map((row) => row.details['link_id']).sort()).toEqual([LINK_ID, OTHER_LINK].sort());
+
+				// Saved once: the next heartbeat writes nothing more.
+				h.clock.t += 60_000;
+				await h.states.retryPending();
+				expect(write).toHaveBeenCalledTimes(3);
+			} finally {
+				write.mockRestore();
+			}
+		});
 	});
 });
