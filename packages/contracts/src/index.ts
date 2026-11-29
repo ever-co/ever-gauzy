@@ -219,6 +219,7 @@ export * from './lib/token.model';
 export * from './lib/translation.model';
 export * from './lib/tree-node.model';
 export * from './lib/upwork.model';
+export * from './lib/usage-meter.model';
 export * from './lib/user-organization.model';
 export * from './lib/user.model';
 export * from './lib/wakatime.model';
