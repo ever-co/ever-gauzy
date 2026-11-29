@@ -4083,6 +4083,9 @@
 				"OPERATIONS_CANCEL": "Cancelar operações em segundo plano; cancelar pode desfazer o trabalho que elas já fizeram.",
 				"EVENT_OUTBOX_RETRY": "Tentar novamente eventos da plataforma cuja entrega falhou.",
 				"IDEMPOTENCY_KEYS_DELETE": "Excluir chaves de idempotência, para que uma solicitação possa ser executada de novo.",
+				"OFFLINE_OPERATIONS_SYNC": "Enviar o trabalho registrado em um dispositivo offline, para que seja aplicado na ordem em que foi registrado.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Ver as ações offline que não puderam mais ser aplicadas, com as opções restantes para cada uma.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Escolher uma das opções restantes para uma ação offline que não pôde mais ser aplicada.",
 				"UNITS_EDIT": "Criar, editar e excluir unidades de medida e suas categorias.",
 				"PAYMENT_TERMS_EDIT": "Criar, editar e excluir condições de pagamento.",
 				"PRODUCTS_BULK_IMPORT": "Criar ou atualizar vários produtos do catálogo de uma vez a partir de um arquivo.",
@@ -4369,6 +4372,9 @@
 			"EVENT_OUTBOX_RETRY": "Reenviar mensagens da caixa de saída de eventos",
 			"IDEMPOTENCY_KEYS_VIEW": "Visualizar chaves de idempotência",
 			"IDEMPOTENCY_KEYS_DELETE": "Excluir chaves de idempotência",
+			"OFFLINE_OPERATIONS_SYNC": "Sincronizar trabalho offline",
+			"OFFLINE_EXCEPTIONS_VIEW": "Visualizar exceções offline",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Resolver exceções offline",
 			"WEBHOOKS_VIEW": "Visualizar webhooks",
 			"WEBHOOKS_CREATE": "Criar webhooks",
 			"WEBHOOKS_EDIT": "Editar webhooks",
@@ -6053,6 +6059,7 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Livro de estoque e reservas",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Gestão de armazém",
+		"STOCK_VALUATION": "Valorização de estoque",
 		"FULFILLMENT": "Atendimento de pedidos",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Devoluções, reclamações e trocas",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Assinaturas e cobrança recorrente",
@@ -6080,6 +6087,8 @@
 		"SUBSCRIPTION_BILLING_RUN": "Ciclo de cobrança de assinaturas",
 		"MARKETPLACE_PAYOUTS": "Repasses do marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Repasses programados a vendedores",
+		"ITEM_MASTER": "Cadastro de itens",
+		"PRICING_RULES": "Regras de preço",
 		"RECORD_ACCESS_RULES": "Regras de acesso a registros",
 		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "Login por diretório e provisionamento",
 		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "Solicitações de dados pessoais e retenção",
@@ -6209,6 +6218,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Zonas, posições, ondas de separação, listas de separação, embalagem e manifestos de transportadora."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Camadas de valorização, métodos de custeio, custos de aquisição, fechamento de estoque e verificações de integridade."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Perfis e opções de envio, atendimentos, etiquetas e o fluxo de embalagem e manifesto."
 		},
@@ -6289,6 +6301,12 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Execuções automáticas de repasses conforme o cronograma de repasses do vendedor."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Tipos de item, marcas, valores padrão herdados, códigos de barras, atributos e pacotes."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Regras de preço, cadeias de listas de preços, controlos de preço e a cotação do cesto em documentos de venda e de compra."
 		},
 		"RECORD_ACCESS_RULES": {
 			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "Regras sobre quais registros de um tipo cada público lê e altera, e restrições de usuários."

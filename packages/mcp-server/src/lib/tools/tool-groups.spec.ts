@@ -11,6 +11,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { createMcpServer } from '../mcp-server';
 import { COLLABORATION_GROUP_SWITCHES, COLLABORATION_TOOLS, enabledCollaborationGroups } from './collaboration/scopes';
+import { TAX_TOOL_GROUP } from './tax';
 import { registerTool } from './tool-helper';
 import { TOOL_HINTS } from './tool-hints';
 import {
@@ -18,6 +19,7 @@ import {
 	EXISTING_TOOL_GROUPS,
 	isToolGroupEnabled,
 	McpToolGroup,
+	OPT_IN_TOOL_GROUPS,
 	registerToolGroup,
 	toolGroupAccess,
 	toolGroupOf,
@@ -67,9 +69,22 @@ describe('the switch of a tool group', () => {
 		]);
 	});
 
+	it('keeps the tax group off by default, switched on by exactly GAUZY_MCP_TOOLS_TAX=true', () => {
+		expect(toolGroupSwitch(TAX_TOOL_GROUP.key)).toBe('GAUZY_MCP_TOOLS_TAX');
+		expect(isToolGroupEnabled(TAX_TOOL_GROUP, {})).toBe(false);
+		expect(isToolGroupEnabled(TAX_TOOL_GROUP, { GAUZY_MCP_TOOLS_TAX: 'TRUE' })).toBe(false);
+		expect(isToolGroupEnabled(TAX_TOOL_GROUP, { GAUZY_MCP_TOOLS_TAX: 'true' })).toBe(true);
+	});
+
 	it('leaves every group that exists today on by default', () => {
 		expect(EXISTING_TOOL_GROUPS.length).toBe(28);
 		expect(EXISTING_TOOL_GROUPS.every((group) => isToolGroupEnabled(group, {}))).toBe(true);
+	});
+
+	it('keeps every group added since off by default, purchasing switched by GAUZY_MCP_TOOLS_PURCHASING', () => {
+		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual(['purchasing']);
+		expect(OPT_IN_TOOL_GROUPS.some((group) => isToolGroupEnabled(group, {}))).toBe(false);
+		expect(toolGroupSwitch('purchasing')).toBe('GAUZY_MCP_TOOLS_PURCHASING');
 	});
 });
 
@@ -144,6 +159,16 @@ const TOOLS_OF_TODAY: string[] = JSON.parse(
 );
 const isCollaborationToolName = (name: string) => Object.prototype.hasOwnProperty.call(COLLABORATION_TOOLS, name);
 
+/** The tools of the purchasing group, sorted as `toolNames` answers them. */
+const PURCHASING_TOOLS = [
+	'purchasing_get_vendor_term',
+	'purchasing_list_vendor_terms',
+	'purchasing_order_status',
+	'purchasing_record_receipt',
+	'purchasing_send_order'
+];
+const isPurchasingToolName = (name: string) => PURCHASING_TOOLS.includes(name);
+
 describe('the groups every server registers', () => {
 	const saved = { ...process.env };
 	const domainToolsOfToday = TOOLS_OF_TODAY.filter((name) => !isCollaborationToolName(name)).sort();
@@ -210,5 +235,65 @@ describe('the groups every server registers', () => {
 		expect(writes).toEqual(expect.arrayContaining(['get_task', 'create_task', 'delete_task']));
 		expect(writes.every((name) => toolGroupOf(name) === 'tasks')).toBe(true);
 		expect(shared).toEqual(domainToolsOfToday);
+	});
+
+	it('registers the purchasing tools only once switched on exactly true, every tool of today kept', () => {
+		const switchedOn = registeredUnder({ GAUZY_MCP_TOOLS_PURCHASING: 'true' });
+
+		expect(switchedOn.filter(isPurchasingToolName)).toEqual(PURCHASING_TOOLS);
+		expect(switchedOn.filter((name) => !isPurchasingToolName(name))).toEqual(domainToolsOfToday);
+		expect(PURCHASING_TOOLS.every((name) => toolGroupOf(name) === 'purchasing')).toBe(true);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_PURCHASING: 'TRUE' })).toEqual(domainToolsOfToday);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_PURCHASING: 'true' }, 'session-marie')).toEqual(switchedOn);
+	});
+
+	it('grants the purchasing tools under their scopes, and none to a session that names only groups of today', () => {
+		const env = { GAUZY_MCP_TOOLS_PURCHASING: 'true' };
+		const tasksOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' }, 'session-omar');
+		const reads = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'purchasing:read' }, 'session-omar');
+		const writes = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'purchasing:write' }, 'session-omar');
+
+		expect(tasksOnly.filter(isPurchasingToolName)).toEqual([]);
+		expect(reads.filter(isPurchasingToolName)).toEqual([
+			'purchasing_get_vendor_term',
+			'purchasing_list_vendor_terms',
+			'purchasing_order_status'
+		]);
+		expect(writes.filter(isPurchasingToolName)).toEqual(PURCHASING_TOOLS);
+		expect(reads.filter((name) => !isPurchasingToolName(name))).toEqual(domainToolsOfToday);
+	});
+
+	it('registers no purchasing tool for a session whose list names no purchasing scope, every tool of today kept', () => {
+		const env = { GAUZY_MCP_TOOLS_PURCHASING: 'true' };
+		const chatOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'chat:read' }, 'session-omar');
+		const unlisted = registeredUnder(env, 'session-omar');
+
+		expect(chatOnly.filter(isPurchasingToolName)).toEqual([]);
+		expect(chatOnly.filter((name) => !isPurchasingToolName(name))).toEqual(domainToolsOfToday);
+		expect(unlisted.filter(isPurchasingToolName)).toEqual(PURCHASING_TOOLS);
+	});
+
+	it('adds tax_determine and nothing else once the tax group is switched on, for every caller and a session', () => {
+		const withoutDetermine = (names: string[]) => names.filter((name) => name !== 'tax_determine');
+		const switchedOn = registeredUnder({ GAUZY_MCP_TOOLS_TAX: 'true' });
+		const forMarie = registeredUnder({ GAUZY_MCP_TOOLS_TAX: 'true' }, 'session-marie');
+
+		expect(switchedOn).toContain('tax_determine');
+		expect(withoutDetermine(switchedOn)).toEqual(domainToolsOfToday);
+		expect(forMarie).toEqual(switchedOn);
+		expect(toolGroupOf('tax_determine')).toBe('tax');
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_TAX: 'TRUE' })).toEqual(domainToolsOfToday);
+	});
+
+	it('grants tax_determine under tax:read, never to a session whose scopes name only groups of today', () => {
+		const tasksOnly = registeredUnder(
+			{ GAUZY_MCP_TOOLS_TAX: 'true', GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' },
+			'omar'
+		);
+		const taxOnly = registeredUnder({ GAUZY_MCP_TOOLS_TAX: 'true', GAUZY_MCP_TOOLS_SCOPES: 'tax:read' }, 'omar');
+
+		expect(tasksOnly).not.toContain('tax_determine');
+		expect(tasksOnly.every((name) => toolGroupOf(name) === 'tasks')).toBe(true);
+		expect(taxOnly).toEqual([...domainToolsOfToday, 'tax_determine'].sort());
 	});
 });

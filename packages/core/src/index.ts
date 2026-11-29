@@ -144,6 +144,25 @@ export {
 	EmployeeNotificationUpdatedEvent
 } from './lib/employee-notification/events';
 export type { IEmployeeNotificationStateChange } from './lib/employee-notification/events';
+// The categories a package sends notices under, declared at its bootstrap.
+export {
+	isPlatformNotificationKind,
+	notificationCategoryFilingOf,
+	registeredNotificationCategories,
+	registerNotificationCategories,
+	withdrawNotificationCategories
+} from './lib/employee-notification/notification-category.registry';
+export type { INotificationCategoryFiling } from './lib/employee-notification/notification-category.registry';
+// How a package sends a notice: it imports `EmployeeNotificationModule` and injects `NotificationDispatcher`. A plugin
+// that sends notices its own way has `NOTIFICATION_DISPATCHER` bound in `apps/api/src/plugin-composition.ts` (a
+// binding in the plugin's own module is not seen by the core) and files in-app entries through
+// `EmployeeNotificationDispatcher`.
+export { EmployeeNotificationModule } from './lib/employee-notification/employee-notification.module';
+export {
+	EmployeeNotificationDispatcher,
+	NOTIFICATION_DISPATCHER,
+	NotificationDispatcher
+} from './lib/employee-notification/notification-dispatcher';
 export { FollowerFanOutService, isNotificationFanOutEnabled } from './lib/entity-subscription/fan-out';
 // Same rationale as `MentionService` above, for the entity-subscription fan-out: the handler is
 // registered by core, but a plugin that wants an author subscribed to the entity they just created
@@ -570,6 +589,7 @@ export { GraphqlSubscriptionConsumer } from './lib/graphql/subscriptions/subscri
 export { GraphqlSubscriptionBusBridge } from './lib/graphql/subscriptions/subscription-bus-bridge';
 export type { SubscriptionEnvelope } from './lib/graphql/subscriptions/subscription-hub.service';
 export * from './lib/operation';
+export * from './lib/offline-sync';
 export * from './lib/webhook';
 export * from './lib/job-execution';
 export * from './lib/job-dead-letter';

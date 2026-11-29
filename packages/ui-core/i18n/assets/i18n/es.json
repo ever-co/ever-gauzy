@@ -3585,6 +3585,9 @@
 				"OPERATIONS_CANCEL": "Cancelar operaciones en segundo plano; cancelar puede deshacer trabajo que ya hicieron.",
 				"EVENT_OUTBOX_RETRY": "Reintentar eventos de la plataforma cuya entrega falló.",
 				"IDEMPOTENCY_KEYS_DELETE": "Eliminar claves de idempotencia, de modo que una solicitud pueda ejecutarse de nuevo.",
+				"OFFLINE_OPERATIONS_SYNC": "Enviar el trabajo registrado en un dispositivo sin conexión, para que se aplique en el orden en que se registró.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Ver las acciones sin conexión que ya no se pudieron aplicar, con las opciones que quedan para cada una.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Elegir una de las opciones que quedan para una acción sin conexión que ya no se pudo aplicar.",
 				"UNITS_EDIT": "Crear, editar y eliminar unidades de medida y sus categorías.",
 				"PAYMENT_TERMS_EDIT": "Crear, editar y eliminar condiciones de pago.",
 				"PRODUCTS_BULK_IMPORT": "Crear o actualizar muchos productos del catálogo a la vez desde un archivo.",
@@ -3847,6 +3850,9 @@
 			"EVENT_OUTBOX_RETRY": "Reintentar mensajes de la bandeja de salida de eventos",
 			"IDEMPOTENCY_KEYS_VIEW": "Ver claves de idempotencia",
 			"IDEMPOTENCY_KEYS_DELETE": "Eliminar claves de idempotencia",
+			"OFFLINE_OPERATIONS_SYNC": "Sincronizar trabajo sin conexión",
+			"OFFLINE_EXCEPTIONS_VIEW": "Ver excepciones sin conexión",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Resolver excepciones sin conexión",
 			"WEBHOOKS_VIEW": "Ver webhooks",
 			"WEBHOOKS_CREATE": "Crear webhooks",
 			"WEBHOOKS_EDIT": "Editar webhooks",
@@ -5492,6 +5498,7 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Libro de inventario y reservas",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Gestión de almacenes",
+		"STOCK_VALUATION": "Valoración de existencias",
 		"FULFILLMENT": "Preparación de pedidos",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Devoluciones, reclamaciones y cambios",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Suscripciones y facturación recurrente",
@@ -5519,6 +5526,8 @@
 		"SUBSCRIPTION_BILLING_RUN": "Ciclo de facturación de suscripciones",
 		"MARKETPLACE_PAYOUTS": "Pagos del marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Pagos programados a vendedores",
+		"ITEM_MASTER": "Maestro de artículos",
+		"PRICING_RULES": "Reglas de precios",
 		"RECORD_ACCESS_RULES": "Reglas de acceso a registros",
 		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "Inicio de sesión con directorio y aprovisionamiento",
 		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "Solicitudes de datos personales y retención",
@@ -5648,6 +5657,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Zonas, ubicaciones, oleadas de picking, listas de picking, embalaje y manifiestos de transportista."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Capas de valoración, métodos de costeo, costes en destino, cierre de existencias y comprobaciones de integridad."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Perfiles y opciones de envío, preparaciones, etiquetas y el flujo de embalaje y manifiesto."
 		},
@@ -5728,6 +5740,12 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Ejecuciones automáticas de pagos según el calendario de pagos del vendedor."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Tipos de artículo, marcas, valores predeterminados heredados, códigos de barras, atributos y paquetes."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Reglas de precios, cadenas de listas de precios, controles de precios y la cotización de la cesta en documentos de venta y de compra."
 		},
 		"RECORD_ACCESS_RULES": {
 			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "Reglas sobre qué registros de un tipo lee y modifica cada audiencia, y restricciones de usuarios."

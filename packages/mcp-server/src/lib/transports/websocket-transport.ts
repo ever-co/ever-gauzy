@@ -11,6 +11,7 @@ import { getEnhancedTLSOptions, validateMCPToolInput, validateRequestSize } from
 import { SecurityLogger, SecurityEvents } from '../common/security-logger';
 import { runWithAuthKey } from '../common/auth-context';
 import { filterCollaborationTools, isCollaborationTool, requestScopes, runWithCollaborationScopes } from '../tools/collaboration/scopes';
+import { filterGrantedTools, refuseToolNotGranted, requestToolGroupGrant, ToolGroupGrant } from '../tools/tool-group-grants';
 import { isLocalCaller } from '../common/local-caller';
 import { authManager } from '../common/auth-manager';
 import { sessionIdForLog } from '../common/error-utils';
@@ -540,6 +541,15 @@ export class WebSocketTransport {
 		return requestScopes(connection.bearerToken ? (connection.tokenScopes ?? []) : undefined, connection.userContext?.sessionId);
 	}
 
+	/** What a connection holds for the groups added since: its bearer token's grant when it has one, else its session's. */
+	private toolGroupGrantOf(connection: WebSocketConnection): ToolGroupGrant {
+		let tokenScopes: readonly string[] | undefined;
+		if (connection.bearerToken) {
+			tokenScopes = connection.tokenScopes ?? [];
+		}
+		return requestToolGroupGrant(tokenScopes, connection.userContext?.sessionId);
+	}
+
 	private async handleMcpMessage(connection: WebSocketConnection, message: JsonRpcRequest): Promise<void> {
 		const { jsonrpc, method, params, id } = message;
 
@@ -628,11 +638,13 @@ export class WebSocketTransport {
 					const tools = filterCollaborationTools(await this.getTools(), this.collaborationScopesOf(connection)).filter(
 						(tool) => !connection.collaborationOnly || isCollaborationTool(tool.name)
 					);
-					logger.debug(`Tools list: ${JSON.stringify(tools)}`);
+					// Nor the tools of a group added since that the connection's grant does not allow.
+					const granted = filterGrantedTools(tools, this.toolGroupGrantOf(connection));
+					logger.debug(`Tools list: ${JSON.stringify(granted)}`);
 					transport.send({
 						jsonrpc: '2.0',
 						id,
-						result: { tools }
+						result: { tools: granted }
 					});
 					break;
 				}
@@ -642,6 +654,8 @@ export class WebSocketTransport {
 					if (connection.collaborationOnly && !isCollaborationTool((params as Record<string, unknown>)?.['name'])) {
 						throw new Error(`Tool '${String((params as Record<string, unknown>)?.['name'] ?? '')}' not found`);
 					}
+					// A tool of a group added since that the connection's grant does not allow is not found either.
+					refuseToolNotGranted((params as Record<string, unknown>)?.['name'], this.toolGroupGrantOf(connection));
 					const result = await runWithCollaborationScopes(this.collaborationScopesOf(connection), () =>
 						this.callTool(params as Record<string, unknown>, this.resolveAuthKey(connection), connection.isLocal)
 					);

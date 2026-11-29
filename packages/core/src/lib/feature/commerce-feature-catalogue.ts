@@ -170,6 +170,16 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		defaultEnabled: false
 	},
 	{
+		name: 'Stock valuation',
+		code: 'FEATURE_INVENTORY_VALUATION',
+		description: 'Valuation layers, costing methods, landed cost, stock closing and integrity checks.',
+		image: null,
+		link: 'pages/inventory/valuation',
+		status: 'info',
+		icon: 'pricetags-outline',
+		defaultEnabled: false
+	},
+	{
 		name: 'Fulfillment',
 		code: 'FEATURE_FULFILLMENT',
 		description: 'Shipping profiles and options, fulfillments, labels and the packing and manifest flow.',
@@ -451,6 +461,26 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 		defaultEnabled: false
 	},
 	{
+		name: 'Item master',
+		code: 'FEATURE_ITEM_MASTER',
+		description: 'Item kinds, brands, inherited defaults, barcodes, attributes and bundles.',
+		image: null,
+		link: 'settings/features',
+		status: 'info',
+		icon: 'grid-outline',
+		defaultEnabled: false
+	},
+	{
+		name: 'Pricing rules',
+		code: 'FEATURE_PRICING_RULES',
+		description: 'Pricing rules, list chains, price guards and the basket quote on selling and buying documents.',
+		image: null,
+		link: 'settings/features',
+		status: 'info',
+		icon: 'options-2-outline',
+		defaultEnabled: false
+	},
+	{
 		name: 'Record access rules',
 		code: 'FEATURE_ACCESS_RECORD_RULES',
 		description: 'Rules on which records of a type each audience reads and changes, and user restrictions.',
@@ -482,7 +512,7 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 	}
 ];
 
-/** The 39 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 42 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */

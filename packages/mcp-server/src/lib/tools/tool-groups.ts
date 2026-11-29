@@ -56,6 +56,21 @@ export const EXISTING_TOOL_GROUPS: ReadonlyArray<McpToolGroup & { key: ExistingT
 	EXISTING_TOOL_GROUP_KEYS.map((key) => Object.freeze({ key, enabledByDefault: true }))
 );
 
+/** The groups added after the groups of today, registered after them in this order: each off unless switched on. */
+export const OPT_IN_TOOL_GROUP_KEYS = ['purchasing'] as const;
+
+export type OptInToolGroupKey = (typeof OPT_IN_TOOL_GROUP_KEYS)[number];
+
+export const OPT_IN_TOOL_GROUPS: ReadonlyArray<McpToolGroup & { key: OptInToolGroupKey }> = Object.freeze(
+	OPT_IN_TOOL_GROUP_KEYS.map((key) => Object.freeze({ key, enabledByDefault: false }))
+);
+
+/** The groups an added group is granted among: the scopes of a session that names any of them decide. */
+export const GROUPS_GRANTED_WITH_OPT_IN: readonly McpToolGroup[] = Object.freeze([
+	...EXISTING_TOOL_GROUPS,
+	...OPT_IN_TOOL_GROUPS
+]);
+
 /** The switch of a group: `daily-plans` is `GAUZY_MCP_TOOLS_DAILY_PLANS`. */
 export function toolGroupSwitch(key: string): string {
 	const upper = key.toUpperCase();
@@ -113,13 +128,26 @@ export function toolGroupAccess(
 	return { read: allowsToolGroup(scopes, group.key, 'read'), write: allowsToolGroup(scopes, group.key, 'write') };
 }
 
-interface RegisteredToolEntry {
+/** A registered tool as the server keeps it: its hints, and how it is removed. */
+export interface RegisteredToolEntry {
 	annotations?: ToolAnnotations;
 	remove?: () => void;
 }
 
-function registeredToolsOf(server: McpServer): Record<string, RegisteredToolEntry> {
+/** The tools registered on a server, by name. */
+export function registeredToolsOf(server: McpServer): Record<string, RegisteredToolEntry> {
 	return (server as unknown as { _registeredTools?: Record<string, RegisteredToolEntry> })._registeredTools ?? {};
+}
+
+/** Removes a registered tool: its client no longer sees it, and a call answers "not found". */
+export function removeRegisteredTool(server: McpServer, name: string): void {
+	const registered = registeredToolsOf(server);
+	const tool = registered[name];
+	if (typeof tool.remove === 'function') {
+		tool.remove();
+	} else {
+		delete registered[name];
+	}
 }
 
 const groupOfTool = new Map<string, string>();
@@ -136,11 +164,7 @@ function removeWritingTools(server: McpServer, names: readonly string[]): void {
 		if (tool.annotations?.readOnlyHint === true) {
 			continue;
 		}
-		if (typeof tool.remove === 'function') {
-			tool.remove();
-		} else {
-			delete registered[name];
-		}
+		removeRegisteredTool(server, name);
 	}
 }
 

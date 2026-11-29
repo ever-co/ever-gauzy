@@ -17,6 +17,7 @@ import { ID, PermissionsEnum } from '@gauzy/contracts';
 import {
 	AbstractValidationPipe,
 	CrudController,
+	FeatureFlagGuard,
 	Permissions,
 	PermissionGuard,
 	TenantOrganizationBaseDTO,
@@ -24,11 +25,13 @@ import {
 	UseValidationPipe,
 	UUIDValidationPipe
 } from '@gauzy/core';
+import { FeatureFlag } from '@gauzy/common';
 import { GiftCard } from './gift-card.entity';
 import { GiftCardService } from './gift-card.service';
 import { CreateGiftCardDTO, UpdateGiftCardDTO } from './dto';
 import { GiftCardStatus, IGiftCard } from '../promotion.types';
 import { PromotionPermission } from '../promotion.permissions';
+import { PromotionFeatures } from '../promotion.features';
 import { CouponService, DEFAULT_COUPON_FORMAT } from '../coupon/coupon.service';
 
 /**
@@ -45,9 +48,12 @@ import { CouponService, DEFAULT_COUPON_FORMAT } from '../coupon/coupon.service';
  * who holds a card and not its id — a customer, or an agent on the phone — and it is answered from
  * the ledger, so the figure it reports is the one the card would actually spend. The optional `pin`
  * is the second factor a card may carry; it is compared where it is stored, never read back here.
+ *
+ * Every route answers `404` while `FEATURE_GIFT_CARDS` is off for the tenant.
  */
 @ApiTags('GiftCard')
-@UseGuards(TenantPermissionGuard, PermissionGuard)
+@UseGuards(TenantPermissionGuard, PermissionGuard, FeatureFlagGuard)
+@FeatureFlag(PromotionFeatures.GIFT_CARDS)
 @Permissions(PromotionPermission.GIFT_CARDS_VIEW as PermissionsEnum)
 @Controller('/gift-cards')
 export class GiftCardController extends CrudController<GiftCard> {
