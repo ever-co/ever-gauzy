@@ -127,6 +127,13 @@ async function withinDeadline<T>(operation: Promise<T>): Promise<T> {
 	}
 }
 
+/** A client that is not connected is not asked: it would replay the commands long after this request. */
+function assertConnected(client: RedisClient): void {
+	if (client.isReady === false) {
+		throw new Error('Redis client is not connected');
+	}
+}
+
 /** The store shared by every API replica, on the platform's Redis. */
 export class RedisPublicFormCounters implements PublicFormCounters {
 	constructor(private readonly client: RedisClient) {}
@@ -144,7 +151,7 @@ export class RedisPublicFormCounters implements PublicFormCounters {
 	 * same moment never grant more than the limit between them.
 	 */
 	private async takeInRedis(redisKey: string, limit: number, windowMs: number): Promise<PublicFormAllowance> {
-		this.assertReady();
+		assertConnected(this.client);
 
 		const results = await this.client.multi().incr(redisKey).pTTL(redisKey).exec();
 		const count = Number(results?.[0]);
@@ -171,7 +178,7 @@ export class RedisPublicFormCounters implements PublicFormCounters {
 	}
 
 	private async giveBackInRedis(redisKey: string): Promise<void> {
-		this.assertReady();
+		assertConnected(this.client);
 
 		const results = await this.client.multi().decr(redisKey).pTTL(redisKey).exec();
 		const remainingMs = Number(results?.[1]);
@@ -182,11 +189,82 @@ export class RedisPublicFormCounters implements PublicFormCounters {
 			await this.client.del(redisKey);
 		}
 	}
+}
 
-	/** A client that is not connected is not asked: it would replay the commands long after this request. */
-	private assertReady(): void {
-		if (this.client.isReady === false) {
-			throw new Error('Redis client is not connected');
+/**
+ * Upper bound on the spent challenges kept by the in-process store. A spent challenge is never forgotten
+ * before it expires, so once full the store refuses new spends instead of dropping a live one.
+ */
+export const PUBLIC_FORM_SPENT_CHALLENGES_MAX_ENTRIES = 50_000;
+
+/** The solved challenges already spent, each kept until its challenge expires. */
+export interface PublicFormSpentChallenges {
+	/**
+	 * Records a solved challenge as spent until `expiresAt`. `false` when it was spent before or cannot be
+	 * kept; throws when the store cannot answer.
+	 */
+	spend(key: string, expiresAt: number): Promise<boolean>;
+}
+
+/** The spent challenges of a deployment without Redis, apart from the allowances so none is evicted. */
+export class MemoryPublicFormSpentChallenges implements PublicFormSpentChallenges {
+	private readonly expiries = new Map<string, number>();
+
+	constructor(
+		private readonly clock: IPublicFormDefenceClock,
+		private readonly capacity: number = PUBLIC_FORM_SPENT_CHALLENGES_MAX_ENTRIES
+	) {}
+
+	async spend(key: string, expiresAt: number): Promise<boolean> {
+		const now = this.clock.now();
+		const spentUntil = this.expiries.get(key);
+
+		if (spentUntil !== undefined && spentUntil > now) {
+			return false;
 		}
+
+		if (!this.hasRoom(now)) {
+			return false;
+		}
+
+		this.expiries.set(key, expiresAt);
+
+		return true;
+	}
+
+	/** Forgets the challenges that expired when the store is full, and says whether one more fits. */
+	private hasRoom(now: number): boolean {
+		if (this.expiries.size < this.capacity) {
+			return true;
+		}
+
+		for (const [key, expiresAt] of this.expiries) {
+			if (expiresAt <= now) {
+				this.expiries.delete(key);
+			}
+		}
+
+		return this.expiries.size < this.capacity;
+	}
+}
+
+/** The spent challenges shared by every API replica, each a Redis key that expires with its challenge. */
+export class RedisPublicFormSpentChallenges implements PublicFormSpentChallenges {
+	constructor(
+		private readonly client: RedisClient,
+		private readonly clock: IPublicFormDefenceClock
+	) {}
+
+	spend(key: string, expiresAt: number): Promise<boolean> {
+		return withinDeadline(this.spendInRedis(`${KEY_PREFIX}spent:${key}`, expiresAt));
+	}
+
+	private async spendInRedis(redisKey: string, expiresAt: number): Promise<boolean> {
+		assertConnected(this.client);
+
+		const remainingMs = expiresAt - this.clock.now();
+		const reply = await this.client.set(redisKey, '1', { NX: true, PX: Math.max(1, remainingMs) });
+
+		return reply === 'OK';
 	}
 }

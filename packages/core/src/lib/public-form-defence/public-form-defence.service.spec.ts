@@ -16,6 +16,7 @@ import {
 	PublicFormDefenceOutcome
 } from '@gauzy/contracts';
 import { IPublicFormDefenceClock, PUBLIC_FORM_DEFENCE_CLOCK } from './public-form-defence.clock';
+import { PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES } from './public-form-defence.counters';
 import { PublicFormDefenceModule } from './public-form-defence.module';
 import { PublicFormDefenceService } from './public-form-defence.service';
 import { leadingZeroBits, proofOfWorkDigest } from './public-form-proof-of-work';
@@ -66,6 +67,13 @@ const ACCEPT = { outcome: PublicFormDefenceOutcome.ACCEPT };
 /** The verdict for a refusal without a wait. */
 function blockedFor(reason: PublicFormBlockReason) {
 	return { outcome: PublicFormDefenceOutcome.BLOCK, reason };
+}
+
+/** The challenge a verdict carries. */
+function challengeIn(verdict: IPublicFormDefenceVerdict): IPublicFormChallenge {
+	expect(verdict.outcome).toBe(PublicFormDefenceOutcome.CHALLENGE);
+
+	return (verdict as { challenge: IPublicFormChallenge }).challenge;
 }
 
 describe('PublicFormDefenceService', () => {
@@ -351,10 +359,41 @@ describe('PublicFormDefenceService', () => {
 			).resolves.toEqual(ACCEPT);
 		});
 
+		it('keeps a spent answer spent however many allowances are counted in the meantime', async () => {
+			const everyoneChallenged: IPublicFormDefencePolicy = {
+				challenge: { afterAddressHits: 0, difficultyBits: 8 }
+			};
+			const countEmailsOnly: IPublicFormDefencePolicy = {
+				renderToken: false,
+				perAddress: false,
+				perForm: false,
+				challenge: false,
+				perIdentity: { email: { limit: 1, windowMs: 3_600_000 } }
+			};
+			const answer = solve(challengeIn(await submitAfterFiveSeconds({}, everyoneChallenged)));
+
+			await expect(submitAfterFiveSeconds({ challengeAnswer: answer }, everyoneChallenged)).resolves.toEqual(
+				ACCEPT
+			);
+
+			for (let visitor = 0; visitor <= PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES; visitor++) {
+				const identities = { email: `visitor-${visitor}@example.com` };
+
+				await defence.check({ formKey: FORM, client: { ip: MARIE }, identities }, countEmailsOnly);
+			}
+
+			const replay = await submitAfterFiveSeconds({ challengeAnswer: answer }, everyoneChallenged);
+
+			expect(replay.outcome).toBe(PublicFormDefenceOutcome.CHALLENGE);
+		});
+
 		it('asks a new challenge instead of accepting an answer the configured Redis cannot record', async () => {
 			const redisThatFails = {
 				isReady: true,
 				multi: () => {
+					throw new Error('Connection lost');
+				},
+				set: async () => {
 					throw new Error('Connection lost');
 				}
 			};
@@ -392,13 +431,6 @@ describe('PublicFormDefenceService', () => {
 			challenge: { afterAddressHits: 0, difficultyBits: 8 }
 		};
 		const marieEmail = { email: 'marie@example.com' };
-
-		/** The challenge a verdict carries. */
-		function challengeIn(verdict: IPublicFormDefenceVerdict): IPublicFormChallenge {
-			expect(verdict.outcome).toBe(PublicFormDefenceOutcome.CHALLENGE);
-
-			return (verdict as { challenge: IPublicFormChallenge }).challenge;
-		}
 
 		it("accepts the answered retry: a challenged submission takes no use of the email's allowance", async () => {
 			const first = await submitAfterFiveSeconds({ identities: marieEmail }, everyoneChallenged);

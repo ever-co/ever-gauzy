@@ -1,8 +1,10 @@
 import { createClient } from 'redis';
 import {
 	MemoryPublicFormCounters,
+	MemoryPublicFormSpentChallenges,
 	PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES,
-	RedisPublicFormCounters
+	RedisPublicFormCounters,
+	RedisPublicFormSpentChallenges
 } from './public-form-defence.counters';
 
 type RedisClient = ReturnType<typeof createClient>;
@@ -44,6 +46,16 @@ class FakeRedis {
 
 	async decr(key: string): Promise<number> {
 		return this.add(key, -1);
+	}
+
+	async set(key: string, value: string, options: { NX?: boolean; PX?: number }): Promise<string | null> {
+		if (options.NX && this.values.has(key)) {
+			return null;
+		}
+
+		this.values.set(key, Number(value));
+		this.expiries.set(key, options.PX ?? -1);
+		return 'OK';
 	}
 
 	async del(key: string): Promise<number> {
@@ -154,5 +166,62 @@ describe('RedisPublicFormCounters', () => {
 		redis.isReady = false;
 
 		await expect(counters.take('marie', 1, 60_000)).rejects.toThrow('Redis client is not connected');
+	});
+});
+
+describe('MemoryPublicFormSpentChallenges', () => {
+	let now: number;
+	let spent: MemoryPublicFormSpentChallenges;
+
+	beforeEach(() => {
+		now = Date.UTC(2026, 10, 2, 9, 0, 0);
+		spent = new MemoryPublicFormSpentChallenges({ now: () => now }, 2);
+	});
+
+	it('spends a challenge once until it expires', async () => {
+		await expect(spent.spend('answer', now + 300_000)).resolves.toBe(true);
+		await expect(spent.spend('answer', now + 300_000)).resolves.toBe(false);
+	});
+
+	it('refuses new spends when full instead of forgetting a challenge that is still live', async () => {
+		await spent.spend('first', now + 300_000);
+		await spent.spend('second', now + 300_000);
+
+		await expect(spent.spend('third', now + 300_000)).resolves.toBe(false);
+		await expect(spent.spend('first', now + 300_000)).resolves.toBe(false);
+		await expect(spent.spend('second', now + 300_000)).resolves.toBe(false);
+	});
+
+	it('makes room once the challenges it keeps have expired', async () => {
+		await spent.spend('first', now + 60_000);
+		await spent.spend('second', now + 300_000);
+
+		now += 60_000;
+
+		await expect(spent.spend('third', now + 300_000)).resolves.toBe(true);
+		await expect(spent.spend('second', now + 300_000)).resolves.toBe(false);
+	});
+});
+
+describe('RedisPublicFormSpentChallenges', () => {
+	const now = Date.UTC(2026, 10, 2, 9, 0, 0);
+
+	it('spends a challenge once, in a key that expires with the challenge', async () => {
+		const redis = new FakeRedis();
+		const spent = new RedisPublicFormSpentChallenges(redis as unknown as RedisClient, { now: () => now });
+
+		await expect(spent.spend('answer', now + 300_000)).resolves.toBe(true);
+		await expect(spent.spend('answer', now + 300_000)).resolves.toBe(false);
+
+		expect(redis.expiries.get('public-form-defence:spent:answer')).toBe(300_000);
+	});
+
+	it('fails instead of answering when the client is not connected', async () => {
+		const redis = new FakeRedis();
+		const spent = new RedisPublicFormSpentChallenges(redis as unknown as RedisClient, { now: () => now });
+
+		redis.isReady = false;
+
+		await expect(spent.spend('answer', now + 300_000)).rejects.toThrow('Redis client is not connected');
 	});
 });

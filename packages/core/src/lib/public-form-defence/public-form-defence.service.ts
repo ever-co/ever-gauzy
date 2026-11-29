@@ -27,9 +27,12 @@ import {
 } from './public-form-defence.clock';
 import {
 	MemoryPublicFormCounters,
+	MemoryPublicFormSpentChallenges,
 	PublicFormAllowance,
 	PublicFormCounters,
-	RedisPublicFormCounters
+	PublicFormSpentChallenges,
+	RedisPublicFormCounters,
+	RedisPublicFormSpentChallenges
 } from './public-form-defence.counters';
 import { resolvePublicFormDefencePolicy, ResolvedPublicFormDefencePolicy } from './public-form-defence.policy';
 import { hasBlockedDomain, isBlockedAddress, isTrapFilled } from './public-form-defence.rules';
@@ -113,6 +116,7 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 	private readonly counters: ThrottlerStorage;
 	private readonly sharedAllowances: PublicFormCounters | null = null;
 	private readonly localAllowances: MemoryPublicFormCounters;
+	private readonly spentChallenges: PublicFormSpentChallenges;
 
 	constructor(
 		@Optional() @Inject(EVER_REDIS_CLIENT) redisClient?: RedisClient | null,
@@ -126,11 +130,13 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 		if (redisClient) {
 			this.counters = new RedisThrottlerStorage(redisClient);
 			this.sharedAllowances = new RedisPublicFormCounters(redisClient);
+			this.spentChallenges = new RedisPublicFormSpentChallenges(redisClient, this.clock);
 			return;
 		}
 
 		this.memoryCounters = new ThrottlerStorageService();
 		this.counters = this.memoryCounters;
+		this.spentChallenges = new MemoryPublicFormSpentChallenges(this.clock);
 	}
 
 	/**
@@ -404,11 +410,12 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 	}
 
 	/**
-	 * Spends a solved challenge, so one answer lets one submission through; `false` when it was spent before.
+	 * Spends a solved challenge, so one answer lets one submission through; `false` when it was spent before
+	 * or its spending cannot be kept until the challenge expires.
 	 *
 	 * Unlike an allowance, the use is never recorded in this process alone while Redis is configured: an answer
 	 * known to one replica only would be accepted again by the others, and by all of them once Redis is back.
-	 * When Redis cannot record it, the answer is refused and the visitor gets a new challenge.
+	 * When Redis cannot record it, or the in-process store is full, the visitor gets a new challenge.
 	 */
 	private async spend(
 		answer: IPublicFormChallengeAnswer | null | undefined,
@@ -419,12 +426,10 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 		}
 
 		const key = counterKey(['challenge', context.formKey, answer.token]);
-		const store = this.sharedAllowances ?? this.localAllowances;
+		const expiresAt = this.clock.now() + context.lifetimeMs;
 
 		try {
-			const allowance = await store.take(key, 1, context.lifetimeMs);
-
-			return allowance.granted;
+			return await this.spentChallenges.spend(key, expiresAt);
 		} catch (error) {
 			this.logger.warn(`Could not record a solved challenge, asking a new one: ${messageOf(error)}`);
 
