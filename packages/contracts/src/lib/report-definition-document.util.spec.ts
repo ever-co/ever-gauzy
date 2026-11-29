@@ -489,6 +489,17 @@ describe('validateReportDefinitionDocument', () => {
 		expect(problemsOf(chartWithTime({ grain: ReportDateGrain.MONTH, range }))).toEqual([]);
 	});
 
+	it('reads a calendar day of a year below 100 as that year', () => {
+		const chartWithRange = (range: Record<string, unknown>) => {
+			const time = { grain: ReportDateGrain.DAY, range };
+			return withMembers({ chart: { kind: ReportChartKind.LINE, series: ['value'], time } });
+		};
+
+		expect(problemsOf(chartWithRange({ from: '0099-02-28', to: '0099-03-01' }))).toEqual([]);
+		expect(problemsOf(chartWithRange({ from: '0096-02-29' }))).toEqual([]);
+		expect(problemsOf(chartWithRange({ from: '0099-02-29' }))).toEqual(['chart.time.range.from INVALID_TYPE']);
+	});
+
 	describe('the type of every declared member', () => {
 		const base = pipelineByOwner();
 		const withPrompt = (prompt: Record<string, unknown>) =>

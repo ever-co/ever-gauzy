@@ -1023,7 +1023,9 @@ function isCalendarDay(value: unknown): value is string {
 	if (!parts) {
 		return false;
 	}
-	const day = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
+	const day = new Date(0);
+	// `setUTCFullYear` takes the year as written, where `Date.UTC` reads 0 to 99 as 1900 to 1999.
+	day.setUTCFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
 	return day.toISOString().slice(0, 10) === value;
 }
 
