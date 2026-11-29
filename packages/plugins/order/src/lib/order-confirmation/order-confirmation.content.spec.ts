@@ -1,10 +1,11 @@
 /**
  * What the order confirmation email says about an order. `@gauzy/core` is doubled at the module boundary for the
- * reason the package's other suites state (its barrel boots the whole application graph); the decimal kernel is the
- * real one.
+ * reason the package's other suites state (its barrel boots the whole application graph); the decimal kernel and its
+ * rounding are the real ones.
  */
 jest.mock('@gauzy/core', () => ({
-	...jest.requireActual('@gauzy/core/src/lib/money/decimal')
+	...jest.requireActual('@gauzy/core/src/lib/money/decimal'),
+	...jest.requireActual('@gauzy/core/src/lib/money/rounding')
 }));
 
 import { LanguagesEnum } from '@gauzy/contracts';
@@ -79,6 +80,13 @@ describe('formatOrderAmount and formatOrderQuantity', () => {
 		expect(formatOrderAmount('1250.5', 0, 'en')).toBe('1,251');
 		expect(formatOrderAmount('12.345', 3, 'en')).toBe('12.345');
 		expect(formatOrderAmount('1250.5', 2, 'de')).toBe('1.250,50');
+		expect(formatOrderAmount('-1250.5', 2, 'en')).toBe('-1,250.50');
+	});
+
+	it('write an amount from its decimal text, so a large one keeps its exact cent', () => {
+		expect(formatOrderAmount('90071992547409.01', 2, 'en')).toBe('90,071,992,547,409.01');
+		expect(formatOrderAmount('90071992547409.010000', 2, 'de')).toBe('90.071.992.547.409,01');
+		expect(formatOrderQuantity('12345678901234.000001', 'en')).toBe('12,345,678,901,234.000001');
 	});
 
 	it('write a quantity without trailing zeros', () => {

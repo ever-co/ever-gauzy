@@ -1,5 +1,12 @@
-import { LanguagesEnum } from '@gauzy/contracts';
-import { addDecimalStrings, compareDecimalStrings } from '@gauzy/core';
+import { LanguagesEnum, RoundingMode } from '@gauzy/contracts';
+import {
+	addDecimalStrings,
+	compareDecimalStrings,
+	normalizeDecimalString,
+	parseDecimalString,
+	pow10,
+	roundingStrategies
+} from '@gauzy/core';
 import type { IOrderConfirmationEmail, IOrderConfirmationEmailLine } from '@gauzy/core';
 import { OrderLineKind } from '../order.types';
 import type { IOrderLineFigures, IOrderTotalsBreakdown } from '../order-totals/order-totals.service';
@@ -61,7 +68,8 @@ function languagePartOf(locale?: string | null): string {
  * @param language The email's language.
  */
 export function formatOrderAmount(value: string, decimals: number, language: string): string {
-	return formatNumber(value, language, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+	const rounded = roundedForDisplay(value, decimals);
+	return formatDecimalText(rounded, language);
 }
 
 /**
@@ -71,17 +79,74 @@ export function formatOrderAmount(value: string, decimals: number, language: str
  * @param language The email's language.
  */
 export function formatOrderQuantity(value: string, language: string): string {
-	return formatNumber(value, language, { maximumFractionDigits: QUANTITY_DECIMALS });
+	const rounded = roundedForDisplay(value, QUANTITY_DECIMALS);
+	return formatDecimalText(normalizeDecimalString(rounded), language);
 }
 
-/** A number as the language writes it; as plain digits in a language the runtime cannot format in. */
-function formatNumber(value: string, language: string, options: Intl.NumberFormatOptions): string {
-	const amount = Number(value);
+/** A decimal at a number of decimals, rounded half away from zero as the platform shows every amount. */
+function roundedForDisplay(value: string, decimals: number): string {
+	return roundingStrategies.active.round(value, decimals, RoundingMode.HALF_UP);
+}
+
+/**
+ * Decimal text as the language writes it, digit for digit; as the plain text in a language the runtime cannot format
+ * in. The text is never read as a binary number, which holds no exact cent above about 70 trillion.
+ */
+function formatDecimalText(value: string, language: string): string {
 	try {
-		return new Intl.NumberFormat(language, options).format(amount);
+		return localizedDecimalText(value, language);
 	} catch {
-		return amount.toFixed(options.maximumFractionDigits ?? 0);
+		return value;
 	}
+}
+
+/** The integer part grouped as the language groups it, then its decimal separator and the fraction, then the sign. */
+function localizedDecimalText(value: string, language: string): string {
+	const { units, scale } = parseDecimalString(value);
+	const isNegative = units < 0n;
+	const magnitude = absoluteUnits(units);
+	const unit = pow10(scale);
+	const integerText = new Intl.NumberFormat(language).format(magnitude / unit);
+	const digitsText = withFractionDigits(integerText, magnitude % unit, scale, language);
+	return withSignOf(digitsText, isNegative, language);
+}
+
+function absoluteUnits(units: bigint): bigint {
+	if (units < 0n) {
+		return -units;
+	}
+	return units;
+}
+
+/** The integer text followed by the language's decimal separator and the fraction's digits, leading zeros kept. */
+function withFractionDigits(integerText: string, fraction: bigint, scale: number, language: string): string {
+	if (scale === 0) {
+		return integerText;
+	}
+	const fractionFormat = new Intl.NumberFormat(language, { minimumIntegerDigits: scale, useGrouping: false });
+	return `${integerText}${decimalSeparatorOf(language)}${fractionFormat.format(fraction)}`;
+}
+
+function decimalSeparatorOf(language: string): string {
+	const parts = new Intl.NumberFormat(language, { minimumFractionDigits: 1 }).formatToParts(0.5);
+	const separator = parts.find((part) => part.type === 'decimal');
+	return separator?.value ?? '.';
+}
+
+/** The digits where the language puts a number of that sign, with its minus sign and direction marks. */
+function withSignOf(digitsText: string, isNegative: boolean, language: string): string {
+	const parts = new Intl.NumberFormat(language).formatToParts(signSampleOf(isNegative));
+	const texts = parts.map((part) => part.value);
+	const integerIndex = parts.findIndex((part) => part.type === 'integer');
+	texts[integerIndex] = digitsText;
+	return texts.join('');
+}
+
+function signSampleOf(isNegative: boolean): number {
+	if (isNegative) {
+		return -1;
+	}
+	return 1;
 }
 
 /**

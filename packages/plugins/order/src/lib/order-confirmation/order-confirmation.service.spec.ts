@@ -8,6 +8,7 @@ let mockLanguage = 'en';
 
 jest.mock('@gauzy/core', () => ({
 	...jest.requireActual('@gauzy/core/src/lib/money/decimal'),
+	...jest.requireActual('@gauzy/core/src/lib/money/rounding'),
 	EmailService: class EmailService {},
 	RequestContext: { getLanguageCode: () => mockLanguage }
 }));
