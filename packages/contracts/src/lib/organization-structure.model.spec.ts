@@ -386,7 +386,7 @@ describe('organization structure contracts', () => {
 		const transfer: IShareTransaction = {
 			organizationId: ACME_UK,
 			kind: ShareTransactionKind.TRANSFER,
-			state: ShareTransactionState.DRAFT,
+			state: ShareTransactionState.CONFIRMED,
 			transactionDate: '2026-11-29',
 			shareClassId: 'sc1',
 			fromShareholderId: 'h1',
