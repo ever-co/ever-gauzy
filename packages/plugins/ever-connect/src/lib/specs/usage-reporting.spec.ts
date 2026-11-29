@@ -426,5 +426,43 @@ describe('usage reporting', () => {
 				write.mockRestore();
 			}
 		});
+
+		it('an audit entry whose link is gone (organization deleted, history purged) is dropped, not saved', async () => {
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const write = jest.spyOn(h.audit, 'record').mockRejectedValueOnce(new Error('database unavailable'));
+			try {
+				await handler.retry();
+				expect(h.platform.callsTo(USAGE)).toHaveLength(1);
+				expect(write).toHaveBeenCalledTimes(1);
+
+				await h.store.deleteLink(LINK_ID);
+				h.clock.t += 60_000;
+				await handler.retry();
+				await handler.retry();
+				expect(write).toHaveBeenCalledTimes(1);
+				expect((await h.auditRows()).filter((row) => row.action === 'usage.report')).toEqual([]);
+			} finally {
+				write.mockRestore();
+			}
+		});
+
+		it('overlapping heartbeats save a queued audit entry once', async () => {
+			await addEmployee();
+			await h.setIntegration(USAGE_REPORTING, true);
+			const write = jest.spyOn(h.audit, 'record').mockRejectedValueOnce(new Error('database unavailable'));
+			try {
+				await handler.retry();
+				expect(write).toHaveBeenCalledTimes(1);
+
+				h.clock.t += 60_000;
+				await Promise.all([handler.retry(), handler.retry()]);
+				expect(h.platform.callsTo(USAGE)).toHaveLength(1);
+				expect(write).toHaveBeenCalledTimes(2);
+				expect((await h.auditRows()).filter((row) => row.action === 'usage.report')).toHaveLength(1);
+			} finally {
+				write.mockRestore();
+			}
+		});
 	});
 });
