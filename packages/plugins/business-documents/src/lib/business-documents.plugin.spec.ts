@@ -1,3 +1,6 @@
+// The core barrel boots the whole application graph; the plugin reaches only its migration helpers.
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+
 import 'reflect-metadata';
 import { GLOBAL_MODULE_METADATA, GUARDS_METADATA, MODULE_METADATA } from '@nestjs/common/constants';
 import { FEATURE_METADATA } from '@gauzy/constants';

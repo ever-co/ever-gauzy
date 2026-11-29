@@ -1,3 +1,6 @@
+// The core barrel boots the whole application graph; the plugin reaches only its migration helpers.
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+
 import { PermissionsEnum } from '@gauzy/contracts';
 import { getPermissionsFromPlugins } from '@gauzy/plugin';
 import { BusinessDocumentsPlugin } from './business-documents.plugin';

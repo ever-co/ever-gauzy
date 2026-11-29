@@ -1,4 +1,5 @@
 import { GauzyCorePlugin as Plugin } from '@gauzy/plugin';
+import { BUSINESS_DOCUMENTS_MIGRATIONS } from './database/business-documents-migrations';
 import { BusinessDocumentsModule } from './business-documents.module';
 import { BUSINESS_DOCUMENTS_FEATURES } from './business-documents.features';
 import { BUSINESS_DOCUMENTS_PERMISSIONS } from './business-documents.permissions';
@@ -14,6 +15,7 @@ import { BUSINESS_DOCUMENTS_SETTINGS } from './business-documents.settings';
  */
 @Plugin({
 	imports: [BusinessDocumentsModule],
+	migrations: [...BUSINESS_DOCUMENTS_MIGRATIONS],
 	permissions: [...BUSINESS_DOCUMENTS_PERMISSIONS],
 	features: [...BUSINESS_DOCUMENTS_FEATURES],
 	settings: [...BUSINESS_DOCUMENTS_SETTINGS]

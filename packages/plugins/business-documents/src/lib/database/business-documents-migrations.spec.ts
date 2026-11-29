@@ -1,0 +1,114 @@
+/**
+ * The plugin's migration set, run on a real SQLite file database before its first table lands: the platform
+ * receives the set, running it changes nothing, and each migration opens on the core helpers.
+ */
+// The core barrel boots the whole application graph; the set calls only the migration helpers.
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DataSource, QueryRunner } from 'typeorm';
+import { getMigrationsFromPlugins } from '@gauzy/plugin';
+import { BusinessDocumentsPlugin } from '../business-documents.plugin';
+import {
+	BUSINESS_DOCUMENTS_MIGRATIONS,
+	BUSINESS_DOCUMENTS_MIGRATION_LOCK,
+	startBusinessDocumentsMigration
+} from './business-documents-migrations';
+
+jest.setTimeout(60_000);
+
+/** A runner for a dialect this machine has no server for: it records each statement and its parameters. */
+function recordingRunner(type: string): { queryRunner: QueryRunner; statements: unknown[][] } {
+	const statements: unknown[][] = [];
+	const queryRunner = {
+		connection: { options: { type } },
+		query: async (sql: string, parameters?: unknown[]) => {
+			statements.push([sql, parameters]);
+			return [];
+		}
+	} as unknown as QueryRunner;
+	return { queryRunner, statements };
+}
+
+describe('business documents migration set', () => {
+	let dir: string;
+	let dataSource: DataSource;
+
+	const tableNames = async (): Promise<string[]> => {
+		const rows: Array<{ name: string }> = await dataSource.query(
+			`SELECT "name" FROM "sqlite_master" WHERE "type" = 'table' AND "name" NOT LIKE 'sqlite_%' ORDER BY "name"`
+		);
+		return rows.map((row) => row.name);
+	};
+
+	beforeAll(() => {
+		dir = mkdtempSync(join(tmpdir(), 'business-documents-migrations-'));
+	});
+
+	afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+	beforeEach(async () => {
+		dataSource = new DataSource({
+			type: 'better-sqlite3',
+			database: join(dir, `${randomUUID()}.sqlite3`),
+			migrations: BUSINESS_DOCUMENTS_MIGRATIONS,
+			logging: false
+		});
+		await dataSource.initialize();
+		await dataSource.query(`CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL)`);
+		await dataSource.query(`CREATE TABLE "organization" ("id" varchar PRIMARY KEY NOT NULL, "tenantId" varchar)`);
+	});
+
+	afterEach(async () => {
+		await dataSource.destroy();
+	});
+
+	it('hands its migrations to the platform, none before the first table lands', () => {
+		expect(getMigrationsFromPlugins([BusinessDocumentsPlugin])).toEqual(BUSINESS_DOCUMENTS_MIGRATIONS);
+		expect(BUSINESS_DOCUMENTS_MIGRATIONS).toEqual([]);
+	});
+
+	it('runs on SQLite, twice, and leaves every table as it was', async () => {
+		const before = await tableNames();
+
+		expect(await dataSource.runMigrations({ transaction: 'each' })).toEqual([]);
+		expect(await dataSource.runMigrations({ transaction: 'each' })).toEqual([]);
+		expect(await dataSource.showMigrations()).toBe(false);
+
+		const created = (await tableNames()).filter((name) => !before.includes(name));
+		// TypeORM's own record of the migrations it ran is the only table a run may add.
+		expect(created).toEqual(['migrations']);
+	});
+
+	it('opens a migration on SQLite without a lock: one writer needs none', async () => {
+		const queryRunner = dataSource.createQueryRunner();
+		try {
+			const query = jest.spyOn(queryRunner, 'query');
+
+			expect(await startBusinessDocumentsMigration(queryRunner)).toBe('sqlite');
+			expect(query).not.toHaveBeenCalled();
+		} finally {
+			await queryRunner.release();
+		}
+	});
+
+	it('waits for the other processes on PostgreSQL under the lock of this set, and takes none on MySQL', async () => {
+		const postgres = recordingRunner('postgres');
+		const mysql = recordingRunner('mysql');
+
+		expect(await startBusinessDocumentsMigration(postgres.queryRunner)).toBe('postgres');
+		expect(postgres.statements).toEqual([
+			['SELECT pg_advisory_xact_lock(hashtext($1))', [BUSINESS_DOCUMENTS_MIGRATION_LOCK]]
+		]);
+		expect(await startBusinessDocumentsMigration(mysql.queryRunner)).toBe('mysql');
+		expect(mysql.statements).toEqual([]);
+	});
+
+	it('keeps no copy of the core migration helpers', () => {
+		expect(existsSync(join(__dirname, 'migration-helpers.ts'))).toBe(false);
+	});
+});
