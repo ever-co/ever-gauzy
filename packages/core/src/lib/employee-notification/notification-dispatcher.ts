@@ -114,6 +114,10 @@ function alreadySent(employeeId: ID, notificationId: ID): INotificationRecipient
 	return { employeeId, notificationId, outcome: NotificationDispatchOutcomeEnum.ALREADY_SENT };
 }
 
+function notFiled(employeeId: ID): INotificationRecipientOutcome {
+	return { employeeId, notificationId: null, outcome: NotificationDispatchOutcomeEnum.FAILED };
+}
+
 /**
  * The core's way to send a notice: one employee notification per recipient, filed by
  * `EmployeeNotificationService.create` like every notification of the platform, so the bell, the Inbox and the
@@ -189,7 +193,7 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 				`A notice of category ${dispatch.category} was not filed for employee ${employeeId}:`,
 				redactDatabaseError(error)
 			);
-			return { employeeId, notificationId: null, outcome: NotificationDispatchOutcomeEnum.FAILED };
+			return notFiled(employeeId);
 		}
 	}
 
@@ -206,8 +210,8 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 
 	/**
 	 * Files the notice under the receipt of its key: of the dispatches of one key, the one whose claim goes through
-	 * files it, and every other finds it sent, whatever became of the notification since. A claim whose filing fails is
-	 * given back, so a later dispatch of the key sends the notice.
+	 * files it, and every other finds it sent once it is filed, whatever became of the notification since. A claim
+	 * whose filing fails is given back, so a later dispatch of the key sends the notice.
 	 */
 	private async fileOnce(
 		dispatch: INotificationDispatch,
@@ -218,7 +222,7 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 		const claimedAt = claimTimeOf(new Date());
 		const claimed = await this.claim(receipt, claimedAt);
 		if (!claimed) {
-			return alreadySent(employeeId, receipt.id);
+			return await this.outcomeWithoutClaim(employeeId, receipt);
 		}
 		try {
 			const outcome = await this.file(dispatch, filing, employeeId, receipt.id);
@@ -232,6 +236,21 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 			await this.release(receipt.id, claimedAt);
 			throw error;
 		}
+	}
+
+	/**
+	 * What a dispatch that did not get the key's claim reports: already sent once the holder of the claim filed the
+	 * notification, and not filed while the holder is still filing it, since a holder whose filing fails gives the
+	 * claim back and the notice would then reach nobody.
+	 */
+	private async outcomeWithoutClaim(employeeId: ID, receipt: IReceiptKey): Promise<INotificationRecipientOutcome> {
+		if (await this.isReceiptFiled(receipt)) {
+			return alreadySent(employeeId, receipt.id);
+		}
+		if (await this.isFiled(receipt.id, receipt.tenantId)) {
+			return alreadySent(employeeId, receipt.id);
+		}
+		return notFiled(employeeId);
 	}
 
 	/** Takes the receipt of the key: true when this dispatch is the one to file the notice. */
@@ -283,6 +302,15 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 		} catch (error) {
 			this.logger.warn(`The receipt of notification ${id} was not given back: ${(error as Error)?.message}`);
 		}
+	}
+
+	/** Whether the key's receipt records its notification as filed; it keeps that after the notification is deleted. */
+	private async isReceiptFiled(receipt: IReceiptKey): Promise<boolean> {
+		const found = await this.receipts().findOne({
+			where: { id: receipt.id, tenantId: receipt.tenantId },
+			select: { id: true, filedAt: true }
+		});
+		return Boolean(found?.filedAt);
 	}
 
 	private receipts(): Repository<EmployeeNotificationReceipt> {

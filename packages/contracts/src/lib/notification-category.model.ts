@@ -50,7 +50,10 @@ export enum NotificationDispatchOutcomeEnum {
 	SENT = 'SENT',
 	/** The recipient got this notice before, under the same `dedupeKey`: nothing new was filed. */
 	ALREADY_SENT = 'ALREADY_SENT',
-	/** Nothing could be filed for the recipient; the reason was logged. */
+	/**
+	 * Nothing was filed for the recipient: the filing failed (the reason was logged), or another dispatch of the same
+	 * `dedupeKey` is still filing it and may yet fail. A later dispatch of the key files it or finds it sent.
+	 */
 	FAILED = 'FAILED'
 }
 

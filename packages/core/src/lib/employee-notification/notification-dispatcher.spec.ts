@@ -75,6 +75,14 @@ class ReceiptRepository {
 		this.rows.set(row.id, { filedAt: null, ...row });
 	}
 
+	async findOne(options: { where: ReceiptRow }): Promise<ReceiptRow | null> {
+		const row = this.matching(options.where);
+		if (!row) {
+			return null;
+		}
+		return { ...row };
+	}
+
 	async update(criteria: ReceiptRow, patch: Record<string, unknown>): Promise<{ affected: number }> {
 		const row = this.matching(criteria);
 		if (!row) {
@@ -283,11 +291,34 @@ describe('NotificationDispatcher with nothing bound', () => {
 		expect(repository.all().map((row) => row.receiverEmployeeId)).toEqual([MARIE, PAUL]);
 	});
 
-	it('reports as already sent a key another process is filing, and files nothing', async () => {
+	it('reports as not filed a key another process is still filing, files nothing, and sends it once given back', async () => {
 		const { repository, receipts, service, dispatcher } = notificationStack();
 		const notice = meetingNotice({ dedupeKey: 'meeting:reminder:acme-kickoff:15' });
 		const id = dedupedNotificationIdOf(tenant.tenantId, notice.dedupeKey, MARIE);
 		await receipts.insert({ id, tenantId: tenant.tenantId, claimedAt: new Date() });
+		const create = jest.spyOn(service, 'create');
+
+		const whileClaimed = await dispatcher.notify(notice);
+		const filedWhileClaimed = repository.all().length;
+		receipts.rows.delete(id);
+		const onceGivenBack = await dispatcher.notify(notice);
+
+		expect(whileClaimed.recipients).toEqual([
+			{ employeeId: MARIE, notificationId: null, outcome: NotificationDispatchOutcomeEnum.FAILED }
+		]);
+		expect(filedWhileClaimed).toBe(0);
+		expect(onceGivenBack.recipients).toEqual([
+			{ employeeId: MARIE, notificationId: id, outcome: NotificationDispatchOutcomeEnum.SENT }
+		]);
+		expect(create).toHaveBeenCalledTimes(1);
+	});
+
+	it('reports as already sent a key whose other process filed it and has not marked its receipt yet', async () => {
+		const { repository, receipts, service, dispatcher } = notificationStack();
+		const notice = meetingNotice({ dedupeKey: 'meeting:reminder:acme-kickoff:15' });
+		const id = dedupedNotificationIdOf(tenant.tenantId, notice.dedupeKey, MARIE);
+		await receipts.insert({ id, tenantId: tenant.tenantId, claimedAt: new Date() });
+		await repository.save({ id, tenantId: tenant.tenantId, receiverEmployeeId: MARIE, title: notice.title });
 		const create = jest.spyOn(service, 'create');
 
 		const result = await dispatcher.notify(notice);
@@ -296,7 +327,7 @@ describe('NotificationDispatcher with nothing bound', () => {
 			{ employeeId: MARIE, notificationId: id, outcome: NotificationDispatchOutcomeEnum.ALREADY_SENT }
 		]);
 		expect(create).not.toHaveBeenCalled();
-		expect(repository.all()).toEqual([]);
+		expect(repository.all()).toHaveLength(1);
 	});
 
 	it('files a key sent twice at once a single time, and announces it once', async () => {
@@ -304,9 +335,13 @@ describe('NotificationDispatcher with nothing bound', () => {
 		const notice = meetingNotice({ dedupeKey: 'meeting:reminder:acme-kickoff:15' });
 
 		const results = await Promise.all([dispatcher.notify(notice), dispatcher.notify(notice)]);
+		const later = await dispatcher.notify(notice);
 
 		const outcomes = results.map((result) => result.recipients[0].outcome).sort();
-		expect(outcomes).toEqual([NotificationDispatchOutcomeEnum.ALREADY_SENT, NotificationDispatchOutcomeEnum.SENT]);
+		expect(outcomes).toEqual([NotificationDispatchOutcomeEnum.FAILED, NotificationDispatchOutcomeEnum.SENT]);
+		expect(later.recipients.map((recipient) => recipient.outcome)).toEqual([
+			NotificationDispatchOutcomeEnum.ALREADY_SENT
+		]);
 		expect(repository.all()).toHaveLength(1);
 		expect(eventBus.publish).toHaveBeenCalledTimes(1);
 	});
@@ -353,7 +388,7 @@ describe('NotificationDispatcher with nothing bound', () => {
 		const onceStale = await dispatcher.notify(notice);
 
 		expect(whileFresh.recipients.map((recipient) => recipient.outcome)).toEqual([
-			NotificationDispatchOutcomeEnum.ALREADY_SENT
+			NotificationDispatchOutcomeEnum.FAILED
 		]);
 		expect(onceStale.recipients).toEqual([
 			{ employeeId: MARIE, notificationId: id, outcome: NotificationDispatchOutcomeEnum.SENT }
