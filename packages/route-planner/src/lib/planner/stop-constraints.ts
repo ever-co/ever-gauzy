@@ -1,5 +1,13 @@
 import { CapacityLoad, EpochSeconds, TimeWindow, TripRoute, TripStop } from '../trip.types';
 
+/** Load and capacity amounts have at most this many decimal places. */
+export const LOAD_DECIMAL_PLACES = 6;
+
+/** The largest load or capacity amount: up to it, an amount of 6 decimal places converts to millionths exactly. */
+export const MAX_LOAD_AMOUNT = 1_000_000_000;
+
+const MILLIONTHS_PER_UNIT = 10 ** LOAD_DECIMAL_PLACES;
+
 /** A capacity dimension over its limit, and by how much. */
 export interface CapacityExcess {
 	dimension: string;
@@ -54,32 +62,75 @@ export function loadAmount(load: CapacityLoad | undefined, dimension: string): n
 }
 
 /**
- * The sum of two loads, per dimension. Summed in a map and returned as own keys, so a dimension named `__proto__`
- * is kept as a number instead of being taken for the object's prototype.
+ * A load per dimension in millionths of a unit, as whole numbers of any size: sums and comparisons are exact, where
+ * binary floating point makes 0.1 + 0.2 come out above 0.3.
  */
-export function addLoad(current: CapacityLoad, added: CapacityLoad | undefined): CapacityLoad {
-	const totals = new Map<string, number>(Object.entries(current));
-	for (const [dimension, amount] of Object.entries(added ?? {})) {
-		const before = totals.get(dimension) ?? 0;
-		totals.set(dimension, before + amount);
+export type ExactLoad = ReadonlyMap<string, bigint>;
+
+/** The millionths of a load. Its amounts are those `assertLoadAmounts` accepts, which convert exactly. */
+export function exactLoadOf(load: CapacityLoad | null | undefined): ExactLoad {
+	const exact = new Map<string, bigint>();
+	for (const [dimension, amount] of Object.entries(load ?? {})) {
+		exact.set(dimension, toMillionths(amount));
 	}
-	return Object.fromEntries(totals);
+	return exact;
 }
 
-/**
- * Each dimension where a load passes a capacity. Amounts are compared exactly, so whole units (grams, liters) keep
- * the sums exact; a dimension the capacity does not list has no limit.
- */
-export function overCapacity(load: CapacityLoad, capacity: CapacityLoad | undefined): CapacityExcess[] {
+/** A load in units again, as own keys, so a dimension named `__proto__` stays a number and not the prototype. */
+export function loadOfExact(load: ExactLoad): CapacityLoad {
+	const amounts = new Map<string, number>();
+	for (const [dimension, millionths] of load) {
+		amounts.set(dimension, fromMillionths(millionths));
+	}
+	return Object.fromEntries(amounts);
+}
+
+/** The sum of two loads, per dimension. */
+export function addExactLoads(current: ExactLoad, added: ExactLoad): ExactLoad {
+	const totals = new Map<string, bigint>(current);
+	for (const [dimension, millionths] of added) {
+		const before = totals.get(dimension) ?? 0n;
+		totals.set(dimension, before + millionths);
+	}
+	return totals;
+}
+
+/** Each dimension where a load passes a capacity, by how much; a dimension the capacity does not list has no limit. */
+export function exactExcesses(load: ExactLoad, capacity: ExactLoad): CapacityExcess[] {
 	const excesses: CapacityExcess[] = [];
-	for (const [dimension, limit] of Object.entries(capacity ?? {})) {
-		const carried = loadAmount(load, dimension);
+	for (const [dimension, limit] of capacity) {
+		const carried = load.get(dimension) ?? 0n;
 		const excess = carried - limit;
-		if (excess > 0) {
-			excesses.push({ dimension, excess });
+		if (excess > 0n) {
+			excesses.push({ dimension, excess: fromMillionths(excess) });
 		}
 	}
 	return excesses;
+}
+
+/** The sum of two loads, per dimension, added exactly. */
+export function addLoad(current: CapacityLoad, added: CapacityLoad | undefined): CapacityLoad {
+	const exactCurrent = exactLoadOf(current);
+	const exactAdded = exactLoadOf(added);
+	const total = addExactLoads(exactCurrent, exactAdded);
+	return loadOfExact(total);
+}
+
+/** Each dimension where a load passes a capacity, compared exactly; a dimension the capacity does not list has no limit. */
+export function overCapacity(load: CapacityLoad, capacity: CapacityLoad | undefined): CapacityExcess[] {
+	const exactLoad = exactLoadOf(load);
+	const exactCapacity = exactLoadOf(capacity);
+	return exactExcesses(exactLoad, exactCapacity);
+}
+
+function toMillionths(amount: number): bigint {
+	const scaled = amount * MILLIONTHS_PER_UNIT;
+	const rounded = Math.round(scaled);
+	return BigInt(rounded);
+}
+
+function fromMillionths(millionths: bigint): number {
+	return Number(millionths) / MILLIONTHS_PER_UNIT;
 }
 
 /** The time spent at a stop. */
@@ -116,17 +167,29 @@ export function assertServiceSeconds(stop: TripStop): void {
 /**
  * Refuses a load or capacity amount that is not a finite number, or that is negative: a NaN amount would never pass a
  * limit, so the limit would stop applying. Neither a delivery trip nor a technician's day picks goods up on the way, so
- * a stop only ever adds to a load.
+ * a stop only ever adds to a load. An amount also stays within what millionths hold exactly: at most 6 decimal
+ * places, and no more than `MAX_LOAD_AMOUNT`.
  */
 export function assertLoadAmounts(load: CapacityLoad | null | undefined, label: string): void {
 	for (const [dimension, amount] of Object.entries(load ?? {})) {
-		const amountLabel = `${label}.${dimension}`;
-		if (!Number.isFinite(amount)) {
-			throw new RangeError(`${amountLabel} must be a finite number (got ${amount}).`);
-		}
-		if (amount < 0) {
-			throw new RangeError(`${amountLabel} cannot be negative (got ${amount}).`);
-		}
+		assertLoadAmount(amount, `${label}.${dimension}`);
+	}
+}
+
+function assertLoadAmount(amount: number, label: string): void {
+	if (!Number.isFinite(amount)) {
+		throw new RangeError(`${label} must be a finite number (got ${amount}).`);
+	}
+	if (amount < 0) {
+		throw new RangeError(`${label} cannot be negative (got ${amount}).`);
+	}
+	if (amount > MAX_LOAD_AMOUNT) {
+		throw new RangeError(`${label} cannot be more than ${MAX_LOAD_AMOUNT} (got ${amount}).`);
+	}
+	const millionths = toMillionths(amount);
+	const roundTrip = fromMillionths(millionths);
+	if (roundTrip !== amount) {
+		throw new RangeError(`${label} has more than ${LOAD_DECIMAL_PLACES} decimal places (got ${amount}).`);
 	}
 }
 

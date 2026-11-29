@@ -443,6 +443,55 @@ describe('NearestNeighborPlanner', () => {
 		await expect(planner.plan(request(routes, stops), context())).rejects.toThrow(RangeError);
 	});
 
+	it('adds decimal loads exactly, so 0.1 and 0.2 fill a capacity of 0.3', async () => {
+		const plan = await planner.plan(
+			request(
+				[van({ capacity: { volumeM3: 0.3 } })],
+				[stop('a', east1, { load: { volumeM3: 0.1 } }), stop('b', east2, { load: { volumeM3: 0.2 } })]
+			),
+			context()
+		);
+
+		expect(stopOrder(plan)).toEqual(['a', 'b']);
+		expect(plan.unplaced).toEqual([]);
+		expect(plan.routes[0].load).toEqual({ volumeM3: 0.3 });
+	});
+
+	it('reports the exact decimal excess of locked stops over capacity', async () => {
+		const plan = await planner.plan(
+			request(
+				[van({ capacity: { volumeM3: 0.3 } })],
+				[
+					stop('a', east1, { load: { volumeM3: 0.2 }, lock: { routeId: 'van-1', position: 0 } }),
+					stop('b', east2, { load: { volumeM3: 0.2 }, lock: { routeId: 'van-1', position: 1 } })
+				]
+			),
+			context()
+		);
+
+		expect(plan.violations).toEqual([
+			{ reason: TripPlanReason.CAPACITY, routeId: 'van-1', stopId: 'b', excess: 0.1, dimension: 'volumeM3' }
+		]);
+		expect(plan.routes[0].load).toEqual({ volumeM3: 0.4 });
+	});
+
+	it.each([
+		[
+			'more than 6 decimal places',
+			{ volumeM3: 0.1234567 },
+			'Stop acme-store: load.volumeM3 has more than 6 decimal places (got 0.1234567).'
+		],
+		[
+			'more than the largest amount',
+			{ weightKg: 1_000_000_001 },
+			'Stop acme-store: load.weightKg cannot be more than 1000000000 (got 1000000001).'
+		]
+	])('refuses a load amount with %s', async (_case: string, load: Record<string, number>, message: string) => {
+		await expect(planner.plan(request([van()], [stop('acme-store', east1, { load })]), context())).rejects.toThrow(
+			message
+		);
+	});
+
 	it('refuses a load that is not a number instead of letting the stop past the capacity', async () => {
 		const travelTimes = new StraightLineTravelTimeProvider();
 		const matrix = jest.spyOn(travelTimes, 'matrix');

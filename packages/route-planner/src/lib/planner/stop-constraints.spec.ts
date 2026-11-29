@@ -1,4 +1,7 @@
 import {
+	LOAD_DECIMAL_PLACES,
+	MAX_LOAD_AMOUNT,
+	addExactLoads,
 	addLoad,
 	assertLoadAmounts,
 	assertRouteTimes,
@@ -7,7 +10,10 @@ import {
 	assertWholeAmount,
 	assertWholeNumber,
 	earliestServiceStart,
+	exactExcesses,
+	exactLoadOf,
 	loadAmount,
+	loadOfExact,
 	overCapacity,
 	secondsLate,
 	serviceSecondsOf
@@ -92,6 +98,39 @@ describe('addLoad and overCapacity', () => {
 			});
 		}
 	);
+
+	it('adds and compares decimal amounts exactly', () => {
+		const total = addLoad({ volumeM3: 0.1 }, { volumeM3: 0.2 });
+
+		expect(total).toEqual({ volumeM3: 0.3 });
+		expect(overCapacity(total, { volumeM3: 0.3 })).toEqual([]);
+		expect(overCapacity({ volumeM3: 0.4 }, { volumeM3: 0.3 })).toEqual([{ dimension: 'volumeM3', excess: 0.1 }]);
+	});
+});
+
+describe('exact loads', () => {
+	it('holds amounts in millionths of a unit', () => {
+		const exact = exactLoadOf({ volumeM3: 0.000001, weightKg: 1_000_000_000 });
+
+		expect([...exact]).toEqual([
+			['volumeM3', 1n],
+			['weightKg', 1_000_000_000_000_000n]
+		]);
+		expect(loadOfExact(exact)).toEqual({ volumeM3: 0.000001, weightKg: 1_000_000_000 });
+		expect(exactLoadOf(undefined).size).toBe(0);
+	});
+
+	it('keeps a sum exact past the whole numbers a float can hold', () => {
+		let total = exactLoadOf({});
+		for (let stop = 0; stop < 10; stop++) {
+			total = addExactLoads(total, exactLoadOf({ weightKg: 999_999_999.999999 }));
+		}
+
+		expect(total.get('weightKg')).toBe(9_999_999_999_999_990n);
+		expect(exactExcesses(total, exactLoadOf({ weightKg: 1_000_000_000 }))).toEqual([
+			{ dimension: 'weightKg', excess: 8_999_999_999.99999 }
+		]);
+	});
 });
 
 describe('serviceSecondsOf and assertTimeWindows', () => {
@@ -164,6 +203,23 @@ describe('assertLoadAmounts', () => {
 		[Number.NEGATIVE_INFINITY, 'Stop acme-store: load.weightKg must be a finite number (got -Infinity).'],
 		[-0.5, 'Stop acme-store: load.weightKg cannot be negative (got -0.5).']
 	])('refuses an amount of %p', (weightKg: number, message: string) => {
+		expect(() => assertLoadAmounts({ weightKg }, 'Stop acme-store: load')).toThrow(message);
+	});
+
+	it('accepts up to 6 decimal places and up to the largest amount', () => {
+		expect(() =>
+			assertLoadAmounts({ volumeM3: 0.000001, weightKg: 123.456789 }, 'Stop acme-store: load')
+		).not.toThrow();
+		expect(() => assertLoadAmounts({ weightKg: MAX_LOAD_AMOUNT }, 'Stop acme-store: load')).not.toThrow();
+		expect(LOAD_DECIMAL_PLACES).toBe(6);
+		expect(MAX_LOAD_AMOUNT).toBe(1_000_000_000);
+	});
+
+	it.each([
+		[0.0000001, 'Stop acme-store: load.weightKg has more than 6 decimal places (got 1e-7).'],
+		[1.0000005, 'Stop acme-store: load.weightKg has more than 6 decimal places (got 1.0000005).'],
+		[1_000_000_000.5, 'Stop acme-store: load.weightKg cannot be more than 1000000000 (got 1000000000.5).']
+	])('refuses an amount of %p, which millionths cannot hold exactly', (weightKg: number, message: string) => {
 		expect(() => assertLoadAmounts({ weightKg }, 'Stop acme-store: load')).toThrow(message);
 	});
 

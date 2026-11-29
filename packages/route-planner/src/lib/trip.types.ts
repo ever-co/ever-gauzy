@@ -24,6 +24,9 @@ export interface TimeWindow {
 /**
  * Amounts per capacity dimension, under names the consumer chooses (for example `weightKg` and `volumeM3` for a van).
  * A dimension that a route's capacity does not list has no limit on that route.
+ *
+ * Each amount is a finite number from 0 to 1,000,000,000 with at most 6 decimal places; a planner refuses any other.
+ * Planners add and compare amounts as whole millionths of a unit, so 0.1 and 0.2 exactly fill a capacity of 0.3.
  */
 export type CapacityLoad = Record<string, number>;
 

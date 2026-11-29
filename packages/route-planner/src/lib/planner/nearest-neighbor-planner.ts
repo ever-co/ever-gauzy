@@ -1,7 +1,6 @@
 import { RoutePlanner, RoutePlannerContext } from '../route-planner.contract';
 import { TravelEstimate, TravelMatrix } from '../travel-time/travel-time.provider';
 import {
-	CapacityLoad,
 	EpochSeconds,
 	GeoPoint,
 	PlannedRoute,
@@ -17,15 +16,18 @@ import {
 	UnplacedStop
 } from '../trip.types';
 import {
-	addLoad,
+	ExactLoad,
+	addExactLoads,
 	assertLoadAmounts,
 	assertRouteTimes,
 	assertServiceSeconds,
 	assertTimeWindows,
 	assertWholeAmount,
 	earliestServiceStart,
+	exactExcesses,
+	exactLoadOf,
 	loadAmount,
-	overCapacity,
+	loadOfExact,
 	secondsLate,
 	serviceSecondsOf
 } from './stop-constraints';
@@ -36,6 +38,7 @@ export const NEAREST_NEIGHBOR_PLANNER_KEY = 'nearest-neighbor';
 interface MatrixStop {
 	stop: TripStop;
 	point: number;
+	load: ExactLoad;
 }
 
 interface LockedStop extends MatrixStop {
@@ -51,7 +54,8 @@ interface RouteBuild {
 	at: number;
 	/** When the route can leave that point. */
 	clock: EpochSeconds;
-	load: CapacityLoad;
+	capacity: ExactLoad;
+	load: ExactLoad;
 	stops: PlannedStop[];
 	legs: TripLeg[];
 	violations: TripViolation[];
@@ -149,7 +153,18 @@ function layOut(request: TripPlanRequest): Layout {
 function startRoute(route: TripRoute, points: GeoPoint[]): RouteBuild {
 	const start = addPoint(points, route.start);
 	const end = addPoint(points, route.end ?? route.start);
-	return { route, end, at: start, clock: route.departsAt, load: {}, stops: [], legs: [], violations: [] };
+	const capacity = exactLoadOf(route.capacity);
+	return {
+		route,
+		end,
+		at: start,
+		clock: route.departsAt,
+		capacity,
+		load: new Map(),
+		stops: [],
+		legs: [],
+		violations: []
+	};
 }
 
 function addPoint(points: GeoPoint[], point: GeoPoint): number {
@@ -173,7 +188,8 @@ function addStop(layout: Layout, stop: TripStop, routeIds: Set<string>): void {
 		return;
 	}
 	const point = addPoint(layout.points, location);
-	layout.free.push({ stop, point });
+	const load = exactLoadOf(stop.load);
+	layout.free.push({ stop, point, load });
 }
 
 function addLockedStop(
@@ -188,7 +204,8 @@ function addLockedStop(
 		return;
 	}
 	const point = addPoint(layout.points, location);
-	layout.locked.push({ stop, point, lock });
+	const load = exactLoadOf(stop.load);
+	layout.locked.push({ stop, point, load, lock });
 }
 
 /** One call to the provider for the whole request, and none when no stop can go on a route. */
@@ -293,8 +310,8 @@ function nearestFreeVisit(
 }
 
 function evaluateFree(build: RouteBuild, target: MatrixStop, matrix: TravelMatrix): Evaluation {
-	const load = addLoad(build.load, target.stop.load);
-	const excesses = overCapacity(load, build.route.capacity);
+	const load = addExactLoads(build.load, target.load);
+	const excesses = exactExcesses(load, build.capacity);
 	if (excesses.length > 0) {
 		return rejection(TripPlanReason.CAPACITY);
 	}
@@ -375,7 +392,7 @@ function visit(build: RouteBuild, next: Visit, locked: boolean): void {
 	build.stops.push(served);
 	build.at = next.target.point;
 	build.clock = next.departsAt;
-	build.load = addLoad(build.load, next.target.stop.load);
+	build.load = addExactLoads(build.load, next.target.load);
 }
 
 function plannedStop(next: Visit, locked: boolean): PlannedStop {
@@ -414,7 +431,7 @@ function recordLockedViolations(build: RouteBuild, placed: Visit): void {
 	if (placed.lateSeconds > 0) {
 		addViolation(build, TripPlanReason.TIME_WINDOW, stop.id, placed.lateSeconds, null);
 	}
-	const excesses = overCapacity(build.load, build.route.capacity);
+	const excesses = exactExcesses(build.load, build.capacity);
 	for (const { dimension, excess } of excesses) {
 		if (carries(stop, dimension)) {
 			addViolation(build, TripPlanReason.CAPACITY, stop.id, excess, dimension);
@@ -473,7 +490,7 @@ function plannedRoute(build: RouteBuild, returnsAt: EpochSeconds): PlannedRoute 
 		travelSeconds: sumOf(build.legs, (each) => each.travelSeconds),
 		waitSeconds: sumOf(build.stops, (each) => each.waitSeconds),
 		serviceSeconds: sumOf(build.stops, (each) => each.departsAt - each.startsAt),
-		load: build.load
+		load: loadOfExact(build.load)
 	};
 }
 
