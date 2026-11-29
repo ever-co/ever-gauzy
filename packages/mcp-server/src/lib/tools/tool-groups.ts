@@ -56,6 +56,15 @@ export const EXISTING_TOOL_GROUPS: ReadonlyArray<McpToolGroup & { key: ExistingT
 	EXISTING_TOOL_GROUP_KEYS.map((key) => Object.freeze({ key, enabledByDefault: true }))
 );
 
+/** The groups added after the groups of today, registered after them in this order: each off unless switched on. */
+export const OPT_IN_TOOL_GROUP_KEYS = ['purchasing'] as const;
+
+export type OptInToolGroupKey = (typeof OPT_IN_TOOL_GROUP_KEYS)[number];
+
+export const OPT_IN_TOOL_GROUPS: ReadonlyArray<McpToolGroup & { key: OptInToolGroupKey }> = Object.freeze(
+	OPT_IN_TOOL_GROUP_KEYS.map((key) => Object.freeze({ key, enabledByDefault: false }))
+);
+
 /** The switch of a group: `daily-plans` is `GAUZY_MCP_TOOLS_DAILY_PLANS`. */
 export function toolGroupSwitch(key: string): string {
 	const upper = key.toUpperCase();

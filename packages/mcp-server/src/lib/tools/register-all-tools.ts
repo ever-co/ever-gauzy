@@ -27,12 +27,15 @@ import { registerActivityLogTools } from './activity-logs';
 import { registerWarehouseTools } from './warehouses';
 import { registerPipelineTools } from './pipelines';
 import { registerSkillTools } from './skills';
+import { registerPurchasingTools } from './purchasing';
 import { registerCollaborationTools } from './collaboration';
 import { collaborationScopesOf } from './collaboration/scopes';
 import {
 	EXISTING_TOOL_GROUPS,
 	ExistingToolGroupKey,
 	McpToolGroup,
+	OPT_IN_TOOL_GROUPS,
+	OptInToolGroupKey,
 	registerToolGroup,
 	toolGroupAccess
 } from './tool-groups';
@@ -70,6 +73,14 @@ const REGISTER_EXISTING_GROUP: Readonly<Record<ExistingToolGroupKey, RegisterGro
 	pipelines: registerPipelineTools,
 	skills: registerSkillTools
 };
+
+/** The function that registers each group added since, off unless switched on. */
+const REGISTER_OPT_IN_GROUP: Readonly<Record<OptInToolGroupKey, RegisterGroup>> = {
+	purchasing: registerPurchasingTools
+};
+
+/** The groups an added group is granted among: the scopes of a session that names any of them decide. */
+const GROUPS_GRANTED_WITH_OPT_IN: readonly McpToolGroup[] = [...EXISTING_TOOL_GROUPS, ...OPT_IN_TOOL_GROUPS];
 
 /**
  * The scopes the groups are granted under: a server made for one session registers under that session's scopes, the
@@ -109,4 +120,7 @@ export function registerAllMcpTools(server: McpServer, sessionId?: string): void
 	registerGroups(server, EXISTING_TOOL_GROUPS, REGISTER_EXISTING_GROUP, EXISTING_TOOL_GROUPS, scopes, sessionId);
 	// The collaboration groups (chat, docs, inbox): each enabled per deployment, each under the session's scopes.
 	registerCollaborationTools(server, sessionId);
+	// The groups added since: each registered only once its switch is exactly `true`. A session whose scopes name
+	// only groups of today does not get them; the groups of today are granted as before, whatever these scopes say.
+	registerGroups(server, OPT_IN_TOOL_GROUPS, REGISTER_OPT_IN_GROUP, GROUPS_GRANTED_WITH_OPT_IN, scopes, sessionId);
 }
