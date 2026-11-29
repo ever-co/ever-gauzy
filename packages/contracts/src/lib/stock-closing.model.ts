@@ -1,5 +1,6 @@
 import { IBasePerTenantAndOrganizationEntityModel, ID } from './base-entity.model';
 import { CurrencyCode, DecimalString } from './money.model';
+import { IStockValuationKeyIdentity } from './stock-valuation.model';
 
 /**
  * Stock closing: a snapshot of every valuation key at a period end, which freezes the period. Closings chain without
@@ -77,11 +78,13 @@ export interface IStockClosingLedgerDifference {
 	documents: Array<{ documentType: string; documentId: ID; difference: DecimalString }>;
 }
 
-export interface IStockValueReset extends IBasePerTenantAndOrganizationEntityModel {
+/**
+ * A dated reset of one valuation key. Two keys may share the variant, the location and the lot and differ by serial
+ * unit or dimension set, so the reset names the key by its hash and carries its whole identity.
+ */
+export interface IStockValueReset extends IBasePerTenantAndOrganizationEntityModel, IStockValuationKeyIdentity {
 	number: string;
-	variantId: ID;
-	warehouseId?: ID | null;
-	lotId?: ID | null;
+	keyHash: string;
 	effectiveAt: Date | string;
 	currentValue: DecimalString;
 	expectedValue: DecimalString;

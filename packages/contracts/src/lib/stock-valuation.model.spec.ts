@@ -8,7 +8,12 @@ import {
 	LandedCostTargetType
 } from './landed-cost.model';
 import { OperationStatus } from './operation.model';
-import { IStockClosingBalance, StockClosingStatus, StockValueResetStatus } from './stock-closing.model';
+import {
+	IStockClosingBalance,
+	IStockValueReset,
+	StockClosingStatus,
+	StockValueResetStatus
+} from './stock-closing.model';
 import {
 	IStockIntegrityFinding,
 	StockCorrectionKind,
@@ -254,5 +259,33 @@ describe('stock valuation contracts', () => {
 		expect(balance.openLayers).toHaveLength(1);
 		expect(finding.proposal?.kind).toBe('RECONCILE');
 		expect(plan.frequencyDays.A).toBe(30);
+	});
+
+	it('names the one key a value reset applies to, apart from a key of the same lot with another serial or dimension', () => {
+		const shared = { variantId: VARIANT_ID, warehouseId: WAREHOUSE_ID, lotId: 'lot-1' };
+		const resetOf = (keyHash: string, serialUnitId: string, dimensionSetId: string): IStockValueReset => ({
+			number: `VR-${keyHash}`,
+			keyHash,
+			...shared,
+			serialUnitId,
+			dimensionSetId,
+			effectiveAt: AT,
+			currentValue: '30.00',
+			expectedValue: '28.00',
+			status: StockValueResetStatus.DRAFT
+		});
+		const first = resetOf('k-serial-1', 'serial-1', 'project-a');
+		const second = resetOf('k-serial-2', 'serial-2', 'project-b');
+
+		expect([first.variantId, first.warehouseId, first.lotId]).toEqual([
+			second.variantId,
+			second.warehouseId,
+			second.lotId
+		]);
+		expect([first.keyHash, first.serialUnitId, first.dimensionSetId]).not.toEqual([
+			second.keyHash,
+			second.serialUnitId,
+			second.dimensionSetId
+		]);
 	});
 });
