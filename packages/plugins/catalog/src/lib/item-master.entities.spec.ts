@@ -64,7 +64,8 @@ async function loadEntities() {
 		...(await import('./item-customer-code/item-customer-code.entity')),
 		...(await import('./item-code-alias/item-code-alias.entity')),
 		...(await import('./item-bundle/item-bundle.entity')),
-		...(await import('./item-bundle-component/item-bundle-component.entity'))
+		...(await import('./item-bundle-component/item-bundle-component.entity')),
+		...(await import('./item-default/item-default.entity'))
 	};
 }
 
@@ -327,6 +328,21 @@ describe('the item master entities', () => {
 					columns: ['bundleId', 'variantId', 'quantity', 'unitId', 'priceShare', 'description', 'position'],
 					references: { bundle: 'CASCADE', variant: 'RESTRICT', unit: 'SET NULL' },
 					unique: {}
+				}
+			],
+			[
+				'ItemDefault',
+				entities.ItemDefault,
+				{
+					table: 'item_default',
+					columns: ['ownerType', 'ownerId', 'field', 'value'],
+					references: {},
+					unique: {
+						UQ_item_default_owner_field: {
+							columns: ['organizationId', 'ownerType', 'ownerId', 'field'],
+							where: LIVE
+						}
+					}
 				}
 			]
 		];
