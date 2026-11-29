@@ -663,13 +663,21 @@ export class OfflineSyncService {
 		return criteria;
 	}
 
+	/**
+	 * An exception is resolved from inside its own organization. The retry key that serializes its resolutions is
+	 * scoped by the caller's organization, so a caller with no organization selected would hold a key of its own.
+	 */
 	private exceptionScope(id: ID): FindOptionsWhere<OfflineException> {
-		const criteria: FindOptionsWhere<OfflineException> = { id };
 		const organizationId = RequestContext.currentOrganizationId();
-		if (organizationId) {
-			criteria.organizationId = organizationId;
+		if (!organizationId) {
+			throw new ApiException(
+				HttpStatus.BAD_REQUEST,
+				ApiErrorCode.VALIDATION_REQUIRED_FIELD,
+				'Select the organization of this exception before resolving it.',
+				{ field: 'organizationId' }
+			);
 		}
-		return criteria;
+		return { id, organizationId };
 	}
 
 	private resolvingKindOf(exception: OfflineException): IOfflineOperationKind {

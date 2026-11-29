@@ -740,4 +740,29 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+	it(
+		'resolves an exception only inside its organization, so everyone resolving it shares one lock',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			// A tenant administrator with no organization selected reaches every organization of the tenant.
+			actAs(SAM, [SUPERVISE], null);
+			jest.spyOn(RequestContext, 'hasRoles').mockReturnValue(true);
+
+			await expect(service.resolveException(emptied, { resolution: 'SHORT_PICK' })).rejects.toThrow(
+				'Select the organization'
+			);
+			expect(resolutions).toEqual([]);
+
+			actAs(SAM, [SUPERVISE]);
+			await service.resolveException(emptied, { resolution: 'SHORT_PICK' });
+
+			expect(
+				await dataSource.query(
+					`SELECT "organizationId" FROM "idempotency_key" WHERE "scope" = 'offline-exception.resolve'`
+				)
+			).toEqual([{ organizationId: ORGANIZATION }]);
+		}),
+		TIMEOUT
+	);
 });
