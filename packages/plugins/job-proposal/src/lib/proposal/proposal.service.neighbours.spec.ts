@@ -436,4 +436,27 @@ describe('ProposalService.findNeighbours', () => {
 		expect(selects.slice(1).every((statement) => /LIMIT 1\b/.test(statement))).toBe(true);
 		expect(selects.some((statement) => /COUNT\(/i.test(statement))).toBe(false);
 	});
+
+	it('finds the neighbours when the scoped read runs on MikroORM and returns no scope columns', async () => {
+		// Under DB_ORM=mikro-orm the read goes through MikroORM, where tenantId, organizationId and
+		// employeeId mirror their relations (`persist: false`), so a field selection leaves them
+		// unset. This stand-in answers the scoped read with the id alone, and only within the tenant
+		// it was scoped to.
+		jest.spyOn(CrudService.prototype, 'ormType', 'get').mockReturnValue(MultiORMEnum.MikroORM);
+		const tenantOf = (where: Record<string, any>): string | undefined => where['tenantId'] ?? where['tenant']?.id;
+		const findOne = jest.fn(async (where: Record<string, any>) => {
+			const row = SEED.find(
+				(seed) => seed.id === where['id'] && (seed.tenantId ?? TENANT_A) === tenantOf(where) && !seed.deletedAt
+			);
+			return row ? { id: row.id, toJSON: () => ({ id: row.id }) } : null;
+		});
+		const mikroOrm = new ProposalService(proposals as any, { findOne } as any);
+
+		expect(await neighbourIds(id(21), undefined, mikroOrm)).toEqual({ previous: id(23), next: id(22) });
+		expect(await neighbourIds(id(21), EMPLOYEE_1, mikroOrm)).toEqual({ previous: id(10), next: id(32) });
+		expect(await neighbourIds(id(23), EMPLOYEE_1, mikroOrm)).toEqual({ previous: null, next: null });
+		expect(findOne).toHaveBeenCalledWith(expect.objectContaining({ id: id(21) }), expect.anything());
+		expect(tenantOf(findOne.mock.calls[0][0])).toBe(TENANT_A);
+		await expect(mikroOrm.findNeighbours(id(80))).rejects.toBeInstanceOf(NotFoundException);
+	});
 });

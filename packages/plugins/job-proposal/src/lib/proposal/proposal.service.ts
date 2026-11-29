@@ -115,9 +115,10 @@ export class ProposalService extends TenantAwareCrudService<Proposal> {
 	 * limited to their own proposals or `employeeId` names one. If the proposal is not in that
 	 * employee's list, it has no neighbours.
 	 *
-	 * Each side is one query that returns at most one row. It joins the open proposal back in, so
-	 * the dates are compared with the stored values: PostgreSQL keeps `createdAt` to the
-	 * microsecond, which a JavaScript `Date` would cut to the millisecond.
+	 * Each side is one query that returns at most one row. It joins the open proposal back in, and
+	 * takes the list's tenant and organization from that row. It also compares the dates with the
+	 * stored values: PostgreSQL keeps `createdAt` to the microsecond, which a JavaScript `Date`
+	 * would cut to the millisecond.
 	 *
 	 * @param id - The open proposal.
 	 * @param options - The employee selected in the header, if any.
@@ -125,19 +126,16 @@ export class ProposalService extends TenantAwareCrudService<Proposal> {
 	 * @throws NotFoundException when the caller cannot read the proposal.
 	 */
 	public async findNeighbours(id: ID, options: IProposalNeighboursFindInput = {}): Promise<IProposalNeighbours> {
-		const proposal = await this.findOneByIdString(id, {
-			select: { id: true, tenantId: true, organizationId: true, employeeId: true }
-		});
-		const { tenantId, organizationId } = proposal;
+		// This read decides only whether the caller may open the proposal. Its scope columns are not
+		// used: on MikroORM, `tenantId`, `organizationId` and `employeeId` mirror their relations
+		// (`persist: false`), and a read that selects fields leaves them unset. The queries below read
+		// them from the proposal's own row instead.
+		await this.findOneByIdString(id, { select: { id: true } });
 
 		// A caller who cannot pick another employee only sees their own proposals, whatever they ask for.
 		const employeeId = RequestContext.currentEmployeeId() || options.employeeId || null;
 
-		if (!tenantId || !organizationId || (employeeId && proposal.employeeId !== employeeId)) {
-			return { previous: null, next: null };
-		}
-
-		const scope: IProposalNeighbourScope = { id: proposal.id, tenantId, organizationId, employeeId };
+		const scope: IProposalNeighbourScope = { id, tenantId: RequestContext.currentTenantId(), employeeId };
 		const [previous, next] = await Promise.all([
 			this.findNeighbour('previous', scope),
 			this.findNeighbour('next', scope)
@@ -157,18 +155,20 @@ export class ProposalService extends TenantAwareCrudService<Proposal> {
 	/**
 	 * Finds the one proposal directly before (`previous`) or after (`next`) the open proposal.
 	 *
-	 * The open proposal is joined in as `current`. The WHERE clause keeps the rows on the asked side
-	 * of it, and the ORDER BY puts the nearest one first: the list's order for `next`, reversed for
-	 * `previous`. Rows with no `valueDate` are grouped by an explicit rank in both clauses, so their
-	 * place does not depend on how a database sorts NULL in either direction.
+	 * The open proposal is joined in as `current`, and the rows are kept to its tenant and
+	 * organization. With an employee, both it and the rows must be that employee's, so a proposal
+	 * outside that employee's list has no neighbours. The WHERE clause keeps the rows on the asked
+	 * side of it, and the ORDER BY puts the nearest one first: the list's order for `next`, reversed
+	 * for `previous`. Rows with no `valueDate` are grouped by an explicit rank in both clauses, so
+	 * their place does not depend on how a database sorts NULL in either direction.
 	 *
 	 * @param side - Which neighbour to find.
-	 * @param scope - The open proposal and the list it is in.
+	 * @param scope - The open proposal, the caller's tenant and the employee whose list it is, if any.
 	 * @returns That neighbour's id and dates, or `null` when there is none.
 	 */
 	private async findNeighbour(
 		side: 'previous' | 'next',
-		{ id, tenantId, organizationId, employeeId }: IProposalNeighbourScope
+		{ id, tenantId, employeeId }: IProposalNeighbourScope
 	): Promise<IProposalNeighbour | null> {
 		const nullsFirst = this.nullValueDatesFirst();
 		const previous = side === 'previous';
@@ -196,14 +196,23 @@ export class ProposalService extends TenantAwareCrudService<Proposal> {
 		const ascending = previous ? 'DESC' : 'ASC';
 		const descending = previous ? 'ASC' : 'DESC';
 
+		// The open proposal, in the caller's tenant (already checked by the scoped read; restated here).
+		const currentRow = tenantId
+			? `${current('id')} = :id AND ${current('tenantId')} = :tenantId`
+			: `${current('id')} = :id`;
 		const query = this.typeOrmRepository
 			.createQueryBuilder('proposal')
-			.innerJoin(this.typeOrmRepository.metadata.target, 'current', p(`${current('id')} = :id`), { id })
+			.innerJoin(this.typeOrmRepository.metadata.target, 'current', p(currentRow), {
+				id,
+				...(tenantId ? { tenantId } : {})
+			})
 			.select(['proposal.id', 'proposal.valueDate', 'proposal.createdAt'])
-			.where(p(`${row('tenantId')} = :tenantId`), { tenantId })
-			.andWhere(p(`${row('organizationId')} = :organizationId`), { organizationId });
+			.where(p(`${row('tenantId')} = ${current('tenantId')}`))
+			.andWhere(p(`${row('organizationId')} = ${current('organizationId')}`));
 		if (employeeId) {
-			query.andWhere(p(`${row('employeeId')} = :employeeId`), { employeeId });
+			query.andWhere(p(`${row('employeeId')} = :employeeId AND ${current('employeeId')} = :employeeId`), {
+				employeeId
+			});
 		}
 		query
 			.andWhere(p(`(${onThisSide})`))
@@ -220,8 +229,10 @@ export class ProposalService extends TenantAwareCrudService<Proposal> {
 
 /** The open proposal and the list its neighbours are looked up in. */
 interface IProposalNeighbourScope {
+	/** The open proposal, which the caller may read. */
 	id: ID;
-	tenantId: ID;
-	organizationId: ID;
+	/** The caller's tenant; `null` without a signed-in caller (the scoped read then had none either). */
+	tenantId: ID | null;
+	/** The employee whose proposals the list shows, if any. */
 	employeeId: ID | null;
 }
