@@ -1,6 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebSocketTransport } from './websocket-transport';
+import { createMcpServer } from '../mcp-server';
 import { registerPurchasingTools } from '../tools/purchasing';
+import { registerTaxTools } from '../tools/tax';
 
 const OPEN = 1;
 
@@ -147,5 +149,99 @@ describe('WebSocketTransport — the purchasing grant of a connection', () => {
 		const connection = await connected(transport, '127.0.0.1');
 
 		expect(await listed(transport, connection)).toEqual(TOOLS.map((tool) => tool.name));
+	});
+});
+
+/**
+ * The tax group was registered whole on the server every transport shares and never checked per connection, so a
+ * connection whose token named only `tasks:read`, or without a token under a list naming no tax scope, still listed
+ * and ran `tax_determine`. It is now checked as the purchasing group is; a token that names no group scope keeps it
+ * under `mcp.read`.
+ */
+describe('WebSocketTransport — the tax grant of a connection', () => {
+	const TOOLS = [{ name: 'tax_determine' }, { name: 'create_task' }];
+	const saved = { ...process.env };
+
+	beforeAll(() => {
+		// Declares the metadata of tax_determine, which says its group and that it only reads.
+		registerTaxTools(new McpServer({ name: 'grant-spec', version: '0.0.0' }, { capabilities: { tools: {} } }));
+	});
+
+	beforeEach(() => {
+		process.env['GAUZY_MCP_TOOLS_TAX'] = 'true';
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+		jest.restoreAllMocks();
+	});
+
+	const build = (validation: () => Record<string, unknown>) => transportListing(TOOLS, validation);
+	const tokenWith = (scopes: string[]) => () => ({ valid: true, subject: 'user-1', scopes });
+	const noToken = () => ({ valid: false });
+	const determine = { name: 'tax_determine', arguments: {} };
+
+	it('lists and runs tax_determine for an mcp.read token, as before', async () => {
+		const transport = build(tokenWith(['mcp.read']));
+		const connection = await connected(transport, '203.0.113.7', 'good');
+
+		await routed(transport, connection, 'tools/call', determine);
+
+		expect(await listed(transport, connection)).toEqual(['tax_determine', 'create_task']);
+		expect(transport.callTool).toHaveBeenCalledTimes(1);
+	});
+
+	it('lists and runs tax_determine for a token that holds tax:read', async () => {
+		const transport = build(tokenWith(['tax:read']));
+		const connection = await connected(transport, '203.0.113.7', 'good');
+
+		await routed(transport, connection, 'tools/call', determine);
+
+		expect(await listed(transport, connection)).toEqual(['tax_determine', 'create_task']);
+		expect(transport.callTool).toHaveBeenCalledTimes(1);
+	});
+
+	it('refuses tax_determine to a token whose scopes name only other groups', async () => {
+		const transport = build(tokenWith(['mcp.read', 'tasks:read']));
+		const connection = await connected(transport, '203.0.113.7', 'good');
+
+		const answer = await routed(transport, connection, 'tools/call', determine);
+
+		expect(await listed(transport, connection)).toEqual(['create_task']);
+		expect(answer.error.data).toContain("Tool 'tax_determine' not found");
+		expect(transport.callTool).not.toHaveBeenCalled();
+	});
+
+	it('refuses tax_determine to a connection without a token under a list that names no tax scope', async () => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'chat:read';
+		const transport = build(noToken);
+		const connection = await connected(transport, '127.0.0.1');
+
+		const answer = await routed(transport, connection, 'tools/call', determine);
+		await routed(transport, connection, 'tools/call', { name: 'create_task', arguments: {} });
+
+		expect(await listed(transport, connection)).toEqual(['create_task']);
+		expect(answer.error.data).toContain("Tool 'tax_determine' not found");
+		expect(transport.callTool).toHaveBeenCalledTimes(1);
+	});
+
+	it('lists tax_determine for a connection without a token when no list is configured', async () => {
+		const transport = build(noToken);
+		const connection = await connected(transport, '127.0.0.1');
+
+		expect(await listed(transport, connection)).toEqual(['tax_determine', 'create_task']);
+	});
+
+	it('lists no tax tool while the group is switched off, whatever the token holds', async () => {
+		delete process.env['GAUZY_MCP_TOOLS_TAX'];
+		const registered = await createMcpServer().server.listTools();
+		const transport = transportListing(registered, tokenWith(['mcp.write', 'tax:write']));
+		const connection = await connected(transport, '203.0.113.7', 'good');
+
+		const names = await listed(transport, connection);
+
+		expect(names).toContain('create_task');
+		expect(names).not.toContain('tax_determine');
 	});
 });

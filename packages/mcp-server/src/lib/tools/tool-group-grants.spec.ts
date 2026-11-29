@@ -10,6 +10,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { sessionManager } from '../session/session-manager';
 import { registerPurchasingTools } from './purchasing';
+import { registerTaxTools } from './tax';
 import { EXISTING_TOOL_GROUPS, OPT_IN_TOOL_GROUPS, toolGroupAccess } from './tool-groups';
 import {
 	filterGrantedTools,
@@ -20,7 +21,9 @@ import {
 	tokenToolGroupGrant
 } from './tool-group-grants';
 
-const [PURCHASING] = OPT_IN_TOOL_GROUPS;
+const optInGroup = (key: string) => OPT_IN_TOOL_GROUPS.find((group) => group.key === key);
+const PURCHASING = optInGroup('purchasing');
+const TAX = optInGroup('tax');
 const NOTHING = { read: false, write: false };
 const READS = { read: true, write: false };
 const EVERYTHING = { read: true, write: true };
@@ -135,5 +138,59 @@ describe('the grant of the groups added since', () => {
 			true
 		);
 		expect(grantsTool(undefined, none)).toBe(true);
+	});
+});
+
+describe('the grant of the tax group', () => {
+	const saved = { ...process.env };
+
+	beforeAll(() => {
+		// Declares the metadata of tax_determine, which says its group and that it only reads.
+		registerTaxTools(new McpServer({ name: 'grants-spec', version: '0.0.0' }, { capabilities: { tools: {} } }));
+	});
+
+	beforeEach(() => {
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('gives a bearer token the tax scopes it names, and none to one that names only other groups', () => {
+		expect(tokenToolGroupGrant(['tax:read'])(TAX)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.write', 'tax:write'])(TAX)).toEqual(EVERYTHING);
+		expect(tokenToolGroupGrant(['mcp.read', 'tasks:read'])(TAX)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['mcp.read', 'purchasing:read'])(TAX)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['tax:read'])(PURCHASING)).toEqual(NOTHING);
+	});
+
+	it('keeps tax_determine for a bearer token that names no group scope, under mcp.read', () => {
+		expect(tokenToolGroupGrant(['mcp.read'])(TAX)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.read', 'chat:read'])(TAX)).toEqual(READS);
+		expect(grantsTool('tax_determine', tokenToolGroupGrant(['mcp.read']))).toBe(true);
+	});
+
+	it('gives a caller without a token the whole group without a list', () => {
+		expect(sessionToolGroupGrant()(TAX)).toEqual(EVERYTHING);
+	});
+
+	it.each([
+		['tax:read', READS],
+		['chat:read', NOTHING],
+		['tasks:write', NOTHING]
+	])('gives a caller without a token under the list %s only the tax scopes it names', (scopes, access) => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = scopes;
+
+		expect(sessionToolGroupGrant()(TAX)).toEqual(access);
+	});
+
+	it('refuses tax_determine as not found to a grant that names no tax scope', () => {
+		const tasksOnly = tokenToolGroupGrant(['mcp.read', 'tasks:read']);
+		const tools = [{ name: 'tax_determine' }, { name: 'create_task' }];
+
+		expect(filterGrantedTools(tools, tasksOnly).map((tool) => tool.name)).toEqual(['create_task']);
+		expect(() => refuseToolNotGranted('tax_determine', tasksOnly)).toThrow("Tool 'tax_determine' not found");
+		expect(() => refuseToolNotGranted('tax_determine', tokenToolGroupGrant(['tax:read']))).not.toThrow();
 	});
 });

@@ -89,3 +89,61 @@ describe('ExtendedMcpServer — the purchasing grant on an SDK transport', () =>
 		expect(listed).toEqual(registered.filter((name) => !isPurchasingTool(name)));
 	});
 });
+
+/**
+ * The shared server registered `tax_determine` whole and an SDK transport removed only the purchasing tools a list did
+ * not grant, so `GAUZY_MCP_TOOLS_SCOPES=chat:read` still exposed it over stdio. It is now removed there as a purchasing
+ * tool is; without a list, or under `tax:read`, it stays.
+ */
+describe('ExtendedMcpServer — the tax grant on an SDK transport', () => {
+	const saved = { ...process.env };
+
+	beforeEach(() => {
+		process.env['GAUZY_MCP_TOOLS_TAX'] = 'true';
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	const callDetermine = (client: Client) => client.callTool({ name: 'tax_determine', arguments: {} });
+
+	it('keeps tax_determine without a fallback list (a local server speaks for its one user)', async () => {
+		const listed = await overSdkTransport(listedNames);
+
+		expect(listed).toContain('tax_determine');
+	});
+
+	it('keeps tax_determine under tax:read', async () => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'tax:read';
+
+		const listed = await overSdkTransport(listedNames);
+
+		expect(listed).toContain('tax_determine');
+	});
+
+	it('lists no tax tool and answers a call as not found under a list that names no tax scope', async () => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'chat:read';
+
+		const listed = await overSdkTransport(listedNames);
+		const answer = await overSdkTransport(callDetermine);
+
+		expect(listed).not.toContain('tax_determine');
+		expect(listed).toContain('create_task');
+		expect(answer.isError).toBe(true);
+		expect(JSON.stringify(answer.content)).toContain('tax_determine not found');
+	});
+
+	it('lists no tax tool while the group is switched off, even under tax:write', async () => {
+		delete process.env['GAUZY_MCP_TOOLS_TAX'];
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'tax:write';
+
+		const listed = await overSdkTransport(listedNames);
+		const answer = await overSdkTransport(callDetermine);
+
+		expect(listed).not.toContain('tax_determine');
+		expect(answer.isError).toBe(true);
+		expect(JSON.stringify(answer.content)).toContain('tax_determine not found');
+	});
+});

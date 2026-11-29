@@ -20,6 +20,7 @@ import {
 	isToolGroupEnabled,
 	McpToolGroup,
 	OPT_IN_TOOL_GROUPS,
+	registeredToolsOf,
 	registerToolGroup,
 	toolGroupAccess,
 	toolGroupOf,
@@ -82,7 +83,7 @@ describe('the switch of a tool group', () => {
 	});
 
 	it('keeps every group added since off by default, purchasing switched by GAUZY_MCP_TOOLS_PURCHASING', () => {
-		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual(['purchasing']);
+		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual(['tax', 'purchasing']);
 		expect(OPT_IN_TOOL_GROUPS.some((group) => isToolGroupEnabled(group, {}))).toBe(false);
 		expect(toolGroupSwitch('purchasing')).toBe('GAUZY_MCP_TOOLS_PURCHASING');
 	});
@@ -295,5 +296,26 @@ describe('the groups every server registers', () => {
 		expect(tasksOnly).not.toContain('tax_determine');
 		expect(tasksOnly.every((name) => toolGroupOf(name) === 'tasks')).toBe(true);
 		expect(taxOnly).toEqual([...domainToolsOfToday, 'tax_determine'].sort());
+	});
+
+	it('registers no tax tool for a session whose list names no tax scope, every tool of today kept', () => {
+		const env = { GAUZY_MCP_TOOLS_TAX: 'true' };
+		const chatOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'chat:read' }, 'session-omar');
+		const unlisted = registeredUnder(env, 'session-omar');
+
+		expect(chatOnly).not.toContain('tax_determine');
+		expect(chatOnly).toEqual(domainToolsOfToday);
+		expect(unlisted).toContain('tax_determine');
+	});
+
+	it('registers tax_determine before the purchasing tools when both groups are switched on, as before', () => {
+		process.env = { ...saved, GAUZY_MCP_TOOLS_TAX: 'true', GAUZY_MCP_TOOLS_PURCHASING: 'true' };
+		const { server } = createMcpServer();
+		const inOrder = Object.keys(registeredToolsOf(server));
+		const determineAt = inOrder.indexOf('tax_determine');
+		const firstPurchasingAt = inOrder.findIndex(isPurchasingToolName);
+
+		expect(determineAt).toBeGreaterThanOrEqual(0);
+		expect(determineAt).toBeLessThan(firstPurchasingAt);
 	});
 });
