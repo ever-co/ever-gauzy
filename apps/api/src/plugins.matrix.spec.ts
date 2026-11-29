@@ -24,6 +24,7 @@ const STUBBED = Array.from(PLUGINS_SOURCE.matchAll(/from '((?:@gauzy\/plugin-|\.
 		name !== '@gauzy/plugin-realtime' &&
 		name !== '@gauzy/plugin-chat' &&
 		name !== '@gauzy/plugin-task-automations' &&
+		name !== '@gauzy/plugin-integration-hub' &&
 		name !== '@gauzy/plugin-email-provider-resend' &&
 		name !== '@gauzy/plugin-email-provider-postmark' &&
 		name !== '@gauzy/plugin-email-provider-mailgun' &&
@@ -47,6 +48,7 @@ class InboxPlugin {}
 class RealtimePlugin {}
 class ChatPlugin {}
 class TaskAutomationsPlugin {}
+class IntegrationHubPlugin {}
 class EmailProviderSesPlugin {}
 class EmailProviderSendGridPlugin {}
 class EmailProviderMailgunPlugin {}
@@ -142,6 +144,11 @@ function loadPlugins(env: Record<string, string | undefined>, before?: () => voi
 				TaskAutomationsPlugin,
 				isTaskAutomationsEnabled: jest.requireActual('../../../packages/plugins/task-automations/src/lib/task-automations-enabled')
 					.isTaskAutomationsEnabled
+			}));
+			jest.doMock('@gauzy/plugin-integration-hub', () => ({
+				IntegrationHubPlugin,
+				isIntegrationHubEnabled: jest.requireActual('../../../packages/plugins/integration-hub/src/lib/integration-hub-enabled')
+					.isIntegrationHubEnabled
 			}));
 			// The Docs package also exports the switch of its live sessions, called while the list is built.
 			jest.doMock('@gauzy/plugin-docs', () => ({
@@ -454,6 +461,39 @@ describe('API plugin list: task automations', () => {
 			const plugins = loadPlugins({ GAUZY_TASK_AUTOMATIONS_ENABLED: value });
 			expect(plugins.includes(TaskAutomationsPlugin)).toBe(loaded);
 			expect(warn.mock.calls.filter(([message]) => String(message).includes('GAUZY_TASK_AUTOMATIONS_ENABLED'))).toHaveLength(lines);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+});
+
+describe('API plugin list: integration hub', () => {
+	it.each([
+		['unset (the default)', undefined, false, 0],
+		['empty', '', false, 0],
+		['false', 'false', false, 0],
+		['true', 'true', true, 0],
+		['TRUE', 'TRUE', false, 1],
+		['1', '1', false, 1]
+	])('GAUZY_INTEGRATION_HUB_ENABLED %s: loaded %s, %i log line(s)', (_name, value, loaded, lines) => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		try {
+			const plugins = loadPlugins({ GAUZY_INTEGRATION_HUB_ENABLED: value });
+			expect(plugins.includes(IntegrationHubPlugin)).toBe(loaded);
+			expect(warn.mock.calls.filter(([message]) => String(message).includes('GAUZY_INTEGRATION_HUB_ENABLED'))).toHaveLength(lines);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it('adds itself and nothing else when switched on, and leaves the list as it is when off', () => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		try {
+			const off = loadPlugins({ GAUZY_INTEGRATION_HUB_ENABLED: undefined });
+			const on = loadPlugins({ GAUZY_INTEGRATION_HUB_ENABLED: 'true' });
+			expect(off.includes(IntegrationHubPlugin)).toBe(false);
+			expect(on.filter((plugin) => plugin === IntegrationHubPlugin)).toHaveLength(1);
+			expect(on).toHaveLength(off.length + 1);
 		} finally {
 			warn.mockRestore();
 		}
