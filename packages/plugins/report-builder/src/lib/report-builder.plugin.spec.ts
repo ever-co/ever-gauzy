@@ -14,6 +14,7 @@ import {
 	getSubscribersFromPlugins
 } from '@gauzy/plugin';
 import { SeedReportBuilderFeature1791000037150 } from './database/migrations/1791000037150-SeedReportBuilderFeature';
+import { REPORT_BUILDER_MIGRATIONS } from './database/report-builder-migrations';
 import { ReportBuilderFeatures } from './report-builder.features';
 import { ReportBuilderModule } from './report-builder.module';
 import { ReportBuilderPermission, reportBuilderPermission } from './report-builder.permissions';
@@ -78,8 +79,9 @@ describe('ReportBuilderPlugin', () => {
 		expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, ReportBuilderModule) ?? []).toEqual([]);
 	});
 
-	it('runs the migration that gives an existing installation its catalogue row', () => {
-		expect(getMigrationsFromPlugins([ReportBuilderPlugin])).toEqual([SeedReportBuilderFeature1791000037150]);
+	it('runs its migrations, the one that gives an existing installation its catalogue row included', () => {
+		expect(getMigrationsFromPlugins([ReportBuilderPlugin])).toEqual(REPORT_BUILDER_MIGRATIONS);
+		expect(REPORT_BUILDER_MIGRATIONS).toContain(SeedReportBuilderFeature1791000037150);
 	});
 
 	it('maps no table yet', () => {
