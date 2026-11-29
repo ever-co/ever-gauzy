@@ -69,7 +69,28 @@ describe('ColumnDecimalStringTransformerPipe', () => {
 		expect(pipe.to('999999999999.999999999999')).toBe('999999999999.999999999999');
 		expect(pipe.to('-999999999999.999999999999')).toBe('-999999999999.999999999999');
 		expect(() => pipe.to('1000000000000')).toThrow(BadRequestException);
-		expect(pipe.from('1000000000000')).toBeNull();
+		expect(pipe.from('1000000000000')).toBe('999999999999.999999999999');
+	});
+
+	it('reads a value SQLite rounded past the column as the closest value the column can store again', () => {
+		const stored = [1000000000000, -1000000000000, 1e21, 0.1 + 0.2, 5e-13, 1e-13];
+
+		const read = stored.map((value) => pipe.from(value));
+
+		expect(read).toEqual([
+			'999999999999.999999999999',
+			'-999999999999.999999999999',
+			'999999999999.999999999999',
+			'0.3',
+			'0.000000000001',
+			'0'
+		]);
+		read.forEach((decimal) => expect(pipe.to(decimal)).toBe(decimal));
+	});
+
+	it('reads what is not a decimal as null, and never refuses a read', () => {
+		expect(pipe.from('twelve')).toBeNull();
+		expect(pipe.from(Number.POSITIVE_INFINITY)).toBeNull();
 	});
 
 	it('expands a number printed with an exponent digit for digit, and refuses one the column cannot hold', () => {

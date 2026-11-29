@@ -1,8 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { ValueTransformer } from 'typeorm';
-import { DecimalString } from '@gauzy/contracts';
+import { DecimalString, RoundingMode } from '@gauzy/contracts';
 import { isNotNullOrUndefined } from '@gauzy/utils';
-import { DECIMAL_SYNTAX_PATTERN, normalizeDecimalString } from '../../money/decimal';
+import { DECIMAL_SYNTAX_PATTERN, formatDecimalUnits, normalizeDecimalString, pow10 } from '../../money/decimal';
+import { roundingStrategies } from '../../money/rounding';
 
 /**
  * Keeps an exact decimal column a decimal string on the way in and on the way out.
@@ -13,7 +14,12 @@ import { DECIMAL_SYNTAX_PATTERN, normalizeDecimalString } from '../../money/deci
  * floating point and hands a number over, which is written in plain decimal notation, never in exponent form.
  *
  * Every value comes out in its canonical form (`12`, not `12.000000000000`), so one value reads the same on every
- * database. A value the column cannot hold without rounding is refused, as the column would refuse or round it.
+ * database. A value the column cannot hold without rounding is refused on its way in, as the column would refuse or
+ * round it. A stored value is never refused on its way out, and reads as a value the column can store again, since
+ * MikroORM passes every value it reads through `to()` to compare it at the next flush. SQLite keeps about fifteen
+ * significant digits, so a value the column accepted can come back with more fractional digits than the column holds,
+ * which round to its scale, or just past its largest value (`999999999999.999999999999` is stored as
+ * `1000000000000`), which reads as that largest value.
  */
 export class ColumnDecimalStringTransformerPipe implements ValueTransformer {
 	/**
@@ -38,7 +44,7 @@ export class ColumnDecimalStringTransformerPipe implements ValueTransformer {
 		if (value === null) {
 			return null;
 		}
-		const decimal = this.toDecimalString(value);
+		const decimal = this.toStorableDecimalString(value);
 		if (decimal === null) {
 			throw new BadRequestException('Invalid decimal value: expected an exact decimal.');
 		}
@@ -47,13 +53,54 @@ export class ColumnDecimalStringTransformerPipe implements ValueTransformer {
 
 	/**
 	 * @param value The value the database driver hands over: text on PostgreSQL and MySQL, a number on SQLite.
-	 * @returns The canonical decimal string, or `null`.
+	 * @returns The closest value the column holds, as a canonical decimal string, or `null` when the column holds
+	 * nothing or something that is not a decimal.
 	 */
 	from(value?: unknown): DecimalString | null {
 		if (!isNotNullOrUndefined(value)) {
 			return null;
 		}
-		return this.toDecimalString(value);
+		const decimal = this.toDecimalString(value);
+		if (decimal === null) {
+			return null;
+		}
+		return this.closestStorableDecimal(decimal);
+	}
+
+	private toStorableDecimalString(value: unknown): DecimalString | null {
+		const decimal = this.toDecimalString(value);
+		if (decimal === null) {
+			return null;
+		}
+		if (!this.fitsColumn(decimal)) {
+			return null;
+		}
+		return decimal;
+	}
+
+	private closestStorableDecimal(decimal: DecimalString): DecimalString {
+		if (this.fitsColumn(decimal)) {
+			return decimal;
+		}
+		const rounded = this.roundToScale(decimal);
+		if (this.fitsColumn(rounded)) {
+			return rounded;
+		}
+		return this.largestStorableDecimal(rounded);
+	}
+
+	private roundToScale(decimal: DecimalString): DecimalString {
+		const rounded = roundingStrategies.active.round(decimal, this.scale, RoundingMode.HALF_UP);
+		return normalizeDecimalString(rounded);
+	}
+
+	/** The largest value the column holds, on the side of zero `decimal` is on. */
+	private largestStorableDecimal(decimal: DecimalString): DecimalString {
+		const largestUnits = pow10(this.precision) - 1n;
+		if (decimal.startsWith('-')) {
+			return formatDecimalUnits(-largestUnits, this.scale);
+		}
+		return formatDecimalUnits(largestUnits, this.scale);
 	}
 
 	private toDecimalString(value: unknown): DecimalString | null {
@@ -64,11 +111,7 @@ export class ColumnDecimalStringTransformerPipe implements ValueTransformer {
 		if (!DECIMAL_SYNTAX_PATTERN.test(text)) {
 			return null;
 		}
-		const decimal = normalizeDecimalString(text);
-		if (!this.fitsColumn(decimal)) {
-			return null;
-		}
-		return decimal;
+		return normalizeDecimalString(text);
 	}
 
 	/** At most `precision - scale` integer digits and `scale` fractional digits. */

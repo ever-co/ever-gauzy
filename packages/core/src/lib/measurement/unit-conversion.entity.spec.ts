@@ -2,8 +2,18 @@
 import 'reflect-metadata';
 import '../core/entities/internal';
 
-import { Type } from '@mikro-orm/core';
-import { ColumnOptions, getMetadataArgsStorage, ValueTransformer } from 'typeorm';
+import { BadRequestException } from '@nestjs/common';
+import { BetterSqliteDriver } from '@mikro-orm/better-sqlite';
+import { Entity as MikroOrmEntity, MikroORM, PrimaryKey, Property, Type } from '@mikro-orm/core';
+import {
+	Column,
+	ColumnOptions,
+	DataSource,
+	Entity,
+	getMetadataArgsStorage,
+	PrimaryColumn,
+	ValueTransformer
+} from 'typeorm';
 import { parseMikroOrmColumnOptions } from '../core/decorators/entity/column.helper';
 import { coreEntities } from '../core/entities';
 import { UnitConversion } from './unit-conversion.entity';
@@ -56,5 +66,116 @@ describe('UnitConversion', () => {
 		expect(index?.columns).toEqual(['organizationId', 'scopeKey', 'unitId']);
 		expect(index?.unique).toBe(true);
 		expect(index?.where).toBe('"deletedAt" IS NULL');
+	});
+
+	/**
+	 * A table holding only the factor, mapped with the options of the entity's own column: the whole entity would
+	 * pull the tenant and organization graph in. SQLite's numeric columns keep about fifteen significant digits, so the
+	 * largest factor the column accepts is stored as `1000000000000`, one integer digit beyond the column. MikroORM
+	 * passes every value it reads back through `to()` to compare it later, so a read `to()` refuses fails the query.
+	 */
+	describe('saved and read on SQLite', () => {
+		const BOUNDARY_FACTOR = '999999999999.999999999999';
+		const BEYOND_COLUMN_FACTOR = '1000000000000';
+		const factorOptions = columnOf('factor')?.options as ColumnOptions;
+
+		@Entity('unit_conversion_factor_fixture')
+		class TypeOrmFactorFixture {
+			@PrimaryColumn({ type: 'varchar' })
+			id!: string;
+
+			@Column(factorOptions)
+			factor!: string;
+		}
+
+		@MikroOrmEntity({ tableName: 'unit_conversion_factor_fixture' })
+		class MikroOrmFactorFixture {
+			@PrimaryKey({ type: 'string' })
+			id!: string;
+
+			@Property(parseMikroOrmColumnOptions({ type: factorOptions.type, options: { ...factorOptions } }) as object)
+			factor!: string;
+		}
+
+		describe('through TypeORM', () => {
+			let dataSource: DataSource;
+
+			beforeAll(async () => {
+				dataSource = new DataSource({
+					type: 'better-sqlite3',
+					database: ':memory:',
+					entities: [TypeOrmFactorFixture],
+					synchronize: true,
+					logging: false
+				});
+				await dataSource.initialize();
+			});
+
+			afterAll(async () => {
+				await dataSource?.destroy();
+			});
+
+			it('reads the largest factor back as it was saved, though SQLite stored it rounded', async () => {
+				const repository = dataSource.getRepository(TypeOrmFactorFixture);
+				await repository.save({ id: 'boundary', factor: BOUNDARY_FACTOR });
+
+				const [stored] = await dataSource.query(
+					'SELECT "factor" FROM "unit_conversion_factor_fixture" WHERE "id" = ?',
+					['boundary']
+				);
+				const loaded = await repository.findOneByOrFail({ id: 'boundary' });
+
+				expect(stored.factor).toBe(1000000000000);
+				expect(loaded.factor).toBe(BOUNDARY_FACTOR);
+			});
+
+			it('still refuses to store a factor beyond the column', async () => {
+				const repository = dataSource.getRepository(TypeOrmFactorFixture);
+
+				await expect(repository.save({ id: 'beyond', factor: BEYOND_COLUMN_FACTOR })).rejects.toThrow(
+					BadRequestException
+				);
+			});
+		});
+
+		describe('through MikroORM', () => {
+			let orm: MikroORM;
+
+			beforeAll(async () => {
+				orm = await MikroORM.init({
+					driver: BetterSqliteDriver,
+					dbName: ':memory:',
+					entities: [MikroOrmFactorFixture],
+					allowGlobalContext: true,
+					discovery: { warnWhenNoEntities: false }
+				});
+				await orm.schema.createSchema();
+			});
+
+			afterAll(async () => {
+				await orm?.close(true);
+			});
+
+			it('reads the largest factor back as it was saved, though SQLite stored it rounded', async () => {
+				const em = orm.em.fork();
+				em.persist(em.create(MikroOrmFactorFixture, { id: 'boundary', factor: BOUNDARY_FACTOR }));
+				await em.flush();
+				em.clear();
+
+				const loaded = await em.findOneOrFail(MikroOrmFactorFixture, { id: 'boundary' });
+
+				expect(loaded.factor).toBe(BOUNDARY_FACTOR);
+			});
+
+			it('still refuses to store a factor beyond the column', async () => {
+				const storeBeyondColumn = async () => {
+					const em = orm.em.fork();
+					em.persist(em.create(MikroOrmFactorFixture, { id: 'beyond', factor: BEYOND_COLUMN_FACTOR }));
+					await em.flush();
+				};
+
+				await expect(storeBeyondColumn()).rejects.toThrow(BadRequestException);
+			});
+		});
 	});
 });
