@@ -31,6 +31,8 @@ import {
 	IOrganization,
 	PermissionsEnum
 } from '@gauzy/contracts';
+import { GoalProgressComponent } from '../goals/goal-progress/goal-progress.component';
+import { kpiProgress } from '../goals/goal-rows';
 import { EditTimeFrameComponent } from './edit-time-frame/edit-time-frame.component';
 import {
 	buildGoalTemplateViewSections,
@@ -374,6 +376,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				records = this.showArchived
 					? await this.goalSettingService.getArchivedKPIs(scope)
 					: (await this.goalSettingService.getAllKPI(findObj)).items;
+				records = records.map((kpi) => ({ ...kpi, progressPercent: kpiProgress(kpi) }));
 			} else if (tab === 'timeframe') {
 				const { items } = await this.goalSettingService.getAllTimeFrames(findObj);
 				records = items.map((item) => ({ ...item, status: this.statusMapper(item.status) }));
@@ -460,6 +463,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 							instance.value = cell.getValue();
 						}
 					},
+					// A KPI is measured by now; a template only states what a KPI will be.
+					...(tab === 'kpi' ? { progressPercent: this._progressColumn() } : {}),
 					updatedAt: {
 						title: this.getTranslation('SM_TABLE.LAST_UPDATED'),
 						type: 'custom',
@@ -545,6 +550,20 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				noDataMessage: this.getTranslation('SM_TABLE.NO_DATA.ARCHIVED')
 			};
 		}
+	}
+
+	/** How far along the records of a tab are. */
+	private _progressColumn() {
+		return {
+			title: this.getTranslation('GOALS_PAGE.PROGRESS'),
+			type: 'custom',
+			isFilterable: false,
+			renderComponent: GoalProgressComponent,
+			componentInitFunction: (instance: GoalProgressComponent, cell: Cell) => {
+				instance.rowData = cell.getRow().getData();
+				instance.value = cell.getRawValue() as number;
+			}
+		};
 	}
 
 	/** Adds a goal template, or edits the selected one with its key results. */
