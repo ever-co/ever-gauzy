@@ -33,7 +33,6 @@ import { collaborationScopesOf } from './collaboration/scopes';
 import {
 	EXISTING_TOOL_GROUPS,
 	ExistingToolGroupKey,
-	GROUPS_GRANTED_WITH_OPT_IN,
 	McpToolGroup,
 	McpToolGroupAccess,
 	OPT_IN_TOOL_GROUPS,
@@ -41,6 +40,7 @@ import {
 	registerToolGroup,
 	toolGroupAccess
 } from './tool-groups';
+import { everyGroupGrant, sessionToolGroupGrant, ToolGroupGrant } from './tool-group-grants';
 
 type RegisterGroup = (server: McpServer, sessionId?: string) => void;
 
@@ -92,6 +92,18 @@ function sessionScopesOf(sessionId: string | undefined): ReadonlySet<string> | u
 	return collaborationScopesOf(sessionId);
 }
 
+/**
+ * What a server registers of the groups added since: a server made for one session what that session's scope list
+ * grants (see {@link sessionToolGroupGrant}); the shared server (no session) every group, its transports checking
+ * each request.
+ */
+function addedGroupGrantOf(sessionId: string | undefined): ToolGroupGrant {
+	if (sessionId === undefined) {
+		return everyGroupGrant;
+	}
+	return sessionToolGroupGrant(sessionId);
+}
+
 /** Registers each group the deployment enables, under what `accessOf` allows the session for it. */
 function registerGroups<K extends string>(
 	server: McpServer,
@@ -119,8 +131,7 @@ export function registerAllMcpTools(server: McpServer, sessionId?: string): void
 	registerGroups(server, EXISTING_TOOL_GROUPS, REGISTER_EXISTING_GROUP, existingAccessOf, sessionId);
 	// The collaboration groups (chat, docs, inbox): each enabled per deployment, each under the session's scopes.
 	registerCollaborationTools(server, sessionId);
-	// The groups added since: each registered only once its switch is exactly `true`. A session whose scopes name
-	// only groups of today does not get them; the groups of today are granted as before, whatever these scopes say.
-	const optInAccessOf = (group: McpToolGroup) => toolGroupAccess(group, scopes, GROUPS_GRANTED_WITH_OPT_IN);
-	registerGroups(server, OPT_IN_TOOL_GROUPS, REGISTER_OPT_IN_GROUP, optInAccessOf, sessionId);
+	// The groups added since: each registered only once its switch is exactly `true`, for a session as its configured
+	// scope list grants them (a list naming none of their scopes, none). The groups of today are granted as before.
+	registerGroups(server, OPT_IN_TOOL_GROUPS, REGISTER_OPT_IN_GROUP, addedGroupGrantOf(sessionId), sessionId);
 }

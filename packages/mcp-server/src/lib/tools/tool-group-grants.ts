@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { collaborationScopesOf } from './collaboration/scopes';
+import { configuredScopesOf } from './collaboration/scopes';
 import {
+	allowsToolGroup,
 	GROUPS_GRANTED_WITH_OPT_IN,
 	McpToolGroup,
 	McpToolGroupAccess,
@@ -36,13 +37,26 @@ export function tokenToolGroupGrant(tokenScopes: readonly unknown[]): ToolGroupG
 	return () => access;
 }
 
+const EVERYTHING: McpToolGroupAccess = Object.freeze({ read: true, write: true });
+
+/** Every group added since, whole: what a caller holds when no scope list restricts it. */
+export const everyGroupGrant: ToolGroupGrant = () => EVERYTHING;
+
 /**
- * A caller without a bearer token (stdio, a loopback caller, a server with authorization off) holds its session's or
- * the deployment's scopes (`GAUZY_MCP_TOOLS_SCOPES`), granted as a server made for its session grants them.
+ * A caller without a bearer token (stdio, a loopback caller, a server with authorization off) holds the scope list it
+ * is configured with, its session's or the deployment's (`GAUZY_MCP_TOOLS_SCOPES`): exactly the scopes of a group that
+ * list names, so a list naming none of them grants nothing of the group. With no list configured it holds every group
+ * whole: a local server speaks for its one signed-in user.
  */
 export function sessionToolGroupGrant(sessionId?: string): ToolGroupGrant {
-	const scopes = collaborationScopesOf(sessionId);
-	return (group) => toolGroupAccess(group, scopes, GROUPS_GRANTED_WITH_OPT_IN);
+	const configured = configuredScopesOf(sessionId);
+	if (!configured) {
+		return everyGroupGrant;
+	}
+	return (group) => ({
+		read: allowsToolGroup(configured, group.key, 'read'),
+		write: allowsToolGroup(configured, group.key, 'write')
+	});
 }
 
 /** The grant of one HTTP or WebSocket request: its validated bearer token's, else its session's. */

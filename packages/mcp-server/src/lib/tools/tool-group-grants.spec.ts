@@ -1,14 +1,16 @@
 /**
  * The grant of the groups added since the groups of today: a bearer token holds the group scopes it names, else what
- * its general scopes allow; a caller without a token holds its session's or the deployment's scopes. A tool of such a
+ * its general scopes allow; a caller without a token holds exactly the scopes its session's or the deployment's list
+ * names of the group, and the whole group when no list is configured. A tool of such a
  * group is reached only as the grant allows, a writing one only under its group's write scope; every other tool is
  * reached as before.
  *
  * Env for mcp-server module load is set in `src/test-setup.ts`.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { sessionManager } from '../session/session-manager';
 import { registerPurchasingTools } from './purchasing';
-import { OPT_IN_TOOL_GROUPS } from './tool-groups';
+import { EXISTING_TOOL_GROUPS, OPT_IN_TOOL_GROUPS, toolGroupAccess } from './tool-groups';
 import {
 	filterGrantedTools,
 	grantsTool,
@@ -55,7 +57,7 @@ describe('the grant of the groups added since', () => {
 		expect(tokenToolGroupGrant([])(PURCHASING)).toEqual(NOTHING);
 	});
 
-	it("gives a caller without a token the deployment's scopes, every group while they name none", () => {
+	it("gives a caller without a token exactly what the deployment's list names, every group without a list", () => {
 		const grantUnder = (scopes?: string) => {
 			if (scopes !== undefined) {
 				process.env['GAUZY_MCP_TOOLS_SCOPES'] = scopes;
@@ -64,9 +66,40 @@ describe('the grant of the groups added since', () => {
 		};
 
 		expect(grantUnder()).toEqual(EVERYTHING);
-		expect(grantUnder('chat:read')).toEqual(EVERYTHING);
+		expect(grantUnder('chat:read')).toEqual(NOTHING);
 		expect(grantUnder('purchasing:read')).toEqual(READS);
 		expect(grantUnder('tasks:read')).toEqual(NOTHING);
+	});
+
+	it("gives a session the purchasing scopes its recorded list names, before the deployment's", () => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'purchasing:write';
+		const recorded = jest.spyOn(sessionManager, 'getSession');
+
+		recorded.mockReturnValue({ metadata: { oauthScopes: ['chat:read'] } } as never);
+		const chatOnly = sessionToolGroupGrant('session-marie')(PURCHASING);
+		recorded.mockReturnValue({ metadata: { oauthScopes: ['purchasing:read'] } } as never);
+		const reads = sessionToolGroupGrant('session-marie')(PURCHASING);
+		recorded.mockReturnValue(undefined as never);
+		const deployment = sessionToolGroupGrant('session-marie')(PURCHASING);
+		recorded.mockRestore();
+
+		expect(chatOnly).toEqual(NOTHING);
+		expect(reads).toEqual(READS);
+		expect(deployment).toEqual(EVERYTHING);
+	});
+
+	it('leaves the access of the groups of today to every scope list as before', () => {
+		const tasks = EXISTING_TOOL_GROUPS.find((group) => group.key === 'tasks');
+		const lists = [undefined, new Set(['chat:read']), new Set(['purchasing:read']), new Set(['tasks:read'])];
+
+		expect(lists.map((scopes) => toolGroupAccess(tasks, scopes, EXISTING_TOOL_GROUPS))).toEqual([
+			EVERYTHING,
+			EVERYTHING,
+			EVERYTHING,
+			READS
+		]);
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'chat:read';
+		expect(['create_task', 'get_task'].every((name) => grantsTool(name, sessionToolGroupGrant()))).toBe(true);
 	});
 
 	it("grants a request by its bearer token's scopes when it has a token, else by the deployment's", () => {

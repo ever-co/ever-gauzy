@@ -254,4 +254,14 @@ describe('the groups every server registers', () => {
 		expect(writes.filter(isPurchasingToolName)).toEqual(PURCHASING_TOOLS);
 		expect(reads.filter((name) => !isPurchasingToolName(name))).toEqual(domainToolsOfToday);
 	});
+
+	it('registers no purchasing tool for a session whose list names no purchasing scope, every tool of today kept', () => {
+		const env = { GAUZY_MCP_TOOLS_PURCHASING: 'true' };
+		const chatOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'chat:read' }, 'session-omar');
+		const unlisted = registeredUnder(env, 'session-omar');
+
+		expect(chatOnly.filter(isPurchasingToolName)).toEqual([]);
+		expect(chatOnly.filter((name) => !isPurchasingToolName(name))).toEqual(domainToolsOfToday);
+		expect(unlisted.filter(isPurchasingToolName)).toEqual(PURCHASING_TOOLS);
+	});
 });

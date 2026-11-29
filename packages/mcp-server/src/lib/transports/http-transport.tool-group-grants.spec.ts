@@ -104,4 +104,22 @@ describe('HttpTransport — the purchasing grant of a request', () => {
 		expect(await listed(transport)).toEqual(['purchasing_order_status', 'create_task']);
 		expect(send.error.data).toContain("Tool 'purchasing_record_receipt' not found");
 	});
+
+	it('grants a request without a token no purchasing tool under a list that names no purchasing scope', async () => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'chat:read';
+		const transport = build();
+
+		const status = await routed(transport, 'tools/call', callOf('purchasing_order_status'));
+		await routed(transport, 'tools/call', callOf('create_task'));
+
+		expect(await listed(transport)).toEqual(['create_task']);
+		expect(status.error.data).toContain("Tool 'purchasing_order_status' not found");
+		expect(transport.callTool).toHaveBeenCalledTimes(1);
+	});
+
+	it('grants a request without a token every purchasing tool when no list is configured', async () => {
+		const transport = build();
+
+		expect(await listed(transport)).toEqual(TOOLS.map((tool) => tool.name));
+	});
 });

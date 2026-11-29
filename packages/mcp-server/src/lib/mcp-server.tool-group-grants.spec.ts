@@ -79,4 +79,14 @@ describe('ExtendedMcpServer — the purchasing grant on an SDK transport', () =>
 
 		expect(listed.filter(isPurchasingTool)).toEqual([...PURCHASING_READS, ...PURCHASING_WRITES].sort());
 	});
+
+	it('lists no purchasing tool under a list that names no purchasing scope, and every tool of today', async () => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'chat:read';
+		const registered = await registeredForEveryCaller();
+
+		const listed = await overSdkTransport(listedNames);
+
+		expect(listed.filter(isPurchasingTool)).toEqual([]);
+		expect(listed).toEqual(registered.filter((name) => !isPurchasingTool(name)));
+	});
 });

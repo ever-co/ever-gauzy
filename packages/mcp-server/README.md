@@ -297,8 +297,9 @@ previous text, and an update against that revision then passes.
 Switched on by `GAUZY_MCP_TOOLS_PURCHASING=true`, granted by `purchasing:read` and `purchasing:write` (a session whose
 scopes name only other groups does not get it). The grant is checked for each caller on every transport, when tools
 are listed and when one is called: a bearer token holds the purchasing scopes it names, else reads with `mcp.read` and
-writes with `mcp.write` or `mcp.admin`; a caller without a token holds its session's scopes or `GAUZY_MCP_TOOLS_SCOPES`
-(every purchasing tool when neither names a group). A tool outside the grant is not listed and answers "not found".
+writes with `mcp.write` or `mcp.admin`; a caller without a token holds the purchasing scopes its session's list or
+`GAUZY_MCP_TOOLS_SCOPES` names (none for a list that names none of them, every purchasing tool when no list is set). A
+tool outside the grant is not listed and answers "not found".
 Each tool calls a purchasing route as the signed-in user, under that route's permission, where the tenant has
 `FEATURE_PURCHASING` on:
 

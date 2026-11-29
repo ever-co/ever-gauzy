@@ -122,4 +122,27 @@ describe('WebSocketTransport — the purchasing grant of a connection', () => {
 
 		expect(await listed(transport, connection)).toEqual(['purchasing_order_status', 'create_task']);
 	});
+
+	it('grants a connection without a token no purchasing tool under a list that names no purchasing scope', async () => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'chat:read';
+		const transport = build(() => ({ valid: false }));
+		const connection = await connected(transport, '127.0.0.1');
+
+		const status = await routed(transport, connection, 'tools/call', {
+			name: 'purchasing_order_status',
+			arguments: {}
+		});
+		await routed(transport, connection, 'tools/call', { name: 'create_task', arguments: {} });
+
+		expect(await listed(transport, connection)).toEqual(['create_task']);
+		expect(status.error.data).toContain("Tool 'purchasing_order_status' not found");
+		expect(transport.callTool).toHaveBeenCalledTimes(1);
+	});
+
+	it('grants a connection without a token every purchasing tool when no list is configured', async () => {
+		const transport = build(() => ({ valid: false }));
+		const connection = await connected(transport, '127.0.0.1');
+
+		expect(await listed(transport, connection)).toEqual(TOOLS.map((tool) => tool.name));
+	});
 });
