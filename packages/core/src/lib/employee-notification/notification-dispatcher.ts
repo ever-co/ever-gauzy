@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { MikroORM } from '@mikro-orm/core';
 import { v5 as uuidV5 } from 'uuid';
 import {
 	BaseEntityEnum,
@@ -12,6 +13,7 @@ import {
 } from '@gauzy/contracts';
 import { RequestContext } from '../core/context/request-context';
 import { redactDatabaseError } from '../core/errors/database-error';
+import { runInTimerReminderContext } from '../time-tracking/timer-reminder/timer-reminder-context';
 import { EmployeeNotificationService } from './employee-notification.service';
 import { INotificationCategoryFiling, notificationCategoryFilingOf } from './notification-category.registry';
 import { TypeOrmEmployeeNotificationRepository } from './repository/type-orm-employee-notification.repository';
@@ -25,6 +27,9 @@ export const NOTIFICATION_DISPATCHER = Symbol('NOTIFICATION_DISPATCHER');
 
 /** The namespace of the notification ids a `dedupeKey` gives. Never change it: the ids are what makes a key send once. */
 export const NOTIFICATION_DEDUPE_NAMESPACE = '6228d457-3698-464f-9719-a0b30bacd106';
+
+/** Who a notice sent outside a request is filed as: nobody, with no employee and no permission. */
+const BACKGROUND_SENDER_NAME = 'Notification';
 
 /**
  * The id of the notification a dedupe key files for one recipient: the same on every run, process and database, so a
@@ -86,8 +91,8 @@ function alreadySent(employeeId: ID, notificationId: ID): INotificationRecipient
 /**
  * The core's way to send a notice: one employee notification per recipient, filed by
  * `EmployeeNotificationService.create` like every notification of the platform, so the bell, the Inbox and the
- * real-time channel show it as they show any other. It runs inside a request context of the notice's tenant, as
- * `create` does. Priority and link have no column here: the in-app entry opens the record.
+ * real-time channel show it as they show any other. Priority and link have no column here: the in-app entry opens the
+ * record.
  *
  * A plugin bound to {@link NOTIFICATION_DISPATCHER} that keeps in-app entries as employee notifications files them
  * through this class, never through {@link NotificationDispatcher}, which would hand the notice back to it.
@@ -98,14 +103,37 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 
 	constructor(
 		private readonly notifications: EmployeeNotificationService,
-		private readonly repository: TypeOrmEmployeeNotificationRepository
+		private readonly repository: TypeOrmEmployeeNotificationRepository,
+		/** Opens the MikroORM request context a background notice is written in under DB_ORM=mikro-orm. */
+		@Optional() private readonly orm?: MikroORM
 	) {}
 
 	/**
-	 * @throws Error when no loaded package declares the notice's category; nothing is filed then.
+	 * Sends the notice in the request context it is called in, or, when that context has no tenant (a job, a sweep,
+	 * an outbox consumer), in a context of the notice's own tenant and organization: the tenant-aware writes stamp the
+	 * tenant from the request context, so a notice filed without one would have no tenant.
+	 *
+	 * @throws Error when no loaded package declares the notice's category, or when this process opens no request
+	 * context of the notice's tenant; nothing is filed then.
 	 */
 	async notify(dispatch: INotificationDispatch): Promise<INotificationDispatchResult> {
 		const filing = notificationCategoryFilingOf(dispatch.category);
+		if (RequestContext.currentTenantId()) {
+			return await this.notifyEach(dispatch, filing);
+		}
+		const scope = { tenantId: dispatch.tenantId, organizationId: dispatch.organizationId };
+		return await runInTimerReminderContext(
+			scope,
+			() => this.notifyEach(dispatch, filing),
+			BACKGROUND_SENDER_NAME,
+			this.orm
+		);
+	}
+
+	private async notifyEach(
+		dispatch: INotificationDispatch,
+		filing: INotificationCategoryFiling
+	): Promise<INotificationDispatchResult> {
 		const recipients: INotificationRecipientOutcome[] = [];
 		for (const employeeId of distinctRecipientIdsOf(dispatch)) {
 			recipients.push(await this.notifyOne(dispatch, filing, employeeId));

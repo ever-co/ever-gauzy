@@ -1,5 +1,7 @@
 import '../core/entities/internal';
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { ClsService } from 'nestjs-cls';
 import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
@@ -10,6 +12,7 @@ import {
 	INotificationDispatcher,
 	NotificationDispatchOutcomeEnum
 } from '@gauzy/contracts';
+import { RequestContext } from '../core/context/request-context';
 import { MultiORMEnum } from '../core/utils';
 import { InMemoryTenantRepository } from '../core/testing/tenant-isolation/in-memory-tenant-repository';
 import {
@@ -276,6 +279,46 @@ describe('NotificationDispatcher with nothing bound', () => {
 			isArchived: false
 		});
 		expect(row).not.toHaveProperty('category');
+	});
+});
+
+describe('NotificationDispatcher outside a request', () => {
+	const TENANT_ID = 't0000000-0000-4000-8000-000000000009';
+	const ORGANIZATION_ID = 'o0000000-0000-4000-8000-000000000009';
+	const originalClsService = RequestContext['clsService'];
+
+	// The request context store the API's middleware sets up, with no request in it.
+	beforeAll(() => RequestContext.setClsService(new ClsService(new AsyncLocalStorage())));
+	afterAll(() => RequestContext.setClsService(originalClsService));
+
+	beforeEach(() => {
+		jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+	});
+
+	afterEach(() => jest.restoreAllMocks());
+
+	it("files a notice a job sends in the notice's own tenant and organization", async () => {
+		const { repository, dispatcher } = notificationStack();
+
+		const result = await dispatcher.notify({
+			category: EmployeeNotificationTypeEnum.MEETING,
+			recipients: [{ employeeId: MARIE }],
+			record: { recordType: BaseEntityEnum.EmployeeAppointment, recordId: MEETING_ID },
+			title: 'Acme kickoff starts in 15 minutes',
+			tenantId: TENANT_ID,
+			organizationId: ORGANIZATION_ID
+		});
+
+		expect(result.recipients.map((recipient) => recipient.outcome)).toEqual([NotificationDispatchOutcomeEnum.SENT]);
+		expect(repository.all()).toEqual([
+			expect.objectContaining({
+				tenantId: TENANT_ID,
+				tenant: { id: TENANT_ID },
+				organizationId: ORGANIZATION_ID,
+				receiverEmployeeId: MARIE
+			})
+		]);
 	});
 });
 
