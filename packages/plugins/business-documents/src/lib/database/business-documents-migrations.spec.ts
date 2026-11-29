@@ -14,10 +14,10 @@ import { DataSource, QueryRunner } from 'typeorm';
 import { getMigrationsFromPlugins } from '@gauzy/plugin';
 import { BusinessDocumentsPlugin } from '../business-documents.plugin';
 import {
-	BUSINESS_DOCUMENTS_MIGRATIONS,
 	BUSINESS_DOCUMENTS_MIGRATION_LOCK,
 	startBusinessDocumentsMigration
-} from './business-documents-migrations';
+} from './business-documents-migration-start';
+import { BUSINESS_DOCUMENTS_MIGRATIONS } from './business-documents-migrations';
 
 jest.setTimeout(60_000);
 
