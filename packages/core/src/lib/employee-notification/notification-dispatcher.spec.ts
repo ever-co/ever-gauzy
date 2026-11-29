@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { ClsService } from 'nestjs-cls';
 import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { FindOperator } from 'typeorm';
 import {
 	BaseEntityEnum,
 	EmployeeNotificationTypeEnum,
@@ -34,6 +35,7 @@ import {
 	dedupedNotificationIdOf,
 	EmployeeNotificationDispatcher,
 	NOTIFICATION_DISPATCHER,
+	NOTIFICATION_RECEIPT_STALE_CLAIM_MS,
 	NotificationDispatcher
 } from './notification-dispatcher';
 
@@ -57,6 +59,69 @@ class NotificationRepository extends InMemoryTenantRepository<EmployeeNotificati
 	}
 }
 
+type ReceiptRow = Record<string, unknown> & { id: string };
+
+/**
+ * The `employee_notification_receipt` table: its primary key refuses a second insert of an id, and its criteria
+ * understand the operators the dispatcher states (`IsNull`, `LessThanOrEqual`).
+ */
+class ReceiptRepository {
+	readonly rows = new Map<string, ReceiptRow>();
+
+	async insert(row: ReceiptRow): Promise<void> {
+		if (this.rows.has(row.id)) {
+			throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+		}
+		this.rows.set(row.id, { filedAt: null, ...row });
+	}
+
+	async update(criteria: ReceiptRow, patch: Record<string, unknown>): Promise<{ affected: number }> {
+		const row = this.matching(criteria);
+		if (!row) {
+			return { affected: 0 };
+		}
+		Object.assign(row, patch);
+		return { affected: 1 };
+	}
+
+	async delete(criteria: ReceiptRow): Promise<{ affected: number }> {
+		const row = this.matching(criteria);
+		if (!row) {
+			return { affected: 0 };
+		}
+		this.rows.delete(row.id);
+		return { affected: 1 };
+	}
+
+	private matching(criteria: ReceiptRow): ReceiptRow | undefined {
+		const row = this.rows.get(criteria.id);
+		if (!row) {
+			return undefined;
+		}
+		const matchesEvery = Object.entries(criteria).every(([key, expected]) => matchesValue(row[key], expected));
+		if (!matchesEvery) {
+			return undefined;
+		}
+		return row;
+	}
+}
+
+function matchesValue(actual: unknown, expected: unknown): boolean {
+	if (expected instanceof FindOperator) {
+		if (expected.type === 'isNull') {
+			return actual === null || actual === undefined;
+		}
+		if (expected.type === 'lessThanOrEqual') {
+			return (actual as Date).getTime() <= (expected.value as Date).getTime();
+		}
+		throw new Error(`ReceiptRepository: unsupported operator "${expected.type}"`);
+	}
+	if (expected instanceof Date) {
+		return actual instanceof Date && actual.getTime() === expected.getTime();
+	}
+	return actual === expected;
+}
+
 const MARIE = 'e0000000-0000-4000-8000-000000000001';
 const PAUL = 'e0000000-0000-4000-8000-000000000002';
 const MEETING_ID = 'm0000000-0000-4000-8000-000000000001';
@@ -75,9 +140,11 @@ function notificationStack() {
 	);
 	// The ORM switch is read from DB_ORM when the module loads; pinned so the suite ignores the local .env.
 	Object.defineProperty(service, 'ormType', { value: MultiORMEnum.TypeORM });
-	const employeeNotifications = new EmployeeNotificationDispatcher(service, repository as never);
+	const receipts = new ReceiptRepository();
+	const dataSource = { getRepository: () => receipts };
+	const employeeNotifications = new EmployeeNotificationDispatcher(service, repository as never, dataSource as never);
 	const dispatcher = new NotificationDispatcher(employeeNotifications);
-	return { repository, service, eventBus, employeeNotifications, dispatcher };
+	return { repository, receipts, service, eventBus, employeeNotifications, dispatcher };
 }
 
 /** What a row says, without the id and the time the store gave it. */
@@ -216,23 +283,83 @@ describe('NotificationDispatcher with nothing bound', () => {
 		expect(repository.all().map((row) => row.receiverEmployeeId)).toEqual([MARIE, PAUL]);
 	});
 
-	it('reports as already sent a key another process filed between the check and the insert', async () => {
-		const { repository, service, dispatcher } = notificationStack();
+	it('reports as already sent a key another process is filing, and files nothing', async () => {
+		const { repository, receipts, service, dispatcher } = notificationStack();
 		const notice = meetingNotice({ dedupeKey: 'meeting:reminder:acme-kickoff:15' });
-		jest.spyOn(service, 'create').mockImplementationOnce(async (input) => {
-			repository.seed({ ...input, tenantId: tenant.tenantId } as EmployeeNotification);
-			throw new Error('duplicate key value violates unique constraint');
-		});
+		const id = dedupedNotificationIdOf(tenant.tenantId, notice.dedupeKey, MARIE);
+		await receipts.insert({ id, tenantId: tenant.tenantId, claimedAt: new Date() });
+		const create = jest.spyOn(service, 'create');
 
 		const result = await dispatcher.notify(notice);
 
 		expect(result.recipients).toEqual([
-			{
-				employeeId: MARIE,
-				notificationId: dedupedNotificationIdOf(tenant.tenantId, notice.dedupeKey, MARIE),
-				outcome: NotificationDispatchOutcomeEnum.ALREADY_SENT
-			}
+			{ employeeId: MARIE, notificationId: id, outcome: NotificationDispatchOutcomeEnum.ALREADY_SENT }
 		]);
+		expect(create).not.toHaveBeenCalled();
+		expect(repository.all()).toEqual([]);
+	});
+
+	it('files a key sent twice at once a single time, and announces it once', async () => {
+		const { repository, eventBus, dispatcher } = notificationStack();
+		const notice = meetingNotice({ dedupeKey: 'meeting:reminder:acme-kickoff:15' });
+
+		const results = await Promise.all([dispatcher.notify(notice), dispatcher.notify(notice)]);
+
+		const outcomes = results.map((result) => result.recipients[0].outcome).sort();
+		expect(outcomes).toEqual([NotificationDispatchOutcomeEnum.ALREADY_SENT, NotificationDispatchOutcomeEnum.SENT]);
+		expect(repository.all()).toHaveLength(1);
+		expect(eventBus.publish).toHaveBeenCalledTimes(1);
+	});
+
+	it('never sends a key again after its notification was deleted for good', async () => {
+		const { repository, dispatcher } = notificationStack();
+		const notice = meetingNotice({ dedupeKey: 'meeting:reminder:acme-kickoff:15' });
+
+		await dispatcher.notify(notice);
+		await repository.delete({ receiverEmployeeId: MARIE });
+		const again = await dispatcher.notify(notice);
+
+		expect(again.recipients.map((recipient) => recipient.outcome)).toEqual([
+			NotificationDispatchOutcomeEnum.ALREADY_SENT
+		]);
+		expect(repository.all()).toEqual([]);
+	});
+
+	it('gives the claim back when the notification cannot be filed, so a later dispatch of the key sends it', async () => {
+		const { repository, service, dispatcher } = notificationStack();
+		const notice = meetingNotice({ dedupeKey: 'meeting:reminder:acme-kickoff:15' });
+		jest.spyOn(service, 'create').mockRejectedValueOnce(new Error('connection reset'));
+
+		const failed = await dispatcher.notify(notice);
+		const retried = await dispatcher.notify(notice);
+
+		expect(failed.recipients.map((recipient) => recipient.outcome)).toEqual([
+			NotificationDispatchOutcomeEnum.FAILED
+		]);
+		expect(retried.recipients.map((recipient) => recipient.outcome)).toEqual([
+			NotificationDispatchOutcomeEnum.SENT
+		]);
+		expect(repository.all()).toHaveLength(1);
+	});
+
+	it('files a claim a stopped process left unfiled once it is stale, and leaves a fresh one to its process', async () => {
+		const { repository, receipts, dispatcher } = notificationStack();
+		const notice = meetingNotice({ dedupeKey: 'meeting:reminder:acme-kickoff:15' });
+		const id = dedupedNotificationIdOf(tenant.tenantId, notice.dedupeKey, MARIE);
+		await receipts.insert({ id, tenantId: tenant.tenantId, claimedAt: new Date() });
+
+		const whileFresh = await dispatcher.notify(notice);
+		receipts.rows.get(id).claimedAt = new Date(Date.now() - NOTIFICATION_RECEIPT_STALE_CLAIM_MS - 1000);
+		const onceStale = await dispatcher.notify(notice);
+
+		expect(whileFresh.recipients.map((recipient) => recipient.outcome)).toEqual([
+			NotificationDispatchOutcomeEnum.ALREADY_SENT
+		]);
+		expect(onceStale.recipients).toEqual([
+			{ employeeId: MARIE, notificationId: id, outcome: NotificationDispatchOutcomeEnum.SENT }
+		]);
+		expect(repository.all().map((row) => row.id)).toEqual([id]);
+		expect(receipts.rows.get(id).filedAt).toEqual(expect.any(Date));
 	});
 
 	it('reports a person whose notification could not be filed, and still notifies the others', async () => {

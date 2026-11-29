@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { MikroORM } from '@mikro-orm/core';
+import { DataSource, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { v5 as uuidV5 } from 'uuid';
 import {
 	BaseEntityEnum,
@@ -13,7 +14,9 @@ import {
 } from '@gauzy/contracts';
 import { RequestContext } from '../core/context/request-context';
 import { redactDatabaseError } from '../core/errors/database-error';
+import { isUniqueViolation } from '../core/errors/unique-violation';
 import { runInTimerReminderContext } from '../time-tracking/timer-reminder/timer-reminder-context';
+import { EmployeeNotificationReceipt } from './employee-notification-receipt.entity';
 import { EmployeeNotificationService } from './employee-notification.service';
 import { INotificationCategoryFiling, notificationCategoryFilingOf } from './notification-category.registry';
 import { TypeOrmEmployeeNotificationRepository } from './repository/type-orm-employee-notification.repository';
@@ -31,9 +34,24 @@ export const NOTIFICATION_DEDUPE_NAMESPACE = '6228d457-3698-464f-9719-a0b30bacd1
 /** Who a notice sent outside a request is filed as: nobody, with no employee and no permission. */
 const BACKGROUND_SENDER_NAME = 'Notification';
 
+/** How long a receipt may stay claimed and unfiled before a later dispatch of its key takes it over. */
+export const NOTIFICATION_RECEIPT_STALE_CLAIM_MS = 5 * 60 * 1000;
+
+/** The receipt a dedupe key gives one recipient's notice: the notification's id, in the notice's tenant. */
+interface IReceiptKey {
+	id: ID;
+	tenantId: ID;
+	organizationId: ID;
+}
+
+/** A claim time in whole seconds: MySQL keeps no fraction of a second, and a claim is given back by its time. */
+function claimTimeOf(now: Date): Date {
+	return new Date(Math.floor(now.getTime() / 1000) * 1000);
+}
+
 /**
- * The id of the notification a dedupe key files for one recipient: the same on every run, process and database, so a
- * second dispatch finds the first one by its primary key. None without a key.
+ * The id of the notification a dedupe key files for one recipient, and of its receipt: the same on every run, process
+ * and database, so a second dispatch meets the first one's receipt by its primary key. None without a key.
  */
 export function dedupedNotificationIdOf(tenantId: ID, dedupeKey: string | null | undefined, employeeId: ID): ID | null {
 	if (!dedupeKey) {
@@ -84,6 +102,10 @@ function notificationInputOf(
 	return input;
 }
 
+function sent(employeeId: ID, notificationId: ID | null): INotificationRecipientOutcome {
+	return { employeeId, notificationId, outcome: NotificationDispatchOutcomeEnum.SENT };
+}
+
 function alreadySent(employeeId: ID, notificationId: ID): INotificationRecipientOutcome {
 	return { employeeId, notificationId, outcome: NotificationDispatchOutcomeEnum.ALREADY_SENT };
 }
@@ -104,6 +126,8 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 	constructor(
 		private readonly notifications: EmployeeNotificationService,
 		private readonly repository: TypeOrmEmployeeNotificationRepository,
+		/** Holds the receipts of the notices dedupe keys send, through TypeORM under both ORMs. */
+		private readonly dataSource: DataSource,
 		/** Opens the MikroORM request context a background notice is written in under DB_ORM=mikro-orm. */
 		@Optional() private readonly orm?: MikroORM
 	) {}
@@ -141,7 +165,7 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 		return { recipients };
 	}
 
-	/** Files the notice for one recipient, unless its dedupe key filed it before. A failure is logged and reported. */
+	/** Files the notice for one recipient, unless its dedupe key sent it before. A failure is logged and reported. */
 	private async notifyOne(
 		dispatch: INotificationDispatch,
 		filing: INotificationCategoryFiling,
@@ -150,21 +174,12 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 		const tenantId = RequestContext.currentTenantId() ?? dispatch.tenantId;
 		const id = dedupedNotificationIdOf(tenantId, dispatch.dedupeKey, employeeId);
 		try {
-			if (id && (await this.isFiled(id, tenantId))) {
-				return alreadySent(employeeId, id);
+			if (id) {
+				const receipt = { id, tenantId, organizationId: dispatch.organizationId };
+				return await this.fileOnce(dispatch, filing, employeeId, receipt);
 			}
-			const input = notificationInputOf(dispatch, filing, employeeId, id);
-			const notification = await this.notifications.create(input);
-			return {
-				employeeId,
-				notificationId: notification?.id ?? null,
-				outcome: NotificationDispatchOutcomeEnum.SENT
-			};
+			return await this.file(dispatch, filing, employeeId, null);
 		} catch (error) {
-			// Another process filed the same key between the check and the insert.
-			if (await this.wasFiledMeanwhile(id, tenantId)) {
-				return alreadySent(employeeId, id);
-			}
 			// Redacted: a driver error carries the bound values (the title, the body) in its parameters.
 			this.logger.warn(
 				`A notice of category ${dispatch.category} was not filed for employee ${employeeId}:`,
@@ -172,6 +187,102 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 			);
 			return { employeeId, notificationId: null, outcome: NotificationDispatchOutcomeEnum.FAILED };
 		}
+	}
+
+	private async file(
+		dispatch: INotificationDispatch,
+		filing: INotificationCategoryFiling,
+		employeeId: ID,
+		id: ID | null
+	): Promise<INotificationRecipientOutcome> {
+		const input = notificationInputOf(dispatch, filing, employeeId, id);
+		const notification = await this.notifications.create(input);
+		return sent(employeeId, notification?.id ?? null);
+	}
+
+	/**
+	 * Files the notice under the receipt of its key: of the dispatches of one key, the one whose claim goes through
+	 * files it, and every other finds it sent, whatever became of the notification since. A claim whose filing fails is
+	 * given back, so a later dispatch of the key sends the notice.
+	 */
+	private async fileOnce(
+		dispatch: INotificationDispatch,
+		filing: INotificationCategoryFiling,
+		employeeId: ID,
+		receipt: IReceiptKey
+	): Promise<INotificationRecipientOutcome> {
+		const claimedAt = claimTimeOf(new Date());
+		const claimed = await this.claim(receipt, claimedAt);
+		if (!claimed) {
+			return alreadySent(employeeId, receipt.id);
+		}
+		try {
+			const outcome = await this.file(dispatch, filing, employeeId, receipt.id);
+			await this.markFiled(receipt.id);
+			return outcome;
+		} catch (error) {
+			if (await this.wasFiledMeanwhile(receipt.id, receipt.tenantId)) {
+				await this.markFiled(receipt.id);
+				return sent(employeeId, receipt.id);
+			}
+			await this.release(receipt.id, claimedAt);
+			throw error;
+		}
+	}
+
+	/** Takes the receipt of the key: true when this dispatch is the one to file the notice. */
+	private async claim(receipt: IReceiptKey, claimedAt: Date): Promise<boolean> {
+		try {
+			await this.receipts().insert({ ...receipt, claimedAt });
+			return true;
+		} catch (error) {
+			if (!isUniqueViolation(error)) {
+				throw error;
+			}
+		}
+		return await this.takeOver(receipt, claimedAt);
+	}
+
+	/**
+	 * Takes over a receipt that a process which stopped between its claim and its filing left unfiled past
+	 * {@link NOTIFICATION_RECEIPT_STALE_CLAIM_MS}, unless that process filed the notification after all.
+	 */
+	private async takeOver(receipt: IReceiptKey, claimedAt: Date): Promise<boolean> {
+		const staleBefore = new Date(claimedAt.getTime() - NOTIFICATION_RECEIPT_STALE_CLAIM_MS);
+		const result = await this.receipts().update(
+			{ id: receipt.id, tenantId: receipt.tenantId, filedAt: IsNull(), claimedAt: LessThanOrEqual(staleBefore) },
+			{ claimedAt }
+		);
+		if (result.affected !== 1) {
+			return false;
+		}
+		if (await this.isFiled(receipt.id, receipt.tenantId)) {
+			await this.markFiled(receipt.id);
+			return false;
+		}
+		return true;
+	}
+
+	/** Records that the notification was filed. Left unrecorded, the next dispatch of the key finds the notification. */
+	private async markFiled(id: ID): Promise<void> {
+		try {
+			await this.receipts().update({ id }, { filedAt: new Date() });
+		} catch (error) {
+			this.logger.warn(`The receipt of notification ${id} was not marked as filed: ${(error as Error)?.message}`);
+		}
+	}
+
+	/** Gives this dispatch's claim back. Left in place, it is taken over once it is stale. */
+	private async release(id: ID, claimedAt: Date): Promise<void> {
+		try {
+			await this.receipts().delete({ id, claimedAt, filedAt: IsNull() });
+		} catch (error) {
+			this.logger.warn(`The receipt of notification ${id} was not given back: ${(error as Error)?.message}`);
+		}
+	}
+
+	private receipts(): Repository<EmployeeNotificationReceipt> {
+		return this.dataSource.getRepository(EmployeeNotificationReceipt);
 	}
 
 	/** Whether a notification of that id exists in the tenant, deleted since or not. */
@@ -184,10 +295,7 @@ export class EmployeeNotificationDispatcher implements INotificationDispatcher {
 		return Boolean(found);
 	}
 
-	private async wasFiledMeanwhile(id: ID | null, tenantId: ID): Promise<boolean> {
-		if (!id) {
-			return false;
-		}
+	private async wasFiledMeanwhile(id: ID, tenantId: ID): Promise<boolean> {
 		try {
 			return await this.isFiled(id, tenantId);
 		} catch {
