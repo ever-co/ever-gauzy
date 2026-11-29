@@ -1,5 +1,5 @@
 import { FormulaErrorCode, IFormulaError } from './formula-error';
-import { IFormulaFunctionSignature } from './formula-function';
+import { IFormulaArgumentMismatch, IFormulaFunctionSignature } from './formula-function';
 import { FormulaType, FormulaTypes, IFormulaListType, describeFormulaType } from './formula-type';
 import { compileFormula } from './type-checker';
 
@@ -249,6 +249,30 @@ describe('checkFormula', () => {
 			message: 'twice needs a number.',
 			position: { start: 6, end: 11 }
 		});
+	});
+
+	it('reads a mismatch a function builds with a class, its fields being getters', () => {
+		class RateMismatch implements IFormulaArgumentMismatch {
+			get argument(): number {
+				return 0;
+			}
+
+			get message(): string {
+				return 'rate needs a number.';
+			}
+		}
+
+		const rate: IFormulaFunctionSignature = {
+			name: 'rate',
+			minArguments: 1,
+			maxArguments: 1,
+			resultType: () => new RateMismatch()
+		};
+		const outcome = compileFormula('rate(title)', { schema: order, functions: new Map([['rate', rate]]) });
+
+		expect(outcome.ok === false && outcome.errors).toEqual([
+			{ code: FormulaErrorCode.TYPE_MISMATCH, message: 'rate needs a number.', position: { start: 5, end: 10 } }
+		]);
 	});
 
 	it('points at the parentheses of a group when the operation around it is refused', () => {

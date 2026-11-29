@@ -146,10 +146,11 @@ export function formulaArityMismatch(signature: IFormulaFunctionSignature, count
 
 /**
  * @param result What a signature returned.
- * @returns True when it is a mismatch rather than a type.
+ * @returns True when it is a mismatch rather than a type, its `argument` read as a property so that a mismatch built
+ * by a class, with getters, is one too. No type carries an `argument`.
  */
 export function isFormulaArgumentMismatch(
 	result: FormulaType | IFormulaArgumentMismatch
 ): result is IFormulaArgumentMismatch {
-	return Object.prototype.hasOwnProperty.call(result, 'argument');
+	return 'argument' in result;
 }

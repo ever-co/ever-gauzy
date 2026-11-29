@@ -1,7 +1,14 @@
 import { FORMULA_DEFAULT_STEP_BUDGET, FORMULA_MAX_LENGTH, FORMULA_MAX_TEXT_LENGTH } from './formula.constants';
 import { FormulaNode } from './formula-ast';
-import { FormulaErrorCode, FormulaOutcome, IFormulaError, formulaFault } from './formula-error';
-import { FormulaFunction } from './formula-function';
+import {
+	FormulaErrorCode,
+	FormulaOutcome,
+	IFormulaError,
+	IFormulaFault,
+	formulaFault,
+	isFormulaFault
+} from './formula-error';
+import { FormulaFunction, FormulaFunctions } from './formula-function';
 import { FormulaTypes } from './formula-type';
 import {
 	FormulaPlainValue,
@@ -743,6 +750,57 @@ describe('evaluateFormula', () => {
 					expect(outcome.ok === true && formulaValueToPlain(outcome.value)).toBe(plain);
 				}
 			}
+		});
+
+		it('places a fault a function builds with a class, and takes an object of any other code for no fault', () => {
+			class RateFault implements IFormulaFault {
+				get code(): FormulaErrorCode {
+					return FormulaErrorCode.INVALID_ARGUMENT;
+				}
+
+				get message(): string {
+					return 'The rate is unknown.';
+				}
+			}
+
+			const returning = (result: unknown): FormulaFunctions => {
+				const rate: FormulaFunction = {
+					name: 'rate',
+					minArguments: 0,
+					maxArguments: 0,
+					resultType: () => FormulaTypes.number,
+					evaluate: () => result as FormulaValue
+				};
+
+				return new Map([['rate', rate]]);
+			};
+
+			expect(isFormulaFault(new RateFault())).toBe(true);
+			expect(isFormulaFault({ code: 'unrelated' })).toBe(false);
+			expect(isFormulaFault({ code: FormulaErrorCode.TYPE_MISMATCH })).toBe(false);
+			expect(isFormulaFault(numberValue({ units: BigInt(1), scale: 0 }))).toBe(false);
+
+			const placedFault = evaluateFormula(unchecked('1 + rate()'), values, {
+				schema,
+				functions: returning(new RateFault())
+			});
+
+			expect(placedFault.ok === false && placedFault.errors[0]).toEqual({
+				code: FormulaErrorCode.INVALID_ARGUMENT,
+				message: 'The rate is unknown.',
+				position: { start: 4, end: 10 }
+			});
+
+			const unrelated = evaluateFormula(unchecked('1 + rate()'), values, {
+				schema,
+				functions: returning({ code: 'unrelated' })
+			});
+
+			expect(unrelated.ok === false && unrelated.errors[0]).toEqual({
+				code: FormulaErrorCode.FUNCTION_FAILED,
+				message: 'The function "rate" returned something that is not a value.',
+				position: { start: 4, end: 10 }
+			});
 		});
 
 		it('refuses an unknown function or a wrong count even when the formula was not checked', () => {

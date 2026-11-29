@@ -132,14 +132,21 @@ export function formulaFault(code: FormulaErrorCode, message: string): IFormulaF
 	return { code, message };
 }
 
+/** Every code a fault may carry. */
+const FORMULA_ERROR_CODES: ReadonlySet<string> = new Set(Object.values(FormulaErrorCode));
+
 /**
  * @param value A computed value, or the fault that took its place.
- * @returns True for the fault. No value of the language carries a `code`.
+ * @returns True for the fault: a code of {@link FormulaErrorCode} and a message, read as properties so that a fault
+ * built by a class, with getters, is one too. No value of the language carries a `code`.
  */
 export function isFormulaFault(value: unknown): value is IFormulaFault {
 	if (value === null || typeof value !== 'object') {
 		return false;
 	}
 
-	return Object.prototype.hasOwnProperty.call(value, 'code');
+	const candidate = value as Partial<Record<keyof IFormulaFault, unknown>>;
+	const knownCode = typeof candidate.code === 'string' && FORMULA_ERROR_CODES.has(candidate.code);
+
+	return knownCode && typeof candidate.message === 'string';
 }
