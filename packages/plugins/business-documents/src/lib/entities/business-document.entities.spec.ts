@@ -141,10 +141,17 @@ function mikroOrmReferences(entity: EntityClass): Record<string, string | undefi
 	return Object.fromEntries(manyToOne.map((property) => [String(property.joinColumn), property.deleteRule]));
 }
 
-function mikroOrmIndexNames(entity: EntityClass): string[] {
-	return mikroOrmMetadata(entity)
-		.indexes.map((index) => String(index.name))
-		.sort();
+/**
+ * Each index MikroORM declares, by name, with its columns. MikroORM keeps no predicate on an index and `@ColumnIndex`
+ * hands it only the name and columns, so the predicate of the same declaration is the one TypeORM reads.
+ */
+function mikroOrmIndexColumns(entity: EntityClass): Record<string, string[]> {
+	const indexes = mikroOrmMetadata(entity).indexes;
+	return Object.fromEntries(indexes.map((index) => [String(index.name), [...(index.properties as string[])]]));
+}
+
+function indexColumns(indexes: Record<string, IIndexShape>): Record<string, readonly string[]> {
+	return Object.fromEntries(Object.entries(indexes).map(([name, index]) => [name, index.columns]));
 }
 
 function mikroOrmUniques(entity: EntityClass): string[][] {
@@ -153,10 +160,6 @@ function mikroOrmUniques(entity: EntityClass): string[][] {
 
 function lowerCaseRules(references: Readonly<Record<string, string>>): Record<string, string> {
 	return Object.fromEntries(Object.entries(references).map(([column, rule]) => [column, rule.toLowerCase()]));
-}
-
-function sortedKeys(record: Record<string, unknown>): string[] {
-	return Object.keys(record).sort();
 }
 
 describe('the business document entities', () => {
@@ -222,7 +225,7 @@ describe('the business document entities', () => {
 		for (const [name, entity, table] of expected) {
 			const indexes = migrationIndexes(table);
 			expect({ name, typeOrm: typeOrmIndexes(entity) }).toEqual({ name, typeOrm: indexes });
-			expect({ name, mikroOrm: mikroOrmIndexNames(entity) }).toEqual({ name, mikroOrm: sortedKeys(indexes) });
+			expect({ name, mikroOrm: mikroOrmIndexColumns(entity) }).toEqual({ name, mikroOrm: indexColumns(indexes) });
 			const uniques = Object.values(indexes).filter((index) => index.unique);
 			const uniqueColumns = uniques.map((index) => [...index.columns]);
 			expect({ name, mikroOrm: mikroOrmUniques(entity) }).toEqual(
