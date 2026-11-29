@@ -9,6 +9,7 @@
 jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
 
 import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
+import { ColumnNumericTransformerPipe } from '@gauzy/core/src/lib/shared/pipes/column-numeric-transformer.pipe';
 import { CreateCatalogTables1791000000100 } from './migrations/1791000000100-CreateCatalogTables';
 import { CreateItemMasterTables1791000022110 } from './migrations/1791000022110-CreateItemMasterTables';
 import { ExtendProductRelation1791000022120 } from './migrations/1791000022120-ExtendProductRelation';
@@ -288,6 +289,31 @@ describe('the item master migrations (SQLite)', () => {
 			await insertBundle('KIT', true);
 
 			await expect(insertBundle('BUNDLE', true)).rejects.toThrow(/UNIQUE constraint failed/);
+		});
+
+		it('refuses a bundle component whose quantity is not above zero once stored at scale 6', async () => {
+			await createItemMasterTables();
+			await insertVariant(ESPRESSO_1KG, null);
+			const bundle = nextId('ff');
+			await dataSource.query(
+				`INSERT INTO "item_bundle" ("id", "tenantId", "organizationId", "productId", "kind", "name", "isActive") VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				[bundle, TENANT, ACME, PRODUCT, 'KIT', 'Starter kit', 1]
+			);
+			const quantityColumn = new ColumnNumericTransformerPipe(6);
+			const insertComponent = (quantity: number) =>
+				dataSource.query(
+					`INSERT INTO "item_bundle_component" ("id", "tenantId", "organizationId", "bundleId", "variantId", "quantity") VALUES (?, ?, ?, ?, ?, ?)`,
+					[nextId('ff'), TENANT, ACME, bundle, ESPRESSO_1KG, quantityColumn.to(quantity)]
+				);
+
+			await expect(insertComponent(0.0000001)).rejects.toThrow(/CHECK constraint failed/);
+			await expect(insertComponent(0)).rejects.toThrow(/CHECK constraint failed/);
+			await expect(insertComponent(-2.5)).rejects.toThrow(/CHECK constraint failed/);
+			await insertComponent(0.000001);
+			await insertComponent(2.5);
+			await expect(
+				dataSource.query(`SELECT "quantity" FROM "item_bundle_component" ORDER BY "quantity"`)
+			).resolves.toEqual([{ quantity: 0.000001 }, { quantity: 2.5 }]);
 		});
 
 		it('drops the tables on the way down', async () => {
@@ -606,6 +632,20 @@ describe('CreateItemMasterTables1791000022110 on PostgreSQL and MySQL', () => {
 		const created = statements.filter((sql) => sql.startsWith('CREATE TABLE IF NOT EXISTS'));
 		expect(created).toHaveLength(ITEM_MASTER_TABLES.length);
 		expect(created.every((sql) => sql.endsWith('ENGINE=InnoDB'))).toBe(true);
+	});
+
+	it('holds a positive bundle component quantity on PostgreSQL and MySQL', async () => {
+		const postgres = await statementsOf('postgres');
+		const mysql = await statementsOf('mysql');
+
+		const postgresTable = postgres.find((sql) =>
+			sql.startsWith('CREATE TABLE IF NOT EXISTS "item_bundle_component"')
+		);
+		const mysqlTable = mysql.find((sql) => sql.startsWith('CREATE TABLE IF NOT EXISTS `item_bundle_component`'));
+		expect(postgresTable).toContain(
+			'CONSTRAINT "CHK_item_bundle_component_positive_quantity" CHECK ("quantity" > 0)'
+		);
+		expect(mysqlTable).toContain('CONSTRAINT `CHK_item_bundle_component_positive_quantity` CHECK (`quantity` > 0)');
 	});
 
 	it('creates every column a MySQL unique index names, its stored keys included', async () => {
