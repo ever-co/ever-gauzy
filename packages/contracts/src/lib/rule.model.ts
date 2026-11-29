@@ -36,7 +36,11 @@ export enum RuleOwnerType {
 	/** Put-away and picking constraints attached to one warehouse bin. */
 	WAREHOUSE_BIN = 'WAREHOUSE_BIN',
 	/** Eligibility conditions for a seller or one of its offerings. */
-	SELLER = 'SELLER'
+	SELLER = 'SELLER',
+	/** Determination rules that select a tax regime for a document. */
+	TAX_REGIME = 'TAX_REGIME',
+	/** The regime and place conditions under which an item tax override applies. */
+	TAX_ITEM_OVERRIDE = 'TAX_ITEM_OVERRIDE'
 }
 
 /**
