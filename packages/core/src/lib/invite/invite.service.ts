@@ -84,7 +84,12 @@ import { MikroOrmEmployeeRepository } from '../employee/repository/mikro-orm-emp
 import { TypeOrmOrganizationTeamEmployeeRepository } from '../organization-team-employee/repository/type-orm-organization-team-employee.repository';
 import { MikroOrmOrganizationTeamEmployeeRepository } from '../organization-team-employee/repository/mikro-orm-organization-team-employee.repository';
 import { teamManagerMembershipWhere } from '../organization-team-employee/team-manager-membership';
-import { CallerTeamMembership, teamsOutOfManagerReach } from './invite-team-manager';
+import {
+	CallerTeamMembership,
+	TeamManagerColumns,
+	teamManagerColumnsOfInvite,
+	teamsOutOfManagerReach
+} from './invite-team-manager';
 import { TypeOrmInviteRepository } from './repository/type-orm-invite.repository';
 import { MikroOrmInviteRepository } from './repository/mikro-orm-invite.repository';
 import { Invite } from './invite.entity';
@@ -1305,6 +1310,31 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 	}
 
 	/**
+	 * The MANAGER role of a tenant, which a manager membership carries, or null when the tenant has none. Read by the
+	 * tenant given, never the request's: the person accepting an invitation may be signed in to another tenant, or not
+	 * at all.
+	 *
+	 * @param tenantId - The invitation's tenant.
+	 */
+	async findTeamManagerRole(tenantId: ID): Promise<IRole | null> {
+		return await this.roleService.typeOrmRoleRepository.findOne({
+			where: { tenantId, name: RolesEnum.MANAGER }
+		});
+	}
+
+	/**
+	 * The columns the team memberships an accepted invitation creates take: the manager ones for an invitation that
+	 * makes its invitee a manager of its teams, none for any other.
+	 *
+	 * @param invite - The invitation being accepted.
+	 */
+	async findTeamManagerColumnsOf(
+		invite: Pick<IInvite, 'isTeamManager' | 'tenantId'>
+	): Promise<Partial<TeamManagerColumns>> {
+		return await teamManagerColumnsOfInvite(invite, this);
+	}
+
+	/**
 	 * The teams an invitation names, soft-deleted ones included: a deleted team can be recovered with its invitations,
 	 * so an invitation of a deleted team is not one of no team. A deleted team is never among the teams the caller
 	 * manages, which are read live.
@@ -1635,6 +1665,7 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 							organizationId: true,
 							invitedByUserId: true,
 							tenantId: true,
+							isTeamManager: true,
 							teams: {
 								id: true,
 								name: true
@@ -1746,6 +1777,7 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 						}
 						if (employee) {
 							const [team] = teams;
+							const managerColumns = await this.findTeamManagerColumnsOf(invitation);
 							/**
 							 * Add employee to invited team
 							 */
@@ -1756,6 +1788,7 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 										employeeId: employee.id,
 										organizationTeamId: team.id,
 										roleId: invitedTenantUser.roleId,
+										...managerColumns,
 										tenantId,
 										organizationId
 									} as any);
@@ -1768,6 +1801,7 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 										employeeId: employee.id,
 										organizationTeamId: team.id,
 										roleId: invitedTenantUser.roleId,
+										...managerColumns,
 										tenantId,
 										organizationId
 									});
@@ -1798,6 +1832,7 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 					try {
 						const [team] = teams;
 						const names = fullName?.split(' ');
+						const managerColumns = await this.findTeamManagerColumnsOf(invitation);
 						const newTenantUser = await this.createUser(
 							{
 								user: {
@@ -1812,7 +1847,8 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 								createdByUserId: invitedByUserId
 							},
 							team.id,
-							languageCode
+							languageCode,
+							managerColumns
 						);
 						await this.updateInviteStatus(inviteId, InviteStatusEnum.ACCEPTED, newTenantUser.id);
 					} catch (error) {
@@ -1853,12 +1889,15 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 	 * @param input The input data for user registration and integration configuration.
 	 * @param organizationTeamId The ID of the organization team to associate the user with.
 	 * @param languageCode The language code for localization.
+	 * @param managerColumns The columns that make the team membership a manager one, for an invitation that makes its
+	 *   invitee a manager of the team. None by default: the member holds the account's role on the team, as before.
 	 * @returns A promise that resolves to the created user.
 	 */
 	async createUser(
 		input: IUserRegistrationInput & Partial<IAppIntegrationConfig>,
 		organizationTeamId: ID,
-		languageCode: LanguagesEnum
+		languageCode: LanguagesEnum,
+		managerColumns: Partial<TeamManagerColumns> = {}
 	): Promise<IUser> {
 		// Creating an account (an accepted invitation or team join request) stays with the user's own session: a
 		// third-party app must not provision accounts (owner decision Q12).
@@ -1997,7 +2036,8 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 						organizationTeamId,
 						tenantId: user.tenantId,
 						organizationId: input.organizationId,
-						roleId: user.roleId
+						roleId: user.roleId,
+						...managerColumns
 					} as any);
 					await em.persistAndFlush(teamEmployee);
 					break;
@@ -2009,7 +2049,8 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 						organizationTeamId,
 						tenantId: user.tenantId,
 						organizationId: input.organizationId,
-						roleId: user.roleId
+						roleId: user.roleId,
+						...managerColumns
 					});
 					break;
 			}
