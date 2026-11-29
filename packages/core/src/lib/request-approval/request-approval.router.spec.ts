@@ -242,10 +242,24 @@ describe('a request approval decided outside its answer, and the request-approva
 
 	describe('TimeOffStatusHandler (PUT /time-off-request/approval|denied/:id)', () => {
 		/** The leave and its approval, over a manager whose writes are logged in order. */
-		function timeOffRoute(router?: CoreRequestApprovalRouter, { approval = true } = {}) {
+		function timeOffRoute(
+			router?: CoreRequestApprovalRouter,
+			{ approval = true, approvalOrganizationId = ORGANIZATION } = {}
+		) {
 			const writes: string[] = [];
-			const leave = { id: 'time-off-1', tenantId: TENANT, status: StatusTypesEnum.REQUESTED };
-			const approvalRow = { id: 'approval-1', requestId: 'time-off-1', tenantId: TENANT, status: REQUESTED };
+			const leave = {
+				id: 'time-off-1',
+				tenantId: TENANT,
+				organizationId: ORGANIZATION,
+				status: StatusTypesEnum.REQUESTED
+			};
+			const approvalRow = {
+				id: 'approval-1',
+				requestId: 'time-off-1',
+				tenantId: TENANT,
+				organizationId: approvalOrganizationId,
+				status: REQUESTED
+			};
 			const queryOf = (row: Row | null) => ({
 				where: jest.fn().mockReturnThis(),
 				setLock: jest.fn().mockReturnThis(),
@@ -303,6 +317,16 @@ describe('a request approval decided outside its answer, and the request-approva
 			await decide(StatusTypesEnum.APPROVED);
 
 			expect(writes).toEqual([`TimeOffRequest:${StatusTypesEnum.APPROVED}`]);
+			expect(onSettledOutside).not.toHaveBeenCalled();
+		});
+
+		it("tells the router nothing about another organization's approval that names the leave, and writes as before", async () => {
+			const { router, onSettledOutside } = routerAnswering({ handled: false });
+			const { decide, writes } = timeOffRoute(router, { approvalOrganizationId: OTHER_ORGANIZATION });
+
+			await decide(StatusTypesEnum.APPROVED);
+
+			expect(writes).toEqual([`TimeOffRequest:${StatusTypesEnum.APPROVED}`, `RequestApproval:${APPROVED}`]);
 			expect(onSettledOutside).not.toHaveBeenCalled();
 		});
 

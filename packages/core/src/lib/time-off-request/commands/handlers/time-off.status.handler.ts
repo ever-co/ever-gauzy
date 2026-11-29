@@ -128,15 +128,42 @@ export class TimeOffStatusHandler implements ICommandHandler<TimeOffStatusComman
 					{ id: requestApproval.id, tenantId },
 					{ status: StatusTypesMapRequestApprovalEnum[status] }
 				);
-				// Decided through the leave's own route: a bound request-approval router is told on this transaction.
-				requestApproval.status = StatusTypesMapRequestApprovalEnum[status];
-				await notifyRequestApprovalSettledOutside(
-					this.requestApprovalRouter,
-					requestApproval,
-					requestApproval.status,
-					manager
-				);
+				await this.notifySettledOutside(requestApproval, leave, status, manager);
 			}
 		});
+	}
+
+	/**
+	 * Tells a bound request-approval router, on the decision's transaction, that the leave's own route decided its
+	 * request approval.
+	 *
+	 * Only the leave's own approval, the one in the leave's organization: `POST /request-approval` stores the
+	 * `requestId` it is given, so an approval of another organization of the tenant can name this leave, and the
+	 * router would then close that organization's workflow on this leave's decision.
+	 *
+	 * @param requestApproval The approval the decision wrote, as its lock read it.
+	 * @param leave The leave, as its lock read it.
+	 * @param status The decision.
+	 * @param manager The decision's transaction.
+	 */
+	private async notifySettledOutside(
+		requestApproval: RequestApproval,
+		leave: TimeOffRequest,
+		status: StatusTypesEnum,
+		manager: EntityManager
+	): Promise<void> {
+		const approvalOrganizationId = requestApproval.organizationId ?? null;
+		const leaveOrganizationId = leave.organizationId ?? null;
+		const isLeaveOwnApproval = approvalOrganizationId === leaveOrganizationId;
+		if (!isLeaveOwnApproval) {
+			return;
+		}
+		requestApproval.status = StatusTypesMapRequestApprovalEnum[status];
+		await notifyRequestApprovalSettledOutside(
+			this.requestApprovalRouter,
+			requestApproval,
+			requestApproval.status,
+			manager
+		);
 	}
 }
