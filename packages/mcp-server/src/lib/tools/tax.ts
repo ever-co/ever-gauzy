@@ -3,10 +3,14 @@ import { z } from 'zod';
 import { apiClient } from '../common/api-client';
 import { sanitizeErrorMessage } from '../common/error-utils';
 import { registerReadTool } from './tool-conventions';
+import { McpToolGroup } from './tool-groups';
 import { ToolArgs } from './tool-helper';
 import { McpToolRoute } from './tool-metadata';
 
 const TAX_GROUP = 'tax';
+
+/** The tax tools: registered only where `GAUZY_MCP_TOOLS_TAX` is exactly `true`, granted by `tax:read`. */
+export const TAX_TOOL_GROUP: Readonly<McpToolGroup> = Object.freeze({ key: TAX_GROUP, enabledByDefault: false });
 
 /** What every tax tool declares: its group and the feature code its routes are gated by. */
 const TAX = { group: TAX_GROUP, feature: 'FEATURE_TAX' };

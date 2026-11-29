@@ -27,9 +27,16 @@ import { registerActivityLogTools } from './activity-logs';
 import { registerWarehouseTools } from './warehouses';
 import { registerPipelineTools } from './pipelines';
 import { registerSkillTools } from './skills';
+import { registerTaxTools, TAX_TOOL_GROUP } from './tax';
 import { registerCollaborationTools } from './collaboration';
 import { collaborationScopesOf } from './collaboration/scopes';
-import { EXISTING_TOOL_GROUPS, ExistingToolGroupKey, registerToolGroup, toolGroupAccess } from './tool-groups';
+import {
+	EXISTING_TOOL_GROUPS,
+	ExistingToolGroupKey,
+	McpToolGroup,
+	registerToolGroup,
+	toolGroupAccess
+} from './tool-groups';
 
 type RegisterGroup = (server: McpServer, sessionId?: string) => void;
 
@@ -66,6 +73,12 @@ const REGISTER_EXISTING_GROUP: Readonly<Record<ExistingToolGroupKey, RegisterGro
 };
 
 /**
+ * The groups the tax group is granted among: a session whose scopes name only groups of today does not get it, and
+ * the groups of today are granted as before whatever a tax scope says.
+ */
+const GROUPS_GRANTED_WITH_TAX: readonly McpToolGroup[] = [...EXISTING_TOOL_GROUPS, TAX_TOOL_GROUP];
+
+/**
  * The scopes the groups are granted under: a server made for one session registers under that session's scopes, the
  * shared server (no session) registers every enabled group and leaves each request to its transport.
  */
@@ -91,4 +104,7 @@ export function registerAllMcpTools(server: McpServer, sessionId?: string): void
 	}
 	// The collaboration groups (chat, docs, inbox): each enabled per deployment, each under the session's scopes.
 	registerCollaborationTools(server, sessionId);
+	// The tax group: off unless its switch (GAUZY_MCP_TOOLS_TAX) is exactly `true`.
+	const taxAccess = toolGroupAccess(TAX_TOOL_GROUP, scopes, GROUPS_GRANTED_WITH_TAX);
+	registerToolGroup(server, TAX_TOOL_GROUP, registerTaxTools, taxAccess);
 }
