@@ -21,6 +21,7 @@ import {
 	AddPriceUnitForeignKey1791000000186,
 	AddProductPriceSellerColumn1791000000652,
 	CreatePricingTables1791000000120,
+	EnableUsedCommerceSubFeatures1791000023120,
 	SeedPricingRulesFeature1791000023105
 } from './database/migrations';
 
@@ -101,7 +102,8 @@ const PRICING_UNIT_REFERENCES: IUnitReference[] = [
 	 * row to the unit its amount is stated in, and it sits at a tick above the kernel revision block
 	 * because the table it points at is created there — the iteration order is the timestamp, not the
 	 * range this package's earlier files happen to occupy. The sixth gives an existing installation the
-	 * catalogue row of `FEATURE_PRICING_RULES`.
+	 * catalogue row of `FEATURE_PRICING_RULES`; the seventh switches gift cards, price tiers and foreign
+	 * currencies on for the tenants that use them, before anything reads those codes.
 	 */
 	migrations: [
 		CreatePricingTables1791000000120,
@@ -109,7 +111,8 @@ const PRICING_UNIT_REFERENCES: IUnitReference[] = [
 		AddPriceComputationColumns1791000000135,
 		AddPriceUnitForeignKey1791000000186,
 		AddProductPriceSellerColumn1791000000652,
-		SeedPricingRulesFeature1791000023105
+		SeedPricingRulesFeature1791000023105,
+		EnableUsedCommerceSubFeatures1791000023120
 	],
 	/**
 	 * The pricing capabilities a role may be granted.

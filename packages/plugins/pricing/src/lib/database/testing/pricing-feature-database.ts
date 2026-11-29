@@ -33,6 +33,9 @@ export function testDialects(): PricingTestDialect[] {
 	return ['sqlite'];
 }
 
+/** The pricing and promotion tables whose rows the data steps read by tenant alone. */
+const OWNED_TABLES = ['price_preference', 'exchange_rate', 'gift_card', 'promotion', 'coupon', 'campaign'];
+
 /** The column types that differ between the two dialects. */
 const TYPES: Record<PricingTestDialect, { id: string; instant: string }> = {
 	sqlite: { id: 'varchar', instant: 'datetime' },
@@ -51,7 +54,18 @@ function tables(dialect: PricingTestDialect): string[] {
 		`CREATE TABLE "feature_organization" ("id" ${id} PRIMARY KEY NOT NULL, ` +
 			`"createdAt" ${instant} NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" ${instant} NOT NULL DEFAULT CURRENT_TIMESTAMP, ` +
 			`"tenantId" ${id}, "organizationId" ${id}, "isEnabled" boolean NOT NULL DEFAULT TRUE, "featureId" ${id} NOT NULL, ` +
-			`"deletedAt" ${instant})`
+			`"deletedAt" ${instant})`,
+		`CREATE TABLE "organization" ("id" ${id} PRIMARY KEY NOT NULL, "tenantId" ${id}, "currency" varchar NOT NULL, ` +
+			`"deletedAt" ${instant})`,
+		`CREATE TABLE "product_price" ("id" ${id} PRIMARY KEY NOT NULL, "tenantId" ${id}, "organizationId" ${id}, ` +
+			`"currency" varchar(3) NOT NULL, "minQuantity" numeric(20,6), "maxQuantity" numeric(20,6), "deletedAt" ${instant})`,
+		`CREATE TABLE "price_list" ("id" ${id} PRIMARY KEY NOT NULL, "tenantId" ${id}, "organizationId" ${id}, ` +
+			`"currency" varchar(3), "deletedAt" ${instant})`,
+		...OWNED_TABLES.map(
+			(table) =>
+				`CREATE TABLE "${table}" ("id" ${id} PRIMARY KEY NOT NULL, "tenantId" ${id}, "organizationId" ${id}, ` +
+				`"deletedAt" ${instant})`
+		)
 	];
 }
 
@@ -90,16 +104,26 @@ export class PricingFeatureDatabase {
 		});
 	}
 
-	/** One connection, so the schema set on it is the one every statement of the spec reads. */
+	/**
+	 * The schema is created first, then named both to the driver (which `hasTable` reads) and as the search path
+	 * of every connection (which the unqualified statements read).
+	 */
 	private static async connectPostgres(): Promise<PricingFeatureDatabase> {
 		const schema = `pricing_spec_${process.pid}_${Date.now()}`;
-		const dataSource = new DataSource({ type: 'postgres', url: POSTGRES_TEST_URL, extra: { max: 1 } });
+		const setUp = new DataSource({ type: 'postgres', url: POSTGRES_TEST_URL });
+		await setUp.initialize();
+		await setUp.query(`CREATE SCHEMA "${schema}"`);
+		const dataSource = new DataSource({
+			type: 'postgres',
+			url: POSTGRES_TEST_URL,
+			schema,
+			extra: { options: `-c search_path=${schema}` }
+		});
 		await dataSource.initialize();
-		await dataSource.query(`CREATE SCHEMA "${schema}"`);
-		await dataSource.query(`SET search_path TO "${schema}"`);
 		return new PricingFeatureDatabase(dataSource, 'postgres', async () => {
-			await dataSource.query(`DROP SCHEMA "${schema}" CASCADE`);
 			await dataSource.destroy();
+			await setUp.query(`DROP SCHEMA "${schema}" CASCADE`);
+			await setUp.destroy();
 		});
 	}
 
@@ -122,6 +146,18 @@ export class PricingFeatureDatabase {
 
 	async addTenant(id: string, deletedAt: string | null = null): Promise<void> {
 		await this.run(`INSERT INTO "tenant" ("id", "name", "deletedAt") VALUES (?, ?, ?)`, [id, id, deletedAt]);
+	}
+
+	async addOrganization(id: string, tenantId: string, currency: string): Promise<void> {
+		await this.addRow('organization', { id, tenantId, currency });
+	}
+
+	/** Writes one row of a data table; `deletedAt` and the other columns default to null. */
+	async addRow(table: string, row: Record<string, unknown>): Promise<void> {
+		const columns = Object.keys(row);
+		const quoted = columns.map((column) => `"${column}"`).join(', ');
+		const placeholders = columns.map(() => '?').join(', ');
+		await this.run(`INSERT INTO "${table}" (${quoted}) VALUES (${placeholders})`, Object.values(row));
 	}
 
 	async addFeature(id: string, code: string): Promise<void> {
