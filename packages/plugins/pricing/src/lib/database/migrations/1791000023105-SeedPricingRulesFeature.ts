@@ -3,7 +3,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 import * as chalk from 'chalk';
 import { lockMigrations, MigrationDialect, migrationDialect } from '@gauzy/core';
 import { addTenantWideTogglesForLiveTenants } from '../feature-in-use';
-import { parameterAt, PRICING_MIGRATIONS_LOCK, quoterFor } from '../pricing-migration-sql';
+import { parameterAt, PRICING_MIGRATIONS_LOCK, quoterFor, withMysqlMigrationLock } from '../pricing-migration-sql';
 
 /** The catalogue row of `FEATURE_PRICING_RULES` as this step shipped it, the row the core catalogue seeds. */
 export const PRICING_RULES_FEATURE_ROW = {
@@ -98,7 +98,7 @@ export class SeedPricingRulesFeature1791000023105 implements MigrationInterface 
 	 * @param queryRunner
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await seedPricingRules(queryRunner, 'mysql');
+		await withMysqlMigrationLock(queryRunner, () => seedPricingRules(queryRunner, 'mysql'));
 	}
 }
 

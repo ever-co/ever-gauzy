@@ -2,7 +2,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 import * as chalk from 'chalk';
 import { lockMigrations, MigrationDialect, migrationDialect } from '@gauzy/core';
 import { IFeatureInUse, keepFeatureOnForTenantsUsingIt, Quote } from '../feature-in-use';
-import { PRICING_MIGRATIONS_LOCK } from '../pricing-migration-sql';
+import { PRICING_MIGRATIONS_LOCK, withMysqlMigrationLock } from '../pricing-migration-sql';
 
 /** A price or a list held in another currency than the organization it belongs to. */
 function inAnotherCurrencyThanItsOrganization(q: Quote): string {
@@ -108,7 +108,7 @@ export class EnableUsedCommerceSubFeatures1791000023120 implements MigrationInte
 	 * @param queryRunner
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await enableUsedSubFeatures(queryRunner, 'mysql');
+		await withMysqlMigrationLock(queryRunner, () => enableUsedSubFeatures(queryRunner, 'mysql'));
 	}
 }
 

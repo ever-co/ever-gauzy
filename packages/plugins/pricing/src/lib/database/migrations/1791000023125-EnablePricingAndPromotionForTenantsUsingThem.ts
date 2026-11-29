@@ -2,7 +2,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 import * as chalk from 'chalk';
 import { lockMigrations, MigrationDialect, migrationDialect } from '@gauzy/core';
 import { IFeatureInUse, keepFeatureOnForTenantsUsingIt } from '../feature-in-use';
-import { PRICING_MIGRATIONS_LOCK } from '../pricing-migration-sql';
+import { PRICING_MIGRATIONS_LOCK, withMysqlMigrationLock } from '../pricing-migration-sql';
 
 /**
  * The two module codes, each with the tables whose rows show a tenant uses it; both are on for a new tenant.
@@ -99,7 +99,7 @@ export class EnablePricingAndPromotionForTenantsUsingThem1791000023125 implement
 	 * @param queryRunner
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await enableUsedModules(queryRunner, 'mysql');
+		await withMysqlMigrationLock(queryRunner, () => enableUsedModules(queryRunner, 'mysql'));
 	}
 }
 
