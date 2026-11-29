@@ -1,3 +1,4 @@
+export * from './core-record-list-sources';
 export * from './core-record-types';
 export * from './record-access';
 export * from './record-list-source';

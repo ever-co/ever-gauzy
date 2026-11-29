@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ID, IRecordType, IRecordTypeSource, RecordTypeOriginEnum } from '@gauzy/contracts';
 import type { PluginSettingContribution } from '@gauzy/plugin';
+import { CORE_RECORD_LIST_SOURCES } from './core-record-list-sources';
 import { CORE_RECORD_TYPES } from './core-record-types';
 import type { IRecordListSource } from './record-list-source';
 
@@ -92,6 +93,8 @@ function declareListSource(source: IRecordListSource): void {
 	}
 	declaredListSources.set(source.recordType, source);
 }
+
+CORE_RECORD_LIST_SOURCES.forEach(declareListSource);
 
 /**
  * Registers the record types a loaded plugin owns. A plugin calls it once, from its plugin class.
