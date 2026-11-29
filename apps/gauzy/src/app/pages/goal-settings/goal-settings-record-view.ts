@@ -31,6 +31,12 @@ const CREATED: IRecordViewField = {
 	type: 'datetime',
 	icon: 'plus-circle-outline'
 };
+const UPDATED: IRecordViewField = {
+	label: 'SM_TABLE.LAST_UPDATED',
+	key: 'updatedAt',
+	type: 'datetime',
+	icon: 'refresh-outline'
+};
 
 /** A percentage in the colour its bar has in the grid. */
 function progressValue(progress: number): IRecordViewStatus {
@@ -143,7 +149,8 @@ export function buildGoalTemplateViewSections(
 						'GOALS_PAGE.TEMPLATE_CATEGORIES',
 						translate
 					)
-				}
+				},
+				{ label: 'GOALS_PAGE.KEY_RESULTS', value: template.keyResults?.length ?? 0 }
 			]
 		},
 		{
@@ -153,7 +160,8 @@ export function buildGoalTemplateViewSections(
 				value: keyResultSummary(keyResult, translate),
 				wide: true
 			}))
-		}
+		},
+		{ variant: 'meta', fields: [CREATED, UPDATED] }
 	];
 }
 
