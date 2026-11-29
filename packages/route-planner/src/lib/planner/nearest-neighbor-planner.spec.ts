@@ -443,6 +443,45 @@ describe('NearestNeighborPlanner', () => {
 		await expect(planner.plan(request(routes, stops), context())).rejects.toThrow(RangeError);
 	});
 
+	it('refuses a load that is not a number instead of letting the stop past the capacity', async () => {
+		const travelTimes = new StraightLineTravelTimeProvider();
+		const matrix = jest.spyOn(travelTimes, 'matrix');
+
+		await expect(
+			planner.plan(
+				request(
+					[van({ capacity: { weightKg: 100 } })],
+					[stop('acme-store', east1, { load: { weightKg: Number.NaN } })]
+				),
+				{ travelTimes }
+			)
+		).rejects.toThrow('Stop acme-store: load.weightKg must be a finite number (got NaN).');
+		expect(matrix).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		[
+			'a negative load',
+			[van()],
+			[stop('acme-store', east1, { load: { weightKg: -5 } })],
+			'Stop acme-store: load.weightKg cannot be negative (got -5).'
+		],
+		[
+			'a capacity that is not finite',
+			[van({ capacity: { volumeM3: Number.POSITIVE_INFINITY } })],
+			[stop('acme-store', east1)],
+			'Route van-1: capacity.volumeM3 must be a finite number (got Infinity).'
+		],
+		[
+			'a negative capacity',
+			[van({ capacity: { weightKg: -1 } })],
+			[stop('acme-store', east1)],
+			'Route van-1: capacity.weightKg cannot be negative (got -1).'
+		]
+	])('refuses %s', async (_case: string, routes: TripRoute[], stops: TripStop[], message: string) => {
+		await expect(planner.plan(request(routes, stops), context())).rejects.toThrow(message);
+	});
+
 	it('accepts no service time and an empty return limit', async () => {
 		const plan = await planner.plan(
 			request([van({ returnBy: null })], [stop('a', east1, { serviceSeconds: 0 })]),

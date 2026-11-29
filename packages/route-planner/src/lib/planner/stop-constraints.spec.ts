@@ -1,5 +1,6 @@
 import {
 	addLoad,
+	assertLoadAmounts,
 	assertRouteTimes,
 	assertServiceSeconds,
 	assertTimeWindows,
@@ -147,6 +148,31 @@ describe('assertServiceSeconds', () => {
 		[Number.POSITIVE_INFINITY, 'Stop acme-store: serviceSeconds must be a whole number (got Infinity).']
 	])('refuses a service time of %p seconds', (serviceSeconds: number, message: string) => {
 		expect(() => assertServiceSeconds({ id: 'acme-store', serviceSeconds })).toThrow(message);
+	});
+});
+
+describe('assertLoadAmounts', () => {
+	it('accepts no load, an empty one, and amounts from zero up', () => {
+		expect(() => assertLoadAmounts(undefined, 'Stop acme-store: load')).not.toThrow();
+		expect(() => assertLoadAmounts(null, 'Stop acme-store: load')).not.toThrow();
+		expect(() => assertLoadAmounts({}, 'Stop acme-store: load')).not.toThrow();
+		expect(() => assertLoadAmounts({ weightKg: 0, volumeM3: 2.5 }, 'Stop acme-store: load')).not.toThrow();
+	});
+
+	it.each([
+		[Number.NaN, 'Stop acme-store: load.weightKg must be a finite number (got NaN).'],
+		[Number.NEGATIVE_INFINITY, 'Stop acme-store: load.weightKg must be a finite number (got -Infinity).'],
+		[-0.5, 'Stop acme-store: load.weightKg cannot be negative (got -0.5).']
+	])('refuses an amount of %p', (weightKg: number, message: string) => {
+		expect(() => assertLoadAmounts({ weightKg }, 'Stop acme-store: load')).toThrow(message);
+	});
+
+	it('refuses an amount that is not a number at all, as a parsed request may hold', () => {
+		const parsed = JSON.parse('{ "constructor": "12" }');
+
+		expect(() => assertLoadAmounts(parsed, 'Route van-1: capacity')).toThrow(
+			'Route van-1: capacity.constructor must be a finite number (got 12).'
+		);
 	});
 });
 

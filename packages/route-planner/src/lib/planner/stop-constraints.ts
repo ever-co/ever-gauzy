@@ -113,6 +113,23 @@ export function assertServiceSeconds(stop: TripStop): void {
 	assertWholeAmount(serviceSeconds, `Stop ${stop.id}: serviceSeconds`);
 }
 
+/**
+ * Refuses a load or capacity amount that is not a finite number, or that is negative: a NaN amount would never pass a
+ * limit, so the limit would stop applying. Neither a delivery trip nor a technician's day picks goods up on the way, so
+ * a stop only ever adds to a load.
+ */
+export function assertLoadAmounts(load: CapacityLoad | null | undefined, label: string): void {
+	for (const [dimension, amount] of Object.entries(load ?? {})) {
+		const amountLabel = `${label}.${dimension}`;
+		if (!Number.isFinite(amount)) {
+			throw new RangeError(`${amountLabel} must be a finite number (got ${amount}).`);
+		}
+		if (amount < 0) {
+			throw new RangeError(`${amountLabel} cannot be negative (got ${amount}).`);
+		}
+	}
+}
+
 /** Refuses a departure or a return limit that is not whole seconds. */
 export function assertRouteTimes(route: TripRoute): void {
 	assertWholeNumber(route.departsAt, `Route ${route.id}: departsAt`);

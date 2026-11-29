@@ -18,6 +18,7 @@ import {
 } from '../trip.types';
 import {
 	addLoad,
+	assertLoadAmounts,
 	assertRouteTimes,
 	assertServiceSeconds,
 	assertTimeWindows,
@@ -114,10 +115,12 @@ function assertRequest(request: TripPlanRequest): void {
 	assertUniqueIds(stopIds, 'stop');
 	for (const route of request.routes) {
 		assertRouteTimes(route);
+		assertLoadAmounts(route.capacity, `Route ${route.id}: capacity`);
 	}
 	for (const stop of request.stops) {
 		assertServiceSeconds(stop);
 		assertTimeWindows(stop);
+		assertLoadAmounts(stop.load, `Stop ${stop.id}: load`);
 	}
 }
 
