@@ -8,6 +8,7 @@ import {
 	decimalToSafeInteger,
 	divideDecimals,
 	formatDecimal,
+	parseBoundedDecimal,
 	integerDigitCount,
 	isZeroDecimal,
 	multiplyDecimals,
@@ -72,6 +73,29 @@ describe('decimal', () => {
 		]) {
 			expect(parseDecimal(value)).toBeNull();
 		}
+	});
+
+	it('reads a decimal within digit limits, counting only the digits that carry value', () => {
+		const limits = { integerDigits: 3, fractionDigits: 2 };
+
+		expect(parseBoundedDecimal('-000999.990000', limits)).toEqual({ ok: true, decimal: d('-999.99') });
+		expect(parseBoundedDecimal('1000', limits)).toEqual({ ok: false, reason: 'TOO_MANY_DIGITS' });
+		expect(parseBoundedDecimal('0.001', limits)).toEqual({ ok: false, reason: 'TOO_MANY_DIGITS' });
+		expect(parseBoundedDecimal('twelve', limits)).toEqual({ ok: false, reason: 'NOT_A_DECIMAL' });
+		expect(parseBoundedDecimal(BigInt(1234), limits)).toEqual({ ok: false, reason: 'TOO_MANY_DIGITS' });
+	});
+
+	it('reads ten thousand zeroes in one pass, never building an integer of them', () => {
+		const zeroes = '0'.repeat(10_000);
+		const limits = { integerDigits: 30, fractionDigits: 18 };
+		const started = Date.now();
+
+		expect(parseBoundedDecimal(`1.${zeroes}`, limits)).toEqual({ ok: true, decimal: d('1') });
+		expect(parseBoundedDecimal(`${zeroes}7`, limits)).toEqual({ ok: true, decimal: d('7') });
+		expect(parseBoundedDecimal(`1.${zeroes}1`, limits)).toEqual({ ok: false, reason: 'TOO_MANY_DIGITS' });
+		expect(parseBoundedDecimal(`1${zeroes}`, limits)).toEqual({ ok: false, reason: 'TOO_MANY_DIGITS' });
+		expect(parseDecimal(`2.5${zeroes}`)).toEqual({ units: BigInt(25), scale: 1 });
+		expect(Date.now() - started).toBeLessThan(250);
 	});
 
 	it('writes a decimal without leading or trailing zeroes', () => {

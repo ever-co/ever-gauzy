@@ -1,9 +1,11 @@
 import {
+	FORMULA_DIGIT_LIMITS,
 	FORMULA_MAX_DEPTH,
 	FORMULA_MAX_INTEGER_DIGITS,
 	FORMULA_MAX_SCALE,
 	isFormulaKeyword
 } from './formula.constants';
+import { parseBoundedDecimal } from './decimal';
 import { FormulaBinaryOperator, FormulaNode, IFormulaCallNode, IFormulaNumberNode } from './formula-ast';
 import {
 	FormulaErrorCode,
@@ -232,25 +234,11 @@ function parseChain(
 }
 
 /**
- * @param digits The digits of a number as written.
- * @returns True when the number fits the digits a formula carries.
- */
-function fitsNumberRange(digits: string): boolean {
-	const [integerPart, fractionPart = ''] = digits.split('.');
-	const significantInteger = integerPart.replace(/^0+/, '');
-	const significantFraction = fractionPart.replace(/0+$/, '');
-	const integerFits = significantInteger.length <= FORMULA_MAX_INTEGER_DIGITS;
-	const fractionFits = significantFraction.length <= FORMULA_MAX_SCALE;
-
-	return integerFits && fractionFits;
-}
-
-/**
  * @param token A number or percent token.
  * @returns The number node, or the failure when it has more digits than a formula carries.
  */
 function parseNumber(token: IFormulaToken): FormulaOutcome<FormulaNode> {
-	if (!fitsNumberRange(token.text)) {
+	if (!parseBoundedDecimal(token.text, FORMULA_DIGIT_LIMITS).ok) {
 		return formulaFailure(
 			formulaError(
 				FormulaErrorCode.NUMBER_OUT_OF_RANGE,

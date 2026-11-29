@@ -1,5 +1,6 @@
+import { FORMULA_DIGIT_LIMITS, FORMULA_MAX_INTEGER_DIGITS, FORMULA_MAX_SCALE } from './formula.constants';
 import { dayNumberOfInstant, isInstantInRange, parseIsoDate, parseIsoDateTime } from './calendar';
-import { parseDecimal } from './decimal';
+import { parseBoundedDecimal } from './decimal';
 import { FormulaErrorCode, IFormulaFault, formulaFault, isFormulaFault } from './formula-error';
 import { IFormulaCallContext } from './formula-function';
 import { FormulaType, FormulaTypes, IFormulaRecordType, describeFormulaType, formulaFieldType } from './formula-type';
@@ -162,20 +163,42 @@ function storedFromReader<T>(
  * @param raw A stored number, or a duration in seconds.
  * @param type The number or duration type.
  * @param path The field path, for the fault.
- * @returns The value, or the fault for a value that is not an exact decimal.
+ * @returns The value, or the fault for a value that is not an exact decimal or has more digits than a formula
+ * carries. The digits are counted before the value is built, so a stored text of any length costs one reading.
  */
 function storedDecimal(raw: unknown, type: FormulaType, path: string): FormulaComputed {
-	const decimal = parseDecimal(raw);
+	const read = parseBoundedDecimal(raw, FORMULA_DIGIT_LIMITS);
 
-	if (decimal === null) {
-		return invalidFieldValue(path, type);
+	if (read.ok === false) {
+		return storedDecimalFault(read.reason, path, type);
 	}
 
 	if (type.kind === 'duration') {
-		return fittedDuration(decimal);
+		return fittedDuration(read.decimal);
 	}
 
-	return fittedNumber(decimal);
+	return fittedNumber(read.decimal);
+}
+
+/**
+ * @param reason Why a stored decimal was not read.
+ * @param path The field path.
+ * @param type The number or duration type.
+ * @returns The fault naming the field.
+ */
+function storedDecimalFault(
+	reason: 'NOT_A_DECIMAL' | 'TOO_MANY_DIGITS',
+	path: string,
+	type: FormulaType
+): IFormulaFault {
+	if (reason === 'NOT_A_DECIMAL') {
+		return invalidFieldValue(path, type);
+	}
+
+	return formulaFault(
+		FormulaErrorCode.INVALID_FIELD_VALUE,
+		`The field "${path}" holds more than ${FORMULA_MAX_INTEGER_DIGITS} digits before the decimal point or ${FORMULA_MAX_SCALE} after it.`
+	);
 }
 
 /**

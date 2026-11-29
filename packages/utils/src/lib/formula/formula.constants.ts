@@ -15,6 +15,12 @@ export const FORMULA_MAX_INTEGER_DIGITS = 30;
 /** The most digits a number may carry after its decimal point; a result with more is rounded half away from zero. */
 export const FORMULA_MAX_SCALE = 18;
 
+/** The digits a number written in a formula or held by a field may carry, on each side of its point. */
+export const FORMULA_DIGIT_LIMITS = Object.freeze({
+	integerDigits: FORMULA_MAX_INTEGER_DIGITS,
+	fractionDigits: FORMULA_MAX_SCALE
+});
+
 /** The steps one evaluation may take unless its caller gives it a budget: every node, and every row a list holds. */
 export const FORMULA_DEFAULT_STEP_BUDGET = 10_000;
 

@@ -107,13 +107,60 @@ function decimalText(value: unknown): string | null {
 	return null;
 }
 
+/** The digits of a decimal's text that carry its value. */
+interface IDecimalParts {
+	negative: boolean;
+
+	/** The digits before the point, without leading zeroes: empty for a value below one. */
+	integer: string;
+
+	/** The digits after the point, without trailing zeroes. */
+	fraction: string;
+}
+
+/** The most digits a decimal may carry on each side of its point. */
+export interface IDecimalDigitLimits {
+	integerDigits: number;
+	fractionDigits: number;
+}
+
+/** A decimal read within digit limits, or why it was not. */
+export type BoundedDecimal =
+	{ ok: true; decimal: IDecimal } | { ok: false; reason: 'NOT_A_DECIMAL' | 'TOO_MANY_DIGITS' };
+
 /**
- * Reads a decimal.
- *
- * @param value A `bigint`, a finite `number`, or a text such as `"-12.50"` (surrounding white space ignored).
- * @returns The decimal, or null when the value is not one.
+ * @param digits Decimal digits.
+ * @returns The digits without their leading zeroes, counted in one pass rather than by a pattern that backtracks.
  */
-export function parseDecimal(value: unknown): IDecimal | null {
+function withoutLeadingZeroes(digits: string): string {
+	let start = 0;
+
+	while (start < digits.length && digits[start] === '0') {
+		start += 1;
+	}
+
+	return digits.slice(start);
+}
+
+/**
+ * @param digits Decimal digits.
+ * @returns The digits without their trailing zeroes.
+ */
+function withoutTrailingZeroes(digits: string): string {
+	let end = digits.length;
+
+	while (end > 0 && digits[end - 1] === '0') {
+		end -= 1;
+	}
+
+	return digits.slice(0, end);
+}
+
+/**
+ * @param value A `bigint`, a finite `number`, or a text such as `"-12.50"`.
+ * @returns The digits that carry its value, read on its text, or null when it is not a decimal.
+ */
+function decimalParts(value: unknown): IDecimalParts | null {
 	const text = decimalText(value);
 
 	if (text === null || !DECIMAL_SYNTAX.test(text)) {
@@ -128,13 +175,71 @@ export function parseDecimal(value: unknown): IDecimal | null {
 	}
 
 	const [integerPart, fractionPart = ''] = unsigned.split('.');
-	let units = BigInt(`${integerPart}${fractionPart}`);
 
-	if (negative) {
+	return { negative, integer: withoutLeadingZeroes(integerPart), fraction: withoutTrailingZeroes(fractionPart) };
+}
+
+/**
+ * @param parts The digits that carry a decimal's value.
+ * @returns The decimal, already in its one form: its fraction has no trailing zero.
+ */
+function decimalFromParts(parts: IDecimalParts): IDecimal {
+	const digits = `${parts.integer}${parts.fraction}`;
+	let units = ZERO;
+
+	if (digits !== '') {
+		units = BigInt(digits);
+	}
+
+	if (parts.negative) {
 		units = -units;
 	}
 
-	return decimalOf(units, fractionPart.length);
+	return { units, scale: parts.fraction.length };
+}
+
+/**
+ * Reads a decimal.
+ *
+ * @param value A `bigint`, a finite `number`, or a text such as `"-12.50"` (surrounding white space ignored).
+ * @returns The decimal, or null when the value is not one.
+ */
+export function parseDecimal(value: unknown): IDecimal | null {
+	const parts = decimalParts(value);
+
+	if (parts === null) {
+		return null;
+	}
+
+	return decimalFromParts(parts);
+}
+
+/**
+ * Reads a decimal that must fit digit limits, as a value a formula receives must.
+ *
+ * The digits are counted on the text, leading zeroes and trailing fractional zeroes left out, before any integer is
+ * built: a value of ten thousand digits costs one reading of its text, and the integers built never exceed the
+ * limits.
+ *
+ * @param value A `bigint`, a finite `number`, or a text such as `"-12.50"`.
+ * @param limits The most digits allowed before and after the point.
+ * @returns The decimal, or why it was not read: not a decimal, or more digits than the limits allow.
+ */
+export function parseBoundedDecimal(value: unknown, limits: IDecimalDigitLimits): BoundedDecimal {
+	const parts = decimalParts(value);
+
+	if (parts === null) {
+		return { ok: false, reason: 'NOT_A_DECIMAL' };
+	}
+
+	const integerFits = parts.integer.length <= limits.integerDigits;
+	const fractionFits = parts.fraction.length <= limits.fractionDigits;
+
+	if (!integerFits || !fractionFits) {
+		return { ok: false, reason: 'TOO_MANY_DIGITS' };
+	}
+
+	return { ok: true, decimal: decimalFromParts(parts) };
 }
 
 /**

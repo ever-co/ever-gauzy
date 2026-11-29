@@ -343,6 +343,25 @@ describe('evaluateFormula', () => {
 			expect(run('customer', { customer: { name: 'Acme' } })).toEqual({ name: 'Acme' });
 		});
 
+		it('stops at a stored number with more digits than a formula carries, reading it once whatever its length', () => {
+			const zeroes = '0'.repeat(10_000);
+			const ast = compiled('amount');
+			const started = Date.now();
+
+			for (const amount of [`1.${zeroes}1`, `1${zeroes}`, `-0.${'1'.repeat(19)}`]) {
+				expect(failureOf(ast, { amount }, { budget: createFormulaStepBudget(1) })).toEqual({
+					code: FormulaErrorCode.INVALID_FIELD_VALUE,
+					message: 'The field "amount" holds more than 30 digits before the decimal point or 18 after it.',
+					position: { start: 0, end: 6 },
+					path: 'amount'
+				});
+			}
+
+			expect(run('amount', { amount: `12.5${zeroes}` }, { budget: createFormulaStepBudget(1) })).toBe('12.5');
+			expect(run('tracked', { tracked: `${zeroes}90` })).toBe('90');
+			expect(Date.now() - started).toBeLessThan(250);
+		});
+
 		it('stops at a stored value of another kind, naming the field', () => {
 			const refusals: Array<[string, Record<string, unknown>, string, string]> = [
 				['amount', { amount: 'twelve' }, 'amount', 'a number'],
