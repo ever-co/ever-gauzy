@@ -526,6 +526,60 @@ describe('the purchasing facts each lifecycle step appends to the outbox (DB-bac
 
 			await expect(h.orders.acknowledge(ORDER)).rejects.toThrow('the outbox refused the row');
 		});
+
+		it('leaves the order sent when the append fails, so the same confirmation goes through again', async () => {
+			h.outbox.failing = true;
+
+			await expect(h.orders.acknowledge(ORDER)).rejects.toThrow('the outbox refused the row');
+			expect(await h.row('purchase_order', ORDER)).toEqual(
+				expect.objectContaining({ status: PurchaseOrderStatus.SENT, version: 3, acknowledgedAt: null })
+			);
+			expect(await h.events()).toEqual([]);
+
+			h.outbox.failing = false;
+
+			await expect(h.orders.acknowledge(ORDER)).resolves.toMatchObject({
+				status: PurchaseOrderStatus.ACKNOWLEDGED,
+				version: 4
+			});
+			expect((await h.events()).map((event) => event.eventName)).toEqual([
+				PurchasingEvents.PURCHASE_ORDER_CONFIRMED
+			]);
+		});
+
+		it('states the confirmed order when a delivery is posted right after the confirmation commits', async () => {
+			const readOrder = h.orders.findOneScoped.bind(h.orders);
+			let delivered = false;
+
+			// The delivery lands between the confirmation's commit and the first read of the order after it.
+			jest.spyOn(h.orders, 'findOneScoped').mockImplementation(async (id) => {
+				const stored = await h.row('purchase_order', ORDER);
+
+				if (!delivered && stored?.status === PurchaseOrderStatus.ACKNOWLEDGED) {
+					delivered = true;
+					await h.receipts.receive(delivery());
+				}
+
+				return readOrder(id);
+			});
+
+			await h.orders.acknowledge(ORDER);
+
+			const events = await h.events();
+			const confirmed = events.find((event) => event.eventName === PurchasingEvents.PURCHASE_ORDER_CONFIRMED);
+
+			expect(confirmed?.payload).toEqual(
+				expect.objectContaining({ status: PurchaseOrderStatus.ACKNOWLEDGED, version: 4 })
+			);
+			expect(confirmed?.payload.lines).toEqual([
+				expect.objectContaining({ purchaseOrderLineId: LINE_A, incomingQuantity: '10.000000' }),
+				expect.objectContaining({ purchaseOrderLineId: LINE_B, incomingQuantity: '5.000000' })
+			]);
+			expect(events.map((event) => event.eventName)).toEqual([
+				PurchasingEvents.PURCHASE_ORDER_CONFIRMED,
+				PurchasingEvents.GOODS_RECEIPT_POSTED
+			]);
+		});
 	});
 
 	describe('goods arriving', () => {

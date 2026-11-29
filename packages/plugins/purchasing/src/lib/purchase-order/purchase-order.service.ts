@@ -638,6 +638,9 @@ export class PurchaseOrderService extends PurchasingCrudService<PurchaseOrder> {
 	 * is answered by receiving what does arrive and closing the order short, which leaves the
 	 * difference visible instead of rewriting the commitment that was made.
 	 *
+	 * The confirmation and its `purchasing.purchase_order.confirmed` fact commit in one transaction, decided on the
+	 * order read under its row lock: an append that fails leaves the order `SENT`, so the same request confirms it again.
+	 *
 	 * @param id The order being acknowledged.
 	 * @param options The revised expected date and an operator note.
 	 * @returns The acknowledged order.
@@ -647,49 +650,50 @@ export class PurchaseOrderService extends PurchasingCrudService<PurchaseOrder> {
 		id: ID,
 		options: { expectedAt?: Date; note?: string; expectedVersion?: number } = {}
 	): Promise<PurchaseOrder> {
-		const purchaseOrder = await this.findOneScoped(id);
+		await this.typeOrmPurchaseOrderRepository.manager.transaction(async (manager: EntityManager) => {
+			const purchaseOrder = await this.lockOrder(manager, id);
 
-		this.assertVersion(purchaseOrder, options.expectedVersion);
-		this.assertStatus(purchaseOrder, [PurchaseOrderStatus.SENT], 'acknowledged');
+			this.assertVersion(purchaseOrder, options.expectedVersion);
+			this.assertStatus(purchaseOrder, [PurchaseOrderStatus.SENT], 'acknowledged');
 
-		await this.commitTransition(
-			purchaseOrder,
-			{
+			const confirmation = {
 				status: PurchaseOrderStatus.ACKNOWLEDGED,
 				acknowledgedAt: new Date(),
 				expectedAt: options.expectedAt ?? purchaseOrder.expectedAt,
 				note: options.note ?? purchaseOrder.note
-			},
-			options.expectedVersion
-		);
+			};
+			const version = await this.commitTransition(
+				purchaseOrder,
+				confirmation,
+				options.expectedVersion,
+				this.versionedWriterOn(manager)
+			);
 
-		const acknowledged = await this.findOneScoped(id);
+			await this.announceConfirmed(manager, Object.assign(purchaseOrder, confirmation, { version }));
+		});
 
-		await this.announceConfirmed(acknowledged);
-
-		return acknowledged;
+		return await this.findOneScoped(id);
 	}
 
 	/**
 	 * Appends `purchasing.purchase_order.confirmed` to the platform outbox, with the order's lines and what each still
-	 * waits for.
+	 * waits for, on the confirmation's transaction.
 	 *
-	 * The order's lifecycle writes are not made in a transaction of their own, so the append follows the conditional
-	 * write that earned it, through the order repository's manager, as the fulfilment and return services announce
-	 * their moves: a write the version predicate refused throws before this is reached, so no fact is produced for a
-	 * confirmation that did not happen, and an append that fails reaches the caller rather than being dropped.
+	 * The lines are read while the transaction holds the order's row lock, which a delivery takes before it moves a
+	 * line, so the fact states the order as confirmed and never a delivery posted after it.
 	 *
+	 * @param manager The confirmation's transaction.
 	 * @param purchaseOrder The order as the confirmation left it.
 	 */
-	private async announceConfirmed(purchaseOrder: PurchaseOrder): Promise<void> {
+	private async announceConfirmed(manager: EntityManager, purchaseOrder: PurchaseOrder): Promise<void> {
 		if (!this.outbox) {
 			return;
 		}
 
-		const lines = await this.lineService.findForOrder(purchaseOrder.id);
+		const lines = await this.linesOn(manager, purchaseOrder.id);
 		const event = purchaseOrderConfirmedEvent(purchaseOrder, lines);
 
-		await this.outbox.append(this.typeOrmPurchaseOrderRepository.manager, event);
+		await this.outbox.append(manager, event);
 	}
 
 	/**
@@ -1421,6 +1425,7 @@ export class PurchaseOrderService extends PurchasingCrudService<PurchaseOrder> {
 	 * @param purchaseOrder The order as it was read, which is the version the write is predicated on.
 	 * @param patch The columns to write, without a version.
 	 * @param expectedVersion The version the caller stated, when it stated one.
+	 * @param writer Where the statement goes: the base repository, or a caller's open transaction.
 	 * @returns The version the order now holds, for a second write in the same operation.
 	 * @throws ConflictException with `PURCHASE_ORDER_VERSION_CONFLICT` when the row moved on, and with
 	 * `PURCHASE_ORDER_NOT_FOUND` when it is gone.
@@ -1428,12 +1433,13 @@ export class PurchaseOrderService extends PurchasingCrudService<PurchaseOrder> {
 	private async commitTransition(
 		purchaseOrder: Pick<IPurchaseOrder, 'id' | 'version'>,
 		patch: Record<string, unknown>,
-		expectedVersion?: number
+		expectedVersion?: number,
+		writer: Parameters<typeof commitVersionedUpdate>[0] = this.versionedWriter()
 	): Promise<number> {
 		const read = purchaseOrder.version ?? 1;
 
 		try {
-			const committed = await commitVersionedUpdate(this.versionedWriter(), {
+			const committed = await commitVersionedUpdate(writer, {
 				id: purchaseOrder.id,
 				// A caller that stated the version it read is measured against exactly that version; one
 				// that stated none is measured against the version this request read, which the wildcard
