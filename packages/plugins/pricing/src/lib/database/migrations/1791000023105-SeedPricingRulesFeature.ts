@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { MigrationInterface, QueryRunner } from 'typeorm';
 import * as chalk from 'chalk';
 import { lockMigrations, MigrationDialect, migrationDialect } from '@gauzy/core';
+import { addTenantWideTogglesForLiveTenants } from '../feature-in-use';
 import { parameterAt, PRICING_MIGRATIONS_LOCK, quoterFor } from '../pricing-migration-sql';
 
 /** The catalogue row of `FEATURE_PRICING_RULES` as this step shipped it, the row the core catalogue seeds. */
@@ -32,8 +33,11 @@ const FEATURE_COLUMNS: ReadonlyArray<{ name: string; postgresType: string }> = [
  *
  * Such an installation ran the core feature seed before the code was in the catalogue, so without this row the
  * code resolves off with nothing an administrator can switch on. A fresh installation gets the row from the core
- * seed first, and this step then finds it and writes nothing. No toggle row is written: a code that is off by
- * default needs none, and a tenant that wants the pricing rules switches them on.
+ * seed first, and this step then finds it and writes no second one.
+ *
+ * Every live tenant without a live tenant-wide toggle of the code gets a disabled one: the feature resolution reads
+ * a missing row as off, while Settings > Features shows a code without a toggle as on. A toggle already stored is
+ * left as it is, so a tenant that switched the pricing rules on keeps them.
  */
 export class SeedPricingRulesFeature1791000023105 implements MigrationInterface {
 	name = 'SeedPricingRulesFeature1791000023105';
@@ -62,8 +66,8 @@ export class SeedPricingRulesFeature1791000023105 implements MigrationInterface 
 	/**
 	 * Down Migration
 	 *
-	 * Changes nothing: on a fresh installation the core seed wrote the same row, and the toggles an administrator
-	 * stored hang off it.
+	 * Changes nothing: on a fresh installation the core seed wrote the same row, the toggles an administrator stored
+	 * hang off it, and a disabled toggle written here reads as the missing row did.
 	 */
 	public async down(): Promise<void> {
 		console.log(chalk.yellow(this.name + ' reverting changes!'));
@@ -76,7 +80,7 @@ export class SeedPricingRulesFeature1791000023105 implements MigrationInterface 
 	 */
 	public async postgresUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
 		await lockMigrations(queryRunner, PRICING_MIGRATIONS_LOCK);
-		await insertCatalogueRowWhenAbsent(queryRunner, 'postgres');
+		await seedPricingRules(queryRunner, 'postgres');
 	}
 
 	/**
@@ -85,7 +89,7 @@ export class SeedPricingRulesFeature1791000023105 implements MigrationInterface 
 	 * @param queryRunner
 	 */
 	public async sqliteUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await insertCatalogueRowWhenAbsent(queryRunner, 'sqlite');
+		await seedPricingRules(queryRunner, 'sqlite');
 	}
 
 	/**
@@ -94,8 +98,13 @@ export class SeedPricingRulesFeature1791000023105 implements MigrationInterface 
 	 * @param queryRunner
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await insertCatalogueRowWhenAbsent(queryRunner, 'mysql');
+		await seedPricingRules(queryRunner, 'mysql');
 	}
+}
+
+async function seedPricingRules(queryRunner: QueryRunner, dialect: MigrationDialect): Promise<void> {
+	await insertCatalogueRowWhenAbsent(queryRunner, dialect);
+	await addTenantWideTogglesForLiveTenants(queryRunner, dialect, PRICING_RULES_FEATURE_ROW.code, false);
 }
 
 /** One statement, so the probe and the write cannot be split by another process starting at the same time. */
