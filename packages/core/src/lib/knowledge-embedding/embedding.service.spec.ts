@@ -1,5 +1,5 @@
-import { DocsPermanentError, DocsTransientError } from '../errors';
-import { IEmbeddingModelSource, IEmbeddingSdk, IResolvedEmbeddingModel } from '../knowledge-embedding';
+import { DocsPermanentError, DocsTransientError } from './errors';
+import { IEmbeddingModelSource, IEmbeddingSdk, IResolvedEmbeddingModel } from './embedding-model-source';
 import { EmbeddingService } from './embedding.service';
 
 /**

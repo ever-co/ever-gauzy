@@ -1,5 +1,7 @@
 import * as platform from '@gauzy/core';
+import * as embedding from './embedding/embedding.service';
 import * as errors from './errors';
+import * as seam from './knowledge-embedding';
 import { IDocumentVectorStore } from './vector-store/vector-store.interface';
 import * as registry from './vector-store/vector-store.registry';
 
@@ -13,6 +15,15 @@ describe('knowledge-embedding re-exports', () => {
 		expect(errors.DocsTransientError).toBe(platform.DocsTransientError);
 		expect(errors.DocsPermanentError).toBe(platform.DocsPermanentError);
 		expect(errors.isTransientError).toBe(platform.isTransientError);
+	});
+
+	it('hands out the core embedding service from the old embedding path', () => {
+		expect(embedding.EmbeddingService).toBe(platform.EmbeddingService);
+	});
+
+	it('binds the embedding service with the injection tokens every core consumer uses', () => {
+		expect(seam.EMBEDDING_MODEL_SOURCE).toBe(platform.EMBEDDING_MODEL_SOURCE);
+		expect(seam.EMBEDDING_SERVICE_OPTIONS).toBe(platform.EMBEDDING_SERVICE_OPTIONS);
 	});
 
 	it('keeps the error class names the pipeline and its logs rely on', () => {
