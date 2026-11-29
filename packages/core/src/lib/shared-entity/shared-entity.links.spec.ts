@@ -15,6 +15,9 @@ import { BaseEntityEnum, PermissionsEnum } from '@gauzy/contracts';
 import { RequestContext } from '../core/context';
 import { coreEntities } from '../core/entities';
 import { SharedEntity } from '../core/entities/internal';
+import { ManagedEmployeeService } from '../employee/managed-employee.service';
+import { MikroOrmSharedEntityRepository } from './repository/mikro-orm-shared-entity.repository';
+import { TypeOrmSharedEntityRepository } from './repository/type-orm-shared-entity.repository';
 import { SharedEntityController } from './shared-entity.controller';
 import { SharedEntityService } from './shared-entity.service';
 import { CreateSharedEntityDTO, UpdateSharedEntityDTO } from './dto';
@@ -90,6 +93,7 @@ interface IServiceInternals {
 	dataSource: unknown;
 	linkPolicy?: ISharedEntityLinkPolicy;
 	recordView(id: string, viewedAt: Date): Promise<void>;
+	revokeIfLive(id: string): Promise<void>;
 }
 
 /**
@@ -131,11 +135,24 @@ function linkService(rows: SharedEntity[] = [], policy?: ISharedEntityLinkPolicy
 		rows.push(row);
 		return row;
 	});
-	const updated = jest.spyOn(base, 'update').mockImplementation(async (id: string, patch: Partial<SharedEntity>) => {
-		const row = rows.find((it) => it.id === id);
-		Object.assign(row, patch);
-		return row;
-	});
+	// An id updates its row; a criterion updates the rows it matches, and none matching is a miss, as the base reads first
+	const updated = jest
+		.spyOn(base, 'update')
+		.mockImplementation(async (criteria: unknown, patch: Partial<SharedEntity>) => {
+			if (typeof criteria === 'string') {
+				const row = rows.find((it) => it.id === criteria);
+				Object.assign(row, patch);
+				return row;
+			}
+			const matching = rows.filter((row) => matches(row, criteria as Record<string, unknown>));
+			if (!matching.length) {
+				throw new NotFoundException('The requested record was not found');
+			}
+			for (const row of matching) {
+				Object.assign(row, patch);
+			}
+			return { affected: matching.length };
+		});
 
 	return { service, rows, target, views, created, updated };
 }
@@ -360,8 +377,27 @@ describe('SharedEntityService — public links', () => {
 
 		expect(revoked.revokedAt).toBeInstanceOf(Date);
 		expect(updated).toHaveBeenCalledTimes(1);
-		expect(updated).toHaveBeenCalledWith(LINK, { revokedAt: revokedAt });
+		expect(updated).toHaveBeenCalledWith({ id: LINK, revokedAt: IsNull() }, { revokedAt: revokedAt });
 		expect((await refusalOf(service, LEGACY_TOKEN)).message).toBe(MISS);
+	});
+
+	it('keeps the time of a revocation that lands between its read and its write', async () => {
+		const stored = legacyLink();
+		const firstRevocation = new Date('2026-11-29T09:00:00Z');
+		const { service, rows } = linkService([stored]);
+		signedInAs(AUTHOR);
+		const reads = jest.spyOn(service, 'findOneByIdString');
+		reads.mockImplementationOnce(async () => ({ ...stored }) as SharedEntity);
+		reads.mockImplementationOnce(async () => {
+			const seenLive = { ...stored } as SharedEntity;
+			stored.revokedAt = firstRevocation;
+			return seenLive;
+		});
+
+		const revoked = await service.revoke(LINK);
+
+		expect(rows[0].revokedAt).toBe(firstRevocation);
+		expect(revoked.revokedAt).toBe(firstRevocation);
 	});
 
 	it('answers a link past its expiry as a token that was never issued, and opens it before', async () => {
@@ -593,6 +629,35 @@ describe('SharedEntityService — the view count on SQLite', () => {
 		expect(untouched).toEqual(withoutViewColumns(before));
 		expect(untouched.updatedAt).toBe('2026-01-01 08:00:00');
 		expect(untouched.updatedByUserId).toBe(AUTHOR);
+	});
+
+	it('writes a revocation only on a link not revoked yet, through the real repository', async () => {
+		const live = '69000000-0000-4000-8000-0000000000c3';
+		const alreadyRevoked = '69000000-0000-4000-8000-0000000000c4';
+		const insertLink = (id: string, token: string, revokedAt: string | null) =>
+			dataSource.query(
+				`INSERT INTO "shared_entity" ("id", "tenantId", "entity", "entityId", "token", "shareRules", "revokedAt") VALUES (?, ?, 'Invoice', ?, ?, '{"fields":[]}', ?)`,
+				[id, TENANT, INVOICE_ID, token, revokedAt]
+			);
+		await insertLink(live, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', null);
+		await insertLink(alreadyRevoked, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '2026-11-29 09:00:00.000');
+		const service = new SharedEntityService(
+			dataSource,
+			new TypeOrmSharedEntityRepository(dataSource.getRepository(SharedEntity)),
+			{} as unknown as MikroOrmSharedEntityRepository,
+			{} as unknown as ManagedEmployeeService
+		);
+		const internals = service as unknown as IServiceInternals;
+
+		await internals.revokeIfLive(live);
+		await internals.revokeIfLive(alreadyRevoked);
+
+		const rows = await dataSource.query(
+			`SELECT "id", "revokedAt" FROM "shared_entity" WHERE "id" IN (?, ?) ORDER BY "id"`,
+			[live, alreadyRevoked]
+		);
+		expect(rows[0].revokedAt).not.toBeNull();
+		expect(rows[1].revokedAt).toBe('2026-11-29 09:00:00.000');
 	});
 });
 

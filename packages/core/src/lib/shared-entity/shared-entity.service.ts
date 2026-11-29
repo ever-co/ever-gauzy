@@ -339,10 +339,26 @@ export class SharedEntityService extends TenantAwareCrudService<SharedEntity> {
         const share = await this.findOneByIdString(id);
         const isRevoked = Boolean(share?.revokedAt);
         if (!isRevoked) {
-            await super.update(id, { revokedAt: new Date() });
+            await this.revokeIfLive(id);
         }
         const revoked = await this.findOneByIdString(id);
         return this.withTokenForManager(revoked);
+    }
+
+    /**
+     * Writes the revocation only on a row that is not revoked yet, so a revocation that commits in between keeps its own
+     * time. The base update reads the row by the same condition first: finding none means it was revoked meanwhile.
+     */
+    private async revokeIfLive(id: ID): Promise<void> {
+        const stillLive = { id, revokedAt: IsNull() } as FindOptionsWhere<SharedEntity>;
+        try {
+            await super.update(stillLive, { revokedAt: new Date() });
+        } catch (error) {
+            if (error instanceof NotFoundException) {
+                return;
+            }
+            throw error;
+        }
     }
 
     /**
