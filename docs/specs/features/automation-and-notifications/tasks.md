@@ -59,7 +59,9 @@
   `sourceKey` makes a feature's reminder idempotent.
 - [ ] **T6**. Default role grants through the permission contributions' `defaultFor` (no migration); on the core
   `employee_notification.category` column of T59 (migration
-  `packages/core/src/lib/database/migrations/1791000032300-AddCategoryToEmployeeNotification.ts`, built by T59); `EmployeeNotificationTypeEnum` values 13 to 15
+  `packages/core/src/lib/database/migrations/1791000032300-AddCategoryToEmployeeNotification.ts`,
+  built by T59); `EmployeeNotificationTypeEnum` values 15 to 17, the next
+  free ones (13 and 14 are taken, see the note of T59)
   (`packages/contracts/src/lib/employee-notification.model.ts`) and their transform
   (`packages/core/src/lib/employee-notification/employee-notification-type-transform.ts`);
   additive `IEmployeeNotificationPreferences` and `ITeamNotificationDefaults` keys (`inAppByType`, `chatByType`,
