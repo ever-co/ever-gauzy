@@ -1,5 +1,6 @@
 /**
- * `FEATURE_INVENTORY` gates every inventory route, and a tenant holding inventory data keeps its routes.
+ * `FEATURE_INVENTORY` gates every inventory route and GraphQL root field, and a tenant holding inventory data keeps
+ * its routes.
  *
  * The guard, the decorator and the feature resolution are the platform's own; only the cache, the two reads the
  * resolution makes and the request scope are doubled. Which toggles the data step writes is its own suite's
@@ -23,6 +24,18 @@ import {
 } from '@gauzy/core';
 import { isFeatureEnabledByDefault } from '@gauzy/core/src/lib/feature/feature-default-state';
 import { EnableInventoryForActiveTenants1791000085100 } from './database/migrations/1791000085100-EnableInventoryForActiveTenants';
+import {
+	ChannelWarehouseResolver,
+	StockAdjustmentResolver,
+	StockAlertResolver,
+	StockCountLineResolver,
+	StockCountResolver,
+	StockLevelResolver,
+	StockMovementResolver,
+	StockReservationResolver,
+	StockTransferLineResolver,
+	StockTransferResolver
+} from './graphql';
 import { FEATURE_INVENTORY, InventoryFeature } from './inventory.features';
 import { INVENTORY_FEATURE_ID, InventoryFeatureDatabase, IStoredToggle } from './testing/inventory-feature-database';
 import { ChannelWarehouseController } from './channel-warehouse/channel-warehouse.controller';
@@ -64,13 +77,42 @@ const HOSTED_CONTROLLERS: Array<[Type<unknown>, Type<unknown>]> = [
 
 const CONTROLLERS = HOSTED_CONTROLLERS.map(([controller, module]) => [controller.name, controller, module] as const);
 
-/** The methods of a class that Nest serves as routes. */
-function routesOf(controller: Type<unknown>): Handler[] {
-	const prototype = controller.prototype as Record<string, Handler>;
+const RESOLVERS = [
+	StockLevelResolver,
+	StockMovementResolver,
+	StockAdjustmentResolver,
+	StockAlertResolver,
+	StockCountResolver,
+	StockCountLineResolver,
+	StockReservationResolver,
+	StockTransferResolver,
+	StockTransferLineResolver,
+	ChannelWarehouseResolver
+].map((resolver) => [resolver.name, resolver] as const);
+
+/** The metadata key the GraphQL module writes `Query`, `Mutation` or `Subscription` under on a root field. */
+const RESOLVER_TYPE_METADATA = 'graphql:resolver_type';
+
+/** The methods of a class that carry the metadata key: the guard runs on these only. */
+function handlersWith(target: Type<unknown>, metadataKey: string): Handler[] {
+	const prototype = target.prototype as Record<string, Handler>;
 	const names = new MetadataScanner().getAllMethodNames(prototype);
 	const handlers = names.map((name) => prototype[name]);
 
-	return handlers.filter((handler) => Reflect.getMetadata(PATH_METADATA, handler) !== undefined);
+	return handlers.filter((handler) => Reflect.getMetadata(metadataKey, handler) !== undefined);
+}
+
+/** The methods of a class that Nest serves as routes. */
+function routesOf(controller: Type<unknown>): Handler[] {
+	return handlersWith(controller, PATH_METADATA);
+}
+
+/** The execution context of one root field: root value, arguments, context and the field being resolved. */
+function operationOn(resolver: Type<unknown>, handler: Handler): ExecutionContextHost {
+	const host = new ExecutionContextHost([{}, {}, {}, { fieldName: handler.name }], resolver, handler);
+	host.setType('graphql');
+
+	return host;
 }
 
 /** The execution context of one request to a route. */
@@ -138,6 +180,50 @@ describe.each(CONTROLLERS)('%s', (_name, controller, module) => {
 		for (const route of routes) {
 			expect(await answerOf(guard, requestTo(controller, route))).toBe(true);
 		}
+	});
+});
+
+describe.each(RESOLVERS)('%s', (_name, resolver) => {
+	const rootFields = handlersWith(resolver, RESOLVER_TYPE_METADATA);
+
+	/** What the guard answers on every root field of the resolver. */
+	const answersWith = async (...codes: FeatureEnum[]) => {
+		const guard = guardOver(enabling(...codes));
+		const answers: unknown[] = [];
+		for (const field of rootFields) {
+			answers.push(await answerOf(guard, operationOn(resolver, field)));
+		}
+
+		return answers;
+	};
+
+	it('states the GraphQL code and FEATURE_INVENTORY, read by the feature guard', () => {
+		expect(featureFlagsOf(Reflect.getMetadata(FEATURE_METADATA, resolver))).toEqual([
+			FEATURE_GRAPHQL,
+			FEATURE_INVENTORY
+		]);
+		expect(Reflect.getMetadata(GUARDS_METADATA, resolver)).toEqual([
+			TenantPermissionGuard,
+			PermissionGuard,
+			FeatureFlagGuard
+		]);
+	});
+
+	it('refuses every root field while FEATURE_INVENTORY is off', async () => {
+		expect(rootFields.length).toBeGreaterThan(0);
+		for (const answer of await answersWith(FEATURE_GRAPHQL)) {
+			expect(answer).toBeInstanceOf(NotFoundException);
+		}
+	});
+
+	it('refuses every root field while GraphQL is off and FEATURE_INVENTORY is on', async () => {
+		for (const answer of await answersWith(FEATURE_INVENTORY)) {
+			expect(answer).toBeInstanceOf(NotFoundException);
+		}
+	});
+
+	it('serves every root field while both codes are on', async () => {
+		expect(await answersWith(FEATURE_GRAPHQL, FEATURE_INVENTORY)).toEqual(rootFields.map(() => true));
 	});
 });
 
