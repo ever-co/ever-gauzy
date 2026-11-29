@@ -38,11 +38,11 @@ describe('integration hub migration set', () => {
 
 	afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-	it('hands its migrations to the platform with the plugin, none before its first data step', () => {
+	it('hands its migrations to the platform with the plugin, oldest first', () => {
 		const names = INTEGRATION_HUB_MIGRATIONS.map((migration) => migration.name);
 
 		expect(getMigrationsFromPlugins([IntegrationHubPlugin])).toEqual(INTEGRATION_HUB_MIGRATIONS);
-		expect(names).toEqual([]);
+		expect(names).toEqual(['SeedIntegrationHubFeature1791000034180']);
 	});
 
 	it('numbers every migration inside the range of the plugin', () => {
