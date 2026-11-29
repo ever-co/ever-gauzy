@@ -128,6 +128,7 @@ export * from './lib/make-com.model';
 export * from './lib/marketplace.model';
 export * from './lib/mention.model';
 export * from './lib/money.model';
+export * from './lib/offline-sync.model';
 export * from './lib/operation.model';
 export * from './lib/order.model';
 export * from './lib/organization-award.model';
