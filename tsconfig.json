@@ -148,6 +148,7 @@
 			"@gauzy/ui-react": ["./packages/ui-react/src/index.ts"],
 			"@gauzy/ui-react-components": ["./packages/ui-react-components/src/index.ts"],
 			"@gauzy/mcp-server": ["./packages/mcp-server/src/index.ts"],
+			"@gauzy/route-planner": ["./packages/route-planner/src/index.ts"],
 			"@gauzy/scheduler": ["./packages/scheduler/src/index.ts"],
 			"@gauzy/ui-auth": ["./packages/ui-auth/src/index.ts"],
 			"@gauzy/ui-config": ["./packages/ui-config/src/index.ts"],
