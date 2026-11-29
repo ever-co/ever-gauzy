@@ -32,9 +32,16 @@ function moduleOf(entry: ModuleImport): Type {
 	return entry.module;
 }
 
-/** The controllers a module declares, with those of the modules it imports. */
+/**
+ * The kernel's modules. A console module imports them for the providers its services and guards use; the routes
+ * they declare are the kernel's own and answer as they always did.
+ */
+const KERNEL_MODULES = new Set<unknown>(Object.values(jest.requireActual<Record<string, unknown>>('@gauzy/core')));
+
+/** The controllers a module declares, with those of the console modules it imports. */
 function controllersOf(module: Type, seen = new Set<Type>()): Type[] {
-	if (seen.has(module)) {
+	const isKernelModule = KERNEL_MODULES.has(module);
+	if (seen.has(module) || isKernelModule) {
 		return [];
 	}
 	seen.add(module);
@@ -133,6 +140,10 @@ function guard(enabled: boolean) {
 describe('console routes with FEATURE_ADMIN_CONSOLE off', () => {
 	it('declares no route that the console feature does not gate', () => {
 		expect(ungatedRoutes(AdminConsoleModule)).toEqual([]);
+	});
+
+	it("checks the console's own controllers, and none of the kernel modules it imports", () => {
+		expect(controllersOf(AdminConsoleModule).map((controller) => controller.name)).toEqual(['AdminJobsController']);
 	});
 
 	it('finds a route left without the guard or gated by another feature, in an imported module too', () => {
