@@ -1,4 +1,13 @@
+import { FeatureEnum } from '@gauzy/contracts';
 import { PluginFeatureContribution, PluginSettingContribution } from '@gauzy/plugin';
+
+/**
+ * The code every fulfilment controller and resolver is gated on, in the shape `@FeatureFlag` reads.
+ *
+ * The platform's `FeatureEnum` does not list the codes a plugin declares; `feature.code` holds this text and the
+ * guard compares text, so the value is the code itself.
+ */
+export const FEATURE_FULFILLMENT = 'FEATURE_FULFILLMENT' as unknown as FeatureEnum;
 
 /**
  * The feature flags this plugin declares.
