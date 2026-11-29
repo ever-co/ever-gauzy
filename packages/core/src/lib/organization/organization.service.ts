@@ -1,6 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DeleteResult, FindOptionsWhere } from 'typeorm';
-import { isUUID } from 'class-validator';
 import { ID } from '@gauzy/contracts';
 import { TenantAwareCrudService } from './../core/crud';
 import { IPartialEntity } from './../core/crud/icrud.service';
@@ -23,6 +22,15 @@ import {
 } from './organization-deletion';
 import { TypeOrmOrganizationRepository } from './repository/type-orm-organization.repository';
 import { MikroOrmOrganizationRepository } from './repository/mikro-orm-organization.repository';
+
+/**
+ * Whether a text is an id in one of the forms PostgreSQL's `uuid` type reads as the same id: with or without
+ * hyphens, in either case, optionally in braces.
+ */
+function couldNameAnOrganization(id: string): boolean {
+	const bare = id.replace(/^{(.*)}$/, '$1').replace(/-/g, '');
+	return /^[0-9a-f]{32}$/i.test(bare);
+}
 
 @Injectable()
 export class OrganizationService extends TenantAwareCrudService<Organization> {
@@ -152,9 +160,10 @@ export class OrganizationService extends TenantAwareCrudService<Organization> {
 			return [];
 		}
 		const id = (where as { id?: unknown }).id;
-		const isMalformedId = typeof id === 'string' && !isUUID(id);
+		const isMalformedId = typeof id === 'string' && !couldNameAnOrganization(id);
 		if (isMalformedId) {
-			// A malformed id names no organization, so there is nothing for a guard to refuse: the delete answers it.
+			// An id no UUID form matches names no organization, so there is nothing for a guard to refuse: the delete
+			// answers it.
 			return [];
 		}
 		// Soft-deleted organizations included: a delete for good reaches them too.

@@ -214,6 +214,20 @@ describe('OrganizationService — deletions under the guards', () => {
 		expect(base).toHaveBeenCalledWith('not-a-uuid', undefined);
 	});
 
+	it.each([
+		['without hyphens', '6b1e0f2a0000400080000000000a001'.padEnd(32, '0')],
+		['in capitals', '6B1E0F2A-0000-4000-8000-00000000A001'],
+		['in braces', '{6b1e0f2a-0000-4000-8000-00000000a001}']
+	])('asks the guards about an id written %s, which PostgreSQL reads as the same organization', async (_form, id) => {
+		const base = jest.spyOn(TenantAwareCrudService.prototype, 'delete');
+		const accounting = guard({ beforeDelete: refusing(CURRENCY_LOCKED) });
+
+		await refusalOf(serviceWith(accounting).delete(id));
+
+		expect(find).toHaveBeenCalledWith({ where: { id }, withDeleted: true });
+		expect(base).not.toHaveBeenCalled();
+	});
+
 	it('asks the guards about an organization that was soft deleted before it is deleted for good', async () => {
 		const hidden = { ...stored, deletedAt: new Date('2026-11-20T08:00:00.000Z') };
 		find.mockImplementation(async ({ withDeleted }: { withDeleted: boolean }) => (withDeleted ? [hidden] : []));
