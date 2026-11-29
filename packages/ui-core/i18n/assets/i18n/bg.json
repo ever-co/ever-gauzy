@@ -5565,6 +5565,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Цикъл на таксуване на абонаменти",
 		"MARKETPLACE_PAYOUTS": "Изплащания в маркетплейса",
 		"SCHEDULED_SELLER_PAYOUTS": "Планирани изплащания към продавачи",
+		"ITEM_MASTER": "Номенклатура на артикулите",
 		"DOCUMENTS": "Документи"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5762,6 +5763,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Автоматични изплащания по график за изплащане на продавача."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Видове артикули, марки, наследени стойности по подразбиране, баркодове, атрибути и пакети."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Централно място за фирмените документи: качване, уики страници, преглед и знания за ИИ"

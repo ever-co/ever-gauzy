@@ -5512,6 +5512,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "دورة فوترة الاشتراكات",
 		"MARKETPLACE_PAYOUTS": "مدفوعات السوق الإلكتروني",
 		"SCHEDULED_SELLER_PAYOUTS": "مدفوعات البائعين المجدولة",
+		"ITEM_MASTER": "سجل الأصناف",
 		"DOCUMENTS": "المستندات"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5709,6 +5710,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "عمليات دفع تلقائية وفق جدول مدفوعات البائع."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "أنواع الأصناف والعلامات التجارية والقيم الافتراضية الموروثة والرموز الشريطية والسمات والحزم."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "مركز موحّد لمستندات الشركة: التحميلات وصفحات الويكي والمراجعة ومعرفة الذكاء الاصطناعي"

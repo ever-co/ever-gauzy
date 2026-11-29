@@ -5513,6 +5513,7 @@
 		"SUBSCRIPTION_BILLING_RUN": "Cykl rozliczeń subskrypcji",
 		"MARKETPLACE_PAYOUTS": "Wypłaty marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Zaplanowane wypłaty dla sprzedawców",
+		"ITEM_MASTER": "Kartoteka towarów",
 		"DOCUMENTS": "Dokumenty"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5710,6 +5711,9 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Automatyczne wypłaty zgodnie z harmonogramem wypłat sprzedawcy."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Rodzaje towarów, marki, dziedziczone wartości domyślne, kody kreskowe, atrybuty i zestawy."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Centralne miejsce na dokumenty firmy: przesyłanie, strony wiki, przegląd i wiedza AI"
