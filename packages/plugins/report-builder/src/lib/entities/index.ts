@@ -5,6 +5,9 @@ import { ReportUserSetting } from './report-user-setting.entity';
 import { ReportRun } from './report-run.entity';
 import { ReportSnapshot } from './report-snapshot.entity';
 import { ReportSnapshotRow } from './report-snapshot-row.entity';
+import { ReportSchedule } from './report-schedule.entity';
+import { ReportScheduleRun } from './report-schedule-run.entity';
+import { ReportDelivery } from './report-delivery.entity';
 
 export * from './report-definition.entity';
 export * from './report-definition-version.entity';
@@ -13,6 +16,9 @@ export * from './report-user-setting.entity';
 export * from './report-run.entity';
 export * from './report-snapshot.entity';
 export * from './report-snapshot-row.entity';
+export * from './report-schedule.entity';
+export * from './report-schedule-run.entity';
+export * from './report-delivery.entity';
 
 /** Every entity the plugin registers with both ORMs; their tables are created by the plugin's migrations. */
 export const REPORT_BUILDER_ENTITIES = [
@@ -22,5 +28,8 @@ export const REPORT_BUILDER_ENTITIES = [
 	ReportUserSetting,
 	ReportRun,
 	ReportSnapshot,
-	ReportSnapshotRow
+	ReportSnapshotRow,
+	ReportSchedule,
+	ReportScheduleRun,
+	ReportDelivery
 ];
