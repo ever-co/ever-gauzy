@@ -11,11 +11,17 @@ import {
 } from '@gauzy/core';
 import { placeholder, quoter, TAX_MIGRATION_LOCK, withTaxMysqlMigrationLock } from '../migration-support';
 
-/** One column this migration adds: its table, its name, and the statement that adds it. */
+/** One column this migration adds: its table, its name, and the `ADD COLUMN` clause that adds it. */
 interface ITaxEngineColumn {
 	readonly table: string;
 	readonly name: string;
-	readonly statement: string;
+	readonly clause: string;
+}
+
+/** One `ALTER TABLE` of `ADD_COLUMNS`: the text it starts with, and the columns it adds. */
+interface ITaxEngineTableColumns {
+	readonly head: string;
+	readonly columns: readonly ITaxEngineColumn[];
 }
 
 /** One index this migration adds, and its table. */
@@ -29,9 +35,9 @@ const OWNER_TYPE_LENGTH = 24;
 
 /**
  * The columns this migration adds, one `ALTER TABLE` per table and database with one `ADD COLUMN` per line. JSON is
- * stored as text on every database. Each line runs as a statement of its own and only while its column is missing
- * (see `columnsOf`), so a second run issues no DDL, and SQLite, which adds one column per statement, runs the same
- * text.
+ * stored as text on every database. Only the lines whose column is missing run (see `addMissingColumns`), so a
+ * second run issues no DDL: PostgreSQL and MySQL add them in one statement per table, and SQLite, which adds one
+ * column per statement, runs each line as a statement of its own.
  */
 const ADD_COLUMNS: Readonly<Record<MigrationDialect, readonly string[]>> = {
 	postgres: [
@@ -173,20 +179,25 @@ function unquoted(identifier: string): string {
 	return identifier.replace(/["`]/g, '');
 }
 
-/** The columns of one `ALTER TABLE` above, each with the statement that adds it alone. */
-function columnsOf(alterTable: string): ITaxEngineColumn[] {
+/** The columns of one `ALTER TABLE` above, each with its own `ADD COLUMN` clause. */
+function tableColumnsOf(alterTable: string): ITaxEngineTableColumns {
 	const lines = alterTable.split('\n').map((line) => line.trim());
 	const head = lines[0];
 	const table = unquoted(head.replace('ALTER TABLE ', ''));
-	return lines.slice(1).map((line) => {
+	const columns = lines.slice(1).map((line) => {
 		const clause = line.replace(/,$/, '');
 		const name = unquoted(clause.split(' ')[2]);
-		return { table, name, statement: `${head} ${clause}` };
+		return { table, name, clause };
 	});
+	return { head, columns };
+}
+
+function addedTables(dialect: MigrationDialect): ITaxEngineTableColumns[] {
+	return ADD_COLUMNS[dialect].map(tableColumnsOf);
 }
 
 function addedColumns(dialect: MigrationDialect): ITaxEngineColumn[] {
-	return ADD_COLUMNS[dialect].flatMap(columnsOf);
+	return addedTables(dialect).flatMap((tableColumns) => tableColumns.columns);
 }
 
 const DEFAULT_REGIME_PREDICATE = `"defaultForDirection" IS NOT NULL AND "deletedAt" IS NULL`;
@@ -300,8 +311,8 @@ export class AddTaxEngineColumns1791000078110 implements MigrationInterface {
 }
 
 async function addTaxEngineColumns(queryRunner: QueryRunner, dialect: MigrationDialect): Promise<void> {
-	for (const column of addedColumns(dialect)) {
-		await addColumnIfAbsent(queryRunner, column);
+	for (const tableColumns of addedTables(dialect)) {
+		await addMissingColumns(queryRunner, dialect, tableColumns);
 	}
 	for (const index of INDEXES) {
 		await createIndexIfMissing(queryRunner, index.table, index.spec);
@@ -320,15 +331,38 @@ async function removeTaxEngineColumns(queryRunner: QueryRunner, dialect: Migrati
 }
 
 /**
- * The probe and the statement do not race: PostgreSQL and MySQL run this under the package's lock, and SQLite has
+ * The probes and the statements do not race: PostgreSQL and MySQL run this under the package's lock, and SQLite has
  * one writer.
  */
-async function addColumnIfAbsent(queryRunner: QueryRunner, column: ITaxEngineColumn): Promise<void> {
-	const isPresent = await hasColumn(queryRunner, column.table, column.name);
-	if (isPresent) {
+async function addMissingColumns(
+	queryRunner: QueryRunner,
+	dialect: MigrationDialect,
+	tableColumns: ITaxEngineTableColumns
+): Promise<void> {
+	const clauses = await missingColumnClauses(queryRunner, tableColumns.columns);
+	if (dialect === 'sqlite') {
+		for (const clause of clauses) {
+			await queryRunner.query(`${tableColumns.head} ${clause}`);
+		}
 		return;
 	}
-	await queryRunner.query(column.statement);
+	const hasMissingColumns = clauses.length > 0;
+	if (!hasMissingColumns) {
+		return;
+	}
+	await queryRunner.query(`${tableColumns.head} ${clauses.join(', ')}`);
+}
+
+/** The `ADD COLUMN` clauses of the columns the table does not have yet. */
+async function missingColumnClauses(queryRunner: QueryRunner, columns: readonly ITaxEngineColumn[]): Promise<string[]> {
+	const clauses: string[] = [];
+	for (const column of columns) {
+		const isPresent = await hasColumn(queryRunner, column.table, column.name);
+		if (!isPresent) {
+			clauses.push(column.clause);
+		}
+	}
+	return clauses;
 }
 
 /** SQLite enforces no declared length, and the kernel's SQLite table declares none, so it has nothing to widen. */

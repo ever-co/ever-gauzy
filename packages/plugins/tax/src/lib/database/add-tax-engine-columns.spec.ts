@@ -381,6 +381,8 @@ interface IRecordingOptions {
 	lockAcquired?: number;
 	/** Whether every column and index probe finds what it looks for. */
 	present?: boolean;
+	/** The columns the column probes find, on any table. */
+	presentColumns?: readonly string[];
 	/** A statement prefix that fails, as the database would. */
 	failingStatement?: string;
 	/** The database `DATABASE()` names, `gauzy_acme` unless stated. */
@@ -417,10 +419,12 @@ const recordingRunner = (type: string, options: IRecordingOptions = {}) => {
 			const takesLock = sql.includes('GET_LOCK');
 			const readsLength = /character_maximum_length/i.test(sql);
 			const probes = /information_schema|pg_indexes/i.test(sql);
+			const findsColumn = (options.presentColumns ?? []).includes(String(parameters[1]));
 			if (readsDatabase) return [{ database: options.database ?? 'gauzy_acme' }];
 			if (takesLock) return [{ acquired: options.lockAcquired ?? 1 }];
 			if (readsLength) return [{ length: declaredOwnerTypeLength(options) }];
 			if (probes && options.present) return [{ found: 1 }];
+			if (probes && findsColumn) return [{ found: 1 }];
 			return [];
 		}
 	} as unknown as QueryRunner;
@@ -458,14 +462,58 @@ describe('AddTaxEngineColumns1791000078110 on PostgreSQL', () => {
 		await new AddTaxEngineColumns1791000078110().up(queryRunner);
 
 		const updates = statements.filter((statement) => statement.sql.startsWith('UPDATE'));
-		expect(sqlOf(statements)).toContain(
-			`ALTER TABLE "tax_rate" ADD COLUMN "calculationBasis" character varying(24) NOT NULL DEFAULT 'NET'`
-		);
-		expect(sqlOf(statements)).toContain(`ALTER TABLE "tax_line" ADD COLUMN "exchangeRate" numeric(20,10)`);
+		const taxRate = sqlOf(statements).find((sql) => sql.startsWith('ALTER TABLE "tax_rate" ADD COLUMN'));
+		const taxLine = sqlOf(statements).find((sql) => sql.startsWith('ALTER TABLE "tax_line" ADD COLUMN'));
+		expect(taxRate).toContain(`ADD COLUMN "calculationBasis" character varying(24) NOT NULL DEFAULT 'NET'`);
+		expect(taxLine).toContain(`ADD COLUMN "exchangeRate" numeric(20,10)`);
 		expect(updates.map((update) => update.parameters)).toEqual([
 			['PER_UNIT', 'NET', 'FIXED'],
 			['RUNNING_TOTAL', 'NET']
 		]);
+	});
+});
+
+/** PostgreSQL and MySQL add several columns in one statement, so a fresh run alters each table once. */
+describe.each([
+	['postgres', '"'],
+	['mysql', '`']
+])('AddTaxEngineColumns1791000078110 adding its columns on %s', (type, quote) => {
+	const alterTable = (table: string) => `ALTER TABLE ${quote}${table}${quote}`;
+	const addsColumns = (sql: string) => sql.includes(' ADD COLUMN ');
+	const tableOf = (sql: string) => sql.split(' ADD COLUMN ')[0];
+	const clauseCount = (sql: string) => sql.split(' ADD COLUMN ').length - 1;
+	const additionsOf = (statements: Array<{ sql: string }>) => sqlOf(statements).filter(addsColumns);
+
+	it('adds the columns of each table in one statement', async () => {
+		const { queryRunner, statements } = recordingRunner(type);
+
+		await new AddTaxEngineColumns1791000078110().up(queryRunner);
+
+		const additions = additionsOf(statements);
+		const tables = ['tax_rate', 'tax_rate_part', 'tax_regime', 'tax_line'];
+		expect(additions.map(tableOf)).toEqual(tables.map(alterTable));
+		expect(additions.map(clauseCount)).toEqual([12, 2, 9, 15]);
+	});
+
+	it('adds only the columns a table is still missing when a run is retried', async () => {
+		const { queryRunner, statements } = recordingRunner(type, {
+			presentColumns: ['calculationBasis', 'basisRateCodes']
+		});
+
+		await new AddTaxEngineColumns1791000078110().up(queryRunner);
+
+		const taxRate = String(additionsOf(statements).find((sql) => tableOf(sql) === alterTable('tax_rate')));
+		expect(clauseCount(taxRate)).toBe(10);
+		expect(taxRate).not.toContain(`${quote}calculationBasis${quote}`);
+		expect(taxRate).not.toContain(`${quote}basisRateCodes${quote}`);
+	});
+
+	it('adds no column when every one is there', async () => {
+		const { queryRunner, statements } = recordingRunner(type, { present: true });
+
+		await new AddTaxEngineColumns1791000078110().up(queryRunner);
+
+		expect(sqlOf(statements).some(addsColumns)).toBe(false);
 	});
 });
 
