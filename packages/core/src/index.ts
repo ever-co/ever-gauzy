@@ -503,6 +503,7 @@ export * from './lib/tax-line';
 export * from './lib/sequence';
 export * from './lib/search';
 export * from './lib/event-outbox';
+export * from './lib/record-type';
 /**
  * The subscription surface a package streams its events through.
  *
