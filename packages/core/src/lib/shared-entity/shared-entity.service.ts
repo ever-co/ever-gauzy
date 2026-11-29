@@ -264,19 +264,30 @@ export class SharedEntityService extends TenantAwareCrudService<SharedEntity> {
      */
     private async recordView(id: ID, viewedAt: Date): Promise<void> {
         const viewCount = this.dataSource.driver.escape('viewCount');
+        const lastViewedAt = this.dataSource.driver.escape('lastViewedAt');
         const updatedAt = this.dataSource.driver.escape('updatedAt');
+        // Two views can write in the other order than they happened: both are counted, and the later time is kept.
+        const latestViewedAt = `CASE WHEN ${lastViewedAt} IS NULL OR ${lastViewedAt} < :viewedAt THEN :viewedAt ELSE ${lastViewedAt} END`;
+        const storedViewedAt = this.storedValueOf('lastViewedAt', viewedAt);
         await this.dataSource
             .createQueryBuilder()
             .update(SharedEntity)
             .set({
                 viewCount: () => `COALESCE(${viewCount}, 0) + 1`,
-                lastViewedAt: viewedAt,
+                lastViewedAt: () => latestViewedAt,
                 updatedAt: () => updatedAt
             })
+            .setParameter('viewedAt', storedViewedAt)
             .where({ id })
             .callListeners(false)
             .updateEntity(false)
             .execute();
+    }
+
+    /** A value as the driver writes it into the column, so that it compares with what is stored (text on SQLite). */
+    private storedValueOf(property: string, value: Date): unknown {
+        const column = this.dataSource.getMetadata(SharedEntity).findColumnWithPropertyName(property);
+        return this.dataSource.driver.preparePersistentValue(value, column);
     }
 
     /**

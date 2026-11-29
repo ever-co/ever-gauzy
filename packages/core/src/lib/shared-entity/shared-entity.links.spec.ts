@@ -551,6 +551,27 @@ describe('SharedEntityService — the view count on SQLite', () => {
 
 	afterEach(() => jest.restoreAllMocks());
 
+	it('keeps the latest view time when an earlier view writes last, and counts both views', async () => {
+		const id = '69000000-0000-4000-8000-0000000000c2';
+		await dataSource.query(
+			`INSERT INTO "shared_entity" ("id", "tenantId", "entity", "entityId", "token", "shareRules", "viewCount") VALUES (?, ?, 'Invoice', ?, 'fedcba9876543210fedcba9876543210', '{"fields":[]}', 0)`,
+			[id, TENANT, INVOICE_ID]
+		);
+		const service = Object.create(SharedEntityService.prototype) as SharedEntityService;
+		const internals = service as unknown as IServiceInternals;
+		internals.dataSource = dataSource;
+
+		await internals.recordView(id, new Date('2026-11-29T09:01:00Z'));
+		await internals.recordView(id, new Date('2026-11-29T09:00:00Z'));
+
+		const [after] = await dataSource.query(
+			`SELECT "viewCount", "lastViewedAt" FROM "shared_entity" WHERE "id" = ?`,
+			[id]
+		);
+		expect(after.viewCount).toBe(2);
+		expect(new Date(`${after.lastViewedAt}Z`).toISOString()).toBe('2026-11-29T09:01:00.000Z');
+	});
+
 	it('writes the count and the time of the last view, and nothing else of the row', async () => {
 		await dataSource.query(
 			`INSERT INTO "shared_entity" ("id", "createdAt", "updatedAt", "updatedByUserId", "tenantId", "organizationId", "entity", "entityId", "token", "shareRules", "viewCount") VALUES (?, '2026-01-01 08:00:00', '2026-01-01 08:00:00', ?, ?, ?, 'Invoice', ?, ?, '{"fields":["invoiceNumber"]}', NULL)`,
