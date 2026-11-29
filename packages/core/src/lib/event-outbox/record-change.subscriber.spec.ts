@@ -220,6 +220,22 @@ describe('RecordChangeSubscriber (TypeORM, the core entities on real SQLite)', (
 		}
 	});
 
+	it('watches a record type only when a consumer of one of its events is registered or a policy is bound', () => {
+		const consumed = new EventConsumerRegistry(outbox);
+		consumed.register(consumerOf(['employee.deleted']));
+		const unbound = new RecordChangeEventsGate(new EventConsumerRegistry(outbox));
+		const withConsumer = new RecordChangeEventsGate(consumed);
+		const withPolicy = new RecordChangeEventsGate(new EventConsumerRegistry(outbox), {
+			appendsRecordChanges: () => false
+		});
+
+		expect(unbound.watchedTypeOf('employee')).toBeUndefined();
+		expect(withConsumer.watchedTypeOf('employee')?.recordType).toBe('employee');
+		expect(withConsumer.watchedTypeOf('expense')).toBeUndefined();
+		expect(withPolicy.watchedTypeOf('expense')?.recordType).toBe('expense');
+		expect(withPolicy.watchedTypeOf('time_log')).toBeUndefined();
+	});
+
 	it(
 		'appends one event for each change of an employee, a membership, a time-off request, an expense and a candidate',
 		async () => {

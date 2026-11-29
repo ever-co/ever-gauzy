@@ -5,9 +5,12 @@ import { EventConsumerRegistry } from './event-consumer.registry';
 import {
 	IRecordChange,
 	IRecordChangeScope,
+	IRecordChangeType,
+	RecordChangeAction,
 	recordChangeEventName,
 	recordChangeOutboxInput,
-	recordChangeScopeOf
+	recordChangeScopeOf,
+	recordChangeTypeOf
 } from './record-change-types';
 
 /**
@@ -46,6 +49,28 @@ export class RecordChangeEventsGate {
 	) {}
 
 	/**
+	 * The record type a table holds, when something could want its events: a consumer registered for one of its event
+	 * names, or a bound policy. It reads no record, so a subscriber asks it before it reads the write.
+	 *
+	 * @param tableName The table an ORM wrote to.
+	 * @returns The record type, or undefined.
+	 */
+	watchedTypeOf(tableName: string | undefined): IRecordChangeType | undefined {
+		const type = recordChangeTypeOf(tableName);
+		if (!type) {
+			return undefined;
+		}
+		if (this.policy) {
+			return type;
+		}
+		const consumed = Object.values(RecordChangeAction).some((action) => this.isConsumed(type.recordType, action));
+		if (!consumed) {
+			return undefined;
+		}
+		return type;
+	}
+
+	/**
 	 * The outbox row of a change: when an outbox consumer is registered for its event name, or the policy appends the
 	 * changes of its tenant. A policy that fails appends nothing, and never fails the write.
 	 *
@@ -81,11 +106,16 @@ export class RecordChangeEventsGate {
 		);
 	}
 
+	private isConsumed(recordType: string, action: RecordChangeAction): boolean {
+		const eventName = recordChangeEventName(recordType, action);
+		return this.registry.consumersFor(eventName).length > 0;
+	}
+
 	private async isWanted(change: IRecordChange, scope: IRecordChangeScope): Promise<boolean> {
-		const eventName = recordChangeEventName(change.type.recordType, change.action);
-		if (this.registry.consumersFor(eventName).length > 0) {
+		if (this.isConsumed(change.type.recordType, change.action)) {
 			return true;
 		}
+		const eventName = recordChangeEventName(change.type.recordType, change.action);
 		if (!this.policy) {
 			return false;
 		}

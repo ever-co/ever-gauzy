@@ -16,7 +16,6 @@ import {
 	IRecordChange,
 	RecordChangeAction,
 	recordChangedFields,
-	recordChangeTypeOf,
 	recordRestoration,
 	recordUpdate
 } from './record-change-types';
@@ -59,7 +58,7 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 	}
 
 	async afterInsert(event: InsertEvent<ObjectLiteral>): Promise<void> {
-		const type = recordChangeTypeOf(event.metadata?.tableName);
+		const type = this.gate.watchedTypeOf(event.metadata?.tableName);
 		if (!type || !event.entity) {
 			return;
 		}
@@ -68,7 +67,7 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 	}
 
 	async afterUpdate(event: UpdateEvent<ObjectLiteral>): Promise<void> {
-		const type = recordChangeTypeOf(event.metadata?.tableName);
+		const type = this.gate.watchedTypeOf(event.metadata?.tableName);
 		// A statement-level update loads no row, so it names no record.
 		if (!type || !event.databaseEntity) {
 			return;
@@ -90,7 +89,7 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 	}
 
 	async afterRecover(event: RecoverEvent<ObjectLiteral>): Promise<void> {
-		const type = recordChangeTypeOf(event.metadata?.tableName);
+		const type = this.gate.watchedTypeOf(event.metadata?.tableName);
 		if (!type || !event.entity) {
 			return;
 		}
@@ -98,7 +97,7 @@ export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectL
 	}
 
 	private async recordDeletion(event: RemoveEvent<ObjectLiteral>): Promise<void> {
-		const type = recordChangeTypeOf(event.metadata?.tableName);
+		const type = this.gate.watchedTypeOf(event.metadata?.tableName);
 		// A statement-level delete hands over no entity.
 		if (!type || !event.entity) {
 			return;

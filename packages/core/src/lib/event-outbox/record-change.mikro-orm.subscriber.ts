@@ -18,7 +18,6 @@ import {
 	RECORD_CHANGE_TYPES,
 	RecordChangeAction,
 	recordChangedFields,
-	recordChangeTypeOf,
 	recordUpdate
 } from './record-change-types';
 
@@ -70,7 +69,7 @@ export class RecordChangeMikroOrmSubscriber implements EventSubscriber<object> {
 	}
 
 	async afterCreate(args: EventArgs<object>): Promise<void> {
-		const type = recordChangeTypeOf(args.meta?.tableName);
+		const type = this.gate.watchedTypeOf(args.meta?.tableName);
 		if (!type) {
 			return;
 		}
@@ -79,7 +78,7 @@ export class RecordChangeMikroOrmSubscriber implements EventSubscriber<object> {
 	}
 
 	async afterUpdate(args: EventArgs<object>): Promise<void> {
-		const type = recordChangeTypeOf(args.meta?.tableName);
+		const type = this.gate.watchedTypeOf(args.meta?.tableName);
 		if (!type || !args.changeSet) {
 			return;
 		}
@@ -91,7 +90,7 @@ export class RecordChangeMikroOrmSubscriber implements EventSubscriber<object> {
 	}
 
 	async afterDelete(args: EventArgs<object>): Promise<void> {
-		const type = recordChangeTypeOf(args.meta?.tableName);
+		const type = this.gate.watchedTypeOf(args.meta?.tableName);
 		if (!type) {
 			return;
 		}
