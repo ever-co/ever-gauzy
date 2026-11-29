@@ -84,6 +84,7 @@ import { MikroOrmEmployeeRepository } from '../employee/repository/mikro-orm-emp
 import { TypeOrmOrganizationTeamEmployeeRepository } from '../organization-team-employee/repository/type-orm-organization-team-employee.repository';
 import { MikroOrmOrganizationTeamEmployeeRepository } from '../organization-team-employee/repository/mikro-orm-organization-team-employee.repository';
 import { teamManagerMembershipWhere } from '../organization-team-employee/team-manager-membership';
+import { CallerTeamMembership, teamsOutOfManagerReach } from './invite-team-manager';
 import { TypeOrmInviteRepository } from './repository/type-orm-invite.repository';
 import { MikroOrmInviteRepository } from './repository/mikro-orm-invite.repository';
 import { Invite } from './invite.entity';
@@ -163,6 +164,9 @@ const INVITE_INTO_UNMANAGED_TEAM = 'You can only invite people into the teams yo
 
 /** The refusal of a resend or a delete of an invitation that names a team the caller does not manage. */
 const HANDLE_INVITATION_OF_UNMANAGED_TEAM = 'You can only handle the invitations of the teams you manage.';
+
+/** The refusal of an invitation that makes its invitees managers of a team the caller may not make managers of. */
+const INVITE_MANAGER_OF_UNMANAGED_TEAM = 'You can only invite managers into the teams whose members you manage.';
 
 /** The pivot of `Invite.teams` as TypeORM maps it: its table, the name it is read under, and its two columns, quoted. */
 interface IInviteTeamsPivot {
@@ -415,6 +419,12 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 		// Accepting adds the invitee to every team of the invitation, which only the managers of those teams decide.
 		await this.assertManagesEveryTeam(organizationTeams, INVITE_INTO_UNMANAGED_TEAM);
 
+		// An invitation of no team has no team to manage: it is sent as a plain one.
+		const isTeamManager = input.isTeamManager === true && isNotEmpty(organizationTeams);
+		if (isTeamManager) {
+			await this.assertMayInviteTeamManagers(organizationTeams);
+		}
+
 		// Invited Organization
 		const organization: IOrganization = await this.organizationService.findOneByIdString(organizationId);
 
@@ -502,6 +512,7 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 					actionDate: startedWorkOn ?? appliedDate,
 					code,
 					fullName,
+					isTeamManager,
 					projects,
 					teams: teamsToInvite,
 					departments,
@@ -698,6 +709,11 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 				throw new ForbiddenException(HANDLE_INVITATION_OF_UNMANAGED_TEAM);
 			}
 			await this.assertManagesEveryTeam(teamsOfInvitation, HANDLE_INVITATION_OF_UNMANAGED_TEAM);
+		}
+
+		// A resend mints a new token for an invitation that makes its invitee a manager, so it takes a caller who may send it.
+		if (invite.isTeamManager) {
+			await this.assertMayInviteTeamManagers(invite.teams ?? []);
 		}
 
 		// Invited organization
@@ -1260,6 +1276,31 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 		const teamsOutOfReach = await this.findTeamsOutOfReach(teams);
 		if (isNotEmpty(teamsOutOfReach)) {
 			throw new ForbiddenException(refusal);
+		}
+	}
+
+	/**
+	 * Refuses an invitation that makes its invitees managers of a team the caller may not make managers of with their
+	 * members' work: accepting it gives what making a member a manager gives a caller who acts for the team's members.
+	 *
+	 * @param teams - The teams of the invitation.
+	 * @throws {ForbiddenException} When one of them is out of the caller's reach.
+	 */
+	private async assertMayInviteTeamManagers(teams: IOrganizationTeam[]): Promise<void> {
+		const actsForEveryEmployee = RequestContext.hasPermission(PermissionsEnum.CHANGE_SELECTED_EMPLOYEE);
+		const employeeId = RequestContext.currentEmployeeId();
+		const teamIds = teams.map((team) => team.id);
+		let callerMemberships: CallerTeamMembership[] = [];
+		const readsMemberships = !actsForEveryEmployee && !!employeeId && isNotEmpty(teamIds);
+		if (readsMemberships) {
+			callerMemberships = await this.typeOrmOrganizationTeamEmployeeRepository.find({
+				where: { employeeId, tenantId: RequestContext.currentTenantId(), organizationTeamId: In(teamIds) }
+			});
+		}
+
+		const teamsOutOfReach = teamsOutOfManagerReach(teams, callerMemberships, employeeId, actsForEveryEmployee);
+		if (isNotEmpty(teamsOutOfReach)) {
+			throw new ForbiddenException(INVITE_MANAGER_OF_UNMANAGED_TEAM);
 		}
 	}
 
