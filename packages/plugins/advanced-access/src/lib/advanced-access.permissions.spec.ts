@@ -2,6 +2,8 @@
  * The 24 permissions of the plugin, read the way the platform reads them: the seed that provisions a new tenant and
  * the permission reload that runs on upgrade, both with a configured plugin list that holds this plugin.
  */
+// The core barrel boots the whole application graph; the plugin's migrations call only its migration helpers.
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
 jest.mock('@gauzy/config', () => {
 	const actual = jest.requireActual('@gauzy/config');
 	const plugin = jest.requireActual('./advanced-access.plugin').AdvancedAccessPlugin;

@@ -2,6 +2,8 @@
  * The plugin's settings, read through the platform settings store (`TenantSettingService.resolve`) with the setting
  * registry built from a configured plugin list that holds this plugin, over stored rows a stub answers per level.
  */
+// The core barrel boots the whole application graph; the plugin's migrations call only its migration helpers.
+jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
 jest.mock('@gauzy/config', () => ({
 	...jest.requireActual('@gauzy/config'),
 	getConfig: () => ({ plugins: [jest.requireActual('./advanced-access.plugin').AdvancedAccessPlugin] })
