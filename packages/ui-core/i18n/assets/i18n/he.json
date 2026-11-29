@@ -5514,12 +5514,14 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "יומן מלאי ושריונים",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "ניהול מחסן",
+		"STOCK_VALUATION": "הערכת מלאי",
 		"FULFILLMENT": "הכנה ומשלוח",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "החזרות, תביעות והחלפות",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "מינויים וחיוב חוזר",
 		"PURCHASING": "רכש",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "זכאויות, הפעלות ומפתחות רישיון",
 		"MARKETPLACE": "מרקטפלייס",
+		"INTEGRATION_HUB": "מרכז אינטגרציות",
 		"GLOBAL_SEARCH": "חיפוש גלובלי",
 		"BUSINESS_DOCUMENTS": "מסמכים עסקיים",
 		"MULTI-CURRENCY_PRICING": "תמחור בריבוי מטבעות",
@@ -5665,6 +5667,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "אזורים, תאים, גלי ליקוט, רשימות ליקוט, אריזה ומניפסטים של מובילים."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "שכבות הערכה, שיטות תמחיר, עלויות נלוות לרכישה, סגירת מלאי ובדיקות תקינות."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "פרופילי משלוח ואפשרויות משלוח, משלוחי הזמנות, תוויות ותהליך האריזה והמניפסט."
 		},
@@ -5682,6 +5687,9 @@
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "מוכרים, הצעות, עמלות, תשלומים והתחשבנויות."
+		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "מסכי Webhook, קטלוגי אירועים ו-API, נקודות קצה נכנסות, חשבונות מחוברים ויומן הקריאות."
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "נקודות הקצה של חיפוש, הצעות ופילוח, והגדרות האינדקס שהן קוראות."
@@ -7073,6 +7081,7 @@
 			"organization-team-join-request": "Organization team join request",
 			"payment-receipt": "קבלת תשלום",
 			"invoice-reminder": "תזכורת לחשבונית",
+			"order-confirmation": "אישור הזמנה",
 			"reject-candidate": "לדחות את המועמד"
 		},
 		"HTML_EDITOR": "HTML Editor",

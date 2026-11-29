@@ -5547,12 +5547,14 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Складов регистър и резервации",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Управление на склад",
+		"STOCK_VALUATION": "Оценка на запасите",
 		"FULFILLMENT": "Изпълнение на поръчки",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Връщания, рекламации и замени",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Абонаменти и периодично таксуване",
 		"PURCHASING": "Покупки",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Права за ползване, активации и лицензни ключове",
 		"MARKETPLACE": "Маркетплейс",
+		"INTEGRATION_HUB": "Център за интеграции",
 		"GLOBAL_SEARCH": "Глобално търсене",
 		"BUSINESS_DOCUMENTS": "Бизнес документи",
 		"MULTI-CURRENCY_PRICING": "Ценообразуване в няколко валути",
@@ -5698,6 +5700,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Зони, клетки, вълни за комплектоване, списъци за комплектоване, опаковане и манифести на превозвачи."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Слоеве на оценка, методи за остойностяване, разходи по доставката, приключване на запасите и проверки за цялост."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Профили и опции за доставка, изпълнения, етикети и процесът на опаковане и манифести."
 		},
@@ -5715,6 +5720,9 @@
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Продавачи, оферти, комисиони, изплащания и разплащания."
+		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Екрани за уеб куки, каталози на събития и API, входящи крайни точки, свързани акаунти и дневник на заявките."
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Крайните точки за търсене, предложения и фасети и дефинициите на индекси, които те четат."
@@ -7108,6 +7116,7 @@
 			"organization-team-join-request": "Заявка за присъединяване към екипа на организацията",
 			"payment-receipt": "Касова бележка",
 			"invoice-reminder": "Напомняне за фактура",
+			"order-confirmation": "Потвърждение на поръчка",
 			"reject-candidate": "Отхвърли кандидат"
 		},
 		"HTML_EDITOR": "HTML редактор",

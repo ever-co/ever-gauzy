@@ -56,7 +56,8 @@ export const CORE_RECORD_TYPES: readonly IRecordType[] = [
 		},
 		apiPath: '/organization-contact',
 		link: '/pages/contacts/view/:id',
-		searchIndex: 'organization_contact'
+		searchIndex: 'organization_contact',
+		querySchema: 'organizationContact'
 	}),
 	coreRecordType({
 		key: BaseEntityEnum.OrganizationProject,
@@ -81,7 +82,8 @@ export const CORE_RECORD_TYPES: readonly IRecordType[] = [
 		},
 		apiPath: '/tasks',
 		link: '/pages/tasks/view/:id',
-		searchIndex: 'task'
+		searchIndex: 'task',
+		querySchema: 'task'
 	}),
 	coreRecordType({
 		key: BaseEntityEnum.OrganizationTeam,

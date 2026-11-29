@@ -177,13 +177,22 @@
   `PURCHASING_DOCUMENT_OUTPUT`; default templates (request, order, drop-ship, return, notice, open orders). Files:
   `pur/output/purchasing-output.service.ts`, `pur/output/purchasing.print-templates.ts`,
   `pur/purchase-order/purchase-order.controller.ts`. Test: rendering spec per template.
-- [ ] **T31** (parallel). Document flow endpoint `GET /purchase-orders/:id/flow`. Files: `pur/purchase-order/purchase-order-flow.service.ts`,
+- [x] **T31** (parallel). Document flow endpoint `GET
+  /purchase-orders/:id/flow`. Files:
+  `pur/purchase-order/purchase-order-flow.service.ts`,
   `pur/purchase-order/purchase-order.controller.ts`. Test: e2e.
 - [ ] **T32** (parallel). Bills from receipts and chain rules through `PURCHASING_BILLS`; billed share per receipt.
   Files: `pur/billing/receipt-billing.service.ts`. Test: port contract spec.
-- [ ] **T33** (parallel). Domain events of §5 appended through the outbox from every service. Files:
+- [x] **T33** (parallel). Domain events of §5 appended through the outbox from
+  every service. Files:
   `pur/events/purchasing.events.ts`. Test: event spec per lifecycle step; open order lines publish their incoming
   quantities.
+  T31 and T33 done in PR #12268 (e3eb2f3554). The flow lists orders, receipts
+  and bills (requisitions, quotations, shipping notices and returns do not exist
+  yet). T33 announces purchasing.purchase_order.confirmed (on acknowledge),
+  purchasing.goods_receipt.posted and .reversed; events of services that do not
+  exist yet are left out, and send, cancel and close have no purchasing.* name
+  in the plan.
 - [ ] **T34**. Purchase returns service: against receipt or standalone, from accepted or rejected, valuation at
   receipt, returned quantities, credit or replacement request, governed reason through `PURCHASING_RETURN_REASONS`
   (free text only when the returns plugin is absent). Files: `pur/collaboration/purchase-return.service.ts`,
@@ -224,9 +233,15 @@
 
 ## Phase 4 — MCP, SDKs, integrations, docs
 
-- [ ] **T45**. MCP tools file `packages/mcp-server/src/lib/tools/purchasing.ts` over the existing routes
+- [x] **T45**. MCP tools file `packages/mcp-server/src/lib/tools/purchasing.ts`
+  over the existing routes
   (`purchasing_order_status`, `purchasing_send_order`, `purchasing_record_receipt` and vendor term reads), registered
   in `register-all-tools.ts`. Test: input-schema spec and preview specs.
+  Done in PR #12277 (487b15c5a4). The vendor term reads are
+  purchasing_list_vendor_terms and purchasing_get_vendor_term;
+  purchasing_order_status also takes an order number; the receipt tool takes one
+  order per call; the group is off until GAUZY_MCP_TOOLS_PURCHASING=true.
+  Sending records the order as sent and emails nobody until T30.
 - [ ] **T46**. Chat entry: requisition drafting from text (`/purchase-requisitions/draft-from-text`) and the chat
   record action registration. Files: `pur/requisition/requisition-draft.service.ts`,
   `pur/requisition/purchasing-chat-actions.ts`. Test: draft spec (no write before confirmation).

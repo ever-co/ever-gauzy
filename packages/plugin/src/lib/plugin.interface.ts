@@ -2,8 +2,11 @@ import { ModuleMetadata, Type } from '@nestjs/common';
 import { ExtensionConfigurationOptions, ApplicationPluginConfigurationFn } from '@gauzy/common';
 import {
 	PluginAiContributions,
+	PluginConnectorContribution,
 	PluginDataExchangeContributions,
+	PluginEventTypeContribution,
 	PluginFeatureContribution,
+	PluginInboundHandlerContribution,
 	PluginPermissionContribution,
 	PluginReportContributions,
 	PluginSettingContribution
@@ -72,6 +75,21 @@ export interface PluginMetadata extends ModuleMetadata {
 	 * exchange layer.
 	 */
 	dataExchange?: PluginDataExchangeContributions | (() => PluginDataExchangeContributions);
+
+	/**
+	 * Manifests of the connectors the plugin ships, listed by the connector catalogue.
+	 */
+	connectors?: Array<PluginConnectorContribution> | (() => Array<PluginConnectorContribution>);
+
+	/**
+	 * Events the plugin publishes, listed by the event catalogue.
+	 */
+	eventTypes?: Array<PluginEventTypeContribution> | (() => Array<PluginEventTypeContribution>);
+
+	/**
+	 * Handlers inbound endpoints can run that the plugin declares.
+	 */
+	inboundHandlers?: Array<PluginInboundHandlerContribution> | (() => Array<PluginInboundHandlerContribution>);
 
 	/**
 	 * Plugins that must be loaded before this one.

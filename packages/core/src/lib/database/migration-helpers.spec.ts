@@ -17,6 +17,7 @@ import {
 	sqliteTenantOrganizationForeignKeys,
 	tenantOrganizationBaseColumns,
 	tenantOrganizationBaseIndexes,
+	tenantOrganizationForeignKeys,
 	withMysqlNamedLock,
 	MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS
 } from './migration-helpers';
@@ -314,6 +315,21 @@ describe('migration helpers', () => {
 				'ALTER TABLE `purchase_order` ADD CONSTRAINT `FK_purchase_order_organization` FOREIGN KEY (`organizationId`) REFERENCES `organization`(`id`) ON DELETE CASCADE ON UPDATE CASCADE'
 			);
 		});
+
+		it('adds a foreign key that refuses deleting a referenced row on MySQL', async () => {
+			const { queryRunner, statements } = recordingRunner('mysql');
+
+			await addForeignKeyIfMissing(queryRunner, 'purchase_order_line', {
+				name: 'FK_purchase_order_line_variant',
+				column: 'variantId',
+				references: 'product_variant',
+				onDelete: 'RESTRICT'
+			});
+
+			expect(statements[statements.length - 1]).toBe(
+				'ALTER TABLE `purchase_order_line` ADD CONSTRAINT `FK_purchase_order_line_variant` FOREIGN KEY (`variantId`) REFERENCES `product_variant`(`id`) ON DELETE RESTRICT ON UPDATE NO ACTION'
+			);
+		});
 	});
 
 	describe('on SQLite', () => {
@@ -454,6 +470,30 @@ describe('migration helpers', () => {
 			for (const index of tenantOrganizationBaseIndexes('vendor_term')) {
 				expect(await hasIndex(queryRunner, 'vendor_term', index.name)).toBe(true);
 			}
+		});
+
+		it('writes any foreign key inline, so a row goes with the row it references', async () => {
+			const columns = tenantOrganizationBaseColumns('sqlite');
+			const foreignKeys = sqliteForeignKeys([
+				{ name: 'FK_vendor_term_note', column: 'noteId', references: 'vendor_note', onDelete: 'CASCADE' },
+				{ name: 'FK_vendor_term_tenant', column: 'tenantId', references: 'tenant', onDelete: 'SET NULL' }
+			]);
+			await queryRunner.query(`CREATE TABLE "vendor_term" (${columns}, "noteId" varchar, ${foreignKeys})`);
+
+			await dataSource.query(`INSERT INTO "tenant" VALUES ('acme')`);
+			await dataSource.query(`INSERT INTO "vendor_note" VALUES ('n1', 'net 30'), ('n2', 'net 45')`);
+			await dataSource.query(
+				`INSERT INTO "vendor_term" ("id", "tenantId", "noteId") VALUES ('t1', 'acme', 'n1'), ('t2', 'acme', 'n2')`
+			);
+			await dataSource.query(`DELETE FROM "vendor_note" WHERE "id" = 'n1'`);
+			await dataSource.query(`DELETE FROM "tenant" WHERE "id" = 'acme'`);
+
+			expect(await dataSource.query(`SELECT "id", "tenantId" FROM "vendor_term"`)).toEqual([
+				{ id: 't2', tenantId: null }
+			]);
+			expect(sqliteTenantOrganizationForeignKeys('vendor_term')).toBe(
+				sqliteForeignKeys(tenantOrganizationForeignKeys('vendor_term'))
+			);
 		});
 
 		it('writes the foreign keys a table names inline, each with its update rule', async () => {

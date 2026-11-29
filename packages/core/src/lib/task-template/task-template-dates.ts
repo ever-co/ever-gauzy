@@ -16,6 +16,13 @@ const DAY_FORMAT = 'YYYY-MM-DD';
  */
 export const MAX_NON_WORKING_DAYS_IN_A_ROW = 366;
 
+/**
+ * The most calendar days one line reads from its calendar, both ways and every load together: a hundred years. The
+ * furthest a template reaches on a Monday to Friday calendar reads less than half of them; a calendar with hardly any
+ * working day stops here instead of holding the server for minutes.
+ */
+export const MAX_CALENDAR_DAYS_SCANNED = 36525;
+
 /** The first and last working day of a template task, as indexes on a {@link WorkingDayLine}. */
 export interface IWorkingDaySpan {
 	readonly start: number;
@@ -102,14 +109,27 @@ function formattedDay(day: Moment): CalendarDay | null {
 export class WorkingDayLine {
 	private readonly onOrAfterAnchor: CalendarDay[] = [];
 	private readonly beforeAnchor: CalendarDay[] = [];
+	private loading: Promise<void> = Promise.resolve();
+	private calendarDaysScanned = 0;
 
 	constructor(
 		private readonly anchor: CalendarDay,
 		private readonly calendar: ITaskTemplateWorkingCalendar
 	) {}
 
-	/** Reads enough of the calendar to answer every index the spans name. */
-	async load(spans: ReadonlyArray<IWorkingDaySpan>): Promise<void> {
+	/**
+	 * Reads enough of the calendar to answer every index the spans name.
+	 *
+	 * Loads on one line run one after the other, in the order they are called: two at once would walk from the same
+	 * day and keep it twice. A load that fails leaves the days it read, and the next load goes on from there.
+	 */
+	load(spans: ReadonlyArray<IWorkingDaySpan>): Promise<void> {
+		const loaded = this.loading.then(() => this.loadNow(spans));
+		this.loading = loaded.catch(() => undefined);
+		return loaded;
+	}
+
+	private async loadNow(spans: ReadonlyArray<IWorkingDaySpan>): Promise<void> {
 		const highest = spans.reduce((reach, span) => Math.max(reach, span.end), 0);
 		const lowest = spans.reduce((reach, span) => Math.min(reach, span.start), 0);
 		await this.collect(this.onOrAfterAnchor, highest + 1, this.anchor, 1);
@@ -140,7 +160,8 @@ export class WorkingDayLine {
 		let cursor = resumeFrom(days, first, step);
 		let nonWorkingInARow = 0;
 		while (days.length < wanted) {
-			const window = walkFrom(cursor, windowLength(wanted - days.length), step);
+			const length = this.takeWindowLength(wanted - days.length);
+			const window = walkFrom(cursor, length, step);
 			const nonWorking = await this.nonWorkingDaysOf(window);
 			for (const day of window) {
 				const isFull = days.length >= wanted;
@@ -157,6 +178,19 @@ export class WorkingDayLine {
 			}
 			cursor = addCalendarDays(window[window.length - 1], step);
 		}
+	}
+
+	/**
+	 * The calendar days the next window reads, taken from what is left of {@link MAX_CALENDAR_DAYS_SCANNED}.
+	 *
+	 * @throws Error once the line has read all of them.
+	 */
+	private takeWindowLength(workingDays: number): number {
+		const left = MAX_CALENDAR_DAYS_SCANNED - this.calendarDaysScanned;
+		assertCalendarDaysLeft(left);
+		const length = Math.min(windowLength(workingDays), left);
+		this.calendarDaysScanned += length;
+		return length;
 	}
 
 	private async nonWorkingDaysOf(window: CalendarDay[]): Promise<Set<CalendarDay>> {
@@ -193,6 +227,14 @@ function walkFrom(first: CalendarDay, length: number, step: 1 | -1): CalendarDay
 function assertWorkingDayWithinReach(nonWorkingInARow: number): void {
 	if (nonWorkingInARow > MAX_NON_WORKING_DAYS_IN_A_ROW) {
 		throw new Error(`The working calendar has no working day in ${MAX_NON_WORKING_DAYS_IN_A_ROW} days in a row`);
+	}
+}
+
+function assertCalendarDaysLeft(left: number): void {
+	if (left <= 0) {
+		throw new Error(
+			`The working calendar has too few working days to date the template within ${MAX_CALENDAR_DAYS_SCANNED} calendar days`
+		);
 	}
 }
 
