@@ -68,6 +68,12 @@ function invalidFieldValue(path: string, type: FormulaType): IFormulaFault {
 }
 
 /**
+ * The built-in objects that hold something else than fields: a value of one of them where a record is expected is a
+ * value of another kind. A record may be a plain object, one without a prototype, or an instance of a class.
+ */
+const NOT_RECORDS: ReadonlyArray<abstract new (...args: never[]) => object> = [Array, Date, RegExp, Map, Set, Promise];
+
+/**
  * @param raw A stored value.
  * @returns True for an object holding fields.
  */
@@ -76,7 +82,23 @@ function isRecordObject(raw: unknown): raw is Readonly<Record<string, unknown>> 
 		return false;
 	}
 
-	return !Array.isArray(raw);
+	return !NOT_RECORDS.some((kind) => raw instanceof kind) && !ArrayBuffer.isView(raw);
+}
+
+/**
+ * @param list A stored list.
+ * @param length How many slots to read, counted before the budget was charged for them.
+ * @returns The value of each slot the list holds itself; a hole, or a slot only its prototype holds, reads as empty
+ * and keeps its position.
+ */
+function ownSlots(list: readonly unknown[], length: number): unknown[] {
+	const slots: unknown[] = [];
+
+	for (let index = 0; index < length; index += 1) {
+		slots.push(ownValue(list, String(index)));
+	}
+
+	return slots;
 }
 
 /**
@@ -213,7 +235,8 @@ function storedList(raw: unknown, element: FormulaType, path: string, spend: Spe
 		return invalidFieldValue(path, FormulaTypes.list(element));
 	}
 
-	const spent = spend(raw.length);
+	const length = raw.length;
+	const spent = spend(length);
 
 	if (spent !== null) {
 		return spent;
@@ -221,7 +244,7 @@ function storedList(raw: unknown, element: FormulaType, path: string, spend: Spe
 
 	const items: FormulaValue[] = [];
 
-	for (const item of raw) {
+	for (const item of ownSlots(raw, length)) {
 		const value = storedValue(item, element, path, spend);
 
 		if (isFormulaFault(value)) {
@@ -302,17 +325,20 @@ function stepAcrossRows(
 		return invalidFieldValue(holder, rowsType);
 	}
 
-	const spent = spend(rows.length);
+	const length = rows.length;
+	const spent = spend(length);
 
 	if (spent !== null) {
 		return spent;
 	}
 
-	if (!rows.every(isEmptyOrRecord)) {
+	const slots = ownSlots(rows, length);
+
+	if (!slots.every(isEmptyOrRecord)) {
 		return invalidFieldValue(holder, rowsType);
 	}
 
-	return { type: listType, raw: rows.map((row) => ownValue(row, segment)) };
+	return { type: listType, raw: slots.map((row) => ownValue(row, segment)) };
 }
 
 /**

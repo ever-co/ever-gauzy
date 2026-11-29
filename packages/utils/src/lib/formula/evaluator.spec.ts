@@ -378,6 +378,56 @@ describe('evaluateFormula', () => {
 			expect(run('tracked', { tracked: `${zeroes}90` })).toBe('90');
 		});
 
+		it('reads a record from a plain object, one without a prototype or a class instance, never from a date', () => {
+			class Contact {
+				readonly name = 'Acme';
+			}
+
+			expect(run('customer.name', { customer: Object.assign(Object.create(null), { name: 'Acme' }) })).toBe(
+				'Acme'
+			);
+			expect(run('customer.name', { customer: new Contact() })).toBe('Acme');
+			expect(failureOf(compiled('customer.name'), { customer: new Date() })).toEqual({
+				code: FormulaErrorCode.INVALID_FIELD_VALUE,
+				message: 'The field "customer" does not hold a record.',
+				position: { start: 0, end: 13 },
+				path: 'customer'
+			});
+			expect(failureOf(compiled('customer'), { customer: new Map([['name', 'Acme']]) })).toMatchObject({
+				path: 'customer'
+			});
+		});
+
+		it('reads only the slots a list held when the budget was charged for it', () => {
+			const tags: string[] = ['vip'];
+
+			Object.defineProperty(tags, 0, {
+				enumerable: true,
+				get: () => {
+					tags.push('added while reading');
+					return 'vip';
+				}
+			});
+
+			expect(run('tags', { tags }, { budget: createFormulaStepBudget(2) })).toEqual(['vip']);
+		});
+
+		it('reads a hole, or a slot only the prototype of a list holds, as empty and keeps the positions', () => {
+			const inheriting = <T>(slot: T): T[] => {
+				const prototype = Object.create(Array.prototype);
+				const list: T[] = new Array(2);
+
+				prototype[0] = slot;
+				Object.setPrototypeOf(list, prototype);
+				list[1] = slot;
+
+				return list;
+			};
+
+			expect(run('tags', { tags: inheriting('north') })).toEqual([null, 'north']);
+			expect(run('lines.quantity', { lines: inheriting({ quantity: 5 }) })).toEqual([null, '5']);
+		});
+
 		it('refuses a stored date or instant outside the years 1 to 9999', () => {
 			const yearTenThousand = new Date(Date.UTC(9999, 11, 31) + 86_400_000);
 
