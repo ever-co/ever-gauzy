@@ -1226,4 +1226,34 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'holds a queue and finds its exceptions whatever letter case the owner id is sent in',
+		inRequest(async () => {
+			expect(outcomes(await sync([operation('floor.flaky', { binId: 'BIN-A1', quantity: 0 })]))).toEqual([
+				'RETRY'
+			]);
+			const shouted = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 }, { ownerId: TASK.toUpperCase() });
+
+			expect(outcomes(await sync([shouted]))).toEqual(['RETRY']);
+			expect(stock.get('BIN-A1')).toBe(10);
+
+			const emptied = operation(
+				'floor.pick',
+				{ binId: 'BIN-B2', quantity: 1 },
+				{ ownerId: OTHER_TASK.toUpperCase() }
+			);
+			expect(outcomes(await sync([emptied]))).toEqual(['EXCEPTION']);
+			actAs(SAM, [SUPERVISE]);
+
+			const found = await service.findExceptions({ ownerId: OTHER_TASK });
+
+			expect(found.items.map((exception) => exception.ownerId)).toEqual([OTHER_TASK]);
+			expect(await dataSource.query(`SELECT DISTINCT "ownerId" FROM "offline_operation" ORDER BY 1`)).toEqual([
+				{ ownerId: TASK },
+				{ ownerId: OTHER_TASK }
+			]);
+		}),
+		TIMEOUT
+	);
 });

@@ -62,9 +62,17 @@ function holdsEvery(permissions: readonly string[]): boolean {
 	return permissions.every((permission) => granted.includes(permission));
 }
 
+/**
+ * An owner id in lower case. A uuid may be sent in either case, and SQLite compares the stored id byte for byte, so
+ * the id is stored and compared in one case.
+ */
+function canonicalOwnerId(ownerId: ID): ID {
+	return String(ownerId).toLowerCase();
+}
+
 /** What makes two operations sent under one client operation id the same operation. */
 function operationHash(operation: Pick<IOfflineOperationInput, 'kind' | 'ownerId' | 'payload'>): string {
-	const ownerId = String(operation.ownerId).toLowerCase();
+	const ownerId = canonicalOwnerId(operation.ownerId);
 	const identity = stableStringify([operation.kind, ownerId, operation.payload ?? {}]);
 	return createHash('sha256').update(identity).digest('hex');
 }
@@ -87,7 +95,7 @@ function inSequence(operations: IOfflineOperationInput[]): IOfflineOperationInpu
 }
 
 function ownerKey(kind: IOfflineOperationKind, operation: IOfflineOperationInput): string {
-	return `${kind.ownerType}:${String(operation.ownerId).toLowerCase()}`;
+	return `${kind.ownerType}:${canonicalOwnerId(operation.ownerId)}`;
 }
 
 /** The route's DTO checks the capture time; a caller of the service may hand over one no moment can be read from. */
@@ -479,7 +487,7 @@ export class OfflineSyncService {
 				clientOperationId: operation.clientOperationId,
 				kind: kind.kind,
 				ownerType: kind.ownerType,
-				ownerId: operation.ownerId,
+				ownerId: canonicalOwnerId(operation.ownerId),
 				deviceId,
 				sequence: operation.sequence,
 				payload: operation.payload ?? {},
@@ -757,7 +765,7 @@ export class OfflineSyncService {
 			criteria.ownerType = filter.ownerType;
 		}
 		if (filter.ownerId) {
-			criteria.ownerId = filter.ownerId;
+			criteria.ownerId = canonicalOwnerId(filter.ownerId);
 		}
 		if (filter.status) {
 			criteria.status = filter.status;
