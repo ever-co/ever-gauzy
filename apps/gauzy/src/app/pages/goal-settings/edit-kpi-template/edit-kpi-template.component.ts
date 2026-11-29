@@ -18,6 +18,7 @@ import {
 	KpiOperatorEnum
 } from '@gauzy/contracts';
 import { GoalTemplatesService, Store, ToastrService } from '@gauzy/ui-core/core';
+import { dismissOnEscape } from '../dialog-escape';
 import { defaultUnit, finishedUnitValidator, wholeNumberValidators } from '../goal-template-units';
 
 @Component({
@@ -26,8 +27,6 @@ import { defaultUnit, finishedUnitValidator, wholeNumberValidators } from '../go
 	// The KPI dialog's own sheet: the two dialogs are the same form.
 	styleUrls: ['../edit-kpi/edit-kpi.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	// The dialog's own Escape would close it whatever it is doing; it is opened without.
-	host: { '(document:keyup.escape)': 'close()' },
 	standalone: false
 })
 export class EditKpiTemplateComponent implements OnInit, OnDestroy {
@@ -50,6 +49,10 @@ export class EditKpiTemplateComponent implements OnInit, OnDestroy {
 	private readonly store = inject(Store);
 	private readonly toastrService = inject(ToastrService);
 	private readonly cdr = inject(ChangeDetectorRef);
+
+	constructor() {
+		dismissOnEscape(() => this.close());
+	}
 
 	/** A percentage has one unit, so only the other two metrics ask for it. */
 	get hasUnit(): boolean {
