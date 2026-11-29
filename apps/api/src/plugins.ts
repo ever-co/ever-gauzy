@@ -51,6 +51,7 @@ import { isRealtimeEnabled, RealtimePlugin } from '@gauzy/plugin-realtime';
 import { ChatPlugin, isChatEnabled } from '@gauzy/plugin-chat';
 import { isTaskAutomationsEnabled, TaskAutomationsPlugin } from '@gauzy/plugin-task-automations';
 import { IntegrationHubPlugin, isIntegrationHubEnabled } from '@gauzy/plugin-integration-hub';
+import { AdvancedAccessPlugin, isAdvancedAccessEnabled } from '@gauzy/plugin-advanced-access';
 import { EmailProviderPostmarkPlugin, isPostmarkEnabled } from '@gauzy/plugin-email-provider-postmark';
 import { EmailProviderResendPlugin, isResendEnabled } from '@gauzy/plugin-email-provider-resend';
 import { EmailProviderMailgunPlugin, isMailgunEnabled } from '@gauzy/plugin-email-provider-mailgun';
@@ -101,6 +102,17 @@ function integrationHubPlugins(): Array<typeof IntegrationHubPlugin> {
 		return [];
 	}
 	return [IntegrationHubPlugin];
+}
+
+/**
+ * Advanced access where `GAUZY_ADVANCED_ACCESS_ENABLED` is exactly `true`, and nothing otherwise.
+ */
+function advancedAccessPlugins(): Array<typeof AdvancedAccessPlugin> {
+	const enabled = isAdvancedAccessEnabled(process.env, (message) => console.warn(message));
+	if (!enabled) {
+		return [];
+	}
+	return [AdvancedAccessPlugin];
 }
 
 /**
@@ -182,6 +194,12 @@ export const plugins = [
 	// is not loaded at all (no route, no table, no role grant). Loaded, its routes answer only tenants whose
 	// FEATURE_INTEGRATION_HUB toggle is on, off by default. Any other value keeps it off and is logged once.
 	...integrationHubPlugins(),
+
+	// Advanced access (role bundles, access profiles, field and record rules, sharing, user types, sign-in and key
+	// policies, elevation, the audit trail and personal data requests). Off unless GAUZY_ADVANCED_ACCESS_ENABLED=true;
+	// when off it is not loaded at all (no route, no table, no role grant). Loaded, its routes answer only tenants whose
+	// FEATURE_ADVANCED_ACCESS toggle is on, off by default. Any other value keeps it off and is logged once.
+	...advancedAccessPlugins(),
 
 	// Inbox email (mailboxes, the inbound pipeline, email provider accounts and the transport seam's provider
 	// transports; plan 04 §5). Only on top of the Inbox, and off unless GAUZY_INBOX_EMAIL_ENABLED=true as well; when

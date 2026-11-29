@@ -25,6 +25,7 @@ const STUBBED = Array.from(PLUGINS_SOURCE.matchAll(/from '((?:@gauzy\/plugin-|\.
 		name !== '@gauzy/plugin-chat' &&
 		name !== '@gauzy/plugin-task-automations' &&
 		name !== '@gauzy/plugin-integration-hub' &&
+		name !== '@gauzy/plugin-advanced-access' &&
 		name !== '@gauzy/plugin-email-provider-resend' &&
 		name !== '@gauzy/plugin-email-provider-postmark' &&
 		name !== '@gauzy/plugin-email-provider-mailgun' &&
@@ -49,6 +50,7 @@ class RealtimePlugin {}
 class ChatPlugin {}
 class TaskAutomationsPlugin {}
 class IntegrationHubPlugin {}
+class AdvancedAccessPlugin {}
 class EmailProviderSesPlugin {}
 class EmailProviderSendGridPlugin {}
 class EmailProviderMailgunPlugin {}
@@ -149,6 +151,11 @@ function loadPlugins(env: Record<string, string | undefined>, before?: () => voi
 				IntegrationHubPlugin,
 				isIntegrationHubEnabled: jest.requireActual('../../../packages/plugins/integration-hub/src/lib/integration-hub-enabled')
 					.isIntegrationHubEnabled
+			}));
+			jest.doMock('@gauzy/plugin-advanced-access', () => ({
+				AdvancedAccessPlugin,
+				isAdvancedAccessEnabled: jest.requireActual('../../../packages/plugins/advanced-access/src/lib/advanced-access-enabled')
+					.isAdvancedAccessEnabled
 			}));
 			// The Docs package also exports the switch of its live sessions, called while the list is built.
 			jest.doMock('@gauzy/plugin-docs', () => ({
@@ -493,6 +500,39 @@ describe('API plugin list: integration hub', () => {
 			const on = loadPlugins({ GAUZY_INTEGRATION_HUB_ENABLED: 'true' });
 			expect(off.includes(IntegrationHubPlugin)).toBe(false);
 			expect(on.filter((plugin) => plugin === IntegrationHubPlugin)).toHaveLength(1);
+			expect(on).toHaveLength(off.length + 1);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+});
+
+describe('API plugin list: advanced access', () => {
+	it.each([
+		['unset (the default)', undefined, false, 0],
+		['empty', '', false, 0],
+		['false', 'false', false, 0],
+		['true', 'true', true, 0],
+		['TRUE', 'TRUE', false, 1],
+		['1', '1', false, 1]
+	])('GAUZY_ADVANCED_ACCESS_ENABLED %s: loaded %s, %i log line(s)', (_name, value, loaded, lines) => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		try {
+			const plugins = loadPlugins({ GAUZY_ADVANCED_ACCESS_ENABLED: value });
+			expect(plugins.includes(AdvancedAccessPlugin)).toBe(loaded);
+			expect(warn.mock.calls.filter(([message]) => String(message).includes('GAUZY_ADVANCED_ACCESS_ENABLED'))).toHaveLength(lines);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it('adds itself and nothing else when switched on, and leaves the list as it is when off', () => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		try {
+			const off = loadPlugins({ GAUZY_ADVANCED_ACCESS_ENABLED: undefined });
+			const on = loadPlugins({ GAUZY_ADVANCED_ACCESS_ENABLED: 'true' });
+			expect(off.includes(AdvancedAccessPlugin)).toBe(false);
+			expect(on.filter((plugin) => plugin === AdvancedAccessPlugin)).toHaveLength(1);
 			expect(on).toHaveLength(off.length + 1);
 		} finally {
 			warn.mockRestore();
