@@ -5,7 +5,11 @@ import { FormulaTypes } from './formula-type';
 import { FormulaPlainValue, formulaValueToPlain, numberValue } from './formula-value';
 import { createFormulaStepBudget, evaluateFormula } from './evaluator';
 import { FORMULA_FUNCTIONS, createFormulaFunctions } from './functions';
+import { parseFormula } from './parser';
 import { compileFormula } from './type-checker';
+
+/** A row of the lines field, also the type of the line a user picked. */
+const line = FormulaTypes.record({ quantity: FormulaTypes.number, hours: FormulaTypes.duration });
 
 const schema = FormulaTypes.record({
 	amount: FormulaTypes.number,
@@ -20,7 +24,10 @@ const schema = FormulaTypes.record({
 	numbers: FormulaTypes.list(FormulaTypes.number),
 	durations: FormulaTypes.list(FormulaTypes.duration),
 	customer: FormulaTypes.record({ name: FormulaTypes.text }),
-	lines: FormulaTypes.list(FormulaTypes.record({ quantity: FormulaTypes.number, hours: FormulaTypes.duration }))
+	lines: FormulaTypes.list(line),
+	selected_line: line,
+	matrix: FormulaTypes.list(FormulaTypes.list(FormulaTypes.number)),
+	row: FormulaTypes.list(FormulaTypes.number)
 });
 
 /** Marie's order. */
@@ -271,6 +278,35 @@ describe('formula functions', () => {
 			expect(run('contains(tags, "vip")')).toBe(true);
 			expect(run('contains(tags, "clearance")')).toBe(false);
 			expect(run('contains(numbers, 1.50)')).toBe(true);
+		});
+
+		it('contains refuses a list of records or of lists, which it could only ever answer no for', () => {
+			expect(refusalOf('contains(lines, selected_line)')).toEqual({
+				code: FormulaErrorCode.TYPE_MISMATCH,
+				message: 'contains looks for a single value in a list, so it cannot search a list of record.',
+				position: { start: 0, end: 30 }
+			});
+			expect(refusalOf('contains(matrix, row)')).toMatchObject({
+				code: FormulaErrorCode.TYPE_MISMATCH,
+				message: 'contains looks for a single value in a list, so it cannot search a list of list of number.',
+				position: { start: 0, end: 21 }
+			});
+		});
+
+		it('contains stops at a record or a list it is asked to find, when the formula was not checked', () => {
+			const parsed = parseFormula('contains(matrix, row)');
+
+			if (parsed.ok === false) {
+				throw new Error(JSON.stringify(parsed.errors));
+			}
+
+			const outcome = evaluateFormula(parsed.value, { matrix: [[1]], row: [1] }, { schema, today });
+
+			expect(outcome.ok === false && outcome.errors[0]).toEqual({
+				code: FormulaErrorCode.TYPE_MISMATCH,
+				message: 'contains looks for a single value in a list, not a list.',
+				position: { start: 0, end: 21 }
+			});
 		});
 
 		it('contains refuses a value of another kind than the list holds', () => {

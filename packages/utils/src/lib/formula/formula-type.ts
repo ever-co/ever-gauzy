@@ -33,6 +33,16 @@ export interface IFormulaRecordType {
 /** Any type a formula may compute with. */
 export type FormulaType = IFormulaScalarType | IFormulaNullType | IFormulaListType | IFormulaRecordType;
 
+/** The kinds of a single value, which a formula can compare and join into a text. */
+export const FORMULA_SCALAR_KINDS: readonly FormulaScalarKind[] = [
+	'number',
+	'text',
+	'boolean',
+	'date',
+	'datetime',
+	'duration'
+];
+
 /** The types, ready to use in a schema. */
 export const FormulaTypes = {
 	number: { kind: 'number' } as IFormulaScalarType,

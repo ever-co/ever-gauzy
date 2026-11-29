@@ -8,8 +8,14 @@ import {
 	IFormulaUnaryNode
 } from './formula-ast';
 import { FormulaErrorCode, FormulaOutcome, IFormulaError, IFormulaPosition, formulaSuccess } from './formula-error';
-import { FormulaFunctionSignatures, formulaArityMismatch, isFormulaArgumentMismatch } from './formula-function';
 import {
+	FormulaFunctionSignatures,
+	IFormulaArgumentMismatch,
+	formulaArityMismatch,
+	isFormulaArgumentMismatch
+} from './formula-function';
+import {
+	FORMULA_SCALAR_KINDS,
 	FormulaScalarKind,
 	FormulaType,
 	FormulaTypes,
@@ -62,9 +68,6 @@ interface ICheckerState {
  * than again by every node above it.
  */
 type CheckedType = FormulaType | null;
-
-/** The kinds a single value may have. */
-const SCALAR_KINDS: readonly FormulaScalarKind[] = ['number', 'text', 'boolean', 'date', 'datetime', 'duration'];
 
 /** The kinds that have an order. */
 const ORDERED_KINDS: readonly FormulaScalarKind[] = ['number', 'text', 'date', 'datetime', 'duration'];
@@ -305,7 +308,7 @@ function checkComparison(
 	let kinds = ORDERED_KINDS;
 
 	if (equality) {
-		kinds = SCALAR_KINDS;
+		kinds = FORMULA_SCALAR_KINDS;
 	}
 
 	const leftAccepted = isFormulaKind(left, ...kinds, 'null');
@@ -345,7 +348,7 @@ function checkConcatenation(
 	];
 
 	for (const [type, side] of sides) {
-		if (!isFormulaKind(type, ...SCALAR_KINDS, 'null')) {
+		if (!isFormulaKind(type, ...FORMULA_SCALAR_KINDS, 'null')) {
 			return report(
 				state,
 				FormulaErrorCode.TYPE_MISMATCH,
@@ -426,6 +429,19 @@ function checkBinary(node: IFormulaBinaryNode, state: ICheckerState): CheckedTyp
 }
 
 /**
+ * @param node A call whose arguments do not fit its function.
+ * @param mismatch Why they do not.
+ * @returns The argument at fault, or the call when the arguments do not fit together.
+ */
+function mismatchedPart(node: IFormulaCallNode, mismatch: IFormulaArgumentMismatch): FormulaNode {
+	if (mismatch.argument === null) {
+		return node;
+	}
+
+	return node.args[mismatch.argument] ?? node;
+}
+
+/**
  * @param node The call.
  * @param state The checker.
  * @returns The type of its result.
@@ -453,9 +469,7 @@ function checkCall(node: IFormulaCallNode, state: ICheckerState): CheckedType {
 	const result = signature.resultType(known);
 
 	if (isFormulaArgumentMismatch(result)) {
-		const argument = node.args[result.argument] ?? node;
-
-		return report(state, FormulaErrorCode.TYPE_MISMATCH, result.message, argument.position);
+		return report(state, FormulaErrorCode.TYPE_MISMATCH, result.message, mismatchedPart(node, result).position);
 	}
 
 	return result;

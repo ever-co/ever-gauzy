@@ -29,8 +29,9 @@ import {
 	IFormulaCallContext,
 	IFormulaEagerFunction
 } from './formula-function';
-import { conditionOf, divideExactly } from './formula-operators';
+import { conditionOf, divideExactly, formulaTypeMismatch } from './formula-operators';
 import {
+	FORMULA_SCALAR_KINDS,
 	FormulaType,
 	FormulaTypes,
 	describeFormulaKind,
@@ -45,6 +46,7 @@ import {
 	booleanValue,
 	compareFormulaValues,
 	dateValue,
+	describeFormulaValue,
 	durationValue,
 	fittedDuration,
 	fittedNumber,
@@ -695,6 +697,25 @@ const ABS: FormulaFunction = plainFunction({
 	}
 });
 
+/**
+ * @param list A list.
+ * @param part The value looked for.
+ * @returns Whether the list holds the value, or the fault for a value that is not a single one, which nothing equals.
+ */
+function listContains(list: IFormulaListValue, part: FormulaValue): FormulaComputed {
+	if (part === null) {
+		return null;
+	}
+
+	const several = part.type === 'list' || part.type === 'record';
+
+	if (several) {
+		return formulaTypeMismatch(`contains looks for a single value in a list, not ${describeFormulaValue(part)}.`);
+	}
+
+	return booleanValue(list.items.some((item) => compareFormulaValues(item, part) === 0));
+}
+
 /** `contains(text, part)`, and `contains(list, value)` for a list holding the value. */
 const CONTAINS: FormulaFunction = {
 	name: 'contains',
@@ -702,6 +723,14 @@ const CONTAINS: FormulaFunction = {
 	maxArguments: 2,
 	resultType: ([container, part]) => {
 		if (container.kind === 'list') {
+			// A record or a list has no equality in the language, so a list of them could only ever answer "no".
+			if (!isFormulaKind(container.element, ...FORMULA_SCALAR_KINDS, 'null')) {
+				return {
+					argument: null,
+					message: `contains looks for a single value in a list, so it cannot search ${describeFormulaType(container)}.`
+				};
+			}
+
 			const sameKind = unifyFormulaTypes(container.element, part) !== null;
 
 			if (!sameKind) {
@@ -723,7 +752,7 @@ const CONTAINS: FormulaFunction = {
 	},
 	evaluate: ([container, part]) => {
 		if (container !== null && container.type === 'list') {
-			return booleanValue(container.items.some((item) => compareFormulaValues(item, part) === 0));
+			return listContains(container, part);
 		}
 
 		return booleanValue(textOf(container).includes(textOf(part)));

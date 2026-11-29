@@ -6,8 +6,8 @@ import { FormulaValue } from './formula-value';
  * Why the arguments of a call do not fit its function.
  */
 export interface IFormulaArgumentMismatch {
-	/** The index of the argument at fault. */
-	argument: number;
+	/** The index of the argument at fault, or null when the arguments do not fit together and the call is at fault. */
+	argument: number | null;
 
 	/** A plain sentence saying what the function needs there. */
 	message: string;
