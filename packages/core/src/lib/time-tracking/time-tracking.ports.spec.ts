@@ -4,8 +4,9 @@ import '../core/entities/internal';
 import { HttpStatus } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CommandBus } from '@nestjs/cqrs';
-import { IManualTimeInput } from '@gauzy/contracts';
+import { IManualTimeInput, IUser, TimeLogSourceEnum } from '@gauzy/contracts';
 import { MultiORMEnum } from '../core/utils';
+import { asTenantUser, createTenantFixture } from '../core/testing/tenant-isolation/tenant-isolation.fixtures';
 import { ManagedEmployeeService } from '../employee/managed-employee.service';
 import { TypeOrmEmployeeRepository } from '../employee/repository/type-orm-employee.repository';
 import { mockRequestContext } from './testing/recording-query-builder';
@@ -13,6 +14,7 @@ import { at, SPAN_EMPLOYEE_ID, SPAN_ORGANIZATION_ID, SPAN_TENANT_ID, TimeSpanSto
 import { TimeLogCreateCommand } from './time-log/commands';
 import { TypeOrmTimeLogRepository } from './time-log/repository/type-orm-time-log.repository';
 import { TimeLogService } from './time-log/time-log.service';
+import { TimerService } from './timer/timer.service';
 import {
 	assertWriteAllowed,
 	ITimeLogWriteGuard,
@@ -216,6 +218,75 @@ describe('time-tracking write guards', () => {
 			expect(guard.beforeDelete.mock.calls[0][0].timeLogs.map((log: { id: string }) => log.id)).toEqual([
 				'edited'
 			]);
+		});
+	});
+
+	describe('TIME_LOG_WRITE_GUARD on a timer start (TimerService)', () => {
+		const fixture = createTenantFixture({ user: { employeeId: 'employee-marie' } as IUser });
+		const employee = {
+			id: 'employee-marie',
+			organizationId: fixture.organizationId,
+			tenantId: fixture.tenantId,
+			isTrackingEnabled: true
+		};
+
+		let restore: () => void;
+		let execute: jest.Mock;
+		let stopPreviousRunningTimers: jest.Mock;
+		let beforeStart: jest.Mock;
+		let service: TimerService;
+
+		const createCommandOf = () =>
+			execute.mock.calls.find(([command]) => command instanceof TimeLogCreateCommand)?.[0] as
+				TimeLogCreateCommand | undefined;
+
+		beforeEach(() => {
+			({ restore } = asTenantUser(fixture));
+			execute = jest.fn(async () => ({ id: 'log-new' }));
+			beforeStart = jest.fn();
+			const employeeService = { findOneByUserId: jest.fn(async () => employee), update: jest.fn() };
+			const manager = { findOne: jest.fn(), getRepository: () => ({ find: jest.fn(async () => []) }) };
+			service = new TimerService(
+				{ manager } as never,
+				undefined as never,
+				undefined as never,
+				undefined as never,
+				employeeService as never,
+				{ execute } as never,
+				undefined as never,
+				{ beforeStart }
+			);
+			stopPreviousRunningTimers = jest.fn(async () => undefined);
+			Object.assign(service, { stopPreviousRunningTimers });
+		});
+
+		afterEach(() => restore());
+
+		it('refuses a start before the run going is stopped or anything is written', async () => {
+			beforeStart.mockResolvedValue(LOCKED);
+
+			const error = await refusalOf(service.startTimer({ source: TimeLogSourceEnum.TEAMS, taskId: 'task-done' }));
+
+			expectLockedRefusal(error);
+			expect(stopPreviousRunningTimers).not.toHaveBeenCalled();
+			expect(createCommandOf()).toBeUndefined();
+			expect(beforeStart.mock.calls[0][0].run).toMatchObject({
+				employeeId: 'employee-marie',
+				organizationId: fixture.organizationId,
+				tenantId: fixture.tenantId,
+				taskId: 'task-done',
+				source: TimeLogSourceEnum.TEAMS,
+				isRunning: true
+			});
+		});
+
+		it('starts the run the guard was asked about when it lets the start go on', async () => {
+			beforeStart.mockResolvedValue(undefined);
+
+			await service.startTimer({ source: TimeLogSourceEnum.TEAMS });
+
+			expect(stopPreviousRunningTimers).toHaveBeenCalledTimes(1);
+			expect(createCommandOf()?.input).toEqual(beforeStart.mock.calls[0][0].run);
 		});
 	});
 });
