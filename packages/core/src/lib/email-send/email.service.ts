@@ -29,6 +29,7 @@ import { RequestContext } from '../core/context';
 import { printEmailCodeInLocalDevelopment } from '../logger';
 import { EmailSendService } from './../email-send/email-send.service';
 import { readAffectedRows } from '../database/database.helper';
+import { isEmailOfBlockedDomain } from './email-blocked-domain';
 import { describeEmailSendError } from './email-send-error';
 import {
 	classifyEmailSendError,
@@ -168,7 +169,7 @@ export class EmailService {
 			message: ''
 		};
 
-		const isEmailBlocked = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const isEmailBlocked = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (!isEmailBlocked) {
 			try {
 				const instance = await this.emailSendService.getEmailInstance({ organizationId, tenantId });
@@ -249,7 +250,7 @@ export class EmailService {
 			organization,
 			message: ''
 		};
-		const isEmailBlocked = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const isEmailBlocked = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (!isEmailBlocked) {
 			try {
 				const instance = await this.emailSendService.getEmailInstance({ organizationId, tenantId });
@@ -332,7 +333,7 @@ export class EmailService {
 			message: ''
 		};
 
-		const isEmailBlocked = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => email.includes(server));
+		const isEmailBlocked = isEmailOfBlockedDomain(email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (isEmailBlocked) {
 			return;
 		}
@@ -413,7 +414,7 @@ export class EmailService {
 			}
 		};
 
-		const isEmailBlocked = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => email.includes(server));
+		const isEmailBlocked = isEmailOfBlockedDomain(email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (isEmailBlocked) {
 			return false;
 		}
@@ -498,7 +499,7 @@ export class EmailService {
 		);
 
 		// Check if the email domain is allowed.
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 
 		if (!match) {
 			try {
@@ -556,7 +557,7 @@ export class EmailService {
 		printEmailCodeInLocalDevelopment(this.logger, 'Invitation link', email, registerUrl);
 
 		// Check if the email domain is allowed.
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 
 		if (!match) {
 			try {
@@ -614,7 +615,7 @@ export class EmailService {
 		printEmailCodeInLocalDevelopment(this.logger, 'Team invitation link', email, inviteLink);
 
 		// Check if the email domain is disallowed.
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 
 		if (!match) {
 			try {
@@ -669,7 +670,7 @@ export class EmailService {
 		printEmailCodeInLocalDevelopment(this.logger, 'Invitation link', email, registerUrl);
 
 		// Check if the email domain is disallowed.
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 
 		if (!match) {
 			try {
@@ -722,7 +723,7 @@ export class EmailService {
 		};
 
 		// Check if the email domain is disallowed.
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 
 		if (!match) {
 			try {
@@ -792,7 +793,7 @@ export class EmailService {
 				organization,
 				message: ''
 			};
-			const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+			const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 			if (!match) {
 				try {
 					const instance = await this.emailSendService.getEmailInstance({ organizationId, tenantId });
@@ -860,7 +861,7 @@ export class EmailService {
 		printEmailCodeInLocalDevelopment(this.logger, 'Email verification code', email, verificationCode);
 		printEmailCodeInLocalDevelopment(this.logger, 'Email verification link', email, verificationLink);
 
-		if (DISALLOW_EMAIL_SERVER_DOMAIN.some((server) => email.includes(server))) {
+		if (isEmailOfBlockedDomain(email, DISALLOW_EMAIL_SERVER_DOMAIN)) {
 			this.logger.warn(`Verification email for user ${user.id} not sent: the recipient domain is blocked.`);
 			return false;
 		}
@@ -977,7 +978,7 @@ export class EmailService {
 		printEmailCodeInLocalDevelopment(this.logger, 'Password reset link', email, resetLink);
 
 		// Check if the email domain is disallowed
-		if (DISALLOW_EMAIL_SERVER_DOMAIN.some((server) => email.includes(server))) {
+		if (isEmailOfBlockedDomain(email, DISALLOW_EMAIL_SERVER_DOMAIN)) {
 			return;
 		}
 
@@ -1045,7 +1046,7 @@ export class EmailService {
 		}
 
 		// Return early if the email domain is disallowed
-		if (DISALLOW_EMAIL_SERVER_DOMAIN.some((server) => email.includes(server))) {
+		if (isEmailOfBlockedDomain(email, DISALLOW_EMAIL_SERVER_DOMAIN)) {
 			return;
 		}
 
@@ -1098,7 +1099,7 @@ export class EmailService {
 			organization,
 			message: ''
 		};
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (!match) {
 			try {
 				const instance = await this.emailSendService.getEmailInstance({ organizationId, tenantId });
@@ -1148,7 +1149,7 @@ export class EmailService {
 			organization,
 			user: timesheet.employee.user
 		};
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (!match) {
 			try {
 				const instance = await this.emailSendService.getEmailInstance({ organizationId, tenantId });
@@ -1199,7 +1200,7 @@ export class EmailService {
 			organization,
 			user: timesheet.employee.user
 		};
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (!match) {
 			try {
 				const instance = await this.emailSendService.getEmailInstance({ organizationId, tenantId });
@@ -1264,7 +1265,7 @@ export class EmailService {
 		printEmailCodeInLocalDevelopment(this.logger, 'Sign-in code', email, magicCode);
 		printEmailCodeInLocalDevelopment(this.logger, 'Sign-in link', email, magicLink);
 
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 
 		// Check if the email domain is disallowed
 		if (!match) {
@@ -1318,7 +1319,7 @@ export class EmailService {
 		};
 		printEmailCodeInLocalDevelopment(this.logger, 'Email change code', user.email, verificationCode);
 
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (!match) {
 			try {
 				const { id: organizationId, tenantId } = organization;
@@ -1382,7 +1383,7 @@ export class EmailService {
 			organizationTeamJoinRequest.email,
 			organizationTeamJoinRequest.code
 		);
-		const match = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const match = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (!match) {
 			try {
 				const instance = await this.emailSendService.getInstance();
@@ -1439,7 +1440,7 @@ export class EmailService {
 			message: ''
 		};
 
-		const isEmailBlocked = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => body.email.includes(server));
+		const isEmailBlocked = isEmailOfBlockedDomain(body.email, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (!isEmailBlocked) {
 			try {
 				const instance = await this.emailSendService.getEmailInstance({ organizationId, tenantId });
@@ -1498,7 +1499,7 @@ export class EmailService {
 		};
 
 		// Check if the recipient email is blocked based on domain restrictions.
-		const isEmailBlocked = DISALLOW_EMAIL_SERVER_DOMAIN.some((server) => sendOptions.message.to.includes(server));
+		const isEmailBlocked = isEmailOfBlockedDomain(sendOptions.message.to, DISALLOW_EMAIL_SERVER_DOMAIN);
 		if (isEmailBlocked) {
 			throw new BadRequestException(`Email address ${sendOptions.message.to} is blocked by domain restrictions.`);
 		}
@@ -1908,7 +1909,7 @@ export class EmailService {
 		email: string,
 		locals: Record<string, unknown>
 	): Promise<void> {
-		if (DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => email.includes(server))) {
+		if (isEmailOfBlockedDomain(email, DISALLOW_EMAIL_SERVER_DOMAIN)) {
 			return;
 		}
 		try {
