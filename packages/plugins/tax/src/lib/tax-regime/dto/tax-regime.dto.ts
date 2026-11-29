@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
 	IsBoolean,
 	IsDate,
@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import { ID } from '@gauzy/contracts';
 import { TenantOrganizationBaseDTO } from '@gauzy/core';
+import { toRequestDate } from '../../request-date.transform';
 
 /**
  * Tax regime request DTO validation.
@@ -76,13 +77,13 @@ export class TaxRegimeDTO extends TenantOrganizationBaseDTO {
 
 	@ApiPropertyOptional({ type: () => Date })
 	@IsOptional()
-	@Type(() => Date)
+	@Transform(toRequestDate)
 	@IsDate()
 	readonly startsAt: Date;
 
 	@ApiPropertyOptional({ type: () => Date })
 	@IsOptional()
-	@Type(() => Date)
+	@Transform(toRequestDate)
 	@IsDate()
 	readonly endsAt: Date;
 

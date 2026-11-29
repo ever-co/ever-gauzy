@@ -10,7 +10,8 @@ import { TaxRegimeService } from './tax-regime/tax-regime.service';
 
 /**
  * A JSON body carries a date as a string. Every dated member of a tax request has to turn that string into
- * the instant it names under the pipe its own route runs, and still refuse a string that names no instant.
+ * the instant it names under the pipe its own route runs, and still refuse a string that names no instant,
+ * a day the calendar does not have included: the engine's parser would roll it over to a later day.
  */
 
 const ORGANIZATION_ID = '00000000-0000-4000-8000-000000000002';
@@ -100,6 +101,35 @@ const DATED_MEMBERS = DATED_ROUTES.flatMap((route) =>
 	route.dates.map((member): [string, string, DatedRoute] => [route.route, member, route])
 );
 
+/** Strings a dated member accepts, with the instant each one names. */
+const READABLE_DATES: [string, string][] = [
+	[INSTANT, INSTANT],
+	['2024-02-29', '2024-02-29T00:00:00.000Z']
+];
+
+/** Strings a dated member refuses: no date at all, days the calendar does not have, and an hour past 23. */
+const UNREADABLE_DATES = [
+	'next tuesday',
+	'2026-02-30T00:00:00.000Z',
+	'2025-02-29',
+	'2026-04-31T10:00:00Z',
+	'2026-02-28T24:00:00Z'
+];
+
+const READABLE_CASES = DATED_MEMBERS.flatMap(([name, member, route]) =>
+	READABLE_DATES.map(([text, instant]): [string, string, string, string, DatedRoute] => [
+		name,
+		member,
+		text,
+		instant,
+		route
+	])
+);
+
+const UNREADABLE_CASES = DATED_MEMBERS.flatMap(([name, member, route]) =>
+	UNREADABLE_DATES.map((text): [string, string, string, DatedRoute] => [name, member, text, route])
+);
+
 /** The pipe the route runs, as its decorator attached it to the handler. */
 function routePipe(route: DatedRoute): ValidationPipe {
 	const handler = Reflect.getOwnPropertyDescriptor(route.controller.prototype, route.handler)?.value;
@@ -171,27 +201,30 @@ describe('dated members of the tax request bodies', () => {
 		}
 	);
 
-	it.each(DATED_MEMBERS)(
-		'%s accepts `%s` as an ISO 8601 string, as the instant it names',
-		async (_name, member, route) => {
-			const validated = await validateBody(route, bodyWith(route, member, INSTANT));
+	it.each(READABLE_CASES)(
+		'%s accepts `%s` sent as "%s", as the instant it names',
+		async (_name, member, text, instant, route) => {
+			const validated = await validateBody(route, bodyWith(route, member, text));
 
 			expect(validated[member]).toBeInstanceOf(Date);
-			expect((validated[member] as Date).toISOString()).toBe(INSTANT);
+			expect((validated[member] as Date).toISOString()).toBe(instant);
 		}
 	);
 
-	it.each(DATED_MEMBERS)(
-		'%s refuses `%s` with a 400 when the string names no instant',
-		async (_name, member, route) => {
-			const refusal = validateBody(route, bodyWith(route, member, 'next tuesday'));
+	it.each(UNREADABLE_CASES)('%s refuses `%s` sent as "%s" with a 400', async (_name, member, text, route) => {
+		const refusal = validateBody(route, bodyWith(route, member, text));
 
-			await expect(refusal).rejects.toBeInstanceOf(BadRequestException);
-			await expect(refusal).rejects.toMatchObject({
-				response: { message: [`${member} must be a Date instance`] }
-			});
-		}
-	);
+		await expect(refusal).rejects.toBeInstanceOf(BadRequestException);
+		await expect(refusal).rejects.toMatchObject({
+			response: { message: [`${member} must be a Date instance`] }
+		});
+	});
+
+	it.each(DATED_MEMBERS)('%s keeps `%s` sent as a Date', async (_name, member, route) => {
+		const validated = await validateBody(route, bodyWith(route, member, new Date(INSTANT)));
+
+		expect(validated[member]).toEqual(new Date(INSTANT));
+	});
 
 	it.each(DATED_MEMBERS)('%s leaves `%s` absent when the body omits it', async (_name, member, route) => {
 		const validated = await validateBody(route, { ...route.required });
