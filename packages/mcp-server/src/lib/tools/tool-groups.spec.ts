@@ -5,9 +5,12 @@
  *
  * Env for mcp-server module load is set in `src/test-setup.ts`.
  */
+import * as fs from 'fs';
+import * as path from 'path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { COLLABORATION_GROUP_SWITCHES, enabledCollaborationGroups } from './collaboration/scopes';
+import { createMcpServer } from '../mcp-server';
+import { COLLABORATION_GROUP_SWITCHES, COLLABORATION_TOOLS, enabledCollaborationGroups } from './collaboration/scopes';
 import { registerTool } from './tool-helper';
 import { TOOL_HINTS } from './tool-hints';
 import {
@@ -129,5 +132,83 @@ describe('the registration of a tool group', () => {
 		expect(registered).toEqual(['list_acme_ledgers']);
 		expect(toolNames(reads)).toEqual(['list_acme_ledgers']);
 		expect(toolNames(none)).toEqual([]);
+	});
+});
+
+/** The tools the server registered before the groups had switches: the route check's list of existing tools. */
+const TOOLS_OF_TODAY: string[] = JSON.parse(
+	fs.readFileSync(
+		path.resolve(__dirname, '../../../../../tools/scripts/mcp-tool-route-check.existing-tools.json'),
+		'utf8'
+	)
+);
+const isCollaborationToolName = (name: string) => Object.prototype.hasOwnProperty.call(COLLABORATION_TOOLS, name);
+
+describe('the groups every server registers', () => {
+	const saved = { ...process.env };
+	const domainToolsOfToday = TOOLS_OF_TODAY.filter((name) => !isCollaborationToolName(name)).sort();
+
+	/** The tools a server registers under these switches and fallback scopes, for a session or for every caller. */
+	function registeredUnder(env: Record<string, string>, sessionId?: string): string[] {
+		process.env = { ...saved, ...env };
+		const { server } = createMcpServer(sessionId);
+		return toolNames(server);
+	}
+
+	beforeEach(() => {
+		for (const name of Object.keys(saved).filter((key) => key.startsWith('GAUZY_MCP_TOOLS_'))) {
+			delete saved[name];
+		}
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('keeps every tool of today for every caller and for a session, the collaboration groups still off', () => {
+		expect(domainToolsOfToday.length).toBeGreaterThanOrEqual(320);
+		expect(registeredUnder({})).toEqual(domainToolsOfToday);
+		expect(registeredUnder({}, 'session-marie')).toEqual(domainToolsOfToday);
+	});
+
+	it('keeps every tool of today for a session whose scopes name only collaboration groups', () => {
+		const registered = registeredUnder(
+			{ GAUZY_MCP_TOOLS_CHAT: 'true', GAUZY_MCP_TOOLS_SCOPES: 'chat:read' },
+			'session-marie'
+		);
+
+		expect(registered.filter((name) => !isCollaborationToolName(name))).toEqual(domainToolsOfToday);
+		expect(registered.filter(isCollaborationToolName)).toEqual([
+			'get_chat_thread',
+			'list_chat_conversations',
+			'list_chat_messages',
+			'search_chat_messages'
+		]);
+	});
+
+	it('switches a group that exists today off on exactly false, and only that group', () => {
+		const withoutTasks = registeredUnder({ GAUZY_MCP_TOOLS_TASKS: 'false' });
+
+		expect(withoutTasks).not.toContain('create_task');
+		expect(withoutTasks).toContain('get_projects');
+		expect(
+			domainToolsOfToday
+				.filter((name) => !withoutTasks.includes(name))
+				.every((name) => toolGroupOf(name) === 'tasks')
+		).toBe(true);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_TASKS: 'FALSE' })).toEqual(domainToolsOfToday);
+	});
+
+	it('grants a session that names a group scope exactly that group, its reads only for a read scope', () => {
+		const reads = registeredUnder({ GAUZY_MCP_TOOLS_SCOPES: 'tasks:read' }, 'session-omar');
+		const writes = registeredUnder({ GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' }, 'session-omar');
+		const shared = registeredUnder({ GAUZY_MCP_TOOLS_SCOPES: 'tasks:read' });
+
+		expect(reads).toContain('get_task');
+		expect(reads).not.toContain('create_task');
+		expect(reads).not.toContain('get_projects');
+		expect(writes).toEqual(expect.arrayContaining(['get_task', 'create_task', 'delete_task']));
+		expect(writes.every((name) => toolGroupOf(name) === 'tasks')).toBe(true);
+		expect(shared).toEqual(domainToolsOfToday);
 	});
 });
