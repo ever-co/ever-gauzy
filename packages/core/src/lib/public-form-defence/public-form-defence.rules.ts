@@ -1,5 +1,5 @@
 import { BlockList, isIP } from 'node:net';
-import { IPV6_TRACKER_PREFIX_GROUPS } from '../throttler/tracker';
+import { IPV6_TRACKER_PREFIX_GROUPS, normalizeTrackerIp } from '../throttler/tracker';
 
 /** The widest IPv6 prefix a visitor is told apart by, as the API throttle buckets IPv6 clients. */
 const IPV6_CLIENT_PREFIX_BITS = IPV6_TRACKER_PREFIX_GROUPS * 16;
@@ -30,6 +30,30 @@ function prefixLengthOf(text: string): number | null {
 	return Number(text);
 }
 
+/** A policy's block list, IPv4 and IPv6 apart, so no IPv6 rule ever matches an IPv4 visitor through its mapped form. */
+interface AddressBlockLists {
+	readonly ipv4: BlockList;
+	readonly ipv6: BlockList;
+}
+
+/**
+ * The IPv4 address an IPv4-mapped IPv6 address stands for (`::ffff:203.0.113.7`, `::ffff:cb00:7107`), or
+ * `null` for any other address.
+ */
+function mappedIPv4Of(address: string): string | null {
+	if (isIP(address) !== 6) {
+		return null;
+	}
+
+	const normalized = normalizeTrackerIp(address);
+
+	if (normalized !== null && isIP(normalized) === 4) {
+		return normalized;
+	}
+
+	return null;
+}
+
 /**
  * Adds one IPv6 entry. Visitors are counted per /64 (one subscriber is routinely given a whole /64 and may
  * pick any address in it), so an address or a narrower range blocks its whole /64.
@@ -51,8 +75,25 @@ function addIPv4Entry(list: BlockList, address: string, prefixLength: number | n
 	list.addSubnet(address, prefixLength, 'ipv4');
 }
 
+/**
+ * Adds an IPv4-mapped entry as the IPv4 address or range it names: `/96+n` is the IPv4 `/n`. A shorter
+ * prefix reaches beyond the IPv4 addresses, so the entry is skipped.
+ */
+function addMappedEntry(list: BlockList, ipv4: string, prefixLength: number | null): void {
+	if (prefixLength === null) {
+		addIPv4Entry(list, ipv4, null);
+		return;
+	}
+
+	const validLength = prefixLength >= 96 && prefixLength <= 128;
+
+	if (validLength) {
+		addIPv4Entry(list, ipv4, prefixLength - 96);
+	}
+}
+
 /** Adds one entry of a policy's block list; an entry that is no address or range is skipped. */
-function addBlockedEntry(list: BlockList, entry: string): void {
+function addBlockedEntry(lists: AddressBlockLists, entry: string): void {
 	const [address, prefix] = entry.trim().split('/');
 	const family = isIP(address);
 	const prefixLength = prefixLengthOf(prefix ?? '');
@@ -62,11 +103,18 @@ function addBlockedEntry(list: BlockList, entry: string): void {
 		return;
 	}
 
+	const mapped = mappedIPv4Of(address);
+
+	if (mapped !== null) {
+		addMappedEntry(lists.ipv4, mapped, prefixLength);
+		return;
+	}
+
 	if (family === 4) {
 		const validLength = prefixLength === null || prefixLength <= 32;
 
 		if (validLength) {
-			addIPv4Entry(list, address, prefixLength);
+			addIPv4Entry(lists.ipv4, address, prefixLength);
 		}
 		return;
 	}
@@ -75,19 +123,24 @@ function addBlockedEntry(list: BlockList, entry: string): void {
 		const validLength = prefixLength === null || prefixLength <= 128;
 
 		if (validLength) {
-			addIPv6Entry(list, address, prefixLength);
+			addIPv6Entry(lists.ipv6, address, prefixLength);
 		}
 	}
 }
 
 /**
- * The address a block list is checked with, from the visitor's throttle bucket: an IPv4 address, or the
- * network address of an IPv6 /64 (`2001:db8:0:0::/64` gives `2001:db8:0:0::`). `null` for the shared bucket
- * of a request no address could be resolved for.
+ * The address a block list is checked with, from the visitor's throttle bucket: an IPv4 address (a mapped one
+ * as its IPv4 form), or the network address of an IPv6 /64 (`2001:db8:0:0::/64` gives `2001:db8:0:0::`).
+ * `null` for the shared bucket of a request no address could be resolved for.
  */
 function addressOfTracker(tracker: string): { address: string; family: 'ipv4' | 'ipv6' } | null {
 	const address = tracker.split('/')[0];
 	const family = isIP(address);
+	const mapped = mappedIPv4Of(address);
+
+	if (mapped !== null) {
+		return { address: mapped, family: 'ipv4' };
+	}
 
 	if (family === 4) {
 		return { address, family: 'ipv4' };
@@ -98,6 +151,15 @@ function addressOfTracker(tracker: string): { address: string; family: 'ipv4' | 
 	}
 
 	return null;
+}
+
+/** The list of the visitor's address family. */
+function listOfFamily(lists: AddressBlockLists, family: 'ipv4' | 'ipv6'): BlockList {
+	if (family === 'ipv4') {
+		return lists.ipv4;
+	}
+
+	return lists.ipv6;
 }
 
 /**
@@ -113,11 +175,13 @@ export function isBlockedAddress(tracker: string, entries: readonly string[]): b
 		return false;
 	}
 
-	const list = new BlockList();
+	const lists: AddressBlockLists = { ipv4: new BlockList(), ipv6: new BlockList() };
 
 	for (const entry of entries) {
-		addBlockedEntry(list, entry);
+		addBlockedEntry(lists, entry);
 	}
+
+	const list = listOfFamily(lists, visitor.family);
 
 	return list.check(visitor.address, visitor.family);
 }

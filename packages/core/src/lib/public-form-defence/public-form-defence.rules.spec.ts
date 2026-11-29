@@ -106,6 +106,28 @@ describe('isBlockedAddress', () => {
 		expect(isBlockedAddress('2001:db8:1:0::/64', ['2001:db8::42'])).toBe(false);
 	});
 
+	it('blocks only the IPv4 address or range an IPv4-mapped entry names', () => {
+		expect(isBlockedAddress('203.0.113.7', ['::ffff:203.0.113.7'])).toBe(true);
+		expect(isBlockedAddress('198.51.100.20', ['::ffff:203.0.113.7'])).toBe(false);
+		expect(isBlockedAddress('203.0.113.7', ['::ffff:cb00:7107'])).toBe(true);
+		expect(isBlockedAddress('203.0.113.200', ['::ffff:203.0.113.0/120'])).toBe(true);
+		expect(isBlockedAddress('203.0.114.1', ['::ffff:203.0.113.0/120'])).toBe(false);
+	});
+
+	it('skips an IPv4-mapped range shorter than /96, which would reach beyond the IPv4 addresses', () => {
+		expect(isBlockedAddress('198.51.100.20', ['::ffff:203.0.113.0/64'])).toBe(false);
+		expect(isBlockedAddress('203.0.113.7', ['::ffff:203.0.113.0/95'])).toBe(false);
+	});
+
+	it('never blocks an IPv4 visitor with an IPv6 entry', () => {
+		expect(isBlockedAddress('198.51.100.20', ['::1', '::/0', '2001:db8::/32'])).toBe(false);
+	});
+
+	it('checks an IPv4-mapped visitor address as its IPv4 form', () => {
+		expect(isBlockedAddress('::ffff:203.0.113.7', ['203.0.113.7'])).toBe(true);
+		expect(isBlockedAddress('::ffff:198.51.100.20', ['203.0.113.7'])).toBe(false);
+	});
+
 	it('skips entries that are no address or range, and never blocks an unresolved visitor', () => {
 		expect(isBlockedAddress('203.0.113.7', ['not-an-address', '203.0.113.0/40', '203.0.113.0/x'])).toBe(false);
 		expect(isBlockedAddress('unresolved-client', ['203.0.113.7'])).toBe(false);
