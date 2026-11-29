@@ -160,6 +160,7 @@ export * from './lib/pipeline-stage.model';
 export * from './lib/pipeline.model';
 export * from './lib/plain-object.model';
 export * from './lib/plugin.model';
+export * from './lib/poll.model';
 export * from './lib/product.model';
 export * from './lib/project.model';
 export * from './lib/proposal.model';
