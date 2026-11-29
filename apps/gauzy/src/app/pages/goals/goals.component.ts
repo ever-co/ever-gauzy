@@ -159,6 +159,11 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 		);
 	}
 
+	/** The time frame a group of objectives is named after, when they are grouped by time frame. */
+	timeFrameOf(group: string): IGoalTimeFrame | undefined {
+		return this.objectiveGroup === 'timeFrames' ? this.timeFrames.find(({ name }) => name === group) : undefined;
+	}
+
 	/**
 	 * Position of the given objective in `goals`.
 	 *

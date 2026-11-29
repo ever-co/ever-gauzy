@@ -47,7 +47,14 @@
 			} @for (group of activeGroups; track group) {
 			<div class="goal-group-block">
 				@if (noGoals === false) {
-				<h6 class="goal-group">{{ group }}</h6>
+				<h6 class="goal-group">
+					{{ group }}
+					@if (timeFrameOf(group); as timeFrame) {
+					<span class="goal-group-dates">
+						{{ timeFrame.startDate | dateFormat : null : 'll' }} – {{ timeFrame.endDate | dateFormat : null : 'll' }}
+					</span>
+					}
+				</h6>
 				} @for (goal of goalsForGroup(group); track goal.id) {
 				<nb-accordion class="goal">
 					<nb-accordion-item>

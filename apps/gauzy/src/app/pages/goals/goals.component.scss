@@ -257,6 +257,11 @@ $muted: var(--gauzy-text-color-2, rgba(126, 126, 143, 1));
     }
   }
 
+  .goal-group-dates {
+    margin-inline-start: 0.5rem;
+    font-weight: 400;
+  }
+
   // A key result reads as a child of the objective above it: indented, in the
   // regular weight, over a hairline.
   .key-result {
