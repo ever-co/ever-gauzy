@@ -78,13 +78,19 @@
   mapping of isBidirectional and ratio wait for T19, so the /product-relations
   route accepts the same as today. The foreign keys from the core item columns
   of #12258 to these tables need a migration ordered after 1791000022900.
-- [ ] **T7**. Plugin settings `packages/plugins/catalog/src/lib/catalog.settings.ts` (code series, separator,
+- [x] **T7**. Plugin settings
+  `packages/plugins/catalog/src/lib/catalog.settings.ts` (code series,
+  separator,
   inherited fields (none by default), duplicate threshold, required fields, stock-quantity override per family,
   default kinds, the organization-level item defaults of plan §3, and the stricter rules `uniqueCodes`,
   `protectReferencedItems`, `lockMovedItems`, `templatesOffDocuments`, `lockTradedCodes`, `nameFromCode`,
   `cleanDescriptions`, all default off). Test:
   `C/catalog.settings.spec.ts` (defaults); with the defaults, existing `packages/core/src/lib/product/product.controller.spec.ts`
   and `product.resolver.spec.ts` pass unchanged. [2]
+  T7 done in PR #12289: 23 organization-level settings through the settings
+  store, keys in the plugin (the T1 contracts carry none). The FR-6 series
+  switch is catalog.codeSeries itself (empty is off), for T50 to read;
+  catalog.requiredFields starts empty.
 
 ## Phase 2 — Services, endpoints, events
 
