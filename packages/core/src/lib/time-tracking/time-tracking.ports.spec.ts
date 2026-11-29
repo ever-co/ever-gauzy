@@ -7,10 +7,13 @@ import { CommandBus } from '@nestjs/cqrs';
 import {
 	IManualTimeInput,
 	IUser,
+	PermissionsEnum,
 	TaskRelatedIssuesRelationEnum,
 	TaskStatusEnum,
-	TimeLogSourceEnum
+	TimeLogSourceEnum,
+	TimesheetStatus
 } from '@gauzy/contracts';
+import { RequestContext } from '../core/context';
 import { TenantAwareCrudService } from '../core/crud';
 import { MultiORMEnum } from '../core/utils';
 import { TaskService } from '../tasks/task.service';
@@ -27,6 +30,8 @@ import { TimeLogCreateCommand } from './time-log/commands';
 import { TypeOrmTimeLogRepository } from './time-log/repository/type-orm-time-log.repository';
 import { TimeLogService } from './time-log/time-log.service';
 import { TimerService } from './timer/timer.service';
+import { TimesheetUpdateStatusCommand } from './timesheet/commands';
+import { TimesheetUpdateStatusHandler } from './timesheet/commands/handlers/timesheet-update-status.handler';
 import {
 	assertWriteAllowed,
 	ITimeLogWriteGuard,
@@ -488,6 +493,71 @@ describe('time-tracking write guards', () => {
 			await service.create({ ...STORED_LINK, id: undefined } as never);
 
 			expect(save).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	describe('TIMESHEET_APPROVAL_ROUTER on the existing status route (TimesheetUpdateStatusHandler)', () => {
+		const SELF_APPROVAL = {
+			code: 'TIMESHEET_SELF_APPROVAL',
+			message: 'You cannot approve your own timesheet in Acme Studio.'
+		};
+
+		let onStatusChange: jest.Mock;
+		let transaction: jest.Mock;
+		let handler: TimesheetUpdateStatusHandler;
+
+		beforeEach(() => {
+			jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-acme');
+			jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user-marie');
+			jest.spyOn(RequestContext, 'hasPermission').mockImplementation(
+				(permission: PermissionsEnum) => permission === PermissionsEnum.CAN_APPROVE_TIMESHEET
+			);
+			onStatusChange = jest.fn();
+			const manager = { find: jest.fn(async () => []), update: jest.fn(async () => ({ affected: 1 })) };
+			transaction = jest.fn(async (work: (m: unknown) => unknown) => work(manager));
+			const timeSheetService = { update: jest.fn(), find: jest.fn().mockResolvedValue([]) };
+			handler = new TimesheetUpdateStatusHandler(
+				timeSheetService as never,
+				{} as never,
+				{ transaction } as never,
+				undefined,
+				{ onStatusChange }
+			);
+		});
+
+		const approve = () =>
+			handler.execute(
+				new TimesheetUpdateStatusCommand({
+					ids: ['ts-1'],
+					status: TimesheetStatus.APPROVED,
+					organizationId: 'org-acme'
+				} as never)
+			);
+
+		it('refuses the change before the status is written', async () => {
+			onStatusChange.mockResolvedValue(SELF_APPROVAL);
+
+			const error = await refusalOf(approve());
+
+			expect(error).toBeInstanceOf(WriteGuardRefusedException);
+			expect(error.getResponse()).toEqual(SELF_APPROVAL);
+			expect(transaction).not.toHaveBeenCalled();
+			expect(onStatusChange).toHaveBeenCalledWith({
+				timesheetIds: ['ts-1'],
+				status: TimesheetStatus.APPROVED,
+				reason: null,
+				organizationId: 'org-acme',
+				tenantId: 'tenant-acme',
+				changedByUserId: 'user-marie'
+			});
+		});
+
+		it('writes the status as before when the router lets the change go on', async () => {
+			onStatusChange.mockResolvedValue(undefined);
+
+			await approve();
+
+			expect(transaction).toHaveBeenCalledTimes(1);
 		});
 	});
 });

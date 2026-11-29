@@ -1,5 +1,5 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { ForbiddenException, NotAcceptableException, Optional } from '@nestjs/common';
+import { ForbiddenException, Inject, NotAcceptableException, Optional } from '@nestjs/common';
 import { DataSource, EntityManager, FindOptionsWhere, In } from 'typeorm';
 import { ID, ITimesheet, PermissionsEnum, TimesheetStatus } from '@gauzy/contracts';
 import { isEmpty } from '@gauzy/utils';
@@ -13,6 +13,7 @@ import { statusChange } from '../../../time-log/time-log-history';
 import { historySubject, lockedForChange, recordTimeLogHistory } from '../../../time-log/time-log-history.writer';
 import { TimesheetStatusEventsService } from '../../timesheet-status-events.service';
 import { ITimesheetStatusChange, TimesheetStatusTransition } from '../../../time-tracking-events';
+import { assertWriteAllowed, ITimesheetApprovalRouter, TIMESHEET_APPROVAL_ROUTER } from '../../../time-tracking.ports';
 
 /**
  * The timesheets whose status a change changed: those it found with another status.
@@ -51,8 +52,33 @@ export class TimesheetUpdateStatusHandler implements ICommandHandler<TimesheetUp
 		@Optional() private readonly dataSource?: DataSource,
 		// Tells of each timesheet whose status changed in the outbox while a consumer listens; a handler built without
 		// it, or without a data source, tells of nothing.
-		@Optional() private readonly statusEvents?: TimesheetStatusEventsService
+		@Optional() private readonly statusEvents?: TimesheetStatusEventsService,
+		// Consulted before the status is written, when a feature binds it; unbound, nothing is asked.
+		@Optional() @Inject(TIMESHEET_APPROVAL_ROUTER) private readonly approvalRouter?: ITimesheetApprovalRouter
 	) {}
+
+	/**
+	 * Refuses the status change when the bound router refuses it (422 with its code).
+	 *
+	 * @param ids The timesheets of the change.
+	 * @param updatePayload The status, and what goes with it.
+	 */
+	private async assertStatusChangeRouted(
+		ids: ID[],
+		organizationId: ID,
+		tenantId: ID,
+		updatePayload: Partial<ITimesheet>
+	): Promise<void> {
+		const verdict = await this.approvalRouter?.onStatusChange?.({
+			timesheetIds: ids,
+			status: updatePayload.status,
+			reason: updatePayload.reason ?? null,
+			organizationId,
+			tenantId,
+			changedByUserId: RequestContext.currentUserId()
+		});
+		assertWriteAllowed(verdict);
+	}
 
 	/**
 	 * Updates the status of one or multiple timesheets.
@@ -248,6 +274,9 @@ export class TimesheetUpdateStatusHandler implements ICommandHandler<TimesheetUp
 		tenantId: ID,
 		updatePayload: Partial<ITimesheet>
 	): Promise<ITimesheet[]> {
+		// A feature that routes timesheet approvals may refuse the change, once the caller may make it
+		await this.assertStatusChangeRouted(ids, organizationId, tenantId, updatePayload);
+
 		// Update timesheets, and the history of their entries with them
 		await this.writeStatus({ id: In(ids), organizationId, tenantId }, updatePayload);
 
