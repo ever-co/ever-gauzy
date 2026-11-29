@@ -19,3 +19,4 @@ export { AddPriceUnitForeignKey1791000000186 } from './1791000000186-AddPriceUni
 export { AddProductPriceSellerColumn1791000000652 } from './1791000000652-AddProductPriceSellerColumn';
 export { SeedPricingRulesFeature1791000023105 } from './1791000023105-SeedPricingRulesFeature';
 export { EnableUsedCommerceSubFeatures1791000023120 } from './1791000023120-EnableUsedCommerceSubFeatures';
+export { EnablePricingAndPromotionForTenantsUsingThem1791000023125 } from './1791000023125-EnablePricingAndPromotionForTenantsUsingThem';
