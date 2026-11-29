@@ -8,9 +8,9 @@
       </h4>
     </div>
   </nb-card-header>
-  <nb-card-body class="p-0 settings-tabs" [class.with-actions]="selectedTab !== 'general'">
+  <nb-card-body class="p-0 settings-tabs">
     @if (selectedTab != 'general') {
-      <div class="gauzy-button-container">
+      <div class="gauzy-button-container" gaActionsFit>
         <ngx-gauzy-button-action
           [buttonTemplateVisible]="visibleButton"
           [isDisable]="!selectedItem && disableButton"

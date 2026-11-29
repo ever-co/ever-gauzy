@@ -255,13 +255,37 @@ $control-column: 14rem;
   min-width: 4rem !important;
 }
 
-// Five tabs and a selected record's actions do not share one line: in several
-// languages the two together are wider than a laptop's screen, and the actions
-// covered the last tabs. They take a row of their own under the strip, over the
-// tab's content, which starts below it.
-:host .settings-tabs.with-actions {
+// The shared action row grows its padding on a smaller screen, as the strip's own rule
+// would; Nebular's tab padding wins over that rule here at every width, and the row
+// has to be as tall as the strip to sit on its centre line.
+:host .settings-tabs .gauzy-button-container {
+  padding: nb-theme(tabset-tab-padding);
+  padding-inline: 0;
+}
+
+// "Archived" while off: a neutral button of the row, like View and Edit beside it.
+:host .archived-toggle[nbButton].status-basic {
+  border: none;
+  background-color: var(--gauzy-toolbar-button-background, var(--card-background-color));
+  box-shadow: inset 0 0 0 1px var(--gauzy-toolbar-button-border, var(--border-basic-color-3));
+  color: var(--gauzy-toolbar-button-text, var(--text-basic-color));
+
+  &:hover {
+    background-image: linear-gradient(
+      var(--gauzy-toolbar-button-hover-tint, transparent),
+      var(--gauzy-toolbar-button-hover-tint, transparent)
+    );
+    box-shadow: inset 0 0 0 1px var(--gauzy-toolbar-button-hover-border, var(--border-basic-color-4));
+  }
+}
+
+// The actions share the tabs' line. Where the two are wider than it (a narrow screen,
+// a language with long tab names), the actions would cover the last tabs: there
+// (`gaActionsFit`) they take a row of their own under the strip, over the tab's
+// content, which starts below it.
+:host .settings-tabs.actions-below {
   .gauzy-button-container {
-    top: 2.75rem;
+    top: 3rem;
   }
 
   nb-tab.content-active {

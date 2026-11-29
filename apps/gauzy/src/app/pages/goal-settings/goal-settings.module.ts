@@ -33,6 +33,7 @@ import {
 import { EditKpiComponent } from './edit-kpi/edit-kpi.component';
 import { EditGoalTemplateComponent } from './edit-goal-template/edit-goal-template.component';
 import { EditKpiTemplateComponent } from './edit-kpi-template/edit-kpi-template.component';
+import { ActionsFitDirective } from './actions-fit.directive';
 import { GoalSettingsGuideComponent } from './goal-settings-guide/goal-settings-guide.component';
 
 @NgModule({
@@ -42,7 +43,8 @@ import { GoalSettingsGuideComponent } from './goal-settings-guide/goal-settings-
 		EditKpiComponent,
 		EditGoalTemplateComponent,
 		EditKpiTemplateComponent,
-		GoalSettingsGuideComponent
+		GoalSettingsGuideComponent,
+		ActionsFitDirective
 	],
 	imports: [
 		CommonModule,
