@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { FindOptionsSelect } from 'typeorm';
 import { FeatureEnum, ID, IReport, IReportCategory } from '@gauzy/contracts';
-import { getORMType, MultiORMEnum } from '../core/utils';
+import { getORMType, MultiORMEnum, parseFindOptionsSelect } from '../core/utils';
 import { FeatureService, IFeatureToggleScope } from '../feature/feature.service';
 import { MikroOrmReportCategoryRepository } from './repository/mikro-orm-report-category.repository';
 import { TypeOrmReportCategoryRepository } from './repository/type-orm-report-category.repository';
@@ -45,7 +46,8 @@ export class ReportFeatureFilter {
 
 	/**
 	 * Categories are judged by id against the catalogue's own read, so a read that selected only some columns is
-	 * judged the same; the reports a category was read with are judged too.
+	 * judged the same as long as it loaded `id` ({@link withFilterColumns} sees to that); the reports a category was
+	 * read with are judged too.
 	 *
 	 * @param categories Categories with their `id`.
 	 * @param scope The tenant and organization to judge for; the request's when left out.
@@ -155,4 +157,83 @@ export async function listCategoriesThrough<T extends FilteredCategory>(
 		return categories;
 	}
 	return filter.listedCategories(categories);
+}
+
+/** The columns the filter reads off a category, and off each report a category was read with. */
+const CATEGORY_FILTER_COLUMNS = ['id', 'featureKey'];
+const READ_WITH_REPORT_FILTER_COLUMNS = ['featureKey'];
+
+/** The columns a caller's `select` left out that the filter added to the read, to drop from the rows again. */
+export interface IColumnsLeftOut {
+	/** Left out of each category. */
+	readonly category: readonly string[];
+	/** Left out of each report a category was read with. */
+	readonly reports: readonly string[];
+}
+
+/** A `select` in object form that names at least one column; any other select already loads every column. */
+function namesColumns(select: unknown): select is Record<string, unknown> {
+	return (
+		typeof select === 'object' && select !== null && !Array.isArray(select) && Object.values(select).some(Boolean)
+	);
+}
+
+/** `select` with `columns` named in it. */
+function selecting(select: Record<string, unknown>, columns: readonly string[]): Record<string, unknown> {
+	return { ...select, ...Object.fromEntries(columns.map((column) => [column, true])) };
+}
+
+/**
+ * A category read's `select` with the columns the filter judges by added to it.
+ *
+ * A select that names columns makes TypeORM answer those columns alone, without even the primary key, so a category
+ * whose feature is off would go unrecognised and be listed; the same holds for the reports a category is read with,
+ * whose own key would be missing. A read without a select, or with one that names nothing, loads every column and is
+ * left as it is. The reports a category is read with are judged by their own key only: their category's verdict is
+ * the category's own, judged by its `id`.
+ *
+ * @param select The caller's `select`, in the legacy list form or the object form.
+ * @param alwaysRead The columns the store answers whatever a select names, which the rows therefore keep.
+ * @returns The select to read with, and the columns the caller left out, for {@link withoutColumnsLeftOut}.
+ */
+export function withFilterColumns(
+	select: unknown,
+	alwaysRead: readonly string[] = []
+): { select: unknown; leftOut: IColumnsLeftOut } {
+	const named = parseFindOptionsSelect(select as string[] | FindOptionsSelect<unknown>);
+	if (!namesColumns(named)) {
+		return { select, leftOut: { category: [], reports: [] } };
+	}
+	const category = CATEGORY_FILTER_COLUMNS.filter((column) => !named[column]);
+	const readWith = named.reports;
+	const reports = namesColumns(readWith) ? READ_WITH_REPORT_FILTER_COLUMNS.filter((column) => !readWith[column]) : [];
+	return {
+		select: {
+			...selecting(named, category),
+			...(reports.length > 0 ? { reports: selecting(readWith as Record<string, unknown>, reports) } : {})
+		},
+		leftOut: { category: category.filter((column) => !alwaysRead.includes(column)), reports }
+	};
+}
+
+/**
+ * Drops from each category, and from each report it was read with, the columns {@link withFilterColumns} added, so
+ * the rows answer only what the caller's select named.
+ *
+ * @returns The same rows, in the same order.
+ */
+export function withoutColumnsLeftOut<T>(categories: T[], leftOut: IColumnsLeftOut): T[] {
+	for (const category of categories as Array<Record<string, unknown>>) {
+		for (const column of leftOut.category) {
+			delete category[column];
+		}
+		if (leftOut.reports.length > 0 && Array.isArray(category.reports)) {
+			for (const report of category.reports as Array<Record<string, unknown>>) {
+				for (const column of leftOut.reports) {
+					delete report[column];
+				}
+			}
+		}
+	}
+	return categories;
 }

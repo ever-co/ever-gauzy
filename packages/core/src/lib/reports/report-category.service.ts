@@ -4,10 +4,16 @@ import { ID, IPagination } from '@gauzy/contracts';
 import { CrudService } from '../core/crud';
 import { IFindManyOptions } from '../core/crud/icrud.service';
 import { statedRowOffset } from '../core/crud/find-window.helper';
+import { MultiORMEnum } from '../core/utils';
 import { ReportCategory } from './report-category.entity';
 import { TypeOrmReportCategoryRepository } from './repository/type-orm-report-category.repository';
 import { MikroOrmReportCategoryRepository } from './repository/mikro-orm-report-category.repository';
-import { listCategoriesThrough, ReportFeatureFilter } from './report-feature-filter';
+import {
+	listCategoriesThrough,
+	ReportFeatureFilter,
+	withFilterColumns,
+	withoutColumnsLeftOut
+} from './report-feature-filter';
 
 /** The members a caller may state when it files or edits a category of the report catalogue. */
 export interface IReportCategoryInput {
@@ -63,7 +69,8 @@ export class ReportCategoryService extends CrudService<ReportCategory> {
 	/**
 	 * Lists the catalogue's categories, leaving out those whose feature is off for the caller's tenant. The page
 	 * (`skip`, `take`) is cut after the filter, so a hidden category never leaves a page short, and the total counts
-	 * the listed categories. The catalogue holds a handful of categories, which this reads whole.
+	 * the listed categories. The catalogue holds a handful of categories, which this reads whole. A `select` that names
+	 * columns is read with the columns the filter judges by as well, and the rows then answer only the named ones.
 	 *
 	 * @param options The read, as the base class takes it.
 	 * @returns The listed categories.
@@ -72,10 +79,15 @@ export class ReportCategoryService extends CrudService<ReportCategory> {
 		const { skip, take, ...unpaged } = (options ?? {}) as IFindManyOptions<ReportCategory> & {
 			skip?: number;
 			take?: number;
+			select?: unknown;
 		};
-		const all = await super.findAll(unpaged as IFindManyOptions<ReportCategory>);
+		// MikroORM reads the primary key whatever a select names, so its rows keep their `id` as they always did.
+		const alwaysRead = this.ormType === MultiORMEnum.MikroORM ? ['id'] : [];
+		const { select, leftOut } = withFilterColumns(unpaged.select, alwaysRead);
+		const read = select === undefined ? unpaged : { ...unpaged, select };
+		const all = await super.findAll(read as IFindManyOptions<ReportCategory>);
 		const listed = await listCategoriesThrough(this.reportFeatureFilter, all.items);
-		return { items: pageOf(listed, skip, take), total: listed.length };
+		return { items: withoutColumnsLeftOut(pageOf(listed, skip, take), leftOut), total: listed.length };
 	}
 
 	/**
