@@ -173,6 +173,7 @@ export * from './lib/product.model';
 export * from './lib/project.model';
 export * from './lib/proposal.model';
 export * from './lib/public-form-defence.model';
+export * from './lib/question-set.model';
 export * from './lib/reaction.model';
 export * from './lib/record-type.model';
 export * from './lib/recurring-expense.model';
