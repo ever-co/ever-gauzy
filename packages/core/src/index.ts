@@ -318,6 +318,20 @@ export { CommandHandlers } from './lib/time-tracking/timer/commands/handlers';
 export { QueryHandlers } from './lib/time-tracking/timer/queries/handlers';
 export { TimerModule } from './lib/time-tracking/timer/timer.module';
 export { TimerService } from './lib/time-tracking/timer/timer.service';
+// The time-tracking events an outbox consumer subscribes to: the time entry facts, and the timesheet status event.
+export {
+	TIME_LOG_AGGREGATE_TYPE,
+	TIME_LOG_CREATED,
+	TIME_LOG_DELETED,
+	TIME_LOG_STARTED,
+	TIME_LOG_STOPPED,
+	TIME_LOG_UPDATED
+} from './lib/time-tracking/time-log/time-log-facts.service';
+export {
+	TIMESHEET_AGGREGATE_TYPE,
+	TIMESHEET_STATUS_CHANGED,
+	TimesheetStatusTransition
+} from './lib/time-tracking/time-tracking-events';
 // The reminders of a timer left running. The worker application fires their schedule, so it imports the schedule's
 // module by name (the API consumes it), behind the switch both processes read.
 export {
