@@ -3609,6 +3609,9 @@
 				"OPERATIONS_CANCEL": "ביטול פעולות רקע; הביטול עלול לבטל עבודה שכבר בוצעה.",
 				"EVENT_OUTBOX_RETRY": "ניסיון חוזר למסירת אירועי פלטפורמה שהמסירה שלהם נכשלה.",
 				"IDEMPOTENCY_KEYS_DELETE": "מחיקת מפתחות אידמפוטנטיות, כך שבקשה תוכל לרוץ שוב.",
+				"OFFLINE_OPERATIONS_SYNC": "שליחת העבודה שנרשמה במכשיר ללא חיבור, כך שתוחל לפי סדר הרישום.",
+				"OFFLINE_EXCEPTIONS_VIEW": "צפייה בפעולות לא מקוונות שכבר לא ניתן היה להחיל, עם האפשרויות שנותרו לכל אחת.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "בחירה באחת האפשרויות שנותרו לפעולה לא מקוונת שכבר לא ניתן היה להחיל.",
 				"UNITS_EDIT": "יצירה, עריכה ומחיקה של יחידות מידה והקטגוריות שלהן.",
 				"PAYMENT_TERMS_EDIT": "יצירה, עריכה ומחיקה של תנאי תשלום.",
 				"PRODUCTS_BULK_IMPORT": "יצירה או עדכון של מוצרי קטלוג רבים בבת אחת מקובץ.",
@@ -3868,6 +3871,9 @@
 			"EVENT_OUTBOX_RETRY": "ניסיון חוזר של הודעות בתיבת הדואר היוצא של אירועים",
 			"IDEMPOTENCY_KEYS_VIEW": "צפייה במפתחות אידמפוטנטיות",
 			"IDEMPOTENCY_KEYS_DELETE": "מחיקת מפתחות אידמפוטנטיות",
+			"OFFLINE_OPERATIONS_SYNC": "סנכרון עבודה לא מקוונת",
+			"OFFLINE_EXCEPTIONS_VIEW": "צפייה בחריגות לא מקוונות",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "טיפול בחריגות לא מקוונות",
 			"WEBHOOKS_VIEW": "צפייה בוובהוקים",
 			"WEBHOOKS_CREATE": "יצירת וובהוקים",
 			"WEBHOOKS_EDIT": "עריכת וובהוקים",
@@ -5537,6 +5543,7 @@
 		"MARKETPLACE_PAYOUTS": "תשלומי מרקטפלייס",
 		"SCHEDULED_SELLER_PAYOUTS": "תשלומים מתוזמנים למוכרים",
 		"ITEM_MASTER": "קובץ פריטים",
+		"PRICING_RULES": "כללי תמחור",
 		"DOCUMENTS": "מסמכים"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5749,6 +5756,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "סוגי פריטים, מותגים, ערכי ברירת מחדל בירושה, ברקודים, מאפיינים וחבילות."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "כללי תמחור, שרשראות מחירונים, בקרות מחיר והצעת המחיר לסל במסמכי מכירה ורכש."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "מרכז למסמכי החברה: העלאות, דפי ויקי, סקירה וידע לבינה מלאכותית"

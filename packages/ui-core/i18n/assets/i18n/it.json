@@ -3583,6 +3583,9 @@
 				"OPERATIONS_CANCEL": "Annulla le operazioni in background; l'annullamento può disfare il lavoro già svolto.",
 				"EVENT_OUTBOX_RETRY": "Riprova gli eventi della piattaforma la cui consegna è fallita.",
 				"IDEMPOTENCY_KEYS_DELETE": "Elimina le chiavi di idempotenza, così che una richiesta possa essere eseguita di nuovo.",
+				"OFFLINE_OPERATIONS_SYNC": "Inviare il lavoro registrato su un dispositivo offline, così che venga applicato nell'ordine in cui è stato registrato.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Vedere le azioni offline che non è stato più possibile applicare, con le scelte rimaste per ciascuna.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Scegliere una delle opzioni rimaste per un'azione offline che non è stato più possibile applicare.",
 				"UNITS_EDIT": "Crea, modifica ed elimina le unità di misura e le loro categorie.",
 				"PAYMENT_TERMS_EDIT": "Crea, modifica ed elimina i termini di pagamento.",
 				"PRODUCTS_BULK_IMPORT": "Crea o aggiorna molti prodotti del catalogo in una volta da un file.",
@@ -3845,6 +3848,9 @@
 			"EVENT_OUTBOX_RETRY": "Riprova i messaggi della coda di uscita degli eventi",
 			"IDEMPOTENCY_KEYS_VIEW": "Visualizza chiavi di idempotenza",
 			"IDEMPOTENCY_KEYS_DELETE": "Elimina chiavi di idempotenza",
+			"OFFLINE_OPERATIONS_SYNC": "Sincronizza lavoro offline",
+			"OFFLINE_EXCEPTIONS_VIEW": "Visualizza eccezioni offline",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Risolvi eccezioni offline",
 			"WEBHOOKS_VIEW": "Visualizza webhook",
 			"WEBHOOKS_CREATE": "Crea webhook",
 			"WEBHOOKS_EDIT": "Modifica webhook",
@@ -5519,6 +5525,7 @@
 		"MARKETPLACE_PAYOUTS": "Pagamenti del marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Pagamenti programmati ai venditori",
 		"ITEM_MASTER": "Anagrafica articoli",
+		"PRICING_RULES": "Regole di prezzo",
 		"DOCUMENTS": "Documenti"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5731,6 +5738,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Tipi di articolo, marchi, valori predefiniti ereditati, codici a barre, attributi e confezioni."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Regole di prezzo, catene di listini, controlli dei prezzi e il preventivo del carrello sui documenti di vendita e di acquisto."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Hub centrale per i documenti aziendali: caricamenti, pagine wiki, revisione e conoscenza IA"

@@ -3579,6 +3579,9 @@
 				"OPERATIONS_CANCEL": "Hintergrundvorgänge abbrechen; ein Abbruch kann bereits geleistete Arbeit rückgängig machen.",
 				"EVENT_OUTBOX_RETRY": "Plattform-Ereignisse, deren Zustellung fehlgeschlagen ist, erneut versuchen.",
 				"IDEMPOTENCY_KEYS_DELETE": "Idempotenzschlüssel löschen, damit eine Anfrage erneut ausgeführt werden kann.",
+				"OFFLINE_OPERATIONS_SYNC": "Die auf einem Gerät offline erfasste Arbeit senden, damit sie in der Reihenfolge der Erfassung angewendet wird.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Die offline erfassten Aktionen sehen, die nicht mehr angewendet werden konnten, mit den verbleibenden Optionen.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Eine der verbleibenden Optionen für eine offline erfasste Aktion wählen, die nicht mehr angewendet werden konnte.",
 				"UNITS_EDIT": "Maßeinheiten und ihre Kategorien erstellen, bearbeiten und löschen.",
 				"PAYMENT_TERMS_EDIT": "Zahlungsbedingungen erstellen, bearbeiten und löschen.",
 				"PRODUCTS_BULK_IMPORT": "Viele Katalogprodukte auf einmal aus einer Datei erstellen oder aktualisieren.",
@@ -3841,6 +3844,9 @@
 			"EVENT_OUTBOX_RETRY": "Nachrichten im Ereignis-Postausgang erneut senden",
 			"IDEMPOTENCY_KEYS_VIEW": "Idempotenzschlüssel anzeigen",
 			"IDEMPOTENCY_KEYS_DELETE": "Idempotenzschlüssel löschen",
+			"OFFLINE_OPERATIONS_SYNC": "Offline-Arbeit synchronisieren",
+			"OFFLINE_EXCEPTIONS_VIEW": "Offline-Ausnahmen anzeigen",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Offline-Ausnahmen auflösen",
 			"WEBHOOKS_VIEW": "Webhooks anzeigen",
 			"WEBHOOKS_CREATE": "Webhooks erstellen",
 			"WEBHOOKS_EDIT": "Webhooks bearbeiten",
@@ -5515,6 +5521,7 @@
 		"MARKETPLACE_PAYOUTS": "Marktplatz-Auszahlungen",
 		"SCHEDULED_SELLER_PAYOUTS": "Geplante Verkäuferauszahlungen",
 		"ITEM_MASTER": "Artikelstamm",
+		"PRICING_RULES": "Preisregeln",
 		"DOCUMENTS": "Dokumente"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5727,6 +5734,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Artikelarten, Marken, geerbte Standardwerte, Barcodes, Attribute und Bündel."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Preisregeln, Preislistenketten, Preisprüfungen und das Warenkorbangebot für Verkaufs- und Einkaufsbelege."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Zentrale Anlaufstelle für Unternehmensdokumente: Uploads, Wiki-Seiten, Prüfung und KI-Wissen"

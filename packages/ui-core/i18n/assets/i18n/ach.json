@@ -3419,6 +3419,9 @@
 				"OPERATIONS_CANCEL": "Cancel background operations; cancelling can undo work they already did.",
 				"EVENT_OUTBOX_RETRY": "Retry platform events whose delivery failed.",
 				"IDEMPOTENCY_KEYS_DELETE": "Delete idempotency keys, so that a request can run again.",
+				"OFFLINE_OPERATIONS_SYNC": "Send the work captured on a device while it was offline, so it is applied in the order it was captured.",
+				"OFFLINE_EXCEPTIONS_VIEW": "See the offline actions that could no longer apply, with the choices left for each.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Pick one of the choices left for an offline action that could no longer apply.",
 				"UNITS_EDIT": "Create, edit and delete units of measure and their categories.",
 				"PAYMENT_TERMS_EDIT": "Create, edit and delete payment terms.",
 				"PRODUCTS_BULK_IMPORT": "Create or update many catalog products at once from a file.",
@@ -3611,6 +3614,9 @@
 			"EVENT_OUTBOX_RETRY": "Retry Event Outbox Messages",
 			"IDEMPOTENCY_KEYS_VIEW": "View Idempotency Keys",
 			"IDEMPOTENCY_KEYS_DELETE": "Delete Idempotency Keys",
+			"OFFLINE_OPERATIONS_SYNC": "Sync Offline Work",
+			"OFFLINE_EXCEPTIONS_VIEW": "View Offline Exceptions",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Resolve Offline Exceptions",
 			"WEBHOOKS_VIEW": "View Webhooks",
 			"WEBHOOKS_CREATE": "Create Webhooks",
 			"WEBHOOKS_EDIT": "Edit Webhooks",
@@ -5282,6 +5288,7 @@
 		"MARKETPLACE_PAYOUTS": "Marketplace payouts",
 		"SCHEDULED_SELLER_PAYOUTS": "Scheduled seller payouts",
 		"ITEM_MASTER": "Item master",
+		"PRICING_RULES": "Pricing rules",
 		"DOCUMENTS": "Documents"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5494,6 +5501,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Item kinds, brands, inherited defaults, barcodes, attributes and bundles."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Pricing rules, list chains, price guards and the basket quote on selling and buying documents."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Central hub for company documents: uploads, wiki pages, review, and AI knowledge"

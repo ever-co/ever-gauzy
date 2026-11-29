@@ -4086,6 +4086,9 @@
 				"OPERATIONS_CANCEL": "取消后台操作；取消可能会撤销其已完成的工作。",
 				"EVENT_OUTBOX_RETRY": "重试投递失败的平台事件。",
 				"IDEMPOTENCY_KEYS_DELETE": "删除幂等键，使请求可以再次执行。",
+				"OFFLINE_OPERATIONS_SYNC": "发送设备离线时记录的工作，使其按记录顺序应用。",
+				"OFFLINE_EXCEPTIONS_VIEW": "查看已无法应用的离线操作，以及每个操作剩余的选项。",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "为已无法应用的离线操作选择一个剩余选项。",
 				"UNITS_EDIT": "创建、编辑和删除计量单位及其分类。",
 				"PAYMENT_TERMS_EDIT": "创建、编辑和删除付款条件。",
 				"PRODUCTS_BULK_IMPORT": "通过文件一次性创建或更新多个目录产品。",
@@ -4372,6 +4375,9 @@
 			"EVENT_OUTBOX_RETRY": "重试事件发件箱消息",
 			"IDEMPOTENCY_KEYS_VIEW": "查看幂等键",
 			"IDEMPOTENCY_KEYS_DELETE": "删除幂等键",
+			"OFFLINE_OPERATIONS_SYNC": "同步离线工作",
+			"OFFLINE_EXCEPTIONS_VIEW": "查看离线异常",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "处理离线异常",
 			"WEBHOOKS_VIEW": "查看 Webhook",
 			"WEBHOOKS_CREATE": "创建 Webhook",
 			"WEBHOOKS_EDIT": "编辑 Webhook",
@@ -6085,6 +6091,7 @@
 		"MARKETPLACE_PAYOUTS": "市场付款",
 		"SCHEDULED_SELLER_PAYOUTS": "定时卖家付款",
 		"ITEM_MASTER": "物料主数据",
+		"PRICING_RULES": "定价规则",
 		"DOCUMENTS": "文档"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -6297,6 +6304,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "物料类型、品牌、继承的默认值、条形码、属性和组合。"
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "定价规则、价目表链、价格防护以及销售和采购单据上的购物篮报价。"
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "公司文档中心：上传、Wiki 页面、审阅和 AI 知识"

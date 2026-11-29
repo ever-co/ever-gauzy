@@ -3585,6 +3585,9 @@
 				"OPERATIONS_CANCEL": "Cancelar operaciones en segundo plano; cancelar puede deshacer trabajo que ya hicieron.",
 				"EVENT_OUTBOX_RETRY": "Reintentar eventos de la plataforma cuya entrega falló.",
 				"IDEMPOTENCY_KEYS_DELETE": "Eliminar claves de idempotencia, de modo que una solicitud pueda ejecutarse de nuevo.",
+				"OFFLINE_OPERATIONS_SYNC": "Enviar el trabajo registrado en un dispositivo sin conexión, para que se aplique en el orden en que se registró.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Ver las acciones sin conexión que ya no se pudieron aplicar, con las opciones que quedan para cada una.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Elegir una de las opciones que quedan para una acción sin conexión que ya no se pudo aplicar.",
 				"UNITS_EDIT": "Crear, editar y eliminar unidades de medida y sus categorías.",
 				"PAYMENT_TERMS_EDIT": "Crear, editar y eliminar condiciones de pago.",
 				"PRODUCTS_BULK_IMPORT": "Crear o actualizar muchos productos del catálogo a la vez desde un archivo.",
@@ -3847,6 +3850,9 @@
 			"EVENT_OUTBOX_RETRY": "Reintentar mensajes de la bandeja de salida de eventos",
 			"IDEMPOTENCY_KEYS_VIEW": "Ver claves de idempotencia",
 			"IDEMPOTENCY_KEYS_DELETE": "Eliminar claves de idempotencia",
+			"OFFLINE_OPERATIONS_SYNC": "Sincronizar trabajo sin conexión",
+			"OFFLINE_EXCEPTIONS_VIEW": "Ver excepciones sin conexión",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Resolver excepciones sin conexión",
 			"WEBHOOKS_VIEW": "Ver webhooks",
 			"WEBHOOKS_CREATE": "Crear webhooks",
 			"WEBHOOKS_EDIT": "Editar webhooks",
@@ -5521,6 +5527,7 @@
 		"MARKETPLACE_PAYOUTS": "Pagos del marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Pagos programados a vendedores",
 		"ITEM_MASTER": "Maestro de artículos",
+		"PRICING_RULES": "Reglas de precios",
 		"DOCUMENTS": "Documentos"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5733,6 +5740,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Tipos de artículo, marcas, valores predeterminados heredados, códigos de barras, atributos y paquetes."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Reglas de precios, cadenas de listas de precios, controles de precios y la cotización de la cesta en documentos de venta y de compra."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Centro de documentos de la empresa: cargas, páginas wiki, revisión y conocimiento de IA"

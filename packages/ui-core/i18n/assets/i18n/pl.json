@@ -3582,6 +3582,9 @@
 				"OPERATIONS_CANCEL": "Anuluj operacje w tle; anulowanie może cofnąć już wykonaną przez nie pracę.",
 				"EVENT_OUTBOX_RETRY": "Ponawiaj zdarzenia platformy, których dostarczenie się nie powiodło.",
 				"IDEMPOTENCY_KEYS_DELETE": "Usuwaj klucze idempotentności, aby żądanie mogło zostać wykonane ponownie.",
+				"OFFLINE_OPERATIONS_SYNC": "Wysyłaj pracę zarejestrowaną na urządzeniu offline, aby została zastosowana w kolejności, w jakiej ją zarejestrowano.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Wyświetlaj czynności offline, których nie można już było zastosować, wraz z pozostałymi opcjami.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Wybieraj jedną z pozostałych opcji dla czynności offline, której nie można już było zastosować.",
 				"UNITS_EDIT": "Twórz, edytuj i usuwaj jednostki miary i ich kategorie.",
 				"PAYMENT_TERMS_EDIT": "Twórz, edytuj i usuwaj warunki płatności.",
 				"PRODUCTS_BULK_IMPORT": "Twórz lub aktualizuj wiele produktów katalogu naraz z pliku.",
@@ -3844,6 +3847,9 @@
 			"EVENT_OUTBOX_RETRY": "Ponawianie wiadomości ze skrzynki nadawczej zdarzeń",
 			"IDEMPOTENCY_KEYS_VIEW": "Wyświetlanie kluczy idempotencji",
 			"IDEMPOTENCY_KEYS_DELETE": "Usuwanie kluczy idempotencji",
+			"OFFLINE_OPERATIONS_SYNC": "Synchronizacja pracy offline",
+			"OFFLINE_EXCEPTIONS_VIEW": "Wyświetlanie wyjątków offline",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Rozwiązywanie wyjątków offline",
 			"WEBHOOKS_VIEW": "Wyświetlanie webhooków",
 			"WEBHOOKS_CREATE": "Tworzenie webhooków",
 			"WEBHOOKS_EDIT": "Edycja webhooków",
@@ -5518,6 +5524,7 @@
 		"MARKETPLACE_PAYOUTS": "Wypłaty marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Zaplanowane wypłaty dla sprzedawców",
 		"ITEM_MASTER": "Kartoteka towarów",
+		"PRICING_RULES": "Reguły cenowe",
 		"DOCUMENTS": "Dokumenty"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5730,6 +5737,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Rodzaje towarów, marki, dziedziczone wartości domyślne, kody kreskowe, atrybuty i zestawy."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Reguły cenowe, łańcuchy cenników, kontrole cen i wycena koszyka w dokumentach sprzedaży i zakupu."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Centralne miejsce na dokumenty firmy: przesyłanie, strony wiki, przegląd i wiedza AI"
