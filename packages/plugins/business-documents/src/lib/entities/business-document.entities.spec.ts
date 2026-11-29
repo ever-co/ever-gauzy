@@ -40,6 +40,11 @@ import {
 	BUSINESS_DOCUMENT_TOLERANCE_TABLE,
 	BUSINESS_DOCUMENT_TOTALS_TABLE
 } from '../database/migrations/1791000070120-CreateBusinessDocumentControlTables';
+import {
+	BUSINESS_DOCUMENT_BULK_ITEM_TABLE,
+	BUSINESS_DOCUMENT_RECURRENCE_RUN_TABLE,
+	BUSINESS_DOCUMENT_RECURRENCE_TABLE
+} from '../database/migrations/1791000070130-CreateBusinessDocumentAutomationTables';
 
 type EntityClass = abstract new (...args: never[]) => object;
 
@@ -168,7 +173,14 @@ describe('the business document entities', () => {
 			['BusinessDocumentNumber', entities.BusinessDocumentNumber, BUSINESS_DOCUMENT_NUMBER_TABLE],
 			['BusinessDocumentTolerance', entities.BusinessDocumentTolerance, BUSINESS_DOCUMENT_TOLERANCE_TABLE],
 			['BusinessDocumentChangeSet', entities.BusinessDocumentChangeSet, BUSINESS_DOCUMENT_CHANGE_SET_TABLE],
-			['BusinessDocumentTotals', entities.BusinessDocumentTotals, BUSINESS_DOCUMENT_TOTALS_TABLE]
+			['BusinessDocumentTotals', entities.BusinessDocumentTotals, BUSINESS_DOCUMENT_TOTALS_TABLE],
+			['BusinessDocumentRecurrence', entities.BusinessDocumentRecurrence, BUSINESS_DOCUMENT_RECURRENCE_TABLE],
+			[
+				'BusinessDocumentRecurrenceRun',
+				entities.BusinessDocumentRecurrenceRun,
+				BUSINESS_DOCUMENT_RECURRENCE_RUN_TABLE
+			],
+			['BusinessDocumentBulkItem', entities.BusinessDocumentBulkItem, BUSINESS_DOCUMENT_BULK_ITEM_TABLE]
 		];
 	});
 
