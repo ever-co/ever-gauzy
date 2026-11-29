@@ -1,5 +1,6 @@
 import { GauzyCorePlugin as Plugin, IOnPluginBootstrap, IOnPluginDestroy } from '@gauzy/plugin';
 import { REPORT_BUILDER_MIGRATIONS } from './database/report-builder-migrations';
+import { REPORT_BUILDER_ENTITIES } from './entities';
 import { REPORT_BUILDER_FEATURE_CONTRIBUTIONS } from './report-builder.features';
 import { ReportBuilderModule } from './report-builder.module';
 import { REPORT_BUILDER_PERMISSION_CONTRIBUTIONS } from './report-builder.permissions';
@@ -15,7 +16,8 @@ import { REPORT_BUILDER_SETTING_CONTRIBUTIONS } from './report-builder.settings'
  */
 @Plugin({
 	imports: [ReportBuilderModule],
-	entities: [],
+	// Arrays, not factories: the platform resolves a factory for migrations but not for entities.
+	entities: [...REPORT_BUILDER_ENTITIES],
 	migrations: [...REPORT_BUILDER_MIGRATIONS],
 	permissions: REPORT_BUILDER_PERMISSION_CONTRIBUTIONS,
 	features: REPORT_BUILDER_FEATURE_CONTRIBUTIONS,

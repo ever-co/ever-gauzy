@@ -1,5 +1,12 @@
-// The core barrel boots the whole application graph; the plugin reaches only its migration helpers.
-jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'));
+// The core barrel boots the whole application graph: the plugin reaches its migration helpers, and its entities
+// are declared over no-op decorators (their mapping is checked under both ORMs by the entities spec).
+jest.mock('@gauzy/core', () => ({
+	...jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'),
+	MultiORMColumn: () => () => undefined,
+	MultiORMEntity: () => () => undefined,
+	TenantOrganizationBaseEntity: class {},
+	MikroOrmBaseEntityRepository: class {}
+}));
 
 import 'reflect-metadata';
 import { GLOBAL_MODULE_METADATA, MODULE_METADATA } from '@nestjs/common/constants';
@@ -15,6 +22,7 @@ import {
 } from '@gauzy/plugin';
 import { SeedReportBuilderFeature1791000037150 } from './database/migrations/1791000037150-SeedReportBuilderFeature';
 import { REPORT_BUILDER_MIGRATIONS } from './database/report-builder-migrations';
+import { REPORT_BUILDER_ENTITIES } from './entities';
 import { ReportBuilderFeatures } from './report-builder.features';
 import { ReportBuilderModule } from './report-builder.module';
 import { ReportBuilderPermission, reportBuilderPermission } from './report-builder.permissions';
@@ -84,7 +92,8 @@ describe('ReportBuilderPlugin', () => {
 		expect(REPORT_BUILDER_MIGRATIONS).toContain(SeedReportBuilderFeature1791000037150);
 	});
 
-	it('maps no table yet', () => {
-		expect(getEntitiesFromPlugins([ReportBuilderPlugin])).toEqual([]);
+	it('maps its entities, and only its own', () => {
+		expect(getEntitiesFromPlugins([ReportBuilderPlugin])).toEqual(REPORT_BUILDER_ENTITIES);
+		expect(REPORT_BUILDER_ENTITIES.length).toBeGreaterThan(0);
 	});
 });
