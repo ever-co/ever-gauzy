@@ -489,7 +489,10 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
 ### Optional Variables
 
 - `GAUZY_MCP_TOOLS_CHAT`, `GAUZY_MCP_TOOLS_DOCS`, `GAUZY_MCP_TOOLS_INBOX`: `true` enables a collaboration tool group (off by default)
-- `GAUZY_MCP_TOOLS_<GROUP>` for the other groups (`GAUZY_MCP_TOOLS_TASKS`, `GAUZY_MCP_TOOLS_DAILY_PLANS`, ...): `false` switches off a group that is on by default; a server made for one session whose scopes name `<group>:read` or `<group>:write` registers only the groups they name
+- `GAUZY_MCP_TOOLS_<GROUP>` for the other groups (`GAUZY_MCP_TOOLS_TASKS`,
+  `GAUZY_MCP_TOOLS_DAILY_PLANS`, ...): `false` switches off a group that is on
+  by default; a server made for one session whose scopes name `<group>:read` or
+  `<group>:write` registers only the groups they name
 - `GAUZY_MCP_TOOLS_SCOPES`: the collaboration scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
 - `MCP_AUTH_REQUIRED_SCOPES`: the scopes every bearer token must hold (default `mcp.read`); while it is unset, a token holding collaboration scopes alone is admitted for the collaboration tools only
 
