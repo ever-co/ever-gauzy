@@ -28,10 +28,16 @@ function running(startedAt: Date): Partial<IJobExecution> {
 	};
 }
 
+/** The table's rule: one live pending request per job (`UQ_admin_job_run_request_pending`). */
+const ONE_PENDING_REQUEST_PER_JOB = {
+	columns: ['jobId'],
+	covers: (row: Record<string, unknown>) => row.status === PENDING && !row.deletedAt
+};
+
 function requestsOver(options: { ledger?: Partial<IJobExecution>[]; requests?: Partial<AdminJobRunRequest>[] } = {}) {
 	const ledgerRepository = new InMemoryTypeOrmRepository<IJobExecution>();
 	ledgerRepository.seed(...(options.ledger ?? []));
-	const repository = new InMemoryTypeOrmRepository<AdminJobRunRequest>();
+	const repository = new InMemoryTypeOrmRepository<AdminJobRunRequest>([ONE_PENDING_REQUEST_PER_JOB]);
 	repository.seed(...(options.requests ?? []));
 	const ledger = new AdminJobLedgerService(ledgerRepository as never, {} as never);
 	const service = new AdminJobRunRequestService(repository as never, {} as never, ledger);
@@ -131,12 +137,38 @@ describe('AdminJobRunRequestService', () => {
 		const refusal = await refusalOf(service.request(JOB, PAUL, NOW));
 
 		const marie = repository.rows.find((row) => row.requestedById === MARIE);
-		const paul = repository.rows.find((row) => row.requestedById === PAUL);
 		expect(refusal).toEqual(
 			expect.objectContaining({ status: HttpStatus.CONFLICT, details: { runRequestId: marie.id } })
 		);
-		expect(marie.status).toBe(PENDING);
-		expect(paul.status).toBe(REFUSED);
+		expect(repository.rows).toEqual([expect.objectContaining({ requestedById: MARIE, status: PENDING })]);
+	});
+
+	it('refuses the second of two requests with the same creation instant, whatever their ids', async () => {
+		const { service, repository } = requestsOver();
+		const sameSecond = new Date('2026-11-30T11:59:59.000Z');
+		const save = repository.save.bind(repository);
+		jest.spyOn(repository, 'save').mockImplementationOnce(async (entity) => {
+			// Marie's request was written and answered first; Paul's has the same instant and an id that sorts first.
+			repository.seed({
+				id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+				jobId: JOB,
+				status: PENDING,
+				requestedById: MARIE,
+				tenantId: null,
+				createdAt: sameSecond
+			});
+			return save({ ...entity, id: '00000000-0000-4000-8000-000000000000', createdAt: sameSecond });
+		});
+
+		const refusal = await refusalOf(service.request(JOB, PAUL, NOW));
+
+		expect(refusal).toEqual(
+			expect.objectContaining({
+				status: HttpStatus.CONFLICT,
+				details: { runRequestId: 'ffffffff-ffff-4fff-8fff-ffffffffffff' }
+			})
+		);
+		expect(repository.rows.filter((row) => row.status === PENDING)).toHaveLength(1);
 	});
 
 	it('lists the requests no process has taken yet', async () => {

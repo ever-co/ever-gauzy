@@ -11,6 +11,24 @@ interface IFindOptions {
 	skip?: number;
 }
 
+/** A unique index: its columns, and, for a partial one, which rows it covers. */
+export type UniqueKey =
+	readonly string[] | { readonly columns: readonly string[]; readonly covers: (row: Row) => boolean };
+
+function columnsOf(key: UniqueKey): readonly string[] {
+	if ('columns' in key) {
+		return key.columns;
+	}
+	return key;
+}
+
+function covers(key: UniqueKey, row: Row): boolean {
+	if ('covers' in key) {
+		return key.covers(row);
+	}
+	return true;
+}
+
 /** The error a database answers a second row with the same unique key with. */
 export class UniqueViolation extends Error {
 	readonly code = '23505';
@@ -106,7 +124,7 @@ export class InMemoryTypeOrmRepository<T extends object> {
 	private sequence = 0;
 
 	/** @param uniqueKeys The column sets no two rows may share, as the table's unique indexes. */
-	constructor(private readonly uniqueKeys: readonly (readonly string[])[] = []) {}
+	constructor(private readonly uniqueKeys: readonly UniqueKey[] = []) {}
 
 	/** Stores rows as they are, with an id and a creation instant when they have none. */
 	seed(...rows: Partial<T>[]): Row[] {
@@ -160,13 +178,15 @@ export class InMemoryTypeOrmRepository<T extends object> {
 
 	private assertUnique(row: Row): void {
 		for (const key of this.uniqueKeys) {
-			const values = key.map((column) => row[column]);
-			const isKeyed = values.every((value) => !isAbsent(value));
-			const clash = this.rows.some((stored) =>
-				key.every((column, index) => sameValue(stored[column], values[index]))
-			);
+			const columns = columnsOf(key);
+			const values = columns.map((column) => row[column]);
+			const isKeyed = values.every((value) => !isAbsent(value)) && covers(key, row);
+			const clash = this.rows.some((stored) => {
+				const sameKey = columns.every((column, index) => sameValue(stored[column], values[index]));
+				return sameKey && covers(key, stored);
+			});
 			if (isKeyed && clash) {
-				throw new UniqueViolation(`duplicate key value violates unique constraint (${key.join(', ')})`);
+				throw new UniqueViolation(`duplicate key value violates unique constraint (${columns.join(', ')})`);
 			}
 		}
 	}

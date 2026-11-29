@@ -47,8 +47,8 @@ export function toAdminJobRunRequestView(row: AdminJobRunRequest): IAdminJobRunR
  * it and runs the job with the trigger "manual" and the operator's name.
  *
  * A job runs once at a time: a request is refused with 409 while a run of the job is in flight or another request
- * of it waits. Two requests written at once are both checked after they are written, and the later one is refused,
- * so one run is requested.
+ * of it waits. The table holds one pending request per job (`UQ_admin_job_run_request_pending`), so of two requests
+ * written at once the second is refused too, whatever their creation instants.
  *
  * The request rows are the installation's: no tenant, no organization, read only through the operator's routes.
  */
@@ -92,14 +92,7 @@ export class AdminJobRunRequestService extends CrudService<AdminJobRunRequest> {
 	 */
 	async request(jobId: string, requestedById: ID | null, now: Date = new Date()): Promise<IAdminJobRunRequestView> {
 		await this.assertNothingLive(jobId, now);
-		const written = await this.create({
-			jobId,
-			requestedById,
-			status: AdminJobRunRequestStatus.PENDING,
-			tenantId: null,
-			organizationId: null
-		});
-		await this.keepOnlyOldestPending(jobId, written.id);
+		const written = await this.writePending(jobId, requestedById);
 		return toAdminJobRunRequestView(written);
 	}
 
@@ -114,18 +107,23 @@ export class AdminJobRunRequestService extends CrudService<AdminJobRunRequest> {
 		}
 	}
 
-	/** Refuses the request just written when an older one of the same job was written at the same time. */
-	private async keepOnlyOldestPending(jobId: string, writtenId: ID): Promise<void> {
-		const [oldest] = await this.findPendingRows(jobId);
-		const isOldest = oldest?.id === writtenId;
-		if (isOldest) {
-			return;
+	/** Writes the pending request; when another request of the job was written meanwhile, refuses this one. */
+	private async writePending(jobId: string, requestedById: ID | null): Promise<AdminJobRunRequest> {
+		try {
+			return await this.create({
+				jobId,
+				requestedById,
+				status: AdminJobRunRequestStatus.PENDING,
+				tenantId: null,
+				organizationId: null
+			});
+		} catch (error) {
+			const [waiting] = await this.findPendingRows(jobId);
+			if (!waiting) {
+				throw error;
+			}
+			throw runAlreadyRequested(jobId, waiting.id);
 		}
-		await this.update(
-			{ id: writtenId, status: AdminJobRunRequestStatus.PENDING },
-			{ status: AdminJobRunRequestStatus.REFUSED }
-		);
-		throw runAlreadyRequested(jobId, oldest.id);
 	}
 
 	private async findPendingRows(jobId: string): Promise<AdminJobRunRequest[]> {
