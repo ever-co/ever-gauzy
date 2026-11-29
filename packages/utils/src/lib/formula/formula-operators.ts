@@ -114,17 +114,68 @@ function comparisonHolds(operator: string, order: -1 | 0 | 1): boolean {
 }
 
 /**
+ * @param left A value.
+ * @param right Another value.
+ * @returns The characters a comparison of the two reads: those of both texts, none for values of other kinds.
+ */
+function comparedCharacters(left: FormulaValue, right: FormulaValue): number {
+	if (left === null || right === null) {
+		return 0;
+	}
+
+	if (left.type !== 'text' || right.type !== 'text') {
+		return 0;
+	}
+
+	return left.value.length + right.value.length;
+}
+
+/**
+ * Two texts are compared code unit by code unit, so a comparison pays for their characters as other text work does;
+ * values of other kinds compare without a charge.
+ *
+ * @param left A value.
+ * @param right Another value.
+ * @param spend Takes steps from the budget for the characters of two texts.
+ * @returns How the two compare, as {@link compareFormulaValues} orders them, or the fault of a spent budget.
+ */
+export function compareWithinBudget(
+	left: FormulaValue,
+	right: FormulaValue,
+	spend: SpendSteps
+): -1 | 0 | 1 | null | IFormulaFault {
+	const spent = spendTextSteps(spend, comparedCharacters(left, right));
+
+	if (spent !== null) {
+		return spent;
+	}
+
+	return compareFormulaValues(left, right);
+}
+
+/**
  * @param operator The comparison operator.
  * @param left Its left value.
  * @param right Its right value.
+ * @param spend Takes steps from the budget for the characters of two texts compared.
  * @returns Yes or no; empty when a side is empty, as an unknown value compares as unknown.
  */
-export function compareValues(operator: string, left: FormulaValue, right: FormulaValue): FormulaComputed {
+export function compareValues(
+	operator: string,
+	left: FormulaValue,
+	right: FormulaValue,
+	spend: SpendSteps
+): FormulaComputed {
 	if (left === null || right === null) {
 		return null;
 	}
 
-	const order = compareFormulaValues(left, right);
+	const order = compareWithinBudget(left, right, spend);
+
+	if (isFormulaFault(order)) {
+		return order;
+	}
+
 	const equality = operator === '=' || operator === '!=';
 	const unordered = left.type === 'boolean' && !equality;
 

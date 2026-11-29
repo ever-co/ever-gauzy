@@ -481,6 +481,35 @@ describe('formula functions', () => {
 			expect(spent.ok === false && spent.errors[0].code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
 		});
 
+		it('contains, min and max take a step for every thousand characters of two texts they compare', () => {
+			const tags = Array.from({ length: 30 }, (_, index) => `${'x'.repeat(2000)}${index}`);
+			const costs: Array<[string, string[], number]> = [
+				// Three nodes, thirty steps to read the list and thirty to search it, and two per tag compared.
+				['contains(tags, "y")', tags, 63 + 30 * 2],
+				// The first tag is the part, so the search stops there without comparing a long text.
+				['contains(tags, "y")', ['y', ...tags.slice(1)], 63],
+				// Two nodes, sixty steps for the list, and four for each of the 29 comparisons of two tags.
+				['max(tags)', tags, 62 + 29 * 4]
+			];
+
+			for (const [source, record, steps] of costs) {
+				const ast = astOf(source);
+				const within = evaluateFormula(
+					ast,
+					{ tags: record },
+					{ schema, budget: createFormulaStepBudget(steps) }
+				);
+				const spent = evaluateFormula(
+					ast,
+					{ tags: record },
+					{ schema, budget: createFormulaStepBudget(steps - 1) }
+				);
+
+				expect(within.ok).toBe(true);
+				expect(spent.ok === false && spent.errors[0].code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
+			}
+		});
+
 		it('takes a step per value from the budget', () => {
 			const tags = Array.from({ length: 30 }, (_, index) => `tag-${index}`);
 			const ast = astOf('count(tags)');

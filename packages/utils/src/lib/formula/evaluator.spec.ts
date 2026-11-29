@@ -407,6 +407,23 @@ describe('evaluateFormula', () => {
 
 			expect(spent.ok === false && spent.errors[0].code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
 		});
+
+		it('takes a step for every thousand characters a comparison of two texts reads', () => {
+			const n = 'x'.repeat(30_000);
+
+			// Three nodes, and sixty steps for the 60,000 characters compared.
+			for (const source of ['n = n', 'n < n']) {
+				expect(evaluateText(source, { n }, createFormulaStepBudget(63)).ok).toBe(true);
+
+				const spent = evaluateText(source, { n }, createFormulaStepBudget(62));
+
+				expect(spent.ok === false && spent.errors[0].code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
+			}
+
+			// An empty side, or two short texts, cost only the nodes.
+			expect(evaluateText('n = n', { n: null }, createFormulaStepBudget(3)).ok).toBe(true);
+			expect(evaluateText('n = "x"', { n: 'x' }, createFormulaStepBudget(3)).ok).toBe(true);
+		});
 	});
 
 	describe('arithmetic on durations and instants', () => {

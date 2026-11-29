@@ -300,7 +300,7 @@ function evaluateBinary(node: IFormulaBinaryNode, state: IEvaluationState): Eval
 		case '<=':
 		case '>':
 		case '>=':
-			return placed(compareValues(node.operator, left, right), node.position);
+			return placed(compareValues(node.operator, left, right, state.context.spend), node.position);
 		case '&':
 			return placed(concatenateValues(left, right, state.context.spend), node.position);
 		default:

@@ -30,7 +30,13 @@ import {
 	IFormulaEagerFunction,
 	IFormulaFunctionSignature
 } from './formula-function';
-import { conditionOf, divideExactly, formulaTypeMismatch, spendTextSteps } from './formula-operators';
+import {
+	compareWithinBudget,
+	conditionOf,
+	divideExactly,
+	formulaTypeMismatch,
+	spendTextSteps
+} from './formula-operators';
 import {
 	FORMULA_SCALAR_KINDS,
 	FormulaType,
@@ -45,7 +51,6 @@ import {
 	FormulaValue,
 	IFormulaListValue,
 	booleanValue,
-	compareFormulaValues,
 	dateValue,
 	describeFormulaValue,
 	durationValue,
@@ -354,15 +359,29 @@ function presentItems(
 /**
  * @param values Values of one kind with an order.
  * @param wanted -1 for the least, 1 for the greatest.
- * @returns The extreme value, or empty when there is none.
+ * @param context The call context, whose budget pays for the characters of each two texts compared.
+ * @returns The extreme value, empty when there is none, or the fault of a spent budget.
  */
-function extreme(values: readonly NonNullable<FormulaValue>[], wanted: -1 | 1): FormulaValue {
+function extreme(
+	values: readonly NonNullable<FormulaValue>[],
+	wanted: -1 | 1,
+	context: IFormulaCallContext
+): FormulaComputed {
 	let best: FormulaValue = null;
 
 	for (const value of values) {
-		const isFirst = best === null;
+		if (best === null) {
+			best = value;
+			continue;
+		}
 
-		if (isFirst || compareFormulaValues(value, best) === wanted) {
+		const order = compareWithinBudget(value, best, context.spend);
+
+		if (isFormulaFault(order)) {
+			return order;
+		}
+
+		if (order === wanted) {
 			best = value;
 		}
 	}
@@ -374,9 +393,15 @@ function extreme(values: readonly NonNullable<FormulaValue>[], wanted: -1 | 1): 
  * @param name `min` or `max`.
  * @param values Two or more values, not empty.
  * @param wanted -1 for the least, 1 for the greatest.
+ * @param context The call context, whose budget pays for the texts compared.
  * @returns The extreme value, or the fault for values of different kinds or of a kind without an order.
  */
-function extremeOfValues(name: string, values: readonly NonNullable<FormulaValue>[], wanted: -1 | 1): FormulaComputed {
+function extremeOfValues(
+	name: string,
+	values: readonly NonNullable<FormulaValue>[],
+	wanted: -1 | 1,
+	context: IFormulaCallContext
+): FormulaComputed {
 	const kind = values[0].type;
 
 	for (let index = 0; index < values.length; index += 1) {
@@ -388,7 +413,7 @@ function extremeOfValues(name: string, values: readonly NonNullable<FormulaValue
 		}
 	}
 
-	return extreme(values, wanted);
+	return extreme(values, wanted, context);
 }
 
 /**
@@ -404,7 +429,7 @@ function extremeFunction(name: string, wanted: -1 | 1): IFormulaEagerFunction {
 		resultType: (argumentTypes) => extremeType(name, argumentTypes),
 		evaluate: (values, context) => {
 			if (values.length > 1) {
-				return extremeOfValues(name, values as NonNullable<FormulaValue>[], wanted);
+				return extremeOfValues(name, values as NonNullable<FormulaValue>[], wanted, context);
 			}
 
 			const list = listArgument(name, values[0], ORDERED_LIST, ORDERED_KINDS);
@@ -419,7 +444,7 @@ function extremeFunction(name: string, wanted: -1 | 1): IFormulaEagerFunction {
 				return items;
 			}
 
-			return extreme(items, wanted);
+			return extreme(items, wanted, context);
 		}
 	};
 }
@@ -910,7 +935,30 @@ function listContains(list: IFormulaListValue, part: FormulaValue, context: IFor
 		return spent;
 	}
 
-	return booleanValue(list.items.some((item) => compareFormulaValues(item, part) === 0));
+	return listHolds(list, part, context);
+}
+
+/**
+ * @param list A list of single values.
+ * @param part A single value.
+ * @param context The call context, whose budget pays for the characters of each two texts compared.
+ * @returns Whether a value of the list equals the part, stopping at the first that does, or the fault of a spent
+ * budget.
+ */
+function listHolds(list: IFormulaListValue, part: FormulaValue, context: IFormulaCallContext): FormulaComputed {
+	for (const item of list.items) {
+		const order = compareWithinBudget(item, part, context.spend);
+
+		if (isFormulaFault(order)) {
+			return order;
+		}
+
+		if (order === 0) {
+			return booleanValue(true);
+		}
+	}
+
+	return booleanValue(false);
 }
 
 /**
