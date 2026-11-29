@@ -1,5 +1,9 @@
+import { ChangeDetectorRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { UntypedFormBuilder } from '@angular/forms';
+import { NbDialogRef } from '@nebular/theme';
 import { KeyResultTypeEnum } from '@gauzy/contracts';
+import { GoalTemplatesService, Store, ToastrService } from '@gauzy/ui-core/core';
 import { EditGoalTemplateComponent } from './edit-goal-template.component';
 
 /**
@@ -23,13 +27,18 @@ describe('EditGoalTemplateComponent', () => {
 		const toastr = { success: jest.fn(), danger: jest.fn() };
 		const store = { selectedOrganization: { id: 'org-1', tenantId: 'tenant-1', currency: 'EUR' } };
 
-		const component = new EditGoalTemplateComponent(
-			new UntypedFormBuilder(),
-			dialogRef as any,
-			service as any,
-			store as any,
-			toastr as any
-		);
+		TestBed.resetTestingModule();
+		TestBed.configureTestingModule({
+			providers: [
+				{ provide: UntypedFormBuilder, useValue: new UntypedFormBuilder() },
+				{ provide: NbDialogRef, useValue: dialogRef },
+				{ provide: GoalTemplatesService, useValue: service },
+				{ provide: Store, useValue: store },
+				{ provide: ToastrService, useValue: toastr },
+				{ provide: ChangeDetectorRef, useValue: { markForCheck: jest.fn() } }
+			]
+		});
+		const component = TestBed.runInInjectionContext(() => new EditGoalTemplateComponent());
 		component.goalTemplate = goalTemplate;
 		await component.ngOnInit();
 		return { component, service, dialogRef, toastr };
@@ -112,6 +121,74 @@ describe('EditGoalTemplateComponent', () => {
 			expect.objectContaining({ name: 'renamed', unit: 'signups' })
 		);
 		expect(service.deleteKeyResultTemplate.mock.calls).toEqual([['removed']]);
+	});
+
+	it('sends a change made while its key result was being saved', async () => {
+		const { component, service, dialogRef } = await build();
+		component.form.patchValue({ name: 'Faster app', category: 'Sales' });
+		const row = addKeyResult(component, { name: 'One' });
+		service.createKeyResultTemplate.mockImplementationOnce(async () => {
+			row.patchValue({ name: 'One, changed' });
+			return { id: 'kr-1' };
+		});
+
+		await component.save();
+
+		expect(service.createKeyResultTemplate).toHaveBeenCalledTimes(1);
+		expect(service.updateKeyResultTemplate.mock.calls).toEqual([
+			['kr-1', expect.objectContaining({ name: 'One, changed' })]
+		]);
+		expect(dialogRef.close).toHaveBeenCalledWith(true);
+	});
+
+	it('keeps such a change for the next save when a later request fails', async () => {
+		const { component, service } = await build();
+		component.form.patchValue({ name: 'Faster app', category: 'Sales' });
+		const row = addKeyResult(component, { name: 'One' });
+		addKeyResult(component, { name: 'Two' });
+		service.createKeyResultTemplate
+			.mockImplementationOnce(async () => {
+				row.patchValue({ name: 'One, changed' });
+				return { id: 'kr-1' };
+			})
+			.mockRejectedValueOnce(new Error('down'));
+
+		await component.save();
+		expect(service.updateKeyResultTemplate).not.toHaveBeenCalled();
+		await component.save();
+
+		expect(service.updateKeyResultTemplate.mock.calls).toEqual([
+			['kr-1', expect.objectContaining({ name: 'One, changed' })]
+		]);
+	});
+
+	it('neither adds nor removes a key result while saving', async () => {
+		const { component, service } = await build();
+		component.form.patchValue({ name: 'Faster app', category: 'Sales' });
+		addKeyResult(component, { name: 'One' });
+		addKeyResult(component, { name: 'Two' });
+		service.createKeyResultTemplate.mockImplementationOnce(async () => {
+			component.removeKeyResult(0);
+			component.addKeyResult();
+			return { id: 'kr-1' };
+		});
+
+		await component.save();
+
+		expect(service.createKeyResultTemplate.mock.calls.map(([{ name }]: any) => name)).toEqual(['One', 'Two']);
+		expect(component.saving()).toBe(false);
+	});
+
+	it('asks for values only where they are shown', async () => {
+		const { component } = await build();
+		component.form.patchValue({ name: 'Faster app', category: 'Sales' });
+		const row = addKeyResult(component, { name: 'One', targetValue: null });
+		expect(component.form.valid).toBe(false);
+
+		row.patchValue({ type: KeyResultTypeEnum.TRUE_OR_FALSE });
+		expect(component.form.valid).toBe(true);
+		row.patchValue({ type: KeyResultTypeEnum.NUMERICAL });
+		expect(component.form.valid).toBe(false);
 	});
 
 	it('requires a KPI for a KPI key result only, and starts it with the values of the KPI', async () => {

@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	ChangeDetectorRef,
+	Component,
+	inject,
+	OnDestroy,
+	OnInit,
+	signal
+} from '@angular/core';
 import { UntypedFormBuilder, UntypedFormGroup, Validators } from '@angular/forms';
 import { NbDialogRef } from '@nebular/theme';
 import { Subject, takeUntil } from 'rxjs';
@@ -17,7 +25,7 @@ import { defaultUnit, finishedUnitValidator, wholeNumberValidators } from '../go
 	templateUrl: './edit-kpi-template.component.html',
 	// The KPI dialog's own sheet: the two dialogs are the same form.
 	styleUrls: ['../edit-kpi/edit-kpi.component.scss'],
-	changeDetection: ChangeDetectionStrategy.Eager,
+	changeDetection: ChangeDetectionStrategy.OnPush,
 	standalone: false
 })
 export class EditKpiTemplateComponent implements OnInit, OnDestroy {
@@ -25,8 +33,8 @@ export class EditKpiTemplateComponent implements OnInit, OnDestroy {
 	kpiTemplate: IGoalKPITemplate;
 
 	form: UntypedFormGroup;
-	helper = '';
-	saving = false;
+	readonly helper = signal('');
+	readonly saving = signal(false);
 	numberUnits: string[] = Object.values(KeyResultNumberUnitsEnum);
 	readonly kpiMetricEnum = KpiMetricEnum;
 	readonly kpiOperatorEnum = KpiOperatorEnum;
@@ -34,13 +42,12 @@ export class EditKpiTemplateComponent implements OnInit, OnDestroy {
 	private organization: IOrganization;
 	private readonly destroy$ = new Subject<void>();
 
-	constructor(
-		private readonly fb: UntypedFormBuilder,
-		private readonly dialogRef: NbDialogRef<EditKpiTemplateComponent>,
-		private readonly goalTemplatesService: GoalTemplatesService,
-		private readonly store: Store,
-		private readonly toastrService: ToastrService
-	) {}
+	private readonly fb = inject(UntypedFormBuilder);
+	private readonly dialogRef = inject<NbDialogRef<EditKpiTemplateComponent>>(NbDialogRef);
+	private readonly goalTemplatesService = inject(GoalTemplatesService);
+	private readonly store = inject(Store);
+	private readonly toastrService = inject(ToastrService);
+	private readonly cdr = inject(ChangeDetectorRef);
 
 	/** A percentage has one unit, so only the other two metrics ask for it. */
 	get hasUnit(): boolean {
@@ -71,13 +78,15 @@ export class EditKpiTemplateComponent implements OnInit, OnDestroy {
 		this.form.controls['type'].valueChanges.pipe(takeUntil(this.destroy$)).subscribe((metric) => {
 			this.form.controls['unit'].setValue(defaultUnit(metric, this.organization?.currency));
 		});
+		// The template reads the form, which a select changes from its overlay, outside of this view.
+		this.form.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(() => this.cdr.markForCheck());
 	}
 
 	async save(): Promise<void> {
-		if (this.form.invalid || this.saving) {
+		if (this.form.invalid || this.saving()) {
 			return;
 		}
-		this.saving = true;
+		this.saving.set(true);
 		try {
 			const { id: organizationId, tenantId } = this.organization;
 			const input: Partial<IGoalKPITemplate> = { ...this.form.value, organizationId, tenantId };
@@ -93,7 +102,7 @@ export class EditKpiTemplateComponent implements OnInit, OnDestroy {
 		} catch (error) {
 			this.toastrService.danger(error);
 		} finally {
-			this.saving = false;
+			this.saving.set(false);
 		}
 	}
 

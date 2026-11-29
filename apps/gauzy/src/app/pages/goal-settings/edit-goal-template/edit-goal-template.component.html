@@ -8,7 +8,8 @@
 		</button>
 	</nb-card-header>
 	<nb-card-body>
-		<form [formGroup]="form" (ngSubmit)="save()">
+		<!-- Inert while it is saved: the currency select of a key result takes no disabled state. -->
+		<form [formGroup]="form" [attr.inert]="saving() ? '' : null" (ngSubmit)="save()">
 			<div class="kpi-form">
 				<div class="field span-6">
 					<label for="template-name" class="label">{{ 'FORM.LABELS.NAME' | translate }}</label>
@@ -56,6 +57,7 @@
 						ghost
 						status="primary"
 						size="small"
+						[disabled]="saving()"
 						(click)="addKeyResult()"
 					>
 						<nb-icon icon="plus-outline"></nb-icon>
@@ -106,11 +108,11 @@
 								[placeholder]="'GOALS_PAGE.SETTINGS.KPI_TEMPLATE' | translate"
 								(selectedChange)="onKpiSelected(row, $event)"
 							>
-								@for (kpi of kpiTemplates; track kpi.id) {
+								@for (kpi of kpiTemplates(); track kpi.id) {
 								<nb-option [value]="kpi.id">{{ kpi.name }}</nb-option>
 								}
 							</nb-select>
-							@if (kpiTemplates.length === 0) {
+							@if (kpiTemplates().length === 0) {
 							<p class="hint">{{ 'GOALS_PAGE.SETTINGS.NO_KPI_TEMPLATE_HINT' | translate }}</p>
 							}
 						</div>
@@ -151,6 +153,7 @@
 						ghost
 						status="basic"
 						size="small"
+						[disabled]="saving()"
 						[attr.aria-label]="'BUTTONS.REMOVE' | translate"
 						[nbTooltip]="'BUTTONS.REMOVE' | translate"
 						(click)="removeKeyResult(index)"
@@ -171,7 +174,7 @@
 		<button
 			type="button"
 			class="save"
-			[disabled]="form.invalid || saving"
+			[disabled]="form.invalid || saving()"
 			nbButton
 			status="success"
 			size="small"

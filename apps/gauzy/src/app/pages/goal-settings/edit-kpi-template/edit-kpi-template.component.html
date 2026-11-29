@@ -15,10 +15,10 @@
 			<form class="kpi-form" [formGroup]="form" (ngSubmit)="save()">
 				<div
 					class="field span-6"
-					(mouseenter)="helper = 'name'"
-					(focusin)="helper = 'name'"
-					(mouseleave)="helper = ''"
-					(focusout)="helper = ''"
+					(mouseenter)="helper.set('name')"
+					(focusin)="helper.set('name')"
+					(mouseleave)="helper.set('')"
+					(focusout)="helper.set('')"
 				>
 					<label for="kpi-template-name" class="label">{{ 'FORM.LABELS.NAME' | translate }}</label>
 					<input
@@ -33,10 +33,10 @@
 
 				<div
 					class="field span-6"
-					(mouseenter)="helper = 'description'"
-					(focusin)="helper = 'description'"
-					(mouseleave)="helper = ''"
-					(focusout)="helper = ''"
+					(mouseenter)="helper.set('description')"
+					(focusin)="helper.set('description')"
+					(mouseleave)="helper.set('')"
+					(focusout)="helper.set('')"
 				>
 					<label for="kpi-template-description" class="label">
 						{{ 'FORM.LABELS.DESCRIPTION_OPTIONAL' | translate }}
@@ -52,10 +52,10 @@
 
 				<div
 					class="field span-3"
-					(mouseenter)="helper = 'metric'"
-					(focusin)="helper = 'metric'"
-					(mouseleave)="helper = ''"
-					(focusout)="helper = ''"
+					(mouseenter)="helper.set('metric')"
+					(focusin)="helper.set('metric')"
+					(mouseleave)="helper.set('')"
+					(focusout)="helper.set('')"
 				>
 					<label for="kpi-template-metric" class="label">
 						{{ 'GOALS_PAGE.FORM.LABELS.KPI_METRIC' | translate }}
@@ -123,11 +123,11 @@
 			</form>
 
 			<aside class="kpi-help" aria-live="polite" aria-atomic="true">
-				@if (helper === 'name') {
+				@if (helper() === 'name') {
 				<div [innerHTML]="'GOALS_PAGE.HELPER_TEXT.KPI_NAME' | translate"></div>
-				} @else if (helper === 'description') {
+				} @else if (helper() === 'description') {
 				<p>{{ 'GOALS_PAGE.HELPER_TEXT.KPI_DESCRIPTION' | translate }}</p>
-				} @else if (helper === 'metric') {
+				} @else if (helper() === 'metric') {
 				<p>{{ 'GOALS_PAGE.HELPER_TEXT.KPI_METRIC' | translate }}</p>
 				} @else {
 				<div [innerHTML]="'GOALS_PAGE.HELPER_TEXT.KPI_GENERAL' | translate"></div>
@@ -142,7 +142,7 @@
 		<button
 			type="button"
 			class="save"
-			[disabled]="form.invalid || saving"
+			[disabled]="form.invalid || saving()"
 			nbButton
 			status="success"
 			size="small"

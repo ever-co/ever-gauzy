@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	ChangeDetectorRef,
+	Component,
+	inject,
+	OnDestroy,
+	OnInit,
+	signal
+} from '@angular/core';
 import { UntypedFormArray, UntypedFormBuilder, UntypedFormGroup, Validators } from '@angular/forms';
 import { NbDialogRef } from '@nebular/theme';
 import { Subject, takeUntil } from 'rxjs';
@@ -16,14 +24,14 @@ import {
 } from '@gauzy/contracts';
 import { GoalTemplatesService, Store, ToastrService } from '@gauzy/ui-core/core';
 import { defaultUnit, finishedUnitValidator, wholeNumberValidators } from '../goal-template-units';
-import { buildKeyResultTemplate, inCreationOrder } from '../goal-template-key-results';
+import { buildKeyResultTemplate, hasValues, inCreationOrder } from '../goal-template-key-results';
 
 @Component({
 	selector: 'ga-edit-goal-template',
 	templateUrl: './edit-goal-template.component.html',
 	// The KPI dialog's frame and controls, and the key result rows on top of them.
 	styleUrls: ['../edit-kpi/edit-kpi.component.scss', './edit-goal-template.component.scss'],
-	changeDetection: ChangeDetectionStrategy.Eager,
+	changeDetection: ChangeDetectionStrategy.OnPush,
 	standalone: false
 })
 export class EditGoalTemplateComponent implements OnInit, OnDestroy {
@@ -31,8 +39,8 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 	goalTemplate: IGoalTemplate;
 
 	form: UntypedFormGroup;
-	saving = false;
-	kpiTemplates: IGoalKPITemplate[] = [];
+	readonly saving = signal(false);
+	readonly kpiTemplates = signal<IGoalKPITemplate[]>([]);
 	numberUnits: string[] = Object.values(KeyResultNumberUnitsEnum);
 	readonly goalLevelEnum = GoalLevelEnum;
 	readonly categoryEnum = GoalTemplateCategoriesEnum;
@@ -46,13 +54,12 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 	private changed = false;
 	private readonly destroy$ = new Subject<void>();
 
-	constructor(
-		private readonly fb: UntypedFormBuilder,
-		private readonly dialogRef: NbDialogRef<EditGoalTemplateComponent>,
-		private readonly goalTemplatesService: GoalTemplatesService,
-		private readonly store: Store,
-		private readonly toastrService: ToastrService
-	) {}
+	private readonly fb = inject(UntypedFormBuilder);
+	private readonly dialogRef = inject<NbDialogRef<EditGoalTemplateComponent>>(NbDialogRef);
+	private readonly goalTemplatesService = inject(GoalTemplatesService);
+	private readonly store = inject(Store);
+	private readonly toastrService = inject(ToastrService);
+	private readonly cdr = inject(ChangeDetectorRef);
 
 	get keyResults(): UntypedFormArray {
 		return this.form.controls['keyResults'] as UntypedFormArray;
@@ -76,6 +83,9 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 			)
 		});
 
+		// The template reads the form, which a select changes from its overlay, outside of this view.
+		this.form.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(() => this.cdr.markForCheck());
+
 		await this.loadKpiTemplates();
 	}
 
@@ -96,16 +106,23 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 
 	/** A key result is either done or not, or goes from one value to another. */
 	hasValues(row: UntypedFormGroup): boolean {
-		return this.hasUnit(row) || this.isKpi(row);
+		return hasValues(row.value.type);
 	}
 
 	addKeyResult(): void {
+		if (this.saving()) {
+			return;
+		}
 		const row = this.keyResultRow();
 		row.markAsDirty();
 		this.keyResults.push(row);
 	}
 
 	removeKeyResult(index: number): void {
+		// A save goes through the rows, and one being created has no id to be deleted by yet.
+		if (this.saving()) {
+			return;
+		}
 		const { id } = this.keyResultRows[index].value;
 		if (id) {
 			this.removedKeyResultIds.push(id);
@@ -115,7 +132,7 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 
 	/** A KPI key result starts with the values of the KPI it measures. */
 	onKpiSelected(row: UntypedFormGroup, kpiId: ID): void {
-		const kpi = this.kpiTemplates.find(({ id }) => id === kpiId);
+		const kpi = this.kpiTemplates().find(({ id }) => id === kpiId);
 		if (kpi) {
 			row.patchValue({ initialValue: kpi.currentValue ?? 0, targetValue: kpi.targetValue ?? 1 });
 		}
@@ -128,10 +145,10 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 	 * dialog stays open, and saving again sends only what is left.
 	 */
 	async save(): Promise<void> {
-		if (this.form.invalid || this.saving) {
+		if (this.form.invalid || this.saving()) {
 			return;
 		}
-		this.saving = true;
+		this.saving.set(true);
 		try {
 			const { id: organizationId, tenantId } = this.organization;
 			const scope = { organizationId, tenantId };
@@ -145,9 +162,11 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 			}
 			this.changed = true;
 
-			for (const row of this.keyResultRows) {
-				await this.saveKeyResult(row, scope);
-			}
+			do {
+				for (const row of this.keyResultRows) {
+					await this.saveKeyResult(row, scope);
+				}
+			} while (this.keyResultRows.some(({ dirty }) => dirty));
 			while (this.removedKeyResultIds.length > 0) {
 				await this.goalTemplatesService.deleteKeyResultTemplate(this.removedKeyResultIds[0]);
 				this.removedKeyResultIds.shift();
@@ -161,7 +180,7 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 		} catch (error) {
 			this.toastrService.danger(error);
 		} finally {
-			this.saving = false;
+			this.saving.set(false);
 		}
 	}
 
@@ -191,14 +210,17 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 		} else if (row.dirty) {
 			await this.goalTemplatesService.updateKeyResultTemplate(id, keyResult);
 		}
-		row.markAsPristine();
+		// One changed while its request was pending still has that change to send.
+		if (JSON.stringify(buildKeyResultTemplate(row.value)) === JSON.stringify(keyResult)) {
+			row.markAsPristine();
+		}
 	}
 
 	private async loadKpiTemplates(): Promise<void> {
 		try {
 			const { id: organizationId, tenantId } = this.organization;
 			const { items } = await this.goalTemplatesService.getAllGoalKpiTemplates({ organizationId, tenantId });
-			this.kpiTemplates = items;
+			this.kpiTemplates.set(items);
 		} catch (error) {
 			this.toastrService.danger(error);
 		}
@@ -218,24 +240,30 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 			name: [keyResult?.name ?? '', Validators.required],
 			type: [type, Validators.required],
 			unit: [unit, finishedUnitValidator],
-			initialValue: [keyResult?.initialValue ?? 0, wholeNumberValidators],
-			targetValue: [keyResult?.targetValue ?? 1, wholeNumberValidators],
+			initialValue: [keyResult?.initialValue ?? 0],
+			targetValue: [keyResult?.targetValue ?? 1],
 			// A template has no date of its own: one saved with a deadline keeps it, a new one has none.
 			deadline: [keyResult?.deadline ?? KeyResultDeadlineEnum.NO_CUSTOM_DEADLINE],
 			kpiId: [keyResult?.kpiId ?? keyResult?.kpi?.id ?? null]
 		});
-		this.requireKpi(row, type);
+		this.requireFieldsOf(row, type);
 
 		row.controls['type'].valueChanges.pipe(takeUntil(this.destroy$)).subscribe((value) => {
 			row.controls['unit'].setValue(defaultUnit(value, currency));
-			this.requireKpi(row, value);
+			this.requireFieldsOf(row, value);
 		});
 		return row;
 	}
 
-	private requireKpi(row: UntypedFormGroup, type: string): void {
-		const kpiId = row.controls['kpiId'];
+	/** Validates the fields a type shows only: one out of sight cannot be corrected. */
+	private requireFieldsOf(row: UntypedFormGroup, type: string): void {
+		const { kpiId, initialValue, targetValue } = row.controls;
 		kpiId.setValidators(type === KeyResultTypeEnum.KPI ? Validators.required : null);
-		kpiId.updateValueAndValidity();
+		for (const value of [initialValue, targetValue]) {
+			value.setValidators(hasValues(type) ? wholeNumberValidators : null);
+		}
+		for (const control of [kpiId, initialValue, targetValue]) {
+			control.updateValueAndValidity();
+		}
 	}
 }

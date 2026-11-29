@@ -6,6 +6,13 @@ export type KeyResultTemplateForm = Pick<
 	'name' | 'type' | 'unit' | 'initialValue' | 'targetValue' | 'deadline' | 'kpiId'
 >;
 
+/** Whether a key result of a type goes from one value to another; the others are either done or not. */
+export function hasValues(type: string): boolean {
+	return (
+		type === KeyResultTypeEnum.NUMERICAL || type === KeyResultTypeEnum.CURRENCY || type === KeyResultTypeEnum.KPI
+	);
+}
+
 /**
  * The key result template to save, from the dialog's form.
  *
@@ -16,14 +23,14 @@ export function buildKeyResultTemplate(form: KeyResultTemplateForm): KeyResultTe
 	const { name, type, unit, initialValue, targetValue, deadline, kpiId } = form;
 	const isKpi = type === KeyResultTypeEnum.KPI;
 	const hasUnit = type === KeyResultTypeEnum.NUMERICAL || type === KeyResultTypeEnum.CURRENCY;
-	const hasValues = isKpi || hasUnit;
+	const measured = hasValues(type);
 
 	return {
 		name,
 		type,
 		unit: hasUnit ? unit : null,
-		initialValue: hasValues ? initialValue : 0,
-		targetValue: hasValues ? targetValue : 1,
+		initialValue: measured ? initialValue : 0,
+		targetValue: measured ? targetValue : 1,
 		deadline,
 		kpiId: isKpi ? kpiId : null
 	};
