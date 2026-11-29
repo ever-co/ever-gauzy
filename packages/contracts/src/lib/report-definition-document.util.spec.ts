@@ -6,6 +6,7 @@ import {
 	ReportComparisonDisplay,
 	ReportComparisonKind,
 	ReportDateGrain,
+	ReportDatePreset,
 	ReportDocumentProblemCode,
 	ReportFilterMatch,
 	ReportFilterOperator,
@@ -399,6 +400,288 @@ describe('validateReportDefinitionDocument', () => {
 			'chart.time.grain UNKNOWN_VALUE',
 			'chart.time.lastPeriods INVALID_TYPE'
 		]);
+	});
+
+	describe('the type of every declared member', () => {
+		const base = pipelineByOwner();
+		const withPrompt = (prompt: Record<string, unknown>) =>
+			withMembers({ prompts: [...(base.prompts ?? []), prompt] });
+
+		it('refuses a list prompt whose values are not plain values, and a required flag that is not a flag', () => {
+			const prompt = { key: 'p', kind: ReportParameterKind.LIST, values: [{}], required: 'false' };
+			expect(problemsOf(withPrompt(prompt))).toEqual([
+				'prompts.1.required INVALID_TYPE',
+				'prompts.1.values INVALID_TYPE'
+			]);
+		});
+
+		it.each([
+			[
+				'values that are not a list',
+				{ key: 'p', kind: ReportParameterKind.TEXT, values: 'A,B' },
+				'prompts.1.values INVALID_TYPE'
+			],
+			[
+				'a record type that is not a text',
+				{ key: 'p', kind: ReportParameterKind.TEXT, recordType: 7 },
+				'prompts.1.recordType INVALID_TYPE'
+			],
+			[
+				'a date range default that is a text',
+				{ key: 'p', kind: ReportParameterKind.DATE_RANGE, default: 'last month' },
+				'prompts.1.default INVALID_TYPE'
+			],
+			[
+				'an empty date range default',
+				{ key: 'p', kind: ReportParameterKind.DATE_RANGE, default: {} },
+				'prompts.1.default INVALID_TYPE'
+			],
+			[
+				'a date range bound that is no calendar day',
+				{ key: 'p', kind: ReportParameterKind.DATE_RANGE, default: { from: '2026-02-30' } },
+				'prompts.1.default.from INVALID_TYPE'
+			],
+			[
+				'a date range that ends before it starts',
+				{ key: 'p', kind: ReportParameterKind.DATE_RANGE, default: { from: '2026-03-01', to: '2026-02-01' } },
+				'prompts.1.default OUT_OF_RANGE'
+			],
+			[
+				'an unknown date range preset',
+				{ key: 'p', kind: ReportParameterKind.DATE_RANGE, default: { preset: 'NEXT_CENTURY' } },
+				'prompts.1.default.preset UNKNOWN_VALUE'
+			],
+			[
+				'a date range with both a preset and days',
+				{
+					key: 'p',
+					kind: ReportParameterKind.DATE_RANGE,
+					default: { preset: 'THIS_MONTH', from: '2026-01-01' }
+				},
+				'prompts.1.default CONFLICT'
+			],
+			[
+				'a number range bound that is a text',
+				{ key: 'p', kind: ReportParameterKind.NUMBER_RANGE, default: { min: '5' } },
+				'prompts.1.default.min INVALID_TYPE'
+			],
+			[
+				'a number range whose minimum passes its maximum',
+				{ key: 'p', kind: ReportParameterKind.NUMBER_RANGE, default: { min: 10, max: 1 } },
+				'prompts.1.default OUT_OF_RANGE'
+			],
+			[
+				'a number range default that is a number',
+				{ key: 'p', kind: ReportParameterKind.NUMBER_RANGE, default: 5 },
+				'prompts.1.default INVALID_TYPE'
+			],
+			[
+				'a yes or no default that is a text',
+				{ key: 'p', kind: ReportParameterKind.BOOLEAN, default: 'yes' },
+				'prompts.1.default INVALID_TYPE'
+			],
+			[
+				'a text default that is a number',
+				{ key: 'p', kind: ReportParameterKind.TEXT, default: 3 },
+				'prompts.1.default INVALID_TYPE'
+			],
+			[
+				'a list default holding an object',
+				{ key: 'p', kind: ReportParameterKind.LIST, values: ['A'], default: [{}] },
+				'prompts.1.default INVALID_TYPE'
+			],
+			[
+				'a reference default that is a number',
+				{ key: 'p', kind: ReportParameterKind.REFERENCE, recordType: 'Customer', default: 7 },
+				'prompts.1.default INVALID_TYPE'
+			]
+		])('refuses a prompt with %s', (_name, prompt, problem) => {
+			expect(problemsOf(withPrompt(prompt))).toEqual([problem]);
+		});
+
+		it('refuses column flags that are not flags', () => {
+			const column = { key: 'flags', field: 'stage', hidden: 'no', runningTotal: 1, shareOfTotal: 'yes' };
+			expect(problemsOf(withMembers({ columns: [...base.columns, column] }))).toEqual([
+				'columns.5.hidden INVALID_TYPE',
+				'columns.5.runningTotal INVALID_TYPE',
+				'columns.5.shareOfTotal INVALID_TYPE'
+			]);
+		});
+
+		it('refuses measure members that are not texts, whatever the aggregate', () => {
+			const measure = {
+				key: 'm',
+				aggregate: ReportAggregate.SUM,
+				description: 3,
+				field: 3,
+				numerator: 3,
+				denominator: false,
+				expression: 1
+			};
+			expect(problemsOf(withMembers({ measures: [...(base.measures ?? []), measure] }))).toEqual([
+				'measures.1.description INVALID_TYPE',
+				'measures.1.field INVALID_TYPE',
+				'measures.1.numerator INVALID_TYPE',
+				'measures.1.denominator INVALID_TYPE',
+				'measures.1.expression INVALID_TYPE'
+			]);
+		});
+
+		it('refuses an amount of a current window that is not a positive whole number', () => {
+			const relative = { unit: ReportDateGrain.MONTH, direction: ReportRelativeDirection.CURRENT, amount: -1 };
+			const filters = {
+				match: ReportFilterMatch.ALL,
+				conditions: [{ field: 'closeDate', operator: ReportFilterOperator.RELATIVE, relative }]
+			};
+			expect(problemsOf(withMembers({ filters, prompts: [] }))).toEqual([
+				'filters.conditions.0.relative.amount INVALID_TYPE'
+			]);
+		});
+
+		it('refuses pivot totals that are not flags', () => {
+			const pivot = { ...base.pivot, rowTotals: 'yes', columnTotals: 1 };
+			expect(problemsOf(withMembers({ pivot }))).toEqual([
+				'pivot.rowTotals INVALID_TYPE',
+				'pivot.columnTotals INVALID_TYPE'
+			]);
+		});
+
+		it('refuses a comparison range that is no date range, whatever the comparison kind', () => {
+			const fixed = {
+				kind: ReportComparisonKind.FIXED_RANGE,
+				dimension: 'closeDate',
+				range: { from: 'yesterday' },
+				display: [ReportComparisonDisplay.VALUE]
+			};
+			const previous = {
+				kind: ReportComparisonKind.PREVIOUS_YEAR,
+				dimension: 'closeDate',
+				range: 'last year',
+				display: [ReportComparisonDisplay.VALUE]
+			};
+			expect(problemsOf(withMembers({ comparison: fixed }))).toEqual(['comparison.range.from INVALID_TYPE']);
+			expect(problemsOf(withMembers({ comparison: previous }))).toEqual(['comparison.range INVALID_TYPE']);
+		});
+
+		it('refuses a formatting count or value of the wrong type, whatever the operator', () => {
+			const above = {
+				column: 'value',
+				operator: ReportFormattingOperator.ABOVE,
+				value: 1,
+				count: 'ten',
+				style: ReportFormattingStyle.POSITIVE
+			};
+			const topN = {
+				column: 'value',
+				operator: ReportFormattingOperator.TOP_N,
+				count: 3,
+				value: 'x',
+				style: ReportFormattingStyle.POSITIVE
+			};
+			expect(problemsOf(withMembers({ formatting: [above] }))).toEqual(['formatting.0.count INVALID_TYPE']);
+			expect(problemsOf(withMembers({ formatting: [topN] }))).toEqual(['formatting.0.value INVALID_TYPE']);
+		});
+
+		it('refuses chart titles that are not texts per language, a target that is no number and a time range that is no date range', () => {
+			const chart = {
+				...base.chart,
+				categoryAxisTitle: 'Owner',
+				valueAxisTitle: { en: 1 },
+				targetLine: '100',
+				time: { grain: ReportDateGrain.MONTH, range: { to: 5 } }
+			};
+			expect(problemsOf(withMembers({ chart }))).toEqual([
+				'chart.categoryAxisTitle INVALID_TYPE',
+				'chart.valueAxisTitle INVALID_TYPE',
+				'chart.targetLine INVALID_TYPE',
+				'chart.time.range.to INVALID_TYPE'
+			]);
+		});
+
+		it('refuses parameter values that are no prompt values', () => {
+			const parameters = {
+				asOf: { from: 'x' },
+				presentation: { code: 'EUR' },
+				stages: ['A', {}],
+				currency: 'EUR',
+				limits: { min: 'low' }
+			};
+			expect(problemsOf(withMembers({ parameters }))).toEqual([
+				'parameters.asOf.from INVALID_TYPE',
+				'parameters.presentation INVALID_TYPE',
+				'parameters.stages INVALID_TYPE',
+				'parameters.limits.min INVALID_TYPE'
+			]);
+		});
+
+		it('accepts every optional member in its declared type', () => {
+			const document = withMembers({
+				parameters: {
+					asOf: { from: '2026-01-01', to: '2026-12-31' },
+					period: { preset: ReportDatePreset.THIS_YEAR },
+					range: { min: 0, max: 10 },
+					stages: ['WON', 'LOST'],
+					currency: 'EUR',
+					nothing: null
+				},
+				prompts: [
+					...(base.prompts ?? []),
+					{ key: 'won', kind: ReportParameterKind.BOOLEAN, required: false, default: true },
+					{
+						key: 'stage',
+						kind: ReportParameterKind.LIST,
+						values: ['WON', 'LOST', 3, null],
+						default: ['WON']
+					},
+					{ key: 'amount', kind: ReportParameterKind.NUMBER_RANGE, default: { min: 1000 } },
+					{ key: 'customer', kind: ReportParameterKind.REFERENCE, recordType: 'Customer', default: ['c-1'] },
+					{ key: 'note', kind: ReportParameterKind.TEXT, default: 'urgent' },
+					{
+						key: 'span',
+						kind: ReportParameterKind.DATE_RANGE,
+						default: { preset: ReportDatePreset.LAST_MONTH },
+						presets: [ReportDatePreset.LAST_MONTH]
+					}
+				],
+				columns: [
+					...base.columns,
+					{ key: 'share', measure: 'value_sum', hidden: false, runningTotal: true, shareOfTotal: true }
+				],
+				measures: [
+					...(base.measures ?? []),
+					{
+						key: 'win_rate',
+						aggregate: ReportAggregate.RATIO,
+						numerator: 'won',
+						denominator: 'all',
+						description: 'Won over all'
+					}
+				],
+				pivot: { ...base.pivot, rowTotals: true, columnTotals: false },
+				comparison: {
+					kind: ReportComparisonKind.FIXED_RANGE,
+					dimension: 'closeDate',
+					range: { from: '2025-01-01', to: '2025-12-31' },
+					display: [ReportComparisonDisplay.VALUE]
+				},
+				formatting: [
+					{
+						column: 'value',
+						operator: ReportFormattingOperator.TOP_N,
+						count: 3,
+						style: ReportFormattingStyle.POSITIVE
+					}
+				],
+				chart: {
+					...base.chart,
+					categoryAxisTitle: { en: 'Owner' },
+					valueAxisTitle: { en: 'Value' },
+					targetLine: 50000,
+					time: { grain: ReportDateGrain.MONTH, lastPeriods: 12, range: { from: '2026-01-01' } }
+				}
+			});
+			expect(validateReportDefinitionDocument(document)).toEqual([]);
+		});
 	});
 
 	it('does not read the dataset: an unknown field or dataset measure passes the shape check', () => {

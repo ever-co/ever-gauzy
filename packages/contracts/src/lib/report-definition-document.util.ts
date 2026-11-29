@@ -38,9 +38,10 @@ const LIST_OPERATORS: readonly unknown[] = [ReportFilterOperator.IN, ReportFilte
 const OPERAND_MEMBERS = ['value', 'prompt', 'reference', 'relative'] as const;
 
 /**
- * Checks the shape of a report definition document: required members, known values, caps, unique keys and the
- * references between its own parts (a sort, a chart or a formatting rule naming a column, a filter naming a
- * prompt). It does not read the dataset: whether a field or a measure exists there is checked when the document is
+ * Checks the shape of a report definition document: required members, the type of every member the contract
+ * declares (flags, texts, plain values, date and number ranges, prompt values per prompt kind), known values, caps,
+ * unique keys and the references between its own parts (a sort, a chart or a formatting rule naming a column, a
+ * filter naming a prompt). It does not read the dataset: whether a field or a measure exists there is checked when the document is
  * saved and run against the dataset the reader may use.
  *
  * @param document A parsed document, as stored or as sent by a client.
@@ -70,7 +71,7 @@ class ReportDocumentChecker {
 			return;
 		}
 		this.checkKey('datasetKey', document['datasetKey']);
-		this.checkOptionalMembers('parameters', document['parameters']);
+		this.checkParameters(document['parameters']);
 		this.checkList('prompts', document['prompts'], false, (path, prompt) => this.checkPrompt(path, prompt));
 		this.checkList('formulas', document['formulas'], false, (path, formula) => this.checkFormula(path, formula));
 		this.checkList('measures', document['measures'], false, (path, measure) => this.checkMeasure(path, measure));
@@ -107,17 +108,153 @@ class ReportDocumentChecker {
 		return true;
 	}
 
+	private checkParameters(parameters: unknown): void {
+		if (parameters === undefined) {
+			return;
+		}
+		if (!isMembers(parameters)) {
+			this.report('parameters', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		for (const [key, value] of Object.entries(parameters)) {
+			this.checkAnyPromptValue(join('parameters', key), value);
+		}
+	}
+
 	private checkPrompt(path: string, prompt: DocumentMembers): void {
+		const kind = prompt['kind'];
 		this.checkUniqueKey(path, prompt['key'], this.promptKeys);
 		this.checkLabels(path, prompt['labels']);
-		this.checkEnum(join(path, 'kind'), prompt['kind'], ReportParameterKind, true);
-		if (prompt['kind'] === ReportParameterKind.LIST) {
-			this.checkRequiredArray(join(path, 'values'), prompt['values']);
-		}
-		if (prompt['kind'] === ReportParameterKind.REFERENCE) {
-			this.checkRequiredString(join(path, 'recordType'), prompt['recordType']);
-		}
+		this.checkEnum(join(path, 'kind'), kind, ReportParameterKind, true);
+		this.checkOptionalBoolean(join(path, 'required'), prompt['required']);
+		this.checkPromptValues(join(path, 'values'), kind, prompt['values']);
+		this.checkStringWhen(join(path, 'recordType'), prompt['recordType'], kind === ReportParameterKind.REFERENCE);
+		this.checkPromptValue(join(path, 'default'), kind, prompt['default']);
 		this.checkEnumList(join(path, 'presets'), prompt['presets'], ReportDatePreset);
+	}
+
+	/** The values a prompt offers: required for a list prompt, plain values whenever they are given. */
+	private checkPromptValues(path: string, kind: unknown, values: unknown): void {
+		const isListPrompt = kind === ReportParameterKind.LIST;
+		if (isListPrompt) {
+			this.checkRequiredArray(path, values);
+		}
+		if (Array.isArray(values)) {
+			this.checkScalarList(path, values);
+			return;
+		}
+		if (isListPrompt) {
+			return;
+		}
+		if (values !== undefined) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+		}
+	}
+
+	/** A prompt value as the prompt's kind reads it; a prompt of an unknown kind is reported on its kind. */
+	private checkPromptValue(path: string, kind: unknown, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		if (kind === ReportParameterKind.DATE_RANGE) {
+			this.checkDateRange(path, value);
+			return;
+		}
+		if (kind === ReportParameterKind.NUMBER_RANGE) {
+			this.checkNumberRange(path, value);
+			return;
+		}
+		if (kind === ReportParameterKind.BOOLEAN) {
+			this.checkOptionalBoolean(path, value);
+			return;
+		}
+		if (kind === ReportParameterKind.TEXT) {
+			this.checkType(path, typeof value === 'string');
+			return;
+		}
+		if (kind === ReportParameterKind.REFERENCE) {
+			this.checkTextOrTextList(path, value);
+			return;
+		}
+		if (kind === ReportParameterKind.LIST) {
+			this.checkScalarOrScalarList(path, value);
+		}
+	}
+
+	/** A value of a parameter, whose kind the dataset declares: a plain value, a list of them, or a range. */
+	private checkAnyPromptValue(path: string, value: unknown): void {
+		if (!isMembers(value)) {
+			this.checkScalarOrScalarList(path, value);
+			return;
+		}
+		const isNumberRange = 'min' in value || 'max' in value;
+		if (isNumberRange) {
+			this.checkNumberRange(path, value);
+			return;
+		}
+		this.checkDateRange(path, value);
+	}
+
+	/** Calendar days or a preset, never both; a range that bounds nothing is not a range. */
+	private checkDateRange(path: string, range: unknown): void {
+		if (!isMembers(range)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		const from = range['from'];
+		const to = range['to'];
+		const preset = range['preset'];
+		const hasDays = from !== undefined || to !== undefined;
+		const hasPreset = preset !== undefined;
+		if (!hasDays && !hasPreset) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkCalendarDay(join(path, 'from'), from);
+		this.checkCalendarDay(join(path, 'to'), to);
+		this.checkEnum(join(path, 'preset'), preset, ReportDatePreset, false);
+		if (hasDays && hasPreset) {
+			this.report(path, ReportDocumentProblemCode.CONFLICT);
+			return;
+		}
+		const hasBothDays = isCalendarDay(from) && isCalendarDay(to);
+		if (hasBothDays) {
+			this.checkOrder(path, String(from) <= String(to));
+		}
+	}
+
+	/** Open on the side of a missing bound; a range that bounds nothing is not a range. */
+	private checkNumberRange(path: string, range: unknown): void {
+		if (!isMembers(range)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		const min = range['min'];
+		const max = range['max'];
+		const hasBound = min !== undefined || max !== undefined;
+		if (!hasBound) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkOptionalNumber(join(path, 'min'), min);
+		this.checkOptionalNumber(join(path, 'max'), max);
+		const hasBothBounds = isFiniteNumber(min) && isFiniteNumber(max);
+		if (hasBothBounds) {
+			this.checkOrder(path, Number(min) <= Number(max));
+		}
+	}
+
+	private checkOrder(path: string, isInOrder: boolean): void {
+		if (!isInOrder) {
+			this.report(path, ReportDocumentProblemCode.OUT_OF_RANGE);
+		}
+	}
+
+	private checkCalendarDay(path: string, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		this.checkType(path, isCalendarDay(value));
 	}
 
 	private checkFormula(path: string, formula: DocumentMembers): void {
@@ -131,13 +268,13 @@ class ReportDocumentChecker {
 		this.checkUniqueKey(path, measure['key'], this.measureKeys);
 		this.checkLabels(path, measure['labels']);
 		this.checkEnum(join(path, 'aggregate'), measure['aggregate'], ReportAggregate, true);
-		if (measure['aggregate'] === ReportAggregate.RATIO) {
-			this.checkRequiredString(join(path, 'numerator'), measure['numerator']);
-			this.checkRequiredString(join(path, 'denominator'), measure['denominator']);
-		}
-		if (measure['aggregate'] === ReportAggregate.FORMULA) {
-			this.checkRequiredString(join(path, 'expression'), measure['expression']);
-		}
+		this.checkOptionalString(join(path, 'description'), measure['description']);
+		this.checkOptionalString(join(path, 'field'), measure['field']);
+		const isRatio = measure['aggregate'] === ReportAggregate.RATIO;
+		this.checkStringWhen(join(path, 'numerator'), measure['numerator'], isRatio);
+		this.checkStringWhen(join(path, 'denominator'), measure['denominator'], isRatio);
+		const isFormula = measure['aggregate'] === ReportAggregate.FORMULA;
+		this.checkStringWhen(join(path, 'expression'), measure['expression'], isFormula);
 		this.checkEnum(join(path, 'format'), measure['format'], ReportValueFormat, false);
 	}
 
@@ -155,6 +292,9 @@ class ReportDocumentChecker {
 		this.checkReference(join(path, 'formula'), column['formula'], this.formulaKeys);
 		this.checkEnum(join(path, 'format'), column['format'], ReportValueFormat, false);
 		this.checkOptionalPositiveInteger(join(path, 'width'), column['width']);
+		this.checkOptionalBoolean(join(path, 'hidden'), column['hidden']);
+		this.checkOptionalBoolean(join(path, 'runningTotal'), column['runningTotal']);
+		this.checkOptionalBoolean(join(path, 'shareOfTotal'), column['shareOfTotal']);
 	}
 
 	private checkFilters(filters: unknown): void {
@@ -298,7 +438,9 @@ class ReportDocumentChecker {
 		const reachesAway = relative['direction'] !== ReportRelativeDirection.CURRENT;
 		if (reachesAway) {
 			this.checkRequiredPositiveInteger(join(path, 'amount'), relative['amount']);
+			return;
 		}
+		this.checkOptionalPositiveInteger(join(path, 'amount'), relative['amount']);
 	}
 
 	private checkGrouping(grouping: unknown): void {
@@ -325,6 +467,8 @@ class ReportDocumentChecker {
 		this.checkDimensionList('pivot.rows', pivot['rows'], REPORT_BUILDER_LIMITS.pivotRowDimensions);
 		this.checkDimensionList('pivot.columns', pivot['columns'], REPORT_BUILDER_LIMITS.pivotColumnDimensions);
 		this.checkColumnReferences('pivot.values', pivot['values']);
+		this.checkOptionalBoolean('pivot.rowTotals', pivot['rowTotals']);
+		this.checkOptionalBoolean('pivot.columnTotals', pivot['columnTotals']);
 	}
 
 	private checkDimensionList(path: string, dimensions: unknown, max: number): void {
@@ -404,12 +548,20 @@ class ReportDocumentChecker {
 		}
 		this.checkEnum('comparison.kind', comparison['kind'], ReportComparisonKind, true);
 		this.checkRequiredString('comparison.dimension', comparison['dimension']);
-		const needsRange = comparison['kind'] === ReportComparisonKind.FIXED_RANGE;
-		if (needsRange) {
-			this.checkRequiredMembers('comparison.range', comparison['range']);
-		}
+		this.checkComparisonRange(comparison['kind'] === ReportComparisonKind.FIXED_RANGE, comparison['range']);
 		this.checkRequiredArray('comparison.display', comparison['display']);
 		this.checkEnumList('comparison.display', comparison['display'], ReportComparisonDisplay);
+	}
+
+	/** Required for a fixed range comparison, and a date range whenever it is given. */
+	private checkComparisonRange(needsRange: boolean, range: unknown): void {
+		if (range !== undefined) {
+			this.checkDateRange('comparison.range', range);
+			return;
+		}
+		if (needsRange) {
+			this.report('comparison.range', ReportDocumentProblemCode.REQUIRED);
+		}
 	}
 
 	private checkCurrency(currency: unknown): void {
@@ -443,8 +595,10 @@ class ReportDocumentChecker {
 		const valuePath = join(path, 'value');
 		if (rule['operator'] === ReportFormattingOperator.TOP_N) {
 			this.checkRequiredPositiveInteger(join(path, 'count'), rule['count']);
+			this.checkOptionalNumberOrNumbers(valuePath, rule['value']);
 			return;
 		}
+		this.checkOptionalPositiveInteger(join(path, 'count'), rule['count']);
 		if (rule['operator'] === ReportFormattingOperator.BETWEEN) {
 			this.checkNumberPair(valuePath, rule['value']);
 			return;
@@ -456,6 +610,17 @@ class ReportDocumentChecker {
 		if (!isFiniteNumber(rule['value'])) {
 			this.report(valuePath, ReportDocumentProblemCode.INVALID_TYPE);
 		}
+	}
+
+	private checkOptionalNumberOrNumbers(path: string, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		if (Array.isArray(value)) {
+			this.checkType(path, value.every(isFiniteNumber));
+			return;
+		}
+		this.checkType(path, isFiniteNumber(value));
 	}
 
 	private checkNumberPair(path: string, value: unknown): void {
@@ -487,6 +652,9 @@ class ReportDocumentChecker {
 		this.checkReference('chart.stackBy', chart['stackBy'], this.columnKeys);
 		this.checkOptionalPositiveInteger('chart.groupLimit', chart['groupLimit']);
 		this.checkOptionalBoolean('chart.valueLabels', chart['valueLabels']);
+		this.checkLabelsAt('chart.categoryAxisTitle', chart['categoryAxisTitle']);
+		this.checkLabelsAt('chart.valueAxisTitle', chart['valueAxisTitle']);
+		this.checkOptionalNumber('chart.targetLine', chart['targetLine']);
 		this.checkTimeAxis(chart['time']);
 	}
 
@@ -500,6 +668,9 @@ class ReportDocumentChecker {
 		}
 		this.checkEnum('chart.time.grain', time['grain'], ReportDateGrain, true);
 		this.checkOptionalPositiveInteger('chart.time.lastPeriods', time['lastPeriods']);
+		if (time['range'] !== undefined) {
+			this.checkDateRange('chart.time.range', time['range']);
+		}
 	}
 
 	private checkPrint(print: unknown): void {
@@ -576,18 +747,20 @@ class ReportDocumentChecker {
 	}
 
 	private checkLabels(path: string, labels: unknown): void {
+		this.checkLabelsAt(join(path, 'labels'), labels);
+	}
+
+	/** Texts per language: an object whose every member is a text. */
+	private checkLabelsAt(path: string, labels: unknown): void {
 		if (labels === undefined) {
 			return;
 		}
-		const labelsPath = join(path, 'labels');
 		if (!isMembers(labels)) {
-			this.report(labelsPath, ReportDocumentProblemCode.INVALID_TYPE);
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
 			return;
 		}
 		const everyLabelIsText = Object.values(labels).every((label) => typeof label === 'string');
-		if (!everyLabelIsText) {
-			this.report(labelsPath, ReportDocumentProblemCode.INVALID_TYPE);
-		}
+		this.checkType(path, everyLabelIsText);
 	}
 
 	/** @returns Whether the value is one of the enumeration's (an absent optional value passes). */
@@ -658,6 +831,48 @@ class ReportDocumentChecker {
 		this.checkRequiredString(path, value);
 	}
 
+	/** A text that is required when `required` is true, and a text whenever it is given. */
+	private checkStringWhen(path: string, value: unknown, required: boolean): void {
+		if (required) {
+			this.checkRequiredString(path, value);
+			return;
+		}
+		this.checkOptionalString(path, value);
+	}
+
+	private checkOptionalNumber(path: string, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		this.checkType(path, isFiniteNumber(value));
+	}
+
+	private checkScalarOrScalarList(path: string, value: unknown): void {
+		if (Array.isArray(value)) {
+			this.checkScalarList(path, value);
+			return;
+		}
+		this.checkType(path, isScalar(value));
+	}
+
+	private checkTextOrTextList(path: string, value: unknown): void {
+		if (Array.isArray(value)) {
+			this.checkType(
+				path,
+				value.every((entry) => typeof entry === 'string')
+			);
+			return;
+		}
+		this.checkType(path, typeof value === 'string');
+	}
+
+	/** Reports `INVALID_TYPE` unless the value was found of its declared type. */
+	private checkType(path: string, isOfType: boolean): void {
+		if (!isOfType) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+		}
+	}
+
 	private checkOptionalBoolean(path: string, value: unknown): void {
 		if (value === undefined) {
 			return;
@@ -692,19 +907,6 @@ class ReportDocumentChecker {
 		if (value.length === 0) {
 			this.report(path, ReportDocumentProblemCode.REQUIRED);
 		}
-	}
-
-	private checkRequiredMembers(path: string, value: unknown): void {
-		if (!isMembers(value)) {
-			this.report(path, problemOfMissingOrWrong(value));
-		}
-	}
-
-	private checkOptionalMembers(path: string, value: unknown): void {
-		if (value === undefined) {
-			return;
-		}
-		this.checkRequiredMembers(path, value);
 	}
 
 	private report(path: string, code: ReportDocumentProblemCode): void {
@@ -744,6 +946,19 @@ function isScalar(value: unknown): boolean {
 
 function isFiniteNumber(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** A day of the calendar written `YYYY-MM-DD`, one that exists (no 30 February). */
+function isCalendarDay(value: unknown): value is string {
+	if (typeof value !== 'string') {
+		return false;
+	}
+	const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+	if (!parts) {
+		return false;
+	}
+	const day = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
+	return day.toISOString().slice(0, 10) === value;
 }
 
 function isPositiveInteger(value: unknown): value is number {
