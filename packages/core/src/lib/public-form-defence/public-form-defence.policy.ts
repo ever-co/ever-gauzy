@@ -37,8 +37,22 @@ export interface ResolvedPublicFormDefencePolicy {
 	readonly blockedAddresses: readonly string[];
 }
 
+/** True for a field the caller set: neither `undefined` nor `null` and, for a number, finite and not negative. */
+function isSetField(field: unknown): boolean {
+	if (field === undefined || field === null) {
+		return false;
+	}
+
+	if (typeof field === 'number') {
+		return Number.isFinite(field) && field >= 0;
+	}
+
+	return true;
+}
+
 /**
  * One rule of a policy: off when `false`, the default when absent, otherwise the given fields over the default.
+ * A field left `undefined` or `null`, or a negative or endless number, keeps the default's value.
  */
 function ruleOf<T extends object>(value: Partial<T> | false | null | undefined, fallback: T): T | null {
 	if (value === false) {
@@ -49,7 +63,15 @@ function ruleOf<T extends object>(value: Partial<T> | false | null | undefined, 
 		return fallback;
 	}
 
-	return { ...fallback, ...value };
+	const rule: T = { ...fallback };
+
+	for (const [name, field] of Object.entries(value)) {
+		if (isSetField(field)) {
+			rule[name as keyof T] = field as T[keyof T];
+		}
+	}
+
+	return rule;
 }
 
 /** The trap field's name: off when `false`, the default when absent or blank. */

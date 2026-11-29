@@ -65,6 +65,18 @@ describe('resolvePublicFormDefencePolicy', () => {
 		expect(rules.perIdentity).toEqual({ phone: { limit: 2, windowMs: 60_000 } });
 	});
 
+	it('keeps the default of a field left undefined or null, or given as a negative or endless number', () => {
+		const rules = resolvePublicFormDefencePolicy({
+			renderToken: { minimumFillMs: undefined, maxAgeMs: null },
+			perAddress: { limit: 5, windowMs: undefined },
+			challenge: { afterAddressHits: -1, difficultyBits: 8, lifetimeMs: Number.POSITIVE_INFINITY }
+		});
+
+		expect(rules.renderToken).toEqual(DEFAULT_PUBLIC_FORM_RENDER_TOKEN);
+		expect(rules.perAddress).toEqual({ limit: 5, windowMs: DEFAULT_PUBLIC_FORM_PER_ADDRESS.windowMs });
+		expect(rules.challenge).toEqual({ ...DEFAULT_PUBLIC_FORM_CHALLENGE, difficultyBits: 8 });
+	});
+
 	it('keeps the challenge answerable by a browser', () => {
 		const hard = resolvePublicFormDefencePolicy({ challenge: { difficultyBits: 64 } });
 		const none = resolvePublicFormDefencePolicy({ challenge: { difficultyBits: 0 } });

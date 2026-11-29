@@ -458,6 +458,44 @@ describe('PublicFormDefenceService', () => {
 		await expect(defence.check({ formKey: FORM, client: { ip: MARIE }, fields }, policy)).resolves.toEqual(ACCEPT);
 	});
 
+	describe('a field the caller leaves undefined or null', () => {
+		it('keeps the default minimum fill time', async () => {
+			const submission = marieApplies();
+
+			await expect(defence.check(submission, { renderToken: { minimumFillMs: undefined } })).resolves.toEqual(
+				blockedFor(PublicFormBlockReason.FILL_TIME)
+			);
+		});
+
+		it('keeps the default maximum age of a rendered page', async () => {
+			const policy: IPublicFormDefencePolicy = { renderToken: { maxAgeMs: null } };
+			const leftOpen = marieApplies();
+
+			await expect(submitAfterFiveSeconds({}, policy)).resolves.toEqual(ACCEPT);
+
+			clock.advance(24 * 60 * 60 * 1_000);
+
+			await expect(defence.check(leftOpen, policy)).resolves.toEqual(
+				blockedFor(PublicFormBlockReason.RENDER_TOKEN)
+			);
+		});
+
+		it('keeps the default lifetime of a challenge', async () => {
+			const policy: IPublicFormDefencePolicy = {
+				challenge: { afterAddressHits: 0, difficultyBits: 8, lifetimeMs: undefined }
+			};
+			const answer = solve(challengeIn(await submitAfterFiveSeconds({}, policy)));
+
+			await expect(submitAfterFiveSeconds({ challengeAnswer: answer }, policy)).resolves.toEqual(ACCEPT);
+		});
+
+		it('keeps the default number of submissions allowed without a challenge', async () => {
+			const policy: IPublicFormDefencePolicy = { challenge: { afterAddressHits: undefined, difficultyBits: 8 } };
+
+			await expect(submitAfterFiveSeconds({}, policy)).resolves.toEqual(ACCEPT);
+		});
+	});
+
 	describe('allowances', () => {
 		const everyoneChallenged: IPublicFormDefencePolicy = {
 			perIdentity: { email: { limit: 1, windowMs: 86_400_000 } },
