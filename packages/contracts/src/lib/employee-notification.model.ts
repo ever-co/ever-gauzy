@@ -26,6 +26,11 @@ export interface IEmployeeNotification extends IBasePerEntityType {
 	 * `BoardShare` or a `BoardMention`. Null for every other kind.
 	 */
 	metadata?: IEmployeeNotificationMetadata | null;
+	/**
+	 * The category a plugin declared for the notice (`INotificationCategoryDeclaration.key`), when it was sent under
+	 * one. Null for the platform's own kinds, whose category is their `type`.
+	 */
+	category?: string | null;
 }
 
 /**
