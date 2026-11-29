@@ -58,7 +58,8 @@ const PARIS_SHOP = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1';
 const ACME_SETTINGS = [
 	{ key: 'acme.overReceiptPercent', type: 'number', default: 0, scope: 'ORGANIZATION' },
 	{ key: 'acme.tenantOnly', type: 'string', scope: 'TENANT' },
-	{ key: 'acme.reminderDays', type: 'number', default: 3, scope: 'CHANNEL' }
+	{ key: 'acme.reminderDays', type: 'number', default: 3, scope: 'CHANNEL' },
+	{ key: 'acme.orderLimits', type: 'json', default: { openOrders: 10 }, scope: 'ORGANIZATION' }
 ] as const;
 
 @GauzyCorePlugin({ settings: [...ACME_SETTINGS] })
@@ -127,6 +128,8 @@ const ROWS: SettingRow[] = [
 	organization(ACME_PARIS, 'acme.overReceiptPercent', '5'),
 	organization(ACME_LYON, 'acme.overReceiptPercent', '10'),
 	organization(ACME_RENNES, 'acme.overReceiptPercent', ''),
+	organization(ACME_LYON, 'acme.orderLimits', '{"openOrders":20}'),
+	organization(ACME_RENNES, 'acme.orderLimits', '{"openOrders":'),
 	tenant('acme.overReceiptPercent', '2'),
 	channel('spec.enforced', 'channel'),
 	organization(ACME_PARIS, 'spec.enforced', 'organization'),
@@ -436,6 +439,15 @@ function exercise(open: () => Promise<Database>): void {
 			});
 
 			expect(resolved['acme.overReceiptPercent']).toEqual({ value: 0, source: SettingSource.DEFAULT });
+		});
+
+		it('falls back to the declared default for stored JSON that does not parse, and reads JSON that does', async () => {
+			const service = build();
+			const rennes = await service.resolve(['acme.orderLimits'], { tenantId: ACME, organizationId: ACME_RENNES });
+			const lyon = await service.resolve(['acme.orderLimits'], { tenantId: ACME, organizationId: ACME_LYON });
+
+			expect(rennes['acme.orderLimits']).toEqual({ value: { openOrders: 10 }, source: SettingSource.DEFAULT });
+			expect(lyon['acme.orderLimits']).toEqual({ value: { openOrders: 20 }, source: SettingSource.ORGANIZATION });
 		});
 
 		it('reads only tenant-wide rows at the tenant level when no organization is named', async () => {
