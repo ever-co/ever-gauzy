@@ -50,7 +50,7 @@ describe('advanced access migration set', () => {
 		const names = ADVANCED_ACCESS_MIGRATIONS.map((migration) => migration.name);
 
 		expect(getMigrationsFromPlugins([AdvancedAccessPlugin])).toEqual(ADVANCED_ACCESS_MIGRATIONS);
-		expect(names).toEqual([...names].sort());
+		expect(names).toEqual(['SeedAdvancedAccessFeatures1791000039190']);
 	});
 
 	it('numbers every migration inside the range of the plugin', () => {
