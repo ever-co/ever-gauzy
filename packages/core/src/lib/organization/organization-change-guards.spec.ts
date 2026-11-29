@@ -4,8 +4,11 @@
  */
 import '../core/entities/internal';
 
-import { Logger, UnprocessableEntityException } from '@nestjs/common';
+import { Logger, Provider, UnprocessableEntityException } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import { CurrenciesEnum, IOrganization, IOrganizationUpdateInput } from '@gauzy/contracts';
+import { ActivityLogService } from '../activity-log/activity-log.service';
+import { ContactService } from '../contact/contact.service';
 import { TenantAwareCrudService } from '../core/crud';
 import { asTenantUser, createTenantFixture } from '../core/testing/tenant-isolation/tenant-isolation.fixtures';
 import { OrganizationUpdateHandler } from './commands/handlers/organization.update.handler';
@@ -14,14 +17,19 @@ import {
 	IOrganizationChangeGuard,
 	IOrganizationChangeRefusal,
 	notifyOrganizationUpdated,
+	ORGANIZATION_CHANGE_GUARDS,
 	ORGANIZATION_CHANGE_REFUSED,
+	OrganizationChangeGuards,
 	organizationChangeGuardsOf,
 	OrganizationDeletionKind,
 	refuseOrganizationDeletion,
 	refuseOrganizationUpdate
 } from './organization-change-guards';
 import { hideOrganization } from './organization-deletion';
+import { Organization } from './organization.entity';
 import { OrganizationService } from './organization.service';
+import { MikroOrmOrganizationRepository } from './repository/mikro-orm-organization.repository';
+import { TypeOrmOrganizationRepository } from './repository/type-orm-organization.repository';
 
 jest.mock('./organization-deletion', () => ({
 	...jest.requireActual('./organization-deletion'),
@@ -340,5 +348,106 @@ describe('OrganizationUpdateHandler — updates under the guards', () => {
 		expect(organizationService.create).toHaveBeenCalledTimes(1);
 		expect(profile.afterUpdate).toHaveBeenCalledWith({ ...stored, contact }, { ...saved, contact });
 		expect(answered).toBe(saved);
+	});
+});
+
+describe('ORGANIZATION_CHANGE_GUARDS through the injector', () => {
+	const fixture = createTenantFixture();
+	const ORGANIZATION_ID = '6b1e0f2a-0000-4000-8000-00000000a001';
+	const stored = { id: ORGANIZATION_ID, name: 'Acme Paris', tenantId: fixture.tenantId };
+
+	/** The service as Nest builds it, over stand-in repositories, with the guards bound when given. */
+	const serviceFrom = async (bound?: OrganizationChangeGuards): Promise<OrganizationService> => {
+		const providers: Provider[] = [
+			OrganizationService,
+			{ provide: TypeOrmOrganizationRepository, useValue: { manager: {} } },
+			{ provide: MikroOrmOrganizationRepository, useValue: {} }
+		];
+		if (bound) {
+			providers.push({ provide: ORGANIZATION_CHANGE_GUARDS, useValue: bound });
+		}
+		const module = await Test.createTestingModule({ providers }).compile();
+		return module.get(OrganizationService);
+	};
+
+	/** The update handler as Nest builds it, over a stand-in organization service, with the guards bound when given. */
+	const handlerFrom = async (
+		organizationService: Record<string, jest.Mock>,
+		bound?: OrganizationChangeGuards
+	): Promise<OrganizationUpdateHandler> => {
+		const providers: Provider[] = [
+			OrganizationUpdateHandler,
+			{ provide: OrganizationService, useValue: organizationService },
+			{ provide: ActivityLogService, useValue: { create: jest.fn() } },
+			{ provide: ContactService, useValue: { findOneOrFailByIdString: jest.fn() } }
+		];
+		if (bound) {
+			providers.push({ provide: ORGANIZATION_CHANGE_GUARDS, useValue: bound });
+		}
+		const module = await Test.createTestingModule({ providers }).compile();
+		return module.get(OrganizationUpdateHandler);
+	};
+
+	const storedOrganizationService = () => ({
+		findOneByIdString: jest.fn().mockResolvedValue(stored),
+		create: jest.fn(async (entity) => entity),
+		update: jest.fn()
+	});
+
+	let restore: () => void;
+
+	beforeEach(() => {
+		({ restore } = asTenantUser(fixture));
+	});
+
+	afterEach(() => {
+		restore();
+		jest.restoreAllMocks();
+	});
+
+	it('builds the service with no guard bound, and deletes for good without reading the organization', async () => {
+		const result = { affected: 1, raw: [] };
+		jest.spyOn(TenantAwareCrudService.prototype, 'delete').mockResolvedValue(result);
+		const service = await serviceFrom();
+		const read = jest.spyOn(service, 'find');
+
+		await expect(service.delete(ORGANIZATION_ID)).resolves.toBe(result);
+		expect(read).not.toHaveBeenCalled();
+	});
+
+	it('hands the bound guards to the service, which asks them before a delete for good', async () => {
+		const base = jest.spyOn(TenantAwareCrudService.prototype, 'delete');
+		const accounting = guard({ beforeDelete: refusing(CURRENCY_LOCKED) });
+		const service = await serviceFrom([accounting]);
+		jest.spyOn(service, 'find').mockResolvedValue([stored] as Organization[]);
+
+		await refusalOf(service.delete(ORGANIZATION_ID));
+
+		expect(accounting.beforeDelete).toHaveBeenCalledWith(stored, OrganizationDeletionKind.PERMANENT);
+		expect(base).not.toHaveBeenCalled();
+	});
+
+	it('builds the update handler with no guard bound, and saves the update as before', async () => {
+		const organizationService = storedOrganizationService();
+		const handler = await handlerFrom(organizationService);
+
+		await handler.execute(new OrganizationUpdateCommand(ORGANIZATION_ID, { name: 'Acme Paris Centre' } as never));
+
+		expect(organizationService.create).toHaveBeenCalledWith(
+			expect.objectContaining({ id: ORGANIZATION_ID, name: 'Acme Paris Centre' })
+		);
+	});
+
+	it('hands the bound guard to the update handler, which asks it before writing', async () => {
+		const organizationService = storedOrganizationService();
+		const accounting = guard({ beforeUpdate: refusing(CURRENCY_LOCKED) });
+		const handler = await handlerFrom(organizationService, accounting);
+
+		await refusalOf(
+			handler.execute(new OrganizationUpdateCommand(ORGANIZATION_ID, { currency: CurrenciesEnum.USD } as never))
+		);
+
+		expect(accounting.beforeUpdate).toHaveBeenCalledTimes(1);
+		expect(organizationService.create).not.toHaveBeenCalled();
 	});
 });
