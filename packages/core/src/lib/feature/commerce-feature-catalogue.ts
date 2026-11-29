@@ -168,6 +168,16 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		defaultEnabled: false
 	},
 	{
+		name: 'Stock valuation',
+		code: 'FEATURE_INVENTORY_VALUATION',
+		description: 'Valuation layers, costing methods, landed cost, stock closing and integrity checks.',
+		image: null,
+		link: 'pages/inventory/valuation',
+		status: 'info',
+		icon: 'pricetags-outline',
+		defaultEnabled: false
+	},
+	{
 		name: 'Fulfillment',
 		code: 'FEATURE_FULFILLMENT',
 		description: 'Shipping profiles and options, fulfillments, labels and the packing and manifest flow.',
