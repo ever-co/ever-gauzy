@@ -69,6 +69,14 @@ function operationHash(operation: Pick<IOfflineOperationInput, 'kind' | 'ownerId
 	return createHash('sha256').update(identity).digest('hex');
 }
 
+/**
+ * The retry key of an operation. Keys are compared without letter case or trailing spaces on MySQL, so the client
+ * operation id is keyed by its hex digest: two ids that differ only there get two keys.
+ */
+function retryKeyOf(clientOperationId: string): string {
+	return createHash('sha256').update(clientOperationId).digest('hex');
+}
+
 function resolveHash(exceptionId: ID): string {
 	return createHash('sha256').update(`${RESOLVE_SCOPE}:${exceptionId}`).digest('hex');
 }
@@ -407,7 +415,7 @@ export class OfflineSyncService {
 		const claim = await this.idempotencyService.claim(
 			{
 				scope: `${OPERATION_SCOPE_PREFIX}${kind.kind}`,
-				key: operation.clientOperationId,
+				key: retryKeyOf(operation.clientOperationId),
 				requestHash: operationHash(operation),
 				resourceType: RESOURCE_TYPE
 			},

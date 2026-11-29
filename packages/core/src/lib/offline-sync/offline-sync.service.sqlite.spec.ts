@@ -789,4 +789,25 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'keys the retry key of an operation by a digest of its id, so ids that differ only in case stay apart',
+		inRequest(async () => {
+			const payload = { binId: 'BIN-A1', quantity: 1 };
+			const upper = operation('floor.pick', payload, { clientOperationId: 'scan-CASE-0001' });
+			const lower = operation('floor.pick', payload, { clientOperationId: 'scan-case-0001' });
+
+			expect(outcomes(await sync([upper, lower]))).toEqual(['APPLIED', 'APPLIED']);
+
+			const keys: Array<{ key: string }> = await dataSource.query(
+				`SELECT "key" FROM "idempotency_key" WHERE "scope" = 'offline:floor.pick'`
+			);
+			expect(keys).toHaveLength(2);
+			for (const { key } of keys) {
+				expect(key).toMatch(/^[0-9a-f]{64}$/);
+			}
+			expect(new Set(keys.map(({ key }) => key)).size).toBe(2);
+		}),
+		TIMEOUT
+	);
 });
