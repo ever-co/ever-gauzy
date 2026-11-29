@@ -16,7 +16,11 @@ import { COMMERCE_CATALOGUE } from '@gauzy/core/src/lib/feature/commerce-feature
 import { BUSINESS_DOCUMENTS_FEATURES } from '../business-documents.features';
 import { BUSINESS_DOCUMENTS_MIGRATION_LOCK } from './business-documents-migration-start';
 import { BUSINESS_DOCUMENTS_MIGRATIONS } from './business-documents-migrations';
-import { CREATE_FEATURE_ORGANIZATION_TABLE, CREATE_FEATURE_TABLE } from './testing/platform-feature-tables';
+import {
+	CREATE_FEATURE_ORGANIZATION_TABLE,
+	CREATE_FEATURE_TABLE,
+	CREATE_TENANT_TABLE
+} from './testing/platform-feature-tables';
 import {
 	BUSINESS_DOCUMENTS_FEATURE_ROW,
 	SeedBusinessDocumentsFeature1791000070190
@@ -63,6 +67,57 @@ describe('SeedBusinessDocumentsFeature1791000070190', () => {
 		const rows: unknown[] = await dataSource.query(`SELECT "id" FROM "feature_organization"`);
 		return rows.length;
 	};
+	/** A catalogue row an earlier seed wrote, with a description of its own so a rewrite would show. */
+	const addFeatureRow = async (): Promise<string> => {
+		const id = randomUUID();
+		await dataSource.query(
+			`INSERT INTO "feature" ("id", "name", "code", "description", "image", "link", "status", "icon") VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			[
+				id,
+				'Business documents',
+				CODE,
+				'Kept as it was',
+				null,
+				'pages/settings/numbering',
+				'info',
+				'file-text-outline'
+			]
+		);
+		return id;
+	};
+	const addTenant = async (deletedAt: string | null = null): Promise<string> => {
+		const id = randomUUID();
+		await dataSource.query(`INSERT INTO "tenant" ("id", "deletedAt") VALUES (?, ?)`, [id, deletedAt]);
+		return id;
+	};
+	const addToggle = async (toggle: {
+		tenantId: string;
+		featureId: string;
+		organizationId?: string;
+		isEnabled: number;
+		deletedAt?: string;
+	}): Promise<void> => {
+		await dataSource.query(
+			`INSERT INTO "feature_organization" ("id", "tenantId", "organizationId", "featureId", "isEnabled", "deletedAt") VALUES (?, ?, ?, ?, ?, ?)`,
+			[
+				randomUUID(),
+				toggle.tenantId,
+				toggle.organizationId ?? null,
+				toggle.featureId,
+				toggle.isEnabled,
+				toggle.deletedAt ?? null
+			]
+		);
+	};
+	/** Each tenant's live tenant-wide toggles of the feature, as `isEnabled` values. */
+	const tenantWideToggles = async (tenantId: string): Promise<number[]> => {
+		const rows: Array<{ isEnabled: number }> = await dataSource.query(
+			`SELECT "fo"."isEnabled" FROM "feature_organization" "fo" JOIN "feature" "f" ON "f"."id" = "fo"."featureId"
+			 WHERE "f"."code" = ? AND "fo"."tenantId" = ? AND "fo"."organizationId" IS NULL AND "fo"."deletedAt" IS NULL`,
+			[CODE, tenantId]
+		);
+		return rows.map((row) => row.isEnabled);
+	};
 	const run = async (step: 'up' | 'down') => {
 		const queryRunner = dataSource.createQueryRunner();
 		try {
@@ -85,6 +140,7 @@ describe('SeedBusinessDocumentsFeature1791000070190', () => {
 			logging: false
 		});
 		await dataSource.initialize();
+		await dataSource.query(CREATE_TENANT_TABLE);
 		await dataSource.query(CREATE_FEATURE_TABLE);
 		await dataSource.query(CREATE_FEATURE_ORGANIZATION_TABLE);
 	});
@@ -119,7 +175,7 @@ describe('SeedBusinessDocumentsFeature1791000070190', () => {
 		expect(timestamp).toBeLessThanOrEqual(1791000070199);
 	});
 
-	it('gives an installation without the row the catalogue row and no toggle, so the flag stays off', async () => {
+	it('gives an installation without the row the catalogue row, and no toggle while it has no tenant', async () => {
 		await run('up');
 
 		const rows = await featureRows();
@@ -130,13 +186,47 @@ describe('SeedBusinessDocumentsFeature1791000070190', () => {
 		expect(await toggleCount()).toBe(0);
 	});
 
+	it('gives every live tenant without a tenant-wide toggle a disabled one, so Settings shows the flag off as the server reads it', async () => {
+		const featureId = await addFeatureRow();
+		const plain = await addTenant();
+		const withOrganizationToggleOnly = await addTenant();
+		const deleted = await addTenant('2026-11-01 00:00:00');
+		await addToggle({
+			tenantId: withOrganizationToggleOnly,
+			organizationId: randomUUID(),
+			featureId,
+			isEnabled: 1
+		});
+
+		await run('up');
+
+		expect(await tenantWideToggles(plain)).toEqual([0]);
+		expect(await tenantWideToggles(withOrganizationToggleOnly)).toEqual([0]);
+		expect(await tenantWideToggles(deleted)).toEqual([]);
+	});
+
+	it('keeps the tenant-wide toggle a tenant already has, and adds none beside it', async () => {
+		const featureId = await addFeatureRow();
+		const switchedOn = await addTenant();
+		const softDeletedToggle = await addTenant();
+		await addToggle({ tenantId: switchedOn, featureId, isEnabled: 1 });
+		await addToggle({ tenantId: softDeletedToggle, featureId, isEnabled: 1, deletedAt: '2026-11-01 00:00:00' });
+
+		await run('up');
+
+		expect(await tenantWideToggles(switchedOn)).toEqual([1]);
+		expect(await tenantWideToggles(softDeletedToggle)).toEqual([0]);
+	});
+
 	it('writes nothing the second time', async () => {
+		const tenantId = await addTenant();
 		await run('up');
 		const first = await featureRows();
 
 		await run('up');
 
 		expect(await featureRows()).toEqual(first);
+		expect(await tenantWideToggles(tenantId)).toEqual([0]);
 	});
 
 	it('leaves the row a fresh installation already has as it is', async () => {

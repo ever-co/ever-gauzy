@@ -19,7 +19,11 @@ import {
 } from './business-documents-migration-start';
 import { BUSINESS_DOCUMENTS_MIGRATIONS } from './business-documents-migrations';
 import { SeedBusinessDocumentsFeature1791000070190 } from './migrations/1791000070190-SeedBusinessDocumentsFeature';
-import { CREATE_FEATURE_ORGANIZATION_TABLE, CREATE_FEATURE_TABLE } from './testing/platform-feature-tables';
+import {
+	CREATE_FEATURE_ORGANIZATION_TABLE,
+	CREATE_FEATURE_TABLE,
+	CREATE_TENANT_TABLE
+} from './testing/platform-feature-tables';
 
 jest.setTimeout(60_000);
 
@@ -61,7 +65,7 @@ describe('business documents migration set', () => {
 			logging: false
 		});
 		await dataSource.initialize();
-		await dataSource.query(`CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL)`);
+		await dataSource.query(CREATE_TENANT_TABLE);
 		await dataSource.query(`CREATE TABLE "organization" ("id" varchar PRIMARY KEY NOT NULL, "tenantId" varchar)`);
 		await dataSource.query(CREATE_FEATURE_TABLE);
 		await dataSource.query(CREATE_FEATURE_ORGANIZATION_TABLE);
