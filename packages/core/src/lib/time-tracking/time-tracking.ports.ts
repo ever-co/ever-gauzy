@@ -97,9 +97,9 @@ export const TIME_LOG_WRITE_GUARD = Symbol('TIME_LOG_WRITE_GUARD');
 export interface ITaskStatusChangeCheck {
 	/** The task as stored. */
 	readonly task: Readonly<ITask>;
-	/** The status the task moves to, by its name. */
+	/** The status name the write states; null when it moves the task by its status record alone. */
 	readonly status: ITask['status'] | null;
-	/** The status record the task moves to, when the write names one. */
+	/** The status record the task holds after the write: the one it names, null when it clears it. */
 	readonly taskStatusId: ID | null;
 }
 

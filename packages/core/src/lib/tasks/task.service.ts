@@ -123,6 +123,7 @@ import {
 	recordIdsOf,
 	recordKey,
 	recordRefusalOf,
+	sameRecord,
 	withRecordNames
 } from './bulk-update';
 import { derivedProjectKey, keysOfProject, normalizeTaskKey, parseTaskReference } from './task-reference';
@@ -285,17 +286,21 @@ export class TaskService extends TenantAwareCrudService<Task> {
 		if (!this.writeGuard?.beforeStatusChange) {
 			return;
 		}
+		// The status record the update moves the task to, by its id or by its relation, as the update itself reads it
+		const namedRecordId = recordChangesOfUpdate(data, task).named.taskStatusId;
+		const namesStatusRecord = namedRecordId !== undefined;
+		const changesStatusRecord = namesStatusRecord && !sameRecord(namedRecordId, task.taskStatusId);
 		const changesStatus = data.status !== undefined && data.status !== task.status;
-		const changesStatusRecord = data.taskStatusId !== undefined && data.taskStatusId !== task.taskStatusId;
 		const keepsStatus = !changesStatus && !changesStatusRecord;
 		if (keepsStatus) {
 			return;
 		}
-		const verdict = await this.writeGuard.beforeStatusChange({
-			task,
-			status: data.status ?? task.status ?? null,
-			taskStatusId: data.taskStatusId ?? task.taskStatusId ?? null
-		});
+		// A record the update clears is told as cleared, not as the one the task held
+		let taskStatusId = task.taskStatusId ?? null;
+		if (namesStatusRecord) {
+			taskStatusId = namedRecordId;
+		}
+		const verdict = await this.writeGuard.beforeStatusChange({ task, status: data.status ?? null, taskStatusId });
 		assertWriteAllowed(verdict);
 	}
 

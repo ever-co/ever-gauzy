@@ -478,6 +478,33 @@ describe('time-tracking write guards', () => {
 			});
 		});
 
+		it('asks about a move to another status named by its record relation alone', async () => {
+			guard.beforeStatusChange.mockResolvedValue(DEPENDENCY_OPEN);
+
+			const error = await refusalOf(service.update('task-1', { taskStatus: { id: 'status-done' } } as never));
+
+			expect(error).toBeInstanceOf(WriteGuardRefusedException);
+			expect(save).not.toHaveBeenCalled();
+			expect(guard.beforeStatusChange).toHaveBeenCalledWith({
+				task: STORED,
+				status: null,
+				taskStatusId: 'status-done'
+			});
+		});
+
+		it('tells the guard a status record the update clears as cleared', async () => {
+			const holdingRecord = { ...STORED, taskStatusId: 'status-open' };
+			jest.spyOn(TenantAwareCrudService.prototype, 'findOneByIdString').mockResolvedValue(holdingRecord as never);
+
+			await service.update('task-1', { taskStatusId: null } as never);
+
+			expect(guard.beforeStatusChange).toHaveBeenCalledWith({
+				task: holdingRecord,
+				status: null,
+				taskStatusId: null
+			});
+		});
+
 		it('asks nothing of an update that keeps the status and the parent, and writes it as before', async () => {
 			await service.update('task-1', { estimate: 3, status: TaskStatusEnum.IN_PROGRESS, parentId: 'epic-1' });
 
