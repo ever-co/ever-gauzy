@@ -86,7 +86,7 @@
   `packages/core/src/lib/saved-report/saved-report-token.ts`,
   `packages/plugins/inbox/src/lib/email/secrets/inbox-secret-box.ts`. Test: `packages/core/src/lib/core/util/hashed-token.spec.ts`
   and `secret-box.spec.ts`; the chat webhook, saved-report and Inbox suites pass unchanged on the re-exports.
-- [ ] **T59**. Core notification contract: `NOTIFICATION_DISPATCHER` token and `registerNotificationCategories` in
+- [x] **T59**. Core notification contract: `NOTIFICATION_DISPATCHER` token and `registerNotificationCategories` in
   `packages/core/src/lib/employee-notification/` (`notification-dispatcher.ts`, `notification-category.registry.ts`)
   with the core fallback to `EmployeeNotificationService`, and the
   category column written on employee notifications: core migration `1791000032300-AddCategoryToEmployeeNotification`
@@ -100,7 +100,7 @@
   `packages/core/src/lib/employee-notification/notification-dispatcher.spec.ts`: unbound, a dispatch writes one
   employee notification as today; a declared category is listed without this plugin;
   `packages/core/src/lib/database/employee-notification-category-migration.spec.ts` on SQLite: up twice, existing rows
-  keep a null category and read unchanged.
+  keep a null category and read unchanged. (PR #12238, 4499515aba; changed 2026-11-29: the index is its own migration `1791000032310`, built concurrently outside a transaction on PostgreSQL; the next free `EmployeeNotificationTypeEnum` values are 15 to 17, since 13 and 14 are taken)
 - [ ] **T60**. Generic reminders core: reminder service and routes `/api/reminders` (`ta/reminders/reminder.service.ts`,
   `ta/reminders/reminder.controller.ts`), the `REMINDERS` port (`schedule`,
   `cancel` by source key prefix) bound in `apps/api/src/plugin-composition.ts` (also as `WORKFLOW_REMINDERS`) and the
