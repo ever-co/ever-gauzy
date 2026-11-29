@@ -6,9 +6,10 @@ import type { ApiQueryFieldKind, ApiQuerySchema } from './query-schema';
  *
  * A resource's query schema lists its own fields. Some fields exist per tenant instead, so no schema can list them: a
  * custom field is `cf.<key>`. A package binds a resolver to such a prefix, and the filter parser, the sort parser and
- * the query translator hand it every `<prefix>.<key>` path the schema does not declare, on both API surfaces and both
- * engines. With no resolver bound, such a path is read as it always was: refused as unknown by a resource that lists
- * its fields, passed through by one that does not.
+ * the query translator hand it every `<prefix>.<key>` path the schema does not declare, for both engines. That covers
+ * every query read through the protocol pipeline (`toApiQuery`); a GraphQL connection built over the rows a service
+ * returned (`buildConnection`) keeps its own declared lists. With no resolver bound, such a path is read as it always
+ * was: refused as unknown by a resource that lists its fields, passed through by one that does not.
  */
 
 /** What a resolver answers about one of its fields on one resource. */
