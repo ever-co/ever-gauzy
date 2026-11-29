@@ -415,6 +415,15 @@ describe('validateAnswers', () => {
 		['DECIMAL', { precision: 2 }, '10.25', null],
 		['DECIMAL', { precision: 2 }, '10.255', 'INVALID_ANSWER'],
 		['DECIMAL', {}, '0.123456789', null],
+		['DECIMAL', {}, 0.0000001, null],
+		['DECIMAL', {}, -0.000000001, null],
+		['DECIMAL', {}, 1.5e-10, 'INVALID_ANSWER'],
+		['DECIMAL', {}, '1e-7', 'INVALID_ANSWER'],
+		['WHOLE_NUMBER', {}, 1e18, null],
+		['WHOLE_NUMBER', {}, 1e21, 'INVALID_ANSWER'],
+		['WHOLE_NUMBER', {}, -1e21, 'INVALID_ANSWER'],
+		['WHOLE_NUMBER', {}, Number.MAX_VALUE, 'INVALID_ANSWER'],
+		['DECIMAL', { bounds: { min: 0.0000001 } }, '0.00000009', 'ANSWER_OUT_OF_RANGE'],
 		['DECIMAL', { bounds: { min: '0.1', max: '0.3' } }, 0.30000000000000004, 'INVALID_ANSWER'],
 		['DECIMAL', { bounds: { max: '0.3' } }, '0.30', null],
 		['RATING', { ratingScale: { min: 1, max: 5 } }, 5, null],
@@ -553,6 +562,20 @@ describe('validateAnswers', () => {
 		});
 	});
 
+	it('reads a number answer written with an exponent exactly, in its checks and in the conditions after it', () => {
+		const set = setOf([
+			question({ key: 'share', type: 'DECIMAL' }),
+			question({ key: 'reason', visibleWhen: 'share > 0 and share < 0.000001' })
+		]);
+
+		expect(validateAnswers(set, answersOf({ share: 0.0000001 }))).toEqual({
+			valid: true,
+			faults: [],
+			visibleQuestionKeys: ['share', 'reason'],
+			hiddenQuestionKeys: []
+		});
+	});
+
 	it('reads today for a condition only from the caller, so the browser and the server pass the same day', () => {
 		const onTheDay = validateAnswers(EXIT_QUESTIONNAIRE, MARIE, { today: '2026-03-31' });
 		const theDayBefore = validateAnswers(EXIT_QUESTIONNAIRE, MARIE, { today: '2026-03-30' });
@@ -602,6 +625,12 @@ const SHARED_CASES: ReadonlyArray<[string, unknown, unknown, IValidateAnswersOpt
 		'a condition that faults',
 		setOf([question({ key: 'hours', type: 'WHOLE_NUMBER' }), question({ visibleWhen: '40 / hours < 1' })]),
 		answersOf({ hours: '0' }),
+		{}
+	],
+	[
+		'a number written with an exponent',
+		setOf([question({ key: 'share', type: 'DECIMAL' }), question({ visibleWhen: 'share < 0.000001' })]),
+		answersOf({ share: 0.0000001 }),
 		{}
 	],
 	[

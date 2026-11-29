@@ -45,6 +45,9 @@ const PHONE_PATTERN = /^\+?\(?\d[\d ().-]*$/;
 const URL_PATTERN = /^https?:\/\/[^\s/?#]+(?:[/?#]\S*)?$/i;
 const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 
+/** A number as `String` writes it with an exponent: `1e-7`, `-1.5e+21`. */
+const EXPONENT_FORM = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/;
+
 /** Every type a question may have, with what it means for its answers. */
 export const QUESTION_TYPE_RULES: Readonly<Record<QuestionType, IQuestionTypeRule>> = {
 	SHORT_TEXT: {
@@ -181,17 +184,59 @@ export function familyAllowsBound(family: QuestionFamily, bound: keyof IQuestion
 }
 
 /**
+ * @param value A number.
+ * @returns Its shortest text that reads back as the same number, which is what a person typed, with an exponent
+ * written out: `1e-7` is `0.0000001` and `1e21` is `1000000000000000000000`, exactly. The formula language refuses an
+ * exponent, so a number sent as a number reads as the same answer as its decimal text.
+ */
+function plainNumberText(value: number): string {
+	const text = String(value);
+	const match = EXPONENT_FORM.exec(text);
+
+	if (match === null) {
+		return text;
+	}
+
+	const [, sign, lead, fraction = '', exponentText] = match;
+	const exponent = Number(exponentText);
+	const digits = `${lead}${fraction}`;
+
+	if (exponent < 0) {
+		return `${sign}0.${'0'.repeat(-exponent - 1)}${digits}`;
+	}
+
+	// A number is written with a positive exponent only from 1e21 up, where its digits never reach past the point.
+	return `${sign}${digits.padEnd(exponent + 1, '0')}`;
+}
+
+/**
+ * @param raw A number answer, or a number limit.
+ * @returns The text it is read from: a number with its exponent written out, a text as it is; null for anything else.
+ */
+export function numberAnswerText(raw: unknown): string | null {
+	if (typeof raw === 'number') {
+		return plainNumberText(raw);
+	}
+
+	if (typeof raw === 'string') {
+		return raw;
+	}
+
+	return null;
+}
+
+/**
  * @param raw A number answer: a number, or its decimal text.
  * @returns The decimal, or null for anything else or a number with more digits than an answer carries.
  */
 function readNumber(raw: unknown): IDecimal | null {
-	const readable = typeof raw === 'number' || typeof raw === 'string';
+	const text = numberAnswerText(raw);
 
-	if (!readable) {
+	if (text === null) {
 		return null;
 	}
 
-	const read = parseBoundedDecimal(raw, QUESTION_NUMBER_DIGITS);
+	const read = parseBoundedDecimal(text, QUESTION_NUMBER_DIGITS);
 
 	if (read.ok === false) {
 		return null;

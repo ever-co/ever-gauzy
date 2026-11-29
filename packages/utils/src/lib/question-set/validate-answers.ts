@@ -24,7 +24,7 @@ import {
 import { ICheckedQuestion, ICompiledQuestionSet, compileQuestionSet } from './question-set-definition';
 import { conditionFault, questionSetFault } from './question-set-fault';
 import { boundedOwnNames, isFieldHolder, isWholeNumberWithin, ownField, ownSlot } from './question-set-reading';
-import { readOrderedAnswer } from './question-types';
+import { numberAnswerText, readOrderedAnswer } from './question-types';
 
 /** A file id: no white space anywhere. */
 const FILE_ID_PATTERN = /^\S+$/;
@@ -552,7 +552,24 @@ function validateVisibleAnswer(question: ICheckedQuestion, state: IAnswersState)
 		return;
 	}
 
-	state.conditionValues[question.key] = raw;
+	state.conditionValues[question.key] = conditionValueOf(question, raw);
+}
+
+/**
+ * @param question A question that is asked.
+ * @param raw Its valid answer.
+ * @returns The answer as later conditions read it: a number answer as its decimal text, which the formula language
+ * reads exactly however the answer was sent.
+ */
+function conditionValueOf(question: ICheckedQuestion, raw: unknown): unknown {
+	const family = question.rule.family;
+	const numeric = family === 'number' || family === 'rating';
+
+	if (!numeric) {
+		return raw;
+	}
+
+	return numberAnswerText(raw);
 }
 
 /**
