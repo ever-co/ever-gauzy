@@ -1,0 +1,153 @@
+import '../core/entities/internal';
+
+import { RequestContext } from '../core/context';
+import { CrudService } from '../core/crud';
+import { ReportFeatureFilter } from './report-feature-filter';
+import { ReportCategoryService } from './report-category.service';
+import { ReportOrganizationService } from './report-organization.service';
+import { ReportService } from './report.service';
+
+const TENANT = 'tenant-acme';
+const ORGANIZATION = 'org-acme-west';
+
+const TIME_TRACKING = { id: 'time-tracking', name: 'Time Tracking', featureKey: null };
+const SALES = { id: 'sales', name: 'Sales', featureKey: 'FEATURE_SALES_REPORTS' };
+
+const TIME_ACTIVITY = { id: 'time-activity', name: 'Time & Activity', categoryId: 'time-tracking', featureKey: null };
+const WEEKLY_LIMITS = { id: 'weekly-limits', name: 'Weekly limits', categoryId: 'time-tracking', featureKey: null };
+const PIPELINE = { id: 'pipeline', name: 'Pipeline', categoryId: 'sales', featureKey: null };
+const FORECAST = {
+	id: 'forecast',
+	name: 'Forecast',
+	categoryId: 'time-tracking',
+	featureKey: 'FEATURE_CRM_FORECASTING'
+};
+
+const CATALOGUE = [TIME_ACTIVITY, WEEKLY_LIMITS, PIPELINE, FORECAST];
+
+/** The filter over a fixed category table and a tenant with only the features in `enabled` on. */
+function filterWith(enabled: string[], categories = [TIME_TRACKING, SALES]) {
+	const featureService = { isFeatureEnabled: jest.fn(async (code: string) => enabled.includes(code)) };
+	const typeOrmCategories = { find: jest.fn(async () => categories) };
+	const filter = new ReportFeatureFilter(featureService as never, typeOrmCategories as never, {} as never);
+	return { filter, featureService, typeOrmCategories };
+}
+
+/** A query builder that answers the reports it is given, as the report service's TypeORM arm reads them. */
+function queryBuilderOf(items: object[]) {
+	const qb: Record<string, jest.Mock> = {};
+	for (const step of ['setFindOptions', 'leftJoinAndSelect', 'innerJoin', 'andWhere']) {
+		qb[step] = jest.fn(() => qb);
+	}
+	qb.getManyAndCount = jest.fn(async () => [
+		items.map((item) => ({ ...item, reportOrganizations: [] })),
+		items.length
+	]);
+	qb.getMany = jest.fn(async () => items.map((item) => ({ ...item })));
+	return qb;
+}
+
+function reportServiceWith(enabled: string[], items: object[] = CATALOGUE) {
+	const { filter, featureService } = filterWith(enabled);
+	const repository = { createQueryBuilder: jest.fn(() => queryBuilderOf(items)) };
+	const service = new ReportService(repository as never, {} as never, {} as never, filter);
+	return { service, featureService };
+}
+
+const idsOf = (rows: Array<{ id?: string }>) => rows.map((row) => row.id);
+
+describe('the report catalogue feature filter', () => {
+	beforeEach(() => {
+		jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(TENANT);
+	});
+
+	afterEach(() => jest.restoreAllMocks());
+
+	describe('with every keyed feature off', () => {
+		it('lists only the platform’s own reports on the Reports page, with the total they make', async () => {
+			const { service } = reportServiceWith([]);
+
+			const page = await service.findAllReports({ organizationId: ORGANIZATION });
+
+			expect(idsOf(page.items)).toEqual(['time-activity', 'weekly-limits']);
+			expect(page.total).toBe(2);
+		});
+
+		it('lists only the platform’s own reports in the menu', async () => {
+			const { service } = reportServiceWith([]);
+
+			const menu = await service.getMenuItems({ organizationId: ORGANIZATION } as never);
+
+			expect(idsOf(menu)).toEqual(['time-activity', 'weekly-limits']);
+		});
+
+		it('gives a new organization a switch for the platform’s own reports only', async () => {
+			const { filter } = filterWith([]);
+			const reports = { find: jest.fn(async () => CATALOGUE) };
+			const switches = { save: jest.fn(async (rows: unknown[]) => rows) };
+			const service = new ReportOrganizationService(
+				reports as never,
+				{} as never,
+				switches as never,
+				{} as never,
+				filter
+			);
+
+			const created = await service.bulkCreateOrganizationReport({ id: ORGANIZATION, tenantId: TENANT } as never);
+
+			expect(created.map((row) => row.report?.id)).toEqual(['time-activity', 'weekly-limits']);
+		});
+
+		it('leaves out a category whose feature is off', async () => {
+			const { filter } = filterWith([]);
+			const service = new ReportCategoryService({} as never, {} as never, filter);
+			jest.spyOn(CrudService.prototype, 'findAll').mockResolvedValue({
+				items: [TIME_TRACKING, SALES],
+				total: 2
+			} as never);
+
+			const page = await service.findAll();
+
+			expect(page).toEqual({ items: [TIME_TRACKING], total: 1 });
+		});
+	});
+
+	describe('with a feature on', () => {
+		it('lists the rows of that feature, and a row keyed apart from its category follows its own key', async () => {
+			const { service } = reportServiceWith(['FEATURE_CRM_FORECASTING']);
+
+			const page = await service.findAllReports({ organizationId: ORGANIZATION });
+
+			// Pipeline sits in the sales category, whose feature is off; Forecast is keyed on its own and listed.
+			expect(idsOf(page.items)).toEqual(['time-activity', 'weekly-limits', 'forecast']);
+		});
+
+		it('lists a category’s reports once its feature is on', async () => {
+			const { service } = reportServiceWith(['FEATURE_SALES_REPORTS']);
+
+			const page = await service.findAllReports({ organizationId: ORGANIZATION });
+
+			expect(idsOf(page.items)).toEqual(['time-activity', 'weekly-limits', 'pipeline']);
+		});
+	});
+
+	describe('a catalogue without keys', () => {
+		it('lists every row as before and looks up no feature', async () => {
+			const { filter, featureService } = filterWith([], [TIME_TRACKING]);
+			const unkeyed = [TIME_ACTIVITY, WEEKLY_LIMITS];
+
+			expect(await filter.listedReports(unkeyed)).toEqual(unkeyed);
+			expect(await filter.listedCategories([TIME_TRACKING])).toEqual([TIME_TRACKING]);
+			expect(featureService.isFeatureEnabled).not.toHaveBeenCalled();
+		});
+
+		it('asks about each feature once, however many rows carry it', async () => {
+			const { filter, featureService } = filterWith(['FEATURE_SALES_REPORTS']);
+			const sameCategory = [PIPELINE, { ...PIPELINE, id: 'pipeline-by-owner' }, { ...PIPELINE, id: 'won-deals' }];
+
+			await filter.listedReports(sameCategory);
+
+			expect(featureService.isFeatureEnabled).toHaveBeenCalledTimes(1);
+		});
+	});
+});

@@ -1,10 +1,12 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { environment as env } from '@gauzy/config';
-import { ID } from '@gauzy/contracts';
+import { ID, IPagination } from '@gauzy/contracts';
 import { CrudService } from '../core/crud';
+import { IFindManyOptions } from '../core/crud/icrud.service';
 import { ReportCategory } from './report-category.entity';
 import { TypeOrmReportCategoryRepository } from './repository/type-orm-report-category.repository';
 import { MikroOrmReportCategoryRepository } from './repository/mikro-orm-report-category.repository';
+import { listCategoriesThrough, ReportFeatureFilter } from './report-feature-filter';
 
 /** The members a caller may state when it files or edits a category of the report catalogue. */
 export interface IReportCategoryInput {
@@ -38,9 +40,23 @@ export function assertReportCatalogueAuthoringEnabled(): void {
 export class ReportCategoryService extends CrudService<ReportCategory> {
 	constructor(
 		typeOrmReportCategoryRepository: TypeOrmReportCategoryRepository,
-		mikroOrmReportCategoryRepository: MikroOrmReportCategoryRepository
+		mikroOrmReportCategoryRepository: MikroOrmReportCategoryRepository,
+		private readonly reportFeatureFilter?: ReportFeatureFilter
 	) {
 		super(typeOrmReportCategoryRepository, mikroOrmReportCategoryRepository);
+	}
+
+	/**
+	 * Lists the catalogue's categories, leaving out those whose feature is off for the caller's tenant. The total
+	 * drops by the categories left out of this page.
+	 *
+	 * @param options The read, as the base class takes it.
+	 * @returns The listed categories.
+	 */
+	public async findAll(options?: IFindManyOptions<ReportCategory>): Promise<IPagination<ReportCategory>> {
+		const page = await super.findAll(options);
+		const listed = await listCategoriesThrough(this.reportFeatureFilter, page.items);
+		return { ...page, items: listed, total: page.total - (page.items.length - listed.length) };
 	}
 
 	/**
