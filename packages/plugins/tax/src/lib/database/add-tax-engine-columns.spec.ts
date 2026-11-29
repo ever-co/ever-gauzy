@@ -103,18 +103,14 @@ class TaxEngineDatabase {
 			logging: false
 		});
 		await dataSource.initialize();
-		// The tenant, organization and region tables the earlier migrations point at are not part of this database.
-		await dataSource.query('PRAGMA foreign_keys = OFF');
 		const database = new TaxEngineDatabase(dataSource, file);
-		for (const migration of [
-			new CreateTaxLineTable1791000000070(),
-			new CreateTaxTables1791000000140(),
-			new CreateTaxRatePartTable1791000000145(),
-			new CreateTaxRegimeTables1791000000146()
-		]) {
-			await database.run(migration, 'up');
+		// A fixture that failed to set up is never handed to the test, so its teardown cannot close it.
+		try {
+			await database.prepare();
+		} catch (error) {
+			await database.close();
+			throw error;
 		}
-		await database.seed();
 		return database;
 	}
 
@@ -164,6 +160,20 @@ class TaxEngineDatabase {
 			`INSERT INTO "tax_regime" ("id", "organizationId", "name", "code", "defaultForDirection", "deletedAt") VALUES (?, ?, ?, ?, ?, ?)`,
 			[id, ORGANIZATION, id, id, defaultForDirection, deletedAt]
 		);
+	}
+
+	private async prepare(): Promise<void> {
+		// The tenant, organization and region tables the earlier migrations point at are not part of this database.
+		await this.dataSource.query('PRAGMA foreign_keys = OFF');
+		for (const migration of [
+			new CreateTaxLineTable1791000000070(),
+			new CreateTaxTables1791000000140(),
+			new CreateTaxRatePartTable1791000000145(),
+			new CreateTaxRegimeTables1791000000146()
+		]) {
+			await this.run(migration, 'up');
+		}
+		await this.seed();
 	}
 
 	private async seed(): Promise<void> {
@@ -337,6 +347,27 @@ describe('AddTaxEngineColumns1791000078110 on SQLite', () => {
 
 		expect(await addedColumnsOf(database, 'tax_rate')).toEqual(ADDED_COLUMNS.tax_rate);
 		expect((await calculationBases(database))['rate-compound']).toBe('RUNNING_TOTAL');
+	});
+});
+
+describe('the SQLite fixture of these specs', () => {
+	const fixtureFiles = () =>
+		fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith(`gauzy-tax-engine-${process.pid}-`));
+
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
+	it('closes its database and removes its file when its setup fails, and reports the failure', async () => {
+		const before = fixtureFiles();
+		const fixture = TaxEngineDatabase.prototype as unknown as { seed: () => Promise<void> };
+		jest.spyOn(fixture, 'seed').mockRejectedValueOnce(new Error('seed failed'));
+		const destroy = jest.spyOn(DataSource.prototype, 'destroy');
+
+		await expect(TaxEngineDatabase.open()).rejects.toThrow('seed failed');
+
+		expect(destroy).toHaveBeenCalledTimes(1);
+		expect(fixtureFiles()).toEqual(before);
 	});
 });
 
