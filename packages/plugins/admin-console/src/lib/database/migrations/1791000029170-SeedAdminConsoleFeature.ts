@@ -100,6 +100,35 @@ async function insertDisabledToggle(
 	]);
 }
 
+/** Writes the catalogue row when it is missing, then a disabled toggle for each tenant that has none. */
+async function seedFeature(queryRunner: QueryRunner, dialect: MigrationDialect): Promise<void> {
+	const featureId = await ensureFeatureRow(queryRunner, dialect);
+	const tenantIds = await tenantsWithoutToggle(queryRunner, dialect, featureId);
+	for (const tenantId of tenantIds) {
+		await insertDisabledToggle(queryRunner, dialect, featureId, tenantId);
+	}
+}
+
+/**
+ * Runs `work` while holding a MySQL named lock (`GET_LOCK`), so that two processes running the same migration
+ * concurrently run its check and its inserts one after the other. The lock is session-level and released in `finally`.
+ */
+async function withMysqlNamedLock(
+	queryRunner: QueryRunner,
+	lockName: string,
+	work: () => Promise<void>
+): Promise<void> {
+	const [row] = await queryRunner.query(`SELECT GET_LOCK(?, 120) AS \`acquired\``, [lockName]);
+	if (Number(row?.acquired) !== 1) {
+		throw new Error(`Could not acquire the MySQL migration lock ${lockName}.`);
+	}
+	try {
+		await work();
+	} finally {
+		await queryRunner.query(`SELECT RELEASE_LOCK(?)`, [lockName]);
+	}
+}
+
 /**
  * Gives an existing installation the `FEATURE_ADMIN_CONSOLE` catalogue row, and each of its tenants a disabled
  * tenant-wide toggle.
@@ -116,11 +145,12 @@ export class SeedAdminConsoleFeature1791000029170 implements MigrationInterface 
 	public async up(queryRunner: QueryRunner): Promise<void> {
 		const dialect = migrationDialect(queryRunner);
 		await lockMigrations(queryRunner, ADMIN_CONSOLE_MIGRATION_LOCK);
-		const featureId = await ensureFeatureRow(queryRunner, dialect);
-		const tenantIds = await tenantsWithoutToggle(queryRunner, dialect, featureId);
-		for (const tenantId of tenantIds) {
-			await insertDisabledToggle(queryRunner, dialect, featureId, tenantId);
+		const seed = () => seedFeature(queryRunner, dialect);
+		if (dialect === 'mysql') {
+			await withMysqlNamedLock(queryRunner, ADMIN_CONSOLE_MIGRATION_LOCK, seed);
+			return;
 		}
+		await seed();
 	}
 
 	public async down(): Promise<void> {

@@ -262,4 +262,85 @@ describe('SeedAdminConsoleFeature1791000029170', () => {
 			await expect(new SeedAdminConsoleFeature1791000029170().up(failing)).rejects.toThrow('disk full');
 		});
 	});
+
+	describe('on MySQL', () => {
+		const LOCK = 'gauzy-admin-console:migrations';
+
+		/**
+		 * A MySQL runner that records each statement: the named lock answers `acquired`, the probes of the catalogue
+		 * row answer `found` in turn, the read of the tenants answers `tenantIds`, and the catalogue insert fails with
+		 * `insertError` when one is given.
+		 */
+		function mysqlRunner(options: {
+			acquired: number;
+			found: boolean[];
+			tenantIds: string[];
+			insertError?: string;
+		}) {
+			const statements: Array<{ sql: string; parameters: unknown[] }> = [];
+			const answers = [...options.found];
+			const query = async (sql: string, parameters: unknown[] = []) => {
+				statements.push({ sql, parameters });
+				if (sql.startsWith('SELECT GET_LOCK')) {
+					return [{ acquired: options.acquired }];
+				}
+				if (sql.startsWith('SELECT `tenant`')) {
+					return options.tenantIds.map((tenantId) => ({ tenantId }));
+				}
+				if (sql.startsWith('SELECT `id`')) {
+					const isPresent = answers.shift() === true;
+					if (isPresent) {
+						return [{ id: 'f1' }];
+					}
+					return [];
+				}
+				const failsInsert = Boolean(options.insertError) && sql.startsWith('INSERT INTO `feature`');
+				if (failsInsert) {
+					throw new Error(options.insertError);
+				}
+				return [];
+			};
+			const queryRunner = { connection: { options: { type: 'mysql' } }, query } as unknown as QueryRunner;
+			return { queryRunner, statements };
+		}
+
+		it('takes the named lock first and releases it last, around the row and the toggles', async () => {
+			const { queryRunner, statements } = mysqlRunner({ acquired: 1, found: [false, true], tenantIds: ['acme'] });
+
+			await new SeedAdminConsoleFeature1791000029170().up(queryRunner);
+
+			expect(statements[0]).toEqual({ sql: 'SELECT GET_LOCK(?, 120) AS `acquired`', parameters: [LOCK] });
+			expect(statements[statements.length - 1]).toEqual({ sql: 'SELECT RELEASE_LOCK(?)', parameters: [LOCK] });
+			const inserts = statements.filter((statement) => statement.sql.startsWith('INSERT'));
+			expect(inserts.map((statement) => statement.sql)).toEqual([
+				'INSERT INTO `feature` (`id`, `name`, `code`, `description`, `image`, `link`, `status`, `icon`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+				'INSERT INTO `feature_organization` (`id`, `tenantId`, `featureId`, `isEnabled`) VALUES (?, ?, ?, 0)'
+			]);
+			expect(statements.filter((statement) => statement.sql.includes('LOCK'))).toHaveLength(2);
+		});
+
+		it('releases the named lock when the seed fails', async () => {
+			const { queryRunner, statements } = mysqlRunner({
+				acquired: 1,
+				found: [false, false],
+				tenantIds: [],
+				insertError: 'disk full'
+			});
+
+			await expect(new SeedAdminConsoleFeature1791000029170().up(queryRunner)).rejects.toThrow('disk full');
+
+			expect(statements[0].sql).toBe('SELECT GET_LOCK(?, 120) AS `acquired`');
+			expect(statements[statements.length - 1]).toEqual({ sql: 'SELECT RELEASE_LOCK(?)', parameters: [LOCK] });
+		});
+
+		it('writes nothing when the named lock cannot be taken', async () => {
+			const { queryRunner, statements } = mysqlRunner({ acquired: 0, found: [false], tenantIds: ['acme'] });
+
+			await expect(new SeedAdminConsoleFeature1791000029170().up(queryRunner)).rejects.toThrow(
+				'Could not acquire the MySQL migration lock gauzy-admin-console:migrations.'
+			);
+
+			expect(statements.map((statement) => statement.sql)).toEqual(['SELECT GET_LOCK(?, 120) AS `acquired`']);
+		});
+	});
 });
