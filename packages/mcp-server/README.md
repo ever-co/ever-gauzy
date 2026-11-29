@@ -315,6 +315,9 @@ reads its document flow (both under `PURCHASE_ORDERS_VIEW`) and shows per order 
 They write only when called with `preview: false` and an `idempotencyKey`; the receipt passes the key on as its
 `Idempotency-Key`, which the route requires (at least 8 characters).
 
+`purchasing_send_order` records the order as sent, with the recipient it names, and emails nobody: the supplier still
+has to be sent the order separately until the platform can send purchase orders by email.
+
 ### 🏗️ Technical Features
 
 - **📝 Schema Validation**: Comprehensive Zod schemas with TypeScript support
