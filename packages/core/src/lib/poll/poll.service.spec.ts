@@ -28,6 +28,12 @@ const THREAD = '64391000-0000-4000-8000-000000000020';
 const GUEST = 'c'.repeat(64);
 
 /**
+ * What happens elsewhere once the policy let the caller take an action, when a case says: another request's write
+ * landing between the service's checks and its own work.
+ */
+let meanwhile: ((action: PollHostAction) => Promise<void>) | null = null;
+
+/**
  * The host of these tests, a comment thread of Acme Studio: everyone but Omar reads it, everyone who reads it adds polls
  * and votes but Lea, and only a poll's author closes or deletes it.
  */
@@ -43,6 +49,9 @@ class ThreadPollHostPolicy implements IPollHostAccessPolicy {
 		}
 		if (!mayAct(action, caller, poll)) {
 			return null;
+		}
+		if (meanwhile) {
+			await meanwhile(action);
 		}
 		return { id: THREAD, organizationId: ORGANIZATION };
 	}
@@ -154,6 +163,7 @@ describe('PollService on SQLite', () => {
 	beforeEach(() => {
 		caller = MARIE;
 		published.length = 0;
+		meanwhile = null;
 	});
 
 	describe('adding a poll', () => {
@@ -357,6 +367,41 @@ describe('PollService on SQLite', () => {
 			const closed = await service.close(poll.id);
 			expect(closed.totalVotes).toBe(1);
 			expect(closed.options[0]).toMatchObject({ votes: 1, percentage: 100, voterUserIds: [PAUL] });
+		});
+
+		it('refuses a vote that reaches the ballot after the closing time passed, and counts nothing', async () => {
+			const poll = await service.create(newPoll({ closesAt: new Date(Date.now() + 60_000) }));
+			meanwhile = async (action) => {
+				if (action === 'vote') {
+					await dataSource
+						.getRepository(Poll)
+						.update({ id: poll.id }, { closesAt: new Date(Date.now() - 1000) });
+				}
+			};
+
+			const late = await failureOf(() => service.vote(poll.id, { optionIds: [optionId(poll, 'Friday')] }));
+
+			expect(late).toBeInstanceOf(ConflictException);
+			expect(await dataSource.getRepository(PollVote).count({ where: { pollId: poll.id } })).toBe(0);
+			expect(await dataSource.getRepository(Poll).findOneBy({ id: poll.id })).toMatchObject({ totalVotes: 0 });
+		});
+
+		it('refuses a vote on a poll withdrawn while the vote was checked, and counts nothing', async () => {
+			const poll = await service.create(newPoll());
+			meanwhile = async (action) => {
+				if (action === 'vote') {
+					await dataSource.getRepository(Poll).softDelete({ id: poll.id });
+				}
+			};
+
+			const late = await failureOf(() => service.vote(poll.id, { optionIds: [optionId(poll, 'Friday')] }));
+
+			expect(late).toBeInstanceOf(ConflictException);
+			expect(await dataSource.getRepository(PollVote).count({ where: { pollId: poll.id } })).toBe(0);
+			const withdrawn = await dataSource
+				.getRepository(Poll)
+				.findOne({ where: { id: poll.id }, withDeleted: true });
+			expect(withdrawn?.totalVotes).toBe(0);
 		});
 	});
 

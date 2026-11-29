@@ -442,8 +442,9 @@ async function replaceBallot(manager: EntityManager, poll: Poll, voter: IPollVot
 }
 
 /**
- * Takes the row lock of an open poll for the rest of the transaction (one writer at a time on SQLite): a close, or
- * another ballot on the poll, waits for it. A poll closed in the meantime is refused.
+ * Takes the row lock of an open poll for the rest of the transaction (one writer at a time on SQLite): a close, a
+ * withdrawal, or another ballot on the poll, waits for it. A poll closed, withdrawn or past its closing time by the
+ * time the lock is held is refused, whatever the checks before the transaction found.
  */
 async function lockOpenPoll(manager: EntityManager, poll: Poll): Promise<void> {
 	const totalVotes = manager.connection.driver.escape('totalVotes');
@@ -451,10 +452,17 @@ async function lockOpenPoll(manager: EntityManager, poll: Poll): Promise<void> {
 		.createQueryBuilder()
 		.update(Poll)
 		.set({ totalVotes: () => totalVotes })
-		.where({ id: poll.id, tenantId: poll.tenantId, status: PollStatusEnum.OPEN })
+		.where({ id: poll.id, tenantId: poll.tenantId, status: PollStatusEnum.OPEN, deletedAt: IsNull() })
 		.callListeners(false)
 		.execute();
 	if (!affected) {
+		throw new ConflictException(POLL_CLOSED);
+	}
+	const locked = await manager.getRepository(Poll).findOne({ where: { id: poll.id, tenantId: poll.tenantId } });
+	if (!locked) {
+		throw new ConflictException(POLL_CLOSED);
+	}
+	if (!isPollOpen(locked, new Date())) {
 		throw new ConflictException(POLL_CLOSED);
 	}
 }
