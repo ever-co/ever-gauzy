@@ -212,6 +212,28 @@ describe('TaskTemplateService.instantiate', () => {
 		]);
 	});
 
+	it.each([
+		['an afternoon instant in UTC', '2026-12-01T15:00:00.000Z', 'UTC', '2026-12-01'],
+		['an instant late in the evening of the zone', '2026-12-01T22:30:00.000Z', 'America/New_York', '2026-12-01'],
+		['an instant already the next day in the zone', '2026-11-30T16:00:00.000Z', 'Asia/Tokyo', '2026-12-01']
+	])('counts from the day %s falls on', async (_case, anchor, timeZone, anchorDay) => {
+		const { service } = serviceFor(template([templateTask('design')]));
+
+		const plan = await service.instantiate(TEMPLATE, PROJECT, new Date(anchor), { preview: true, timeZone });
+
+		expect(plan.anchorDay).toBe(anchorDay);
+		expect(plan.tasks[0].startDay).toBe(anchorDay);
+	});
+
+	it('refuses an anchor that is not a date', async () => {
+		const { service } = serviceFor(template([templateTask('design')]));
+
+		const error = await refusal(service.instantiate(TEMPLATE, PROJECT, 'not a date', { preview: true }));
+
+		expect(error.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+		expect(error.code).toBe(ApiErrorCode.VALIDATION_FAILED);
+	});
+
 	it('reads the working days from the calendar the caller passes, not from the official holidays', async () => {
 		const { service, holidays } = serviceFor(template([templateTask('design', { durationDays: 3 })]));
 		const calendar: ITaskTemplateWorkingCalendar = {

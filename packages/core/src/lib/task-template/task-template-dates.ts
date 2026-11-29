@@ -1,3 +1,4 @@
+import type { Moment } from 'moment';
 import { ITaskTemplateTask, ITaskTemplateWorkingCalendar } from '@gauzy/contracts';
 import { moment } from '../core/moment-extend';
 import {
@@ -48,6 +49,50 @@ export function calendarDaysBetween(from: CalendarDay, to: CalendarDay): Calenda
 /** The instant a calendar day starts in `timeZone`, the value a task's start and due dates hold. */
 export function startOfCalendarDay(day: CalendarDay, timeZone: string): Date {
 	return moment.tz(day, DAY_FORMAT, timeZone).toDate();
+}
+
+/**
+ * The calendar day `value` names in `timeZone`: a `YYYY-MM-DD` day is that day, and an instant is the day it falls on
+ * there, whatever its time of day.
+ *
+ * @returns The day, or `null` when the value is not a date.
+ */
+export function calendarDayIn(value: Date | string | null | undefined, timeZone: string): CalendarDay | null {
+	if (isMissingDate(value)) {
+		return null;
+	}
+	const isDayOnly = typeof value === 'string' && DAY_ONLY.test(value);
+	if (isDayOnly) {
+		return formattedDay(moment.utc(value, DAY_FORMAT, true));
+	}
+	return formattedDay(instantOf(value).tz(timeZone));
+}
+
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+function isMissingDate(value: unknown): boolean {
+	if (value === null) {
+		return true;
+	}
+	if (value === undefined) {
+		return true;
+	}
+	return value === '';
+}
+
+/** A string is read as ISO 8601, never through `Date`'s own guessing. */
+function instantOf(value: Date | string): Moment {
+	if (typeof value === 'string') {
+		return moment.utc(value, moment.ISO_8601);
+	}
+	return moment.utc(value);
+}
+
+function formattedDay(day: Moment): CalendarDay | null {
+	if (!day.isValid()) {
+		return null;
+	}
+	return day.format(DAY_FORMAT);
 }
 
 /**

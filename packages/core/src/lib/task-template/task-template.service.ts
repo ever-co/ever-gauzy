@@ -21,10 +21,11 @@ import { OfficialHolidayService } from '../official-holiday/official-holiday.ser
 import { OrganizationProjectService } from '../organization-project/organization-project.service';
 import { TaskCreateCommand } from '../tasks/commands/task-create.command';
 import { TaskLinkedIssueCreateCommand } from '../tasks/linked-issue/commands/task-linked-issue-create.command';
-import { calendarDayOf, CalendarDay, knownTimeZone } from '../time-off-balance/working-days';
+import { CalendarDay, knownTimeZone } from '../time-off-balance/working-days';
 import { TaskTemplate } from './task-template.entity';
 import { IPlannedTemplateLink, IPlannedTemplateTask, ITemplatePlan, planTemplate } from './task-template-plan';
 import {
+	calendarDayIn,
 	OfficialHolidayWorkingCalendar,
 	startOfCalendarDay,
 	WorkingDayLine,
@@ -128,7 +129,7 @@ export class TaskTemplateService extends TenantAwareCrudService<TaskTemplate> {
 	}
 
 	private anchorDayOf(anchorDate: Date | string, timeZone: string): CalendarDay {
-		const anchorDay = calendarDayOf(anchorDate, timeZone);
+		const anchorDay = calendarDayIn(anchorDate, timeZone);
 		if (!anchorDay) {
 			throw new ApiException(
 				HttpStatus.BAD_REQUEST,

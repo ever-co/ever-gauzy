@@ -1,5 +1,6 @@
 import { ITaskTemplateWorkingCalendar } from '@gauzy/contracts';
 import {
+	calendarDayIn,
 	MAX_NON_WORKING_DAYS_IN_A_ROW,
 	OfficialHolidayWorkingCalendar,
 	startOfCalendarDay,
@@ -104,5 +105,21 @@ describe('startOfCalendarDay', () => {
 	it('is midnight of the day in the zone', () => {
 		expect(startOfCalendarDay('2026-12-01', 'UTC')).toEqual(new Date('2026-12-01T00:00:00.000Z'));
 		expect(startOfCalendarDay('2026-12-01', 'America/New_York')).toEqual(new Date('2026-12-01T05:00:00.000Z'));
+	});
+});
+
+describe('calendarDayIn', () => {
+	it('keeps a day as it is written', () => {
+		expect(calendarDayIn('2026-12-01', 'Asia/Tokyo')).toBe('2026-12-01');
+	});
+
+	it('reads an instant on the day it falls on in the zone, afternoon included', () => {
+		expect(calendarDayIn(new Date('2026-12-01T15:00:00.000Z'), 'UTC')).toBe('2026-12-01');
+		expect(calendarDayIn('2026-12-01T23:59:00.000Z', 'UTC')).toBe('2026-12-01');
+		expect(calendarDayIn('2026-12-01T03:00:00.000Z', 'America/New_York')).toBe('2026-11-30');
+	});
+
+	it.each([null, undefined, '', 'not a date', '2026-02-30'])('answers no day for %p', (value) => {
+		expect(calendarDayIn(value, 'UTC')).toBeNull();
 	});
 });
