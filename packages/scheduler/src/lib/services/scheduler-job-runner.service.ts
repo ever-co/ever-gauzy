@@ -9,6 +9,7 @@ import {
 	SchedulerRunTrigger
 } from '../interfaces/scheduler-run-recorder.interface';
 import { ResolvedSchedulerModuleOptions } from '../interfaces/scheduler-module-options.interface';
+import { SchedulerRunOptions } from '../interfaces/scheduler-run-options.interface';
 import { SchedulerQueueService } from './scheduler-queue.service';
 
 /** What opening an attempt answered. */
@@ -67,7 +68,13 @@ export class SchedulerJobRunnerService {
 		return this.runningJobs.has(jobId);
 	}
 
-	async execute(job: DiscoveredScheduledJob): Promise<void> {
+	/**
+	 * Runs a job once, with its retries.
+	 *
+	 * @param job The job to run.
+	 * @param run What a caller that starts the run itself states about it; a tick of the job's schedule states nothing.
+	 */
+	async execute(job: DiscoveredScheduledJob, run: SchedulerRunOptions = {}): Promise<void> {
 		if (!this.moduleOptions.enabled || !job.options.enabled) {
 			return;
 		}
@@ -76,7 +83,7 @@ export class SchedulerJobRunnerService {
 			this.logger.warn(`Skipping "${job.id}" because the previous run is still in progress.`);
 			// A skip is a fact and not an absence: the tick was due, it could not start, and an
 			// operator reading the ledger has to be able to tell that from a pass that never fired.
-			await this.recordSkip(job, 'the previous run of this job is still in progress in this process');
+			await this.recordSkip(job, 'the previous run of this job is still in progress in this process', run);
 			return;
 		}
 
@@ -84,7 +91,7 @@ export class SchedulerJobRunnerService {
 		this.runningJobs.add(job.id);
 
 		try {
-			await this.executeWithRetry(job);
+			await this.executeWithRetry(job, run);
 			this.logger.debug(`Finished "${job.id}" in ${Date.now() - startedAt}ms`);
 		} catch (error) {
 			const message = error instanceof Error ? error.stack ?? error.message : String(error);
@@ -104,21 +111,22 @@ export class SchedulerJobRunnerService {
 	 * ledger shows the run in flight during the wait rather than after it.
 	 *
 	 * @param job The job being run.
+	 * @param run What the caller stated about the run.
 	 */
-	private async executeWithRetry(job: DiscoveredScheduledJob): Promise<void> {
+	private async executeWithRetry(job: DiscoveredScheduledJob, run: SchedulerRunOptions): Promise<void> {
 		const attempts = job.options.retries + 1;
 		let attempt = 1;
 		let lastError: unknown;
 
 		while (attempt <= attempts) {
 			const startedAt = new Date();
-			const begin = await this.beginRun(job, attempt, startedAt);
+			const begin = await this.beginRun(job, attempt, startedAt, run);
 
 			if (begin.outcome === 'refused') {
 				// Another live run of this job holds it — another replica, or a row an interrupted
 				// process left behind that the ledger has not reclaimed yet. The tick is over, and it
 				// is over as a recorded skip rather than as a failure.
-				await this.recordSkip(job, `another live run of "${job.id}" holds it`, attempt);
+				await this.recordSkip(job, `another live run of "${job.id}" holds it`, run, attempt);
 				return;
 			}
 
@@ -191,12 +199,14 @@ export class SchedulerJobRunnerService {
 	 * @param job The job about to run.
 	 * @param attempt Which attempt this is, 1-based.
 	 * @param startedAt When the attempt began.
+	 * @param run What the caller stated about the run.
 	 * @returns The result of opening the attempt.
 	 */
 	private async beginRun(
 		job: DiscoveredScheduledJob,
 		attempt: number,
-		startedAt: Date
+		startedAt: Date,
+		run: SchedulerRunOptions
 	): Promise<BeginRunResult> {
 		if (!this.runRecorder) {
 			return { outcome: 'unavailable' };
@@ -206,10 +216,11 @@ export class SchedulerJobRunnerService {
 			const handle = await this.runRecorder.beginRun({
 				jobId: job.id,
 				jobName: job.id,
-				trigger: this.triggerOf(attempt),
+				trigger: this.triggerOf(attempt, run),
 				attemptCount: attempt,
 				nodeId: this.nodeId(),
-				startedAt
+				startedAt,
+				...requesterOf(run)
 			});
 
 			return handle ? { outcome: 'recorded', handle } : { outcome: 'refused' };
@@ -271,9 +282,15 @@ export class SchedulerJobRunnerService {
 	 *
 	 * @param job The job whose tick was refused.
 	 * @param reason Why it was refused.
+	 * @param run What the caller stated about the refused run.
 	 * @param attempt Which attempt was refused.
 	 */
-	private async recordSkip(job: DiscoveredScheduledJob, reason: string, attempt = 1): Promise<void> {
+	private async recordSkip(
+		job: DiscoveredScheduledJob,
+		reason: string,
+		run: SchedulerRunOptions,
+		attempt = 1
+	): Promise<void> {
 		if (!this.runRecorder) {
 			return;
 		}
@@ -282,10 +299,11 @@ export class SchedulerJobRunnerService {
 			await this.runRecorder.recordSkippedOverlap({
 				jobId: job.id,
 				jobName: job.id,
-				trigger: this.triggerOf(attempt),
+				trigger: this.triggerOf(attempt, run),
 				attemptCount: attempt,
 				reason,
-				observedAt: new Date()
+				observedAt: new Date(),
+				...requesterOf(run)
 			});
 		} catch (error) {
 			this.logger.error(
@@ -296,8 +314,12 @@ export class SchedulerJobRunnerService {
 	}
 
 	/** The first attempt of a run is what caused the run; a later one is a retry. */
-	private triggerOf(attempt: number): SchedulerRunTrigger {
-		return attempt > 1 ? 'RETRY' : 'SCHEDULED';
+	private triggerOf(attempt: number, run: SchedulerRunOptions): SchedulerRunTrigger {
+		if (attempt > 1) {
+			return 'RETRY';
+		}
+
+		return run.trigger ?? 'SCHEDULED';
 	}
 
 	/** This instance, as far as the process can name itself. */
@@ -328,6 +350,15 @@ export function queuedScheduleJobOptions(job: DiscoveredScheduledJob): JobsOptio
 		...ownOptions,
 		deduplication: ownOptions.deduplication ?? { id: job.id }
 	};
+}
+
+/** Who asked for a run, as record fields: none for a run nobody asked for, so a tick keeps its former fields. */
+function requesterOf(run: SchedulerRunOptions): Pick<SchedulerRunOptions, 'requestedBy'> {
+	if (run.requestedBy === undefined) {
+		return {};
+	}
+
+	return { requestedBy: run.requestedBy };
 }
 
 /** The failure as one bounded line of text. */

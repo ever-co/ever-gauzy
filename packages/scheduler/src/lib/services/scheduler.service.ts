@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { SchedulerJobDescriptor, SchedulerJobScheduleType } from '../interfaces/scheduler-job-descriptor.interface';
 import { SchedulerQueueJobInput } from '../interfaces/scheduler-queue-job.interface';
+import { SchedulerRunOptions } from '../interfaces/scheduler-run-options.interface';
 import { SchedulerRunRecorder } from '../interfaces/scheduler-run-recorder.interface';
 import { SchedulerJobRegistryService } from './scheduler-job-registry.service';
 import { SchedulerJobRunnerService } from './scheduler-job-runner.service';
@@ -52,13 +53,21 @@ export class SchedulerService {
 		}));
 	}
 
-	async triggerNow(jobId: string): Promise<void> {
+	/**
+	 * Runs a registered job now, in this process.
+	 *
+	 * @param jobId The registered job's id.
+	 * @param run What caused the run and who asked for it, such as `{ trigger: 'MANUAL', requestedBy }` for an
+	 * operator's "run now". Without it the run is recorded as it always was, as `SCHEDULED` with nobody named.
+	 * @throws NotFoundException when no job of that id is registered in this process.
+	 */
+	async triggerNow(jobId: string, run?: SchedulerRunOptions): Promise<void> {
 		const job = this.jobRegistry.getById(jobId);
 		if (!job) {
 			throw new NotFoundException(`Scheduled job "${jobId}" not found.`);
 		}
 
-		await this.jobRunner.execute(job);
+		await this.jobRunner.execute(job, run);
 	}
 
 	async enqueue<TData = unknown>(input: SchedulerQueueJobInput<TData>): Promise<void> {
