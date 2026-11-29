@@ -12,6 +12,7 @@ import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
 import { CreateCatalogTables1791000000100 } from './migrations/1791000000100-CreateCatalogTables';
 import { CreateItemMasterTables1791000022110 } from './migrations/1791000022110-CreateItemMasterTables';
 import { ExtendProductRelation1791000022120 } from './migrations/1791000022120-ExtendProductRelation';
+import { BackfillItemBarcodes1791000022130, barcodeDriftQuery } from './migrations/1791000022130-BackfillItemBarcodes';
 
 const TENANT = 'aa000000-0000-4000-8000-000000000001';
 const ACME = 'bb000000-0000-4000-8000-000000000001';
@@ -20,6 +21,7 @@ const PRODUCT = 'cc000000-0000-4000-8000-000000000001';
 const OTHER_PRODUCT = 'cc000000-0000-4000-8000-000000000002';
 const ESPRESSO_1KG = 'dd000000-0000-4000-8000-000000000001';
 const ESPRESSO_500G = 'dd000000-0000-4000-8000-000000000002';
+const ESPRESSO_250G = 'dd000000-0000-4000-8000-000000000003';
 const GLOBEX_BEANS = 'dd000000-0000-4000-8000-000000000004';
 
 const ITEM_MASTER_TABLES = [
@@ -128,6 +130,11 @@ describe('the item master migrations (SQLite)', () => {
 		return dataSource.query(
 			`SELECT "tenantId", "organizationId", "variantId", "code", "type", "unitId", "isPrimary" FROM "item_barcode" ORDER BY "variantId", "code"`
 		);
+	}
+
+	async function driftList(): Promise<string[]> {
+		const rows: Array<{ variantId: string }> = await dataSource.query(barcodeDriftQuery('sqlite'));
+		return rows.map((row) => row.variantId);
 	}
 
 	async function schema(): Promise<unknown[]> {
@@ -320,6 +327,148 @@ describe('the item master migrations (SQLite)', () => {
 			await queryRunner.release();
 		});
 	});
+
+	describe('BackfillItemBarcodes1791000022130', () => {
+		beforeEach(async () => {
+			await createItemMasterTables();
+		});
+
+		it('copies a variant barcode as its primary internal barcode and leaves the column as it was', async () => {
+			await insertVariant(ESPRESSO_1KG, '4006381333931');
+
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			await expect(barcodeRows()).resolves.toEqual([
+				{
+					tenantId: TENANT,
+					organizationId: ACME,
+					variantId: ESPRESSO_1KG,
+					code: '4006381333931',
+					type: 'INTERNAL',
+					unitId: null,
+					isPrimary: 1
+				}
+			]);
+			await expect(dataSource.query(`SELECT "barcode" FROM "product_variant"`)).resolves.toEqual([
+				{ barcode: '4006381333931' }
+			]);
+			await expect(driftList()).resolves.toEqual([]);
+		});
+
+		it('copies a barcode two variants share for the oldest only, and lists the other on the drift list', async () => {
+			await insertVariant(ESPRESSO_500G, '4006381333931', { createdAt: '2026-03-01 00:00:00' });
+			await insertVariant(ESPRESSO_1KG, '4006381333931', { createdAt: '2026-01-01 00:00:00' });
+
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			const rows = await barcodeRows();
+			expect(rows.map((row) => row.variantId)).toEqual([ESPRESSO_1KG]);
+			await expect(driftList()).resolves.toEqual([ESPRESSO_500G]);
+			await expect(
+				dataSource.query(`SELECT "id", "barcode" FROM "product_variant" ORDER BY "id"`)
+			).resolves.toEqual([
+				{ id: ESPRESSO_1KG, barcode: '4006381333931' },
+				{ id: ESPRESSO_500G, barcode: '4006381333931' }
+			]);
+		});
+
+		it('breaks a tie between variants created at the same moment by their id', async () => {
+			await insertVariant(ESPRESSO_500G, '4006381333931');
+			await insertVariant(ESPRESSO_1KG, '4006381333931');
+
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			const rows = await barcodeRows();
+			expect(rows.map((row) => row.variantId)).toEqual([ESPRESSO_1KG]);
+			await expect(driftList()).resolves.toEqual([ESPRESSO_500G]);
+		});
+
+		it('copies a barcode for each organization that holds it', async () => {
+			await insertVariant(ESPRESSO_1KG, '4006381333931');
+			await insertVariant(GLOBEX_BEANS, '4006381333931', { organizationId: GLOBEX });
+
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			const rows = await barcodeRows();
+			expect(rows.map((row) => [row.variantId, row.organizationId])).toEqual([
+				[ESPRESSO_1KG, ACME],
+				[GLOBEX_BEANS, GLOBEX]
+			]);
+		});
+
+		it('leaves out deleted variants and empty barcodes', async () => {
+			await insertVariant(ESPRESSO_1KG, '4006381333931', { deletedAt: '2026-02-01 00:00:00' });
+			await insertVariant(ESPRESSO_500G, '');
+			await insertVariant(ESPRESSO_250G, null);
+
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			await expect(barcodeRows()).resolves.toEqual([]);
+			await expect(driftList()).resolves.toEqual([]);
+		});
+
+		it('leaves a variant that already has a barcode row, and a code another row holds, as they are', async () => {
+			await insertVariant(ESPRESSO_1KG, '4006381333931');
+			await insertVariant(ESPRESSO_500G, '4006381333948');
+			await insertVariant(ESPRESSO_250G, '4006381333955');
+			await insertBarcode(ESPRESSO_1KG, '14006381333938', { isPrimary: true });
+			await insertBarcode(ESPRESSO_1KG, '4006381333948');
+
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			const rows = await barcodeRows();
+			expect(rows.map((row) => [row.variantId, row.code, row.type])).toEqual([
+				[ESPRESSO_1KG, '14006381333938', 'EAN_13'],
+				[ESPRESSO_1KG, '4006381333948', 'EAN_13'],
+				[ESPRESSO_250G, '4006381333955', 'INTERNAL']
+			]);
+			await expect(driftList()).resolves.toEqual([ESPRESSO_1KG, ESPRESSO_500G]);
+		});
+
+		it('copies more variants than one statement holds', async () => {
+			const variants = Array.from({ length: 230 }, () => nextId('de'));
+			for (const [index, variantId] of variants.entries()) {
+				await insertVariant(variantId, String(4000000000000 + index));
+			}
+
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			await expect(dataSource.query(`SELECT COUNT(*) AS "count" FROM "item_barcode"`)).resolves.toEqual([
+				{ count: 230 }
+			]);
+			await expect(driftList()).resolves.toEqual([]);
+		});
+
+		it('copies nothing twice when it runs again', async () => {
+			await insertVariant(ESPRESSO_1KG, '4006381333931');
+			await insertVariant(ESPRESSO_500G, '4006381333931', { createdAt: '2026-03-01 00:00:00' });
+
+			await run('up', new BackfillItemBarcodes1791000022130());
+			const first = await barcodeRows();
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			await expect(barcodeRows()).resolves.toEqual(first);
+			await expect(driftList()).resolves.toEqual([ESPRESSO_500G]);
+		});
+
+		it('keeps the copied barcodes when it is reverted', async () => {
+			await insertVariant(ESPRESSO_1KG, '4006381333931');
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			await run('down', new BackfillItemBarcodes1791000022130());
+
+			await expect(barcodeRows()).resolves.toHaveLength(1);
+		});
+
+		it('copies nothing on a database without the variant barcode column', async () => {
+			await dataSource.query(`DROP TABLE "product_variant"`);
+			await dataSource.query(`CREATE TABLE "product_variant" ("id" varchar PRIMARY KEY NOT NULL)`);
+
+			await run('up', new BackfillItemBarcodes1791000022130());
+
+			await expect(barcodeRows()).resolves.toEqual([]);
+		});
+	});
 });
 
 interface IRecordedRunner {
@@ -329,17 +478,19 @@ interface IRecordedRunner {
 
 interface IRecordingOptions {
 	readonly tablesExist?: boolean;
+	/** The rows a statement reads; none means an empty answer. */
+	readonly answer?: (sql: string) => unknown[] | undefined;
 }
 
 /**
  * A runner for a database this machine has no server for: it records each statement, answers the table probe as
- * given, finds no index, constraint or column, and reads no rows.
+ * given, finds no index, constraint or column unless `answer` says otherwise, and reads no rows.
  */
 function recordingRunner(type: string, options: IRecordingOptions = {}): IRecordedRunner {
 	const statements: string[] = [];
 	const query = async (sql: string) => {
 		statements.push(sql);
-		return [];
+		return options.answer?.(sql) ?? [];
 	};
 	const queryRunner = {
 		connection: { options: { type } },
@@ -412,5 +563,75 @@ describe('CreateItemMasterTables1791000022110 on PostgreSQL and MySQL', () => {
 			const missing = columns.filter((name) => !tableDdl?.includes(`${name} `));
 			expect({ index, missing }).toEqual({ index, missing: [] });
 		}
+	});
+});
+
+describe('BackfillItemBarcodes1791000022130 on MySQL', () => {
+	beforeEach(() => {
+		jest.spyOn(console, 'log').mockImplementation(() => undefined);
+	});
+
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
+	/**
+	 * A MySQL database holding one variant to copy: the barcode column is there, the lock answers as given, the first
+	 * read of the variants returns the variant, and `failOn` makes the first statement matching it throw.
+	 */
+	function mysqlRunner(options: { acquired?: number; failOn?: RegExp } = {}): IRecordedRunner {
+		let holdersRead = false;
+		const answer = (sql: string) => {
+			if (options.failOn?.test(sql)) {
+				throw new Error('write refused');
+			}
+			if (sql.includes('GET_LOCK')) {
+				return [{ acquired: options.acquired ?? 1 }];
+			}
+			if (sql.includes('information_schema.COLUMNS')) {
+				return [{ present: 1 }];
+			}
+			const readsHolders = sql.includes('AS `code`');
+			if (readsHolders && !holdersRead) {
+				holdersRead = true;
+				return [{ variantId: ESPRESSO_1KG, tenantId: TENANT, organizationId: ACME, code: '4006381333931' }];
+			}
+			return undefined;
+		};
+		return recordingRunner('mysql', { answer });
+	}
+
+	it('holds the named lock from before it reads the variants to after its last insert', async () => {
+		const { queryRunner, statements } = mysqlRunner();
+
+		await new BackfillItemBarcodes1791000022130().up(queryRunner);
+
+		const lock = statements.indexOf('SELECT GET_LOCK(?, ?) AS `acquired`');
+		const firstRead = statements.findIndex((sql) => sql.includes('FROM `product_variant`'));
+		const insert = statements.findIndex((sql) => sql.startsWith('INSERT INTO `item_barcode`'));
+		expect(lock).toBeGreaterThanOrEqual(0);
+		expect(firstRead).toBeGreaterThan(lock);
+		expect(insert).toBeGreaterThan(firstRead);
+		expect(statements[statements.length - 1]).toBe('SELECT RELEASE_LOCK(?)');
+		expect(statements.filter((sql) => sql.includes('_LOCK('))).toHaveLength(2);
+	});
+
+	it('releases the lock when an insert fails', async () => {
+		const { queryRunner, statements } = mysqlRunner({ failOn: /^INSERT INTO/ });
+
+		await expect(new BackfillItemBarcodes1791000022130().up(queryRunner)).rejects.toThrow('write refused');
+
+		expect(statements[statements.length - 1]).toBe('SELECT RELEASE_LOCK(?)');
+	});
+
+	it('reads and writes nothing when the lock cannot be taken', async () => {
+		const { queryRunner, statements } = mysqlRunner({ acquired: 0 });
+
+		await expect(new BackfillItemBarcodes1791000022130().up(queryRunner)).rejects.toThrow(
+			'gauzy-catalog:migrations'
+		);
+
+		expect(statements.some((sql) => sql.includes('`product_variant` v'))).toBe(false);
+		expect(statements[statements.length - 1]).toBe('SELECT GET_LOCK(?, ?) AS `acquired`');
 	});
 });

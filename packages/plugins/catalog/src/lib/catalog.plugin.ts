@@ -11,6 +11,7 @@ import { CreateCatalogTables1791000000100 } from './database/migrations/17910000
 import { ScopeCollectionOrgSlugToMerchandising1791000000627 } from './database/migrations/1791000000627-ScopeCollectionOrgSlugToMerchandising';
 import { CreateItemMasterTables1791000022110 } from './database/migrations/1791000022110-CreateItemMasterTables';
 import { ExtendProductRelation1791000022120 } from './database/migrations/1791000022120-ExtendProductRelation';
+import { BackfillItemBarcodes1791000022130 } from './database/migrations/1791000022130-BackfillItemBarcodes';
 import { resolvers } from './graphql/resolvers';
 import { schemaExtensions } from './graphql/schema-extensions';
 import { ProductChannel } from './product-channel/product-channel.entity';
@@ -89,7 +90,8 @@ import { ItemDefault } from './item-default/item-default.entity';
 		CreateCatalogTables1791000000100,
 		ScopeCollectionOrgSlugToMerchandising1791000000627,
 		CreateItemMasterTables1791000022110,
-		ExtendProductRelation1791000022120
+		ExtendProductRelation1791000022120,
+		BackfillItemBarcodes1791000022130
 	],
 	/**
 	 * The permissions this plugin contributes to the platform role model.
