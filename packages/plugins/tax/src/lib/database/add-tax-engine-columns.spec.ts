@@ -14,6 +14,7 @@ import { CreateTaxTables1791000000140 } from './migrations/1791000000140-CreateT
 import { CreateTaxRatePartTable1791000000145 } from './migrations/1791000000145-CreateTaxRatePartTable';
 import { CreateTaxRegimeTables1791000000146 } from './migrations/1791000000146-CreateTaxRegimeTables';
 import { AddTaxEngineColumns1791000078110 } from './migrations/1791000078110-AddTaxEngineColumns';
+import { taxMysqlMigrationLockName } from './migration-support';
 import { parameterMismatch } from './testing/bound-parameters';
 
 type Row = Record<string, unknown>;
@@ -382,6 +383,8 @@ interface IRecordingOptions {
 	present?: boolean;
 	/** A statement prefix that fails, as the database would. */
 	failingStatement?: string;
+	/** The database `DATABASE()` names, `gauzy_acme` unless stated. */
+	database?: string;
 }
 
 function declaredOwnerTypeLength(options: IRecordingOptions): number | null {
@@ -410,9 +413,11 @@ const recordingRunner = (type: string, options: IRecordingOptions = {}) => {
 			if (fails) {
 				throw new Error(`${failingStatement} failed`);
 			}
+			const readsDatabase = sql.startsWith('SELECT DATABASE()');
 			const takesLock = sql.includes('GET_LOCK');
 			const readsLength = /character_maximum_length/i.test(sql);
 			const probes = /information_schema|pg_indexes/i.test(sql);
+			if (readsDatabase) return [{ database: options.database ?? 'gauzy_acme' }];
 			if (takesLock) return [{ acquired: options.lockAcquired ?? 1 }];
 			if (readsLength) return [{ length: declaredOwnerTypeLength(options) }];
 			if (probes && options.present) return [{ found: 1 }];
@@ -466,12 +471,15 @@ describe('AddTaxEngineColumns1791000078110 on PostgreSQL', () => {
 
 /**
  * MySQL has no transactional DDL and no transaction-scoped lock, so two processes starting together could both find
- * a column missing and both add it. The whole MySQL path runs under the package's named lock.
+ * a column missing and both add it. The whole MySQL path runs under the package's named lock for that database.
  */
 describe('AddTaxEngineColumns1791000078110 on MySQL', () => {
-	const LOCK = 'gauzy-tax:migrations';
+	const LOCK = taxMysqlMigrationLockName('gauzy_acme');
+	const readsDatabase = (sql: string) => sql.startsWith('SELECT DATABASE()');
 	const takesLock = (sql: string) => sql.includes('GET_LOCK');
 	const releasesLock = (sql: string) => sql.includes('RELEASE_LOCK');
+	const lockOf = (statements: Array<{ sql: string; parameters: unknown[] }>) =>
+		statements.find((statement) => takesLock(statement.sql))?.parameters;
 
 	it('restates the owner type as the kernel created it while widening it', async () => {
 		const { queryRunner, statements } = recordingRunner('mysql');
@@ -500,18 +508,31 @@ describe('AddTaxEngineColumns1791000078110 on MySQL', () => {
 
 		await new AddTaxEngineColumns1791000078110().up(queryRunner);
 
-		const first = statements[0];
+		const [databaseRead, lock] = statements;
 		const last = statements[statements.length - 1];
 		const lastUpdate = sqlOf(statements)
 			.map((sql) => sql.split(/\s/)[0])
 			.lastIndexOf('UPDATE');
 
-		expect(takesLock(first.sql)).toBe(true);
-		expect(first.parameters).toEqual([LOCK]);
+		expect(readsDatabase(databaseRead.sql)).toBe(true);
+		expect(takesLock(lock.sql)).toBe(true);
+		expect(lock.parameters).toEqual([LOCK]);
 		expect(releasesLock(last.sql)).toBe(true);
 		expect(last.parameters).toEqual([LOCK]);
 		expect(lastUpdate).toBe(statements.length - 2);
 		expect(statements.filter((statement) => takesLock(statement.sql))).toHaveLength(1);
+	});
+
+	it('takes the lock of its own database, so two databases on one server do not wait for each other', async () => {
+		const acme = recordingRunner('mysql', { database: 'gauzy_acme' });
+		const birch = recordingRunner('mysql', { database: 'gauzy_birch' });
+
+		await new AddTaxEngineColumns1791000078110().up(acme.queryRunner);
+		await new AddTaxEngineColumns1791000078110().up(birch.queryRunner);
+
+		expect(lockOf(acme.statements)).toEqual([LOCK]);
+		expect(lockOf(birch.statements)).toEqual([taxMysqlMigrationLockName('gauzy_birch')]);
+		expect(lockOf(acme.statements)).not.toEqual(lockOf(birch.statements));
 	});
 
 	it('releases the lock when a statement fails, and reports the failure', async () => {
@@ -531,7 +552,8 @@ describe('AddTaxEngineColumns1791000078110 on MySQL', () => {
 			`Could not acquire the MySQL migration lock ${LOCK}.`
 		);
 
-		expect(statements).toHaveLength(1);
+		expect(statements).toHaveLength(2);
+		expect(readsDatabase(statements[0].sql)).toBe(true);
 	});
 
 	it('drops each index on its own table on the way down, under the lock', async () => {
@@ -543,7 +565,8 @@ describe('AddTaxEngineColumns1791000078110 on MySQL', () => {
 		expect(sqlOf(statements)).toContain('DROP INDEX `IDX_tax_line_document` ON `tax_line`');
 		expect(sqlOf(statements)).toContain('ALTER TABLE `tax_line` DROP COLUMN `trace`');
 		expect(sqlOf(statements).some((sql) => sql.includes('MODIFY'))).toBe(false);
-		expect(takesLock(statements[0].sql)).toBe(true);
+		expect(takesLock(statements[1].sql)).toBe(true);
+		expect(statements[1].parameters).toEqual([LOCK]);
 		expect(releasesLock(statements[statements.length - 1].sql)).toBe(true);
 	});
 });

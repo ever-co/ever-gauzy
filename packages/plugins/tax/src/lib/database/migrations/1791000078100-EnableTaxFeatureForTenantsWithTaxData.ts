@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import * as chalk from 'chalk';
 import { lockMigrations, MigrationDialect, migrationDialect } from '@gauzy/core';
 import { TaxFeatures } from '../../tax.features';
-import { placeholder, quoter, TAX_MIGRATION_LOCK, withMysqlNamedLock } from '../migration-support';
+import { placeholder, quoter, TAX_MIGRATION_LOCK, withTaxMysqlMigrationLock } from '../migration-support';
 
 /** The tables whose rows mean a tenant uses tax today: categories, rates and regimes. */
 const TAX_DATA_TABLES: readonly string[] = ['tax_category', 'tax_rate', 'tax_regime'];
@@ -62,7 +62,7 @@ export class EnableTaxFeatureForTenantsWithTaxData1791000078100 implements Migra
 	 * without a toggle and both insert one.
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await withMysqlNamedLock(queryRunner, TAX_MIGRATION_LOCK, () => enableTaxFeature(queryRunner, 'mysql'));
+		await withTaxMysqlMigrationLock(queryRunner, () => enableTaxFeature(queryRunner, 'mysql'));
 	}
 }
 

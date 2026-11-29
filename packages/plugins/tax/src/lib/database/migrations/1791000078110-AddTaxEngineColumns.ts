@@ -9,7 +9,7 @@ import {
 	migrationDialect,
 	MigrationIndexSpec
 } from '@gauzy/core';
-import { placeholder, quoter, TAX_MIGRATION_LOCK, withMysqlNamedLock } from '../migration-support';
+import { placeholder, quoter, TAX_MIGRATION_LOCK, withTaxMysqlMigrationLock } from '../migration-support';
 
 /** One column this migration adds: its table, its name, and the statement that adds it. */
 interface ITaxEngineColumn {
@@ -291,11 +291,11 @@ export class AddTaxEngineColumns1791000078110 implements MigrationInterface {
 	 * processes could both find a column missing and both add it.
 	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await withMysqlNamedLock(queryRunner, TAX_MIGRATION_LOCK, () => addTaxEngineColumns(queryRunner, 'mysql'));
+		await withTaxMysqlMigrationLock(queryRunner, () => addTaxEngineColumns(queryRunner, 'mysql'));
 	}
 
 	public async mysqlDownQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await withMysqlNamedLock(queryRunner, TAX_MIGRATION_LOCK, () => removeTaxEngineColumns(queryRunner, 'mysql'));
+		await withTaxMysqlMigrationLock(queryRunner, () => removeTaxEngineColumns(queryRunner, 'mysql'));
 	}
 }
 
