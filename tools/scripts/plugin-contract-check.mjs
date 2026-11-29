@@ -453,9 +453,11 @@ for (const [plugin, tables] of Object.entries(PLUGINS)) {
 		const source = read(file);
 		const where = rel(file);
 		check(`${at}: ${where} is injectable`, source.includes('@Injectable') || source.includes('@MultiORMEntity'), where);
+		// `TranslatableBase` and `TranslationBase` are the platform's tenant-organization bases of a record with
+		// translations and of one translation of it, as the product tables use them.
 		check(
 			`${at}: ${where} extends a platform base entity`,
-			/TenantOrganizationBaseEntity|TenantBaseEntity|BaseEntity/.test(source),
+			/TenantOrganizationBaseEntity|TenantBaseEntity|BaseEntity|TranslatableBase|TranslationBase/.test(source),
 			'extends nothing this platform provides'
 		);
 		check(
