@@ -5,6 +5,7 @@ import type { PluginSettingContribution } from '@gauzy/plugin';
 import { CORE_RECORD_LIST_SOURCES } from './core-record-list-sources';
 import { CORE_RECORD_TYPES } from './core-record-types';
 import type { IRecordListSource } from './record-list-source';
+import type { IRecordWriter } from './record-writer';
 
 /**
  * The one list of record types: the kinds of record that fields, views, comments, links and reports hang on.
@@ -17,6 +18,19 @@ import type { IRecordListSource } from './record-list-source';
 
 /** The token a package binds its source of tenant-created record types to. */
 export const RECORD_TYPE_SOURCE = 'RECORD_TYPE_SOURCE';
+
+/** The prefix of the tokens a package binds a record type's writer to: one token per record type. */
+export const RECORD_WRITER_TOKEN_PREFIX = 'RECORD_WRITER:';
+
+/**
+ * The token a package binds the writer of one record type to.
+ *
+ * @param key The record type key.
+ * @returns `RECORD_WRITER:<key>`.
+ */
+export function recordWriterToken(key: string): string {
+	return `${RECORD_WRITER_TOKEN_PREFIX}${key}`;
+}
 
 /** A plugin's record type as the plugin registers it; the registry records it as a plugin type. */
 export type RecordTypeDeclaration = Omit<IRecordType, 'origin'>;
@@ -123,6 +137,16 @@ export function registerRecordListSources(sources: readonly IRecordListSource[])
 }
 
 /**
+ * A record type declared in code, read without the registry's provider.
+ *
+ * @param key The record type key.
+ * @returns The type, or `undefined` when no code declares it.
+ */
+export function declaredRecordType(key: string): IRecordType | undefined {
+	return declaredRecordTypes.get(key);
+}
+
+/**
  * Whether a value is the key of a record type declared in code.
  *
  * @param value A stored or stated record type.
@@ -184,7 +208,7 @@ export class RecordTypeRegistry {
 	 * @returns The type, or `undefined` when no code declares it.
 	 */
 	get(key: string): IRecordType | undefined {
-		return declaredRecordTypes.get(key);
+		return declaredRecordType(key);
 	}
 
 	/**
@@ -227,6 +251,16 @@ export class RecordTypeRegistry {
 		return declaredListSources.get(key);
 	}
 
+	/**
+	 * The writer of a record type: its own update path, for a write that does not come through its routes.
+	 *
+	 * @param key The record type key.
+	 * @returns The writer the application binds to {@link recordWriterToken}, or `undefined` when none is bound.
+	 */
+	writer(key: string): IRecordWriter | undefined {
+		return this.lookUp<IRecordWriter>(recordWriterToken(key)) ?? undefined;
+	}
+
 	/** The setting declaration of every record type declared in code. */
 	settingDeclarations(): PluginSettingContribution[] {
 		return this.list().map(recordTypeSettingDeclaration);
@@ -240,18 +274,23 @@ export class RecordTypeRegistry {
 		return this.source ?? undefined;
 	}
 
+	/** Finds the bound source anywhere in the application. */
+	private lookUpSource(): IRecordTypeSource | null {
+		return this.lookUp<IRecordTypeSource>(RECORD_TYPE_SOURCE);
+	}
+
 	/**
-	 * Finds the bound source anywhere in the application.
+	 * Finds a provider bound to a token anywhere in the application.
 	 *
-	 * The lookup is not strict because the source lives in the module of the package that binds it, which this
+	 * The lookup is not strict because the provider lives in the module of the package that binds it, which this
 	 * module does not import.
 	 */
-	private lookUpSource(): IRecordTypeSource | null {
+	private lookUp<T>(token: string): T | null {
 		if (!this.moduleRef) {
 			return null;
 		}
 		try {
-			return this.moduleRef.get<IRecordTypeSource>(RECORD_TYPE_SOURCE, { strict: false }) ?? null;
+			return this.moduleRef.get<T>(token, { strict: false }) ?? null;
 		} catch {
 			return null;
 		}
