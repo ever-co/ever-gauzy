@@ -35,6 +35,11 @@ import {
 	BUSINESS_DOCUMENT_NUMBER_TABLE,
 	BUSINESS_DOCUMENT_SERIES_TABLE
 } from '../database/migrations/1791000070110-CreateBusinessDocumentNumberingTables';
+import {
+	BUSINESS_DOCUMENT_CHANGE_SET_TABLE,
+	BUSINESS_DOCUMENT_TOLERANCE_TABLE,
+	BUSINESS_DOCUMENT_TOTALS_TABLE
+} from '../database/migrations/1791000070120-CreateBusinessDocumentControlTables';
 
 type EntityClass = abstract new (...args: never[]) => object;
 
@@ -160,7 +165,10 @@ describe('the business document entities', () => {
 			['BusinessDocumentLineRollup', entities.BusinessDocumentLineRollup, BUSINESS_DOCUMENT_LINE_ROLLUP_TABLE],
 			['BusinessDocumentLink', entities.BusinessDocumentLink, BUSINESS_DOCUMENT_LINK_TABLE],
 			['BusinessDocumentSeries', entities.BusinessDocumentSeries, BUSINESS_DOCUMENT_SERIES_TABLE],
-			['BusinessDocumentNumber', entities.BusinessDocumentNumber, BUSINESS_DOCUMENT_NUMBER_TABLE]
+			['BusinessDocumentNumber', entities.BusinessDocumentNumber, BUSINESS_DOCUMENT_NUMBER_TABLE],
+			['BusinessDocumentTolerance', entities.BusinessDocumentTolerance, BUSINESS_DOCUMENT_TOLERANCE_TABLE],
+			['BusinessDocumentChangeSet', entities.BusinessDocumentChangeSet, BUSINESS_DOCUMENT_CHANGE_SET_TABLE],
+			['BusinessDocumentTotals', entities.BusinessDocumentTotals, BUSINESS_DOCUMENT_TOTALS_TABLE]
 		];
 	});
 

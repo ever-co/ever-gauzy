@@ -4,6 +4,7 @@
  */
 export { CreateBusinessDocumentIndexTables1791000070100 } from './1791000070100-CreateBusinessDocumentIndexTables';
 export { CreateBusinessDocumentNumberingTables1791000070110 } from './1791000070110-CreateBusinessDocumentNumberingTables';
+export { CreateBusinessDocumentControlTables1791000070120 } from './1791000070120-CreateBusinessDocumentControlTables';
 export {
 	BUSINESS_DOCUMENTS_FEATURE_ROW,
 	SeedBusinessDocumentsFeature1791000070190

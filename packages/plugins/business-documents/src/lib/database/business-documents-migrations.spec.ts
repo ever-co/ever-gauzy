@@ -20,6 +20,7 @@ import {
 import { BUSINESS_DOCUMENTS_MIGRATIONS } from './business-documents-migrations';
 import { CreateBusinessDocumentIndexTables1791000070100 } from './migrations/1791000070100-CreateBusinessDocumentIndexTables';
 import { CreateBusinessDocumentNumberingTables1791000070110 } from './migrations/1791000070110-CreateBusinessDocumentNumberingTables';
+import { CreateBusinessDocumentControlTables1791000070120 } from './migrations/1791000070120-CreateBusinessDocumentControlTables';
 import { SeedBusinessDocumentsFeature1791000070190 } from './migrations/1791000070190-SeedBusinessDocumentsFeature';
 import {
 	CREATE_FEATURE_ORGANIZATION_TABLE,
@@ -33,17 +34,21 @@ jest.setTimeout(60_000);
 const SET = [
 	CreateBusinessDocumentIndexTables1791000070100,
 	CreateBusinessDocumentNumberingTables1791000070110,
+	CreateBusinessDocumentControlTables1791000070120,
 	SeedBusinessDocumentsFeature1791000070190
 ];
 
 /** The tables the set creates. */
 const PLUGIN_TABLES = [
 	'business_document',
+	'business_document_change_set',
 	'business_document_line',
 	'business_document_line_rollup',
 	'business_document_link',
 	'business_document_number',
-	'business_document_series'
+	'business_document_series',
+	'business_document_tolerance',
+	'business_document_totals'
 ];
 
 /** A runner for a dialect this machine has no server for: it records each statement and its parameters. */
