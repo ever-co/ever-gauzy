@@ -135,6 +135,7 @@ import { PaymentModule } from '../payment/payment.module';
 import { PayrollRunModule } from '../payroll-run/payroll-run.module';
 import { StageModule } from '../pipeline-stage/pipeline-stage.module';
 import { PipelineModule } from '../pipeline/pipeline.module';
+import { PollModule } from '../poll/poll.module';
 import { PlaceholderImageModule } from '../placeholder-image/placeholder-image.module';
 import { ProductCategoryModule } from '../product-category/product-category.module';
 import { ProductVariantSettingModule } from '../product-setting/product-setting.module';
@@ -641,6 +642,7 @@ if (environment.EVER_TEAMS_CLIENT_IP_SECRET?.trim() && !clientIpSecretOf(environ
 		GlobalFavoriteModule,
 		StatsModule,
 		ReactionModule,
+		PollModule,
 		CommentModule,
 		ActivityLogModule,
 		ApiCallLogModule,

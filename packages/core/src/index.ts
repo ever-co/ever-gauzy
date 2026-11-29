@@ -212,6 +212,14 @@ export {
 	isSpellingOfRecordType
 } from './lib/comment/parent-access';
 export type { ICommentParent, ICommentParentAccessPolicy } from './lib/comment/parent-access';
+// The poll host contract, for a package whose records carry polls: it declares a provider with
+// `@PollHostAccessPolicy()` implementing the interface, and injects `CORE_POLLS` (`PollModule` is `@Global()`).
+export { PollModule } from './lib/poll/poll.module';
+export { PollService } from './lib/poll/poll.service';
+export { PollHostAccessPolicy } from './lib/poll/poll-host-access.policy';
+export type { IPollHost, IPollHostAccessPolicy, PollHostAction } from './lib/poll/poll-host-access.policy';
+export { PollEvent } from './lib/poll/poll.event';
+export type { IPollEventPoll, PollEventType } from './lib/poll/poll.event';
 export {
 	OrganizationProjectCreateCommand,
 	OrganizationProjectModule,
