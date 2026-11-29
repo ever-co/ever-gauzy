@@ -1,0 +1,751 @@
+import {
+	IReportDocumentProblem,
+	REPORT_BUILDER_LIMITS,
+	REPORT_DEFINITION_DOCUMENT_VERSION,
+	ReportAggregate,
+	ReportChartKind,
+	ReportComparisonDisplay,
+	ReportComparisonKind,
+	ReportDateGrain,
+	ReportDatePreset,
+	ReportDocumentProblemCode,
+	ReportFilterMatch,
+	ReportFilterOperator,
+	ReportFormattingOperator,
+	ReportFormattingStyle,
+	ReportFormattingTarget,
+	ReportParameterKind,
+	ReportRateDate,
+	ReportRelativeDirection,
+	ReportSortDirection,
+	ReportTopNDirection,
+	ReportValueFormat,
+	ReportViewerReference
+} from './report-builder.model';
+
+type DocumentMembers = Record<string, unknown>;
+
+/** The operators that compare with no operand. */
+const OPERATORS_WITHOUT_OPERAND: readonly unknown[] = [
+	ReportFilterOperator.IS_EMPTY,
+	ReportFilterOperator.IS_NOT_EMPTY
+];
+
+/** The operators whose literal operand is a list. */
+const LIST_OPERATORS: readonly unknown[] = [ReportFilterOperator.IN, ReportFilterOperator.NOT_IN];
+
+/** The operand members of a filter condition; a condition sets exactly one of them. */
+const OPERAND_MEMBERS = ['value', 'prompt', 'reference', 'relative'] as const;
+
+/**
+ * Checks the shape of a report definition document: required members, known values, caps, unique keys and the
+ * references between its own parts (a sort, a chart or a formatting rule naming a column, a filter naming a
+ * prompt). It does not read the dataset: whether a field or a measure exists there is checked when the document is
+ * saved and run against the dataset the reader may use.
+ *
+ * @param document A parsed document, as stored or as sent by a client.
+ * @returns Every problem found, in document order; empty when the document is well formed.
+ */
+export function validateReportDefinitionDocument(document: unknown): IReportDocumentProblem[] {
+	const checker = new ReportDocumentChecker();
+	checker.checkDocument(document);
+	return checker.problems;
+}
+
+class ReportDocumentChecker {
+	readonly problems: IReportDocumentProblem[] = [];
+
+	private readonly columnKeys = new Set<string>();
+	private readonly promptKeys = new Set<string>();
+	private readonly formulaKeys = new Set<string>();
+	private readonly measureKeys = new Set<string>();
+
+	checkDocument(document: unknown): void {
+		if (!isMembers(document)) {
+			this.report('', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		const isReadable = this.checkSchemaVersion(document['schemaVersion']);
+		if (!isReadable) {
+			return;
+		}
+		this.checkKey('datasetKey', document['datasetKey']);
+		this.checkOptionalMembers('parameters', document['parameters']);
+		this.checkList('prompts', document['prompts'], false, (path, prompt) => this.checkPrompt(path, prompt));
+		this.checkList('formulas', document['formulas'], false, (path, formula) => this.checkFormula(path, formula));
+		this.checkList('measures', document['measures'], false, (path, measure) => this.checkMeasure(path, measure));
+		this.checkList('columns', document['columns'], true, (path, column) => this.checkColumn(path, column));
+		this.checkFilters(document['filters']);
+		this.checkGrouping(document['grouping']);
+		this.checkPivot(document['pivot']);
+		this.checkList('sort', document['sort'], false, (path, sort) => this.checkSort(path, sort));
+		this.checkLimit(document['limit']);
+		this.checkTopN(document['topN']);
+		this.checkComparison(document['comparison']);
+		this.checkCurrency(document['currency']);
+		this.checkList('formatting', document['formatting'], false, (path, rule) =>
+			this.checkFormattingRule(path, rule)
+		);
+		this.checkChart(document['chart']);
+		this.checkPrint(document['print']);
+	}
+
+	/** @returns False for a document of a later release, whose members this release cannot judge. */
+	private checkSchemaVersion(version: unknown): boolean {
+		if (version === undefined) {
+			this.report('schemaVersion', ReportDocumentProblemCode.REQUIRED);
+			return true;
+		}
+		if (!isPositiveInteger(version)) {
+			this.report('schemaVersion', ReportDocumentProblemCode.INVALID_TYPE);
+			return true;
+		}
+		if (version > REPORT_DEFINITION_DOCUMENT_VERSION) {
+			this.report('schemaVersion', ReportDocumentProblemCode.UNSUPPORTED_VERSION);
+			return false;
+		}
+		return true;
+	}
+
+	private checkPrompt(path: string, prompt: DocumentMembers): void {
+		this.checkUniqueKey(path, prompt['key'], this.promptKeys);
+		this.checkLabels(path, prompt['labels']);
+		this.checkEnum(join(path, 'kind'), prompt['kind'], ReportParameterKind, true);
+		if (prompt['kind'] === ReportParameterKind.LIST) {
+			this.checkRequiredArray(join(path, 'values'), prompt['values']);
+		}
+		if (prompt['kind'] === ReportParameterKind.REFERENCE) {
+			this.checkRequiredString(join(path, 'recordType'), prompt['recordType']);
+		}
+		this.checkEnumList(join(path, 'presets'), prompt['presets'], ReportDatePreset);
+	}
+
+	private checkFormula(path: string, formula: DocumentMembers): void {
+		this.checkUniqueKey(path, formula['key'], this.formulaKeys);
+		this.checkLabels(path, formula['labels']);
+		this.checkRequiredString(join(path, 'expression'), formula['expression']);
+		this.checkEnum(join(path, 'format'), formula['format'], ReportValueFormat, false);
+	}
+
+	private checkMeasure(path: string, measure: DocumentMembers): void {
+		this.checkUniqueKey(path, measure['key'], this.measureKeys);
+		this.checkLabels(path, measure['labels']);
+		this.checkEnum(join(path, 'aggregate'), measure['aggregate'], ReportAggregate, true);
+		if (measure['aggregate'] === ReportAggregate.RATIO) {
+			this.checkRequiredString(join(path, 'numerator'), measure['numerator']);
+			this.checkRequiredString(join(path, 'denominator'), measure['denominator']);
+		}
+		if (measure['aggregate'] === ReportAggregate.FORMULA) {
+			this.checkRequiredString(join(path, 'expression'), measure['expression']);
+		}
+		this.checkEnum(join(path, 'format'), measure['format'], ReportValueFormat, false);
+	}
+
+	private checkColumn(path: string, column: DocumentMembers): void {
+		this.checkUniqueKey(path, column['key'], this.columnKeys);
+		this.checkLabels(path, column['labels']);
+		const sources = [column['field'], column['measure'], column['formula']].filter(
+			(source) => source !== undefined
+		);
+		if (sources.length !== 1) {
+			this.report(path, ReportDocumentProblemCode.CONFLICT);
+		}
+		this.checkOptionalString(join(path, 'field'), column['field']);
+		this.checkOptionalString(join(path, 'measure'), column['measure']);
+		this.checkReference(join(path, 'formula'), column['formula'], this.formulaKeys);
+		this.checkEnum(join(path, 'format'), column['format'], ReportValueFormat, false);
+		this.checkOptionalPositiveInteger(join(path, 'width'), column['width']);
+	}
+
+	private checkFilters(filters: unknown): void {
+		if (filters === undefined) {
+			return;
+		}
+		this.checkFilterGroup('filters', filters, 0);
+	}
+
+	private checkFilterGroup(path: string, group: unknown, depth: number): void {
+		if (!isMembers(group)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		if (depth > REPORT_BUILDER_LIMITS.filterNestingLevels) {
+			this.report(path, ReportDocumentProblemCode.OUT_OF_RANGE);
+			return;
+		}
+		this.checkEnum(join(path, 'match'), group['match'], ReportFilterMatch, true);
+		this.checkOptionalBoolean(join(path, 'negate'), group['negate']);
+		const conditionsPath = join(path, 'conditions');
+		const conditions = group['conditions'];
+		if (!Array.isArray(conditions)) {
+			this.report(conditionsPath, problemOfMissingOrWrong(conditions));
+			return;
+		}
+		conditions.forEach((node, index) => this.checkFilterNode(join(conditionsPath, index), node, depth));
+	}
+
+	private checkFilterNode(path: string, node: unknown, depth: number): void {
+		const isGroup = isMembers(node) && 'conditions' in node;
+		if (isGroup) {
+			this.checkFilterGroup(path, node, depth + 1);
+			return;
+		}
+		this.checkFilterCondition(path, node);
+	}
+
+	private checkFilterCondition(path: string, condition: unknown): void {
+		if (!isMembers(condition)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkRequiredString(join(path, 'field'), condition['field']);
+		const operatorIsKnown = this.checkEnum(
+			join(path, 'operator'),
+			condition['operator'],
+			ReportFilterOperator,
+			true
+		);
+		this.checkReference(join(path, 'prompt'), condition['prompt'], this.promptKeys);
+		this.checkEnum(join(path, 'reference'), condition['reference'], ReportViewerReference, false);
+		this.checkRelativeDate(join(path, 'relative'), condition['relative']);
+		if (operatorIsKnown) {
+			this.checkOperand(path, condition);
+		}
+	}
+
+	private checkOperand(path: string, condition: DocumentMembers): void {
+		const operands = OPERAND_MEMBERS.filter((member) => condition[member] !== undefined);
+		const takesNoOperand = OPERATORS_WITHOUT_OPERAND.includes(condition['operator']);
+		if (takesNoOperand) {
+			if (operands.length > 0) {
+				this.report(path, ReportDocumentProblemCode.CONFLICT);
+			}
+			return;
+		}
+		const isRelative = condition['operator'] === ReportFilterOperator.RELATIVE;
+		if (isRelative) {
+			this.checkRelativeOperand(path, condition, operands.length);
+			return;
+		}
+		if (operands.length === 0) {
+			this.report(join(path, 'value'), ReportDocumentProblemCode.REQUIRED);
+			return;
+		}
+		const setsRelative = condition['relative'] !== undefined;
+		const hasSeveralOperands = operands.length > 1;
+		if (hasSeveralOperands || setsRelative) {
+			this.report(path, ReportDocumentProblemCode.CONFLICT);
+			return;
+		}
+		this.checkLiteralOperand(join(path, 'value'), condition['operator'], condition['value']);
+	}
+
+	private checkRelativeOperand(path: string, condition: DocumentMembers, operandCount: number): void {
+		if (condition['relative'] === undefined) {
+			this.report(join(path, 'relative'), ReportDocumentProblemCode.REQUIRED);
+			return;
+		}
+		if (operandCount > 1) {
+			this.report(path, ReportDocumentProblemCode.CONFLICT);
+		}
+	}
+
+	private checkLiteralOperand(path: string, operator: unknown, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		if (LIST_OPERATORS.includes(operator)) {
+			this.checkScalarList(path, value);
+			return;
+		}
+		if (operator === ReportFilterOperator.BETWEEN) {
+			this.checkBounds(path, value);
+			return;
+		}
+		if (!isScalar(value)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+		}
+	}
+
+	private checkScalarList(path: string, value: unknown): void {
+		if (!Array.isArray(value)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		if (!value.every(isScalar)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+		}
+	}
+
+	private checkBounds(path: string, value: unknown): void {
+		this.checkScalarList(path, value);
+		const isPair = Array.isArray(value) && value.length === 2;
+		if (Array.isArray(value) && !isPair) {
+			this.report(path, ReportDocumentProblemCode.OUT_OF_RANGE);
+		}
+	}
+
+	private checkRelativeDate(path: string, relative: unknown): void {
+		if (relative === undefined) {
+			return;
+		}
+		if (!isMembers(relative)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkEnum(join(path, 'unit'), relative['unit'], ReportDateGrain, true);
+		this.checkEnum(join(path, 'direction'), relative['direction'], ReportRelativeDirection, true);
+		const reachesAway = relative['direction'] !== ReportRelativeDirection.CURRENT;
+		if (reachesAway) {
+			this.checkRequiredPositiveInteger(join(path, 'amount'), relative['amount']);
+		}
+	}
+
+	private checkGrouping(grouping: unknown): void {
+		if (grouping === undefined) {
+			return;
+		}
+		if (!isMembers(grouping)) {
+			this.report('grouping', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkDimensionList('grouping.dimensions', grouping['dimensions'], REPORT_BUILDER_LIMITS.groupingLevels);
+		this.checkOptionalBoolean('grouping.subtotals', grouping['subtotals']);
+		this.checkOptionalBoolean('grouping.grandTotal', grouping['grandTotal']);
+	}
+
+	private checkPivot(pivot: unknown): void {
+		if (pivot === undefined) {
+			return;
+		}
+		if (!isMembers(pivot)) {
+			this.report('pivot', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkDimensionList('pivot.rows', pivot['rows'], REPORT_BUILDER_LIMITS.pivotRowDimensions);
+		this.checkDimensionList('pivot.columns', pivot['columns'], REPORT_BUILDER_LIMITS.pivotColumnDimensions);
+		this.checkColumnReferences('pivot.values', pivot['values']);
+	}
+
+	private checkDimensionList(path: string, dimensions: unknown, max: number): void {
+		if (!Array.isArray(dimensions)) {
+			this.report(path, problemOfMissingOrWrong(dimensions));
+			return;
+		}
+		if (dimensions.length === 0) {
+			this.report(path, ReportDocumentProblemCode.REQUIRED);
+			return;
+		}
+		if (dimensions.length > max) {
+			this.report(path, ReportDocumentProblemCode.OUT_OF_RANGE);
+		}
+		dimensions.forEach((dimension, index) => this.checkDimensionRef(join(path, index), dimension));
+	}
+
+	private checkDimensionRef(path: string, dimension: unknown): void {
+		if (!isMembers(dimension)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkRequiredString(join(path, 'dimension'), dimension['dimension']);
+		this.checkEnum(join(path, 'grain'), dimension['grain'], ReportDateGrain, false);
+	}
+
+	private checkColumnReferences(path: string, columns: unknown): void {
+		if (!Array.isArray(columns)) {
+			this.report(path, problemOfMissingOrWrong(columns));
+			return;
+		}
+		if (columns.length === 0) {
+			this.report(path, ReportDocumentProblemCode.REQUIRED);
+			return;
+		}
+		columns.forEach((column, index) => this.checkRequiredReference(join(path, index), column, this.columnKeys));
+	}
+
+	private checkSort(path: string, sort: DocumentMembers): void {
+		this.checkRequiredReference(join(path, 'column'), sort['column'], this.columnKeys);
+		this.checkEnum(join(path, 'direction'), sort['direction'], ReportSortDirection, true);
+	}
+
+	private checkLimit(limit: unknown): void {
+		if (limit === undefined) {
+			return;
+		}
+		if (!isPositiveInteger(limit)) {
+			this.report('limit', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		if (limit > REPORT_BUILDER_LIMITS.exportRows) {
+			this.report('limit', ReportDocumentProblemCode.OUT_OF_RANGE);
+		}
+	}
+
+	private checkTopN(topN: unknown): void {
+		if (topN === undefined) {
+			return;
+		}
+		if (!isMembers(topN)) {
+			this.report('topN', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkRequiredReference('topN.column', topN['column'], this.columnKeys);
+		this.checkRequiredPositiveInteger('topN.count', topN['count']);
+		this.checkEnum('topN.direction', topN['direction'], ReportTopNDirection, true);
+	}
+
+	private checkComparison(comparison: unknown): void {
+		if (comparison === undefined) {
+			return;
+		}
+		if (!isMembers(comparison)) {
+			this.report('comparison', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkEnum('comparison.kind', comparison['kind'], ReportComparisonKind, true);
+		this.checkRequiredString('comparison.dimension', comparison['dimension']);
+		const needsRange = comparison['kind'] === ReportComparisonKind.FIXED_RANGE;
+		if (needsRange) {
+			this.checkRequiredMembers('comparison.range', comparison['range']);
+		}
+		this.checkRequiredArray('comparison.display', comparison['display']);
+		this.checkEnumList('comparison.display', comparison['display'], ReportComparisonDisplay);
+	}
+
+	private checkCurrency(currency: unknown): void {
+		if (currency === undefined) {
+			return;
+		}
+		if (!isMembers(currency)) {
+			this.report('currency', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkOptionalString('currency.convertTo', currency['convertTo']);
+		this.checkEnum('currency.rateDate', currency['rateDate'], ReportRateDate, false);
+	}
+
+	private checkFormattingRule(path: string, rule: DocumentMembers): void {
+		this.checkRequiredReference(join(path, 'column'), rule['column'], this.columnKeys);
+		const operatorIsKnown = this.checkEnum(
+			join(path, 'operator'),
+			rule['operator'],
+			ReportFormattingOperator,
+			true
+		);
+		this.checkEnum(join(path, 'style'), rule['style'], ReportFormattingStyle, true);
+		this.checkEnum(join(path, 'target'), rule['target'], ReportFormattingTarget, false);
+		if (operatorIsKnown) {
+			this.checkFormattingOperand(path, rule);
+		}
+	}
+
+	private checkFormattingOperand(path: string, rule: DocumentMembers): void {
+		const valuePath = join(path, 'value');
+		if (rule['operator'] === ReportFormattingOperator.TOP_N) {
+			this.checkRequiredPositiveInteger(join(path, 'count'), rule['count']);
+			return;
+		}
+		if (rule['operator'] === ReportFormattingOperator.BETWEEN) {
+			this.checkNumberPair(valuePath, rule['value']);
+			return;
+		}
+		if (rule['value'] === undefined) {
+			this.report(valuePath, ReportDocumentProblemCode.REQUIRED);
+			return;
+		}
+		if (!isFiniteNumber(rule['value'])) {
+			this.report(valuePath, ReportDocumentProblemCode.INVALID_TYPE);
+		}
+	}
+
+	private checkNumberPair(path: string, value: unknown): void {
+		if (value === undefined) {
+			this.report(path, ReportDocumentProblemCode.REQUIRED);
+			return;
+		}
+		const isNumberList = Array.isArray(value) && value.every(isFiniteNumber);
+		if (!isNumberList) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		if (value.length !== 2) {
+			this.report(path, ReportDocumentProblemCode.OUT_OF_RANGE);
+		}
+	}
+
+	private checkChart(chart: unknown): void {
+		if (chart === undefined) {
+			return;
+		}
+		if (!isMembers(chart)) {
+			this.report('chart', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkEnum('chart.kind', chart['kind'], ReportChartKind, true);
+		this.checkReference('chart.category', chart['category'], this.columnKeys);
+		this.checkColumnReferences('chart.series', chart['series']);
+		this.checkReference('chart.stackBy', chart['stackBy'], this.columnKeys);
+		this.checkOptionalPositiveInteger('chart.groupLimit', chart['groupLimit']);
+		this.checkOptionalBoolean('chart.valueLabels', chart['valueLabels']);
+		this.checkTimeAxis(chart['time']);
+	}
+
+	private checkTimeAxis(time: unknown): void {
+		if (time === undefined) {
+			return;
+		}
+		if (!isMembers(time)) {
+			this.report('chart.time', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkEnum('chart.time.grain', time['grain'], ReportDateGrain, true);
+		this.checkOptionalPositiveInteger('chart.time.lastPeriods', time['lastPeriods']);
+	}
+
+	private checkPrint(print: unknown): void {
+		if (print === undefined) {
+			return;
+		}
+		if (!isMembers(print)) {
+			this.report('print', ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		this.checkOptionalString('print.templateKey', print['templateKey']);
+		this.checkOptionalString('print.letterheadKey', print['letterheadKey']);
+	}
+
+	/** Checks a list member: each entry must be an object, which `checkEntry` then checks. */
+	private checkList(
+		path: string,
+		list: unknown,
+		required: boolean,
+		checkEntry: (entryPath: string, entry: DocumentMembers) => void
+	): void {
+		if (list === undefined) {
+			if (required) {
+				this.report(path, ReportDocumentProblemCode.REQUIRED);
+			}
+			return;
+		}
+		if (!Array.isArray(list)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		const isEmptyRequiredList = required && list.length === 0;
+		if (isEmptyRequiredList) {
+			this.report(path, ReportDocumentProblemCode.REQUIRED);
+			return;
+		}
+		list.forEach((entry, index) => this.checkListEntry(join(path, index), entry, checkEntry));
+	}
+
+	private checkListEntry(
+		path: string,
+		entry: unknown,
+		checkEntry: (entryPath: string, entry: DocumentMembers) => void
+	): void {
+		if (!isMembers(entry)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		checkEntry(path, entry);
+	}
+
+	private checkKey(path: string, key: unknown): boolean {
+		if (!this.checkRequiredString(path, key)) {
+			return false;
+		}
+		if (String(key).length > REPORT_BUILDER_LIMITS.keyLength) {
+			this.report(path, ReportDocumentProblemCode.OUT_OF_RANGE);
+			return false;
+		}
+		return true;
+	}
+
+	private checkUniqueKey(path: string, key: unknown, taken: Set<string>): void {
+		const keyPath = join(path, 'key');
+		if (!this.checkKey(keyPath, key)) {
+			return;
+		}
+		const text = String(key);
+		if (taken.has(text)) {
+			this.report(keyPath, ReportDocumentProblemCode.DUPLICATE_KEY);
+			return;
+		}
+		taken.add(text);
+	}
+
+	private checkLabels(path: string, labels: unknown): void {
+		if (labels === undefined) {
+			return;
+		}
+		const labelsPath = join(path, 'labels');
+		if (!isMembers(labels)) {
+			this.report(labelsPath, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		const everyLabelIsText = Object.values(labels).every((label) => typeof label === 'string');
+		if (!everyLabelIsText) {
+			this.report(labelsPath, ReportDocumentProblemCode.INVALID_TYPE);
+		}
+	}
+
+	/** @returns Whether the value is one of the enumeration's (an absent optional value passes). */
+	private checkEnum(path: string, value: unknown, enumeration: object, required: boolean): boolean {
+		if (value === undefined) {
+			if (required) {
+				this.report(path, ReportDocumentProblemCode.REQUIRED);
+			}
+			return false;
+		}
+		if (!Object.values(enumeration).includes(value)) {
+			this.report(path, ReportDocumentProblemCode.UNKNOWN_VALUE);
+			return false;
+		}
+		return true;
+	}
+
+	private checkEnumList(path: string, values: unknown, enumeration: object): void {
+		if (values === undefined) {
+			return;
+		}
+		if (!Array.isArray(values)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return;
+		}
+		values.forEach((value, index) => this.checkEnum(join(path, index), value, enumeration, true));
+	}
+
+	/** An optional reference must name one of `keys`. */
+	private checkReference(path: string, reference: unknown, keys: ReadonlySet<string>): void {
+		if (reference === undefined) {
+			return;
+		}
+		this.checkRequiredReference(path, reference, keys);
+	}
+
+	private checkRequiredReference(path: string, reference: unknown, keys: ReadonlySet<string>): void {
+		if (!this.checkRequiredString(path, reference)) {
+			return;
+		}
+		if (!keys.has(String(reference))) {
+			this.report(path, ReportDocumentProblemCode.UNKNOWN_REFERENCE);
+		}
+	}
+
+	/** @returns Whether the value is a non-empty string. */
+	private checkRequiredString(path: string, value: unknown): boolean {
+		if (value === undefined) {
+			this.report(path, ReportDocumentProblemCode.REQUIRED);
+			return false;
+		}
+		const isText = typeof value === 'string';
+		if (!isText) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return false;
+		}
+		if (value.trim().length === 0) {
+			this.report(path, ReportDocumentProblemCode.REQUIRED);
+			return false;
+		}
+		return true;
+	}
+
+	private checkOptionalString(path: string, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		this.checkRequiredString(path, value);
+	}
+
+	private checkOptionalBoolean(path: string, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		if (typeof value !== 'boolean') {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+		}
+	}
+
+	private checkRequiredPositiveInteger(path: string, value: unknown): void {
+		if (value === undefined) {
+			this.report(path, ReportDocumentProblemCode.REQUIRED);
+			return;
+		}
+		this.checkOptionalPositiveInteger(path, value);
+	}
+
+	private checkOptionalPositiveInteger(path: string, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		if (!isPositiveInteger(value)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+		}
+	}
+
+	private checkRequiredArray(path: string, value: unknown): void {
+		if (!Array.isArray(value)) {
+			this.report(path, problemOfMissingOrWrong(value));
+			return;
+		}
+		if (value.length === 0) {
+			this.report(path, ReportDocumentProblemCode.REQUIRED);
+		}
+	}
+
+	private checkRequiredMembers(path: string, value: unknown): void {
+		if (!isMembers(value)) {
+			this.report(path, problemOfMissingOrWrong(value));
+		}
+	}
+
+	private checkOptionalMembers(path: string, value: unknown): void {
+		if (value === undefined) {
+			return;
+		}
+		this.checkRequiredMembers(path, value);
+	}
+
+	private report(path: string, code: ReportDocumentProblemCode): void {
+		this.problems.push({ path, code });
+	}
+}
+
+/** `REQUIRED` for a missing member, `INVALID_TYPE` for a member of the wrong type. */
+function problemOfMissingOrWrong(value: unknown): ReportDocumentProblemCode {
+	if (value === undefined) {
+		return ReportDocumentProblemCode.REQUIRED;
+	}
+	return ReportDocumentProblemCode.INVALID_TYPE;
+}
+
+function join(path: string, member: string | number): string {
+	if (path === '') {
+		return String(member);
+	}
+	return `${path}.${member}`;
+}
+
+function isMembers(value: unknown): value is DocumentMembers {
+	const isObject = typeof value === 'object' && value !== null;
+	return isObject && !Array.isArray(value);
+}
+
+function isScalar(value: unknown): boolean {
+	if (value === null) {
+		return true;
+	}
+	const isText = typeof value === 'string';
+	const isFlag = typeof value === 'boolean';
+	const isNumber = isFiniteNumber(value);
+	return isText || isFlag || isNumber;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+	return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isPositiveInteger(value: unknown): value is number {
+	return Number.isInteger(value) && Number(value) > 0;
+}
