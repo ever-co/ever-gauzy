@@ -41,14 +41,29 @@ export function secondsLate(arrivesAt: EpochSeconds, windows: readonly TimeWindo
 	return Math.max(0, late);
 }
 
-/** The sum of two loads, per dimension. */
-export function addLoad(current: CapacityLoad, added: CapacityLoad | undefined): CapacityLoad {
-	const total: CapacityLoad = { ...current };
-	for (const [dimension, amount] of Object.entries(added ?? {})) {
-		const before = total[dimension] ?? 0;
-		total[dimension] = before + amount;
+/**
+ * The amount of a dimension in a load; 0 when the load does not list it. Dimension names are the consumer's, so only
+ * the load's own keys count: `constructor` or `toString` would otherwise read what every object inherits.
+ */
+export function loadAmount(load: CapacityLoad | undefined, dimension: string): number {
+	const listed = load !== undefined && Object.hasOwn(load, dimension);
+	if (listed) {
+		return load[dimension];
 	}
-	return total;
+	return 0;
+}
+
+/**
+ * The sum of two loads, per dimension. Summed in a map and returned as own keys, so a dimension named `__proto__`
+ * is kept as a number instead of being taken for the object's prototype.
+ */
+export function addLoad(current: CapacityLoad, added: CapacityLoad | undefined): CapacityLoad {
+	const totals = new Map<string, number>(Object.entries(current));
+	for (const [dimension, amount] of Object.entries(added ?? {})) {
+		const before = totals.get(dimension) ?? 0;
+		totals.set(dimension, before + amount);
+	}
+	return Object.fromEntries(totals);
 }
 
 /**
@@ -58,7 +73,7 @@ export function addLoad(current: CapacityLoad, added: CapacityLoad | undefined):
 export function overCapacity(load: CapacityLoad, capacity: CapacityLoad | undefined): CapacityExcess[] {
 	const excesses: CapacityExcess[] = [];
 	for (const [dimension, limit] of Object.entries(capacity ?? {})) {
-		const carried = load[dimension] ?? 0;
+		const carried = loadAmount(load, dimension);
 		const excess = carried - limit;
 		if (excess > 0) {
 			excesses.push({ dimension, excess });

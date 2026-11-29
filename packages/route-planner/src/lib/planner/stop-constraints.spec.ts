@@ -2,6 +2,7 @@ import {
 	addLoad,
 	assertTimeWindows,
 	earliestServiceStart,
+	loadAmount,
 	overCapacity,
 	secondsLate,
 	serviceSecondsOf
@@ -59,6 +60,32 @@ describe('addLoad and overCapacity', () => {
 		expect(overCapacity({ weightKg: 100 }, { weightKg: 100, volumeM3: 10 })).toEqual([]);
 		expect(overCapacity({ weightKg: 500 }, undefined)).toEqual([]);
 	});
+
+	describe.each(['constructor', 'toString', 'hasOwnProperty', '__proto__'])(
+		'a dimension named %s, like an inherited property',
+		(dimension: string) => {
+			// Built from entries so that `__proto__` is an own key, as it is in parsed JSON.
+			const amount = (value: number) => Object.fromEntries([[dimension, value]]);
+
+			it('adds up from zero, as an own number', () => {
+				const total = addLoad({}, amount(12));
+
+				expect(Object.entries(total)).toEqual([[dimension, 12]]);
+				expect(Object.entries(addLoad(total, amount(3)))).toEqual([[dimension, 15]]);
+			});
+
+			it('is reported over capacity', () => {
+				const load = addLoad({}, amount(12));
+
+				expect(overCapacity(load, amount(10))).toEqual([{ dimension, excess: 2 }]);
+			});
+
+			it('counts as zero when the load does not list it', () => {
+				expect(overCapacity({}, amount(10))).toEqual([]);
+				expect(loadAmount({}, dimension)).toBe(0);
+			});
+		}
+	);
 });
 
 describe('serviceSecondsOf and assertTimeWindows', () => {

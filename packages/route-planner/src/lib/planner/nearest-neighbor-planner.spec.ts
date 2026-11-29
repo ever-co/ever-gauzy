@@ -320,6 +320,31 @@ describe('NearestNeighborPlanner', () => {
 		]);
 	});
 
+	it('keeps the capacity of a dimension named like an inherited property', async () => {
+		const limit = { constructor: 10 };
+
+		const free = await planner.plan(
+			request([van({ capacity: limit })], [stop('a', east1, { load: { constructor: 12 } })]),
+			context()
+		);
+		const locked = await planner.plan(
+			request(
+				[van({ capacity: limit })],
+				[
+					stop('a', east1, { load: { constructor: 6 }, lock: { routeId: 'van-1', position: 0 } }),
+					stop('b', east2, { load: { constructor: 6 }, lock: { routeId: 'van-1', position: 1 } })
+				]
+			),
+			context()
+		);
+
+		expect(free.unplaced).toEqual([{ stopId: 'a', reason: TripPlanReason.CAPACITY }]);
+		expect(locked.routes[0].load).toEqual({ constructor: 12 });
+		expect(locked.violations).toEqual([
+			{ reason: TripPlanReason.CAPACITY, routeId: 'van-1', stopId: 'b', excess: 2, dimension: 'constructor' }
+		]);
+	});
+
 	it('leaves out a free stop the route cannot serve and still be back by its return time', async () => {
 		const plan = await planner.plan(
 			request([van({ returnBy: T0 + 400 })], [stop('a', east1), stop('b', east2), stop('c', east3)]),

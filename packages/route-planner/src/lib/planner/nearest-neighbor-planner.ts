@@ -20,6 +20,7 @@ import {
 	addLoad,
 	assertTimeWindows,
 	earliestServiceStart,
+	loadAmount,
 	overCapacity,
 	secondsLate,
 	serviceSecondsOf
@@ -399,7 +400,7 @@ function recordLockedViolations(build: RouteBuild, placed: Visit): void {
 }
 
 function carries(stop: TripStop, dimension: string): boolean {
-	const amount = stop.load?.[dimension] ?? 0;
+	const amount = loadAmount(stop.load, dimension);
 	return amount > 0;
 }
 
