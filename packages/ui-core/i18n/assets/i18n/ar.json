@@ -5523,6 +5523,7 @@
 		"MARKETPLACE_PAYOUTS": "مدفوعات السوق الإلكتروني",
 		"SCHEDULED_SELLER_PAYOUTS": "مدفوعات البائعين المجدولة",
 		"ITEM_MASTER": "سجل الأصناف",
+		"PRICING_RULES": "قواعد التسعير",
 		"DOCUMENTS": "المستندات"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5735,6 +5736,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "أنواع الأصناف والعلامات التجارية والقيم الافتراضية الموروثة والرموز الشريطية والسمات والحزم."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "قواعد التسعير وسلاسل قوائم الأسعار وضوابط الأسعار وتسعير السلة في مستندات البيع والشراء."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "مركز موحّد لمستندات الشركة: التحميلات وصفحات الويكي والمراجعة ومعرفة الذكاء الاصطناعي"

@@ -5526,6 +5526,7 @@
 		"MARKETPLACE_PAYOUTS": "Versements de la place de marché",
 		"SCHEDULED_SELLER_PAYOUTS": "Versements programmés aux vendeurs",
 		"ITEM_MASTER": "Référentiel articles",
+		"PRICING_RULES": "Règles de tarification",
 		"DOCUMENTS": "Documents"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5738,6 +5739,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Types d'article, marques, valeurs par défaut héritées, codes-barres, attributs et lots."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Règles de tarification, chaînes de listes de prix, contrôles de prix et devis de panier pour les documents de vente et d'achat."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Espace central des documents de l'entreprise : téléversements, pages wiki, relecture et connaissances IA"

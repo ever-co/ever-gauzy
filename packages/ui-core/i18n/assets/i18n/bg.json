@@ -5576,6 +5576,7 @@
 		"MARKETPLACE_PAYOUTS": "Изплащания в маркетплейса",
 		"SCHEDULED_SELLER_PAYOUTS": "Планирани изплащания към продавачи",
 		"ITEM_MASTER": "Номенклатура на артикулите",
+		"PRICING_RULES": "Ценови правила",
 		"DOCUMENTS": "Документи"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5788,6 +5789,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Видове артикули, марки, наследени стойности по подразбиране, баркодове, атрибути и пакети."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Ценови правила, вериги от ценови листи, ценови проверки и офертата за кошница в документите за продажба и покупка."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Централно място за фирмените документи: качване, уики страници, преглед и знания за ИИ"

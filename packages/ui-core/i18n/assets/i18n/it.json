@@ -5525,6 +5525,7 @@
 		"MARKETPLACE_PAYOUTS": "Pagamenti del marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Pagamenti programmati ai venditori",
 		"ITEM_MASTER": "Anagrafica articoli",
+		"PRICING_RULES": "Regole di prezzo",
 		"DOCUMENTS": "Documenti"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5737,6 +5738,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Tipi di articolo, marchi, valori predefiniti ereditati, codici a barre, attributi e confezioni."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Regole di prezzo, catene di listini, controlli dei prezzi e il preventivo del carrello sui documenti di vendita e di acquisto."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Hub centrale per i documenti aziendali: caricamenti, pagine wiki, revisione e conoscenza IA"

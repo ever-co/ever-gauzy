@@ -155,19 +155,20 @@ const deletedCodes = (executed: ExecutedQuery[], table: string): string[] =>
 const laterCodes: string[] = catalogueCodes.filter((code) => !SHIPPED_CATALOGUE_CODES.includes(code));
 
 describe('the commerce feature catalogue', () => {
-	it('is the 38 codes the programme introduces, each exactly once', () => {
+	it('is the 39 codes the programme introduces, each exactly once', () => {
 		// Counted in its two halves as well as whole, so the number says where it comes from rather than
-		// standing as a bare total: twenty module capabilities and eighteen detail capabilities. The
+		// standing as a bare total: twenty module capabilities and nineteen detail capabilities. The
 		// thirty-third is the marketplace payouts code, which the payout scheduler gained a flag of its
 		// own for — a capability that could not be switched from the marketplace flag beside it. The
 		// thirty-fourth is the business documents module, the thirty-fifth the integration hub and the
 		// thirty-sixth stock valuation, all three off by default like every opt-in module. The
-		// thirty-seventh is the item master code the catalog plugin contributes, and the thirty-eighth
-		// the administration console, off by default too.
+		// thirty-seventh is the item master code the catalog plugin contributes, the thirty-eighth the
+		// pricing rules code, off by default like every detail capability, and the thirty-ninth the
+		// administration console, off by default too.
 		expect(MODULE_FEATURES).toHaveLength(20);
-		expect(DETAIL_FEATURES).toHaveLength(18);
-		expect(COMMERCE_CATALOGUE).toHaveLength(38);
-		expect(new Set(catalogueCodes).size).toBe(38);
+		expect(DETAIL_FEATURES).toHaveLength(19);
+		expect(COMMERCE_CATALOGUE).toHaveLength(39);
+		expect(new Set(catalogueCodes).size).toBe(39);
 		catalogueCodes.forEach((code) => expect(code).toMatch(/^FEATURE_[A-Z0-9_]+$/));
 	});
 

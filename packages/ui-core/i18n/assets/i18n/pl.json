@@ -5524,6 +5524,7 @@
 		"MARKETPLACE_PAYOUTS": "Wypłaty marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Zaplanowane wypłaty dla sprzedawców",
 		"ITEM_MASTER": "Kartoteka towarów",
+		"PRICING_RULES": "Reguły cenowe",
 		"DOCUMENTS": "Dokumenty"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5736,6 +5737,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Rodzaje towarów, marki, dziedziczone wartości domyślne, kody kreskowe, atrybuty i zestawy."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Reguły cenowe, łańcuchy cenników, kontrole cen i wycena koszyka w dokumentach sprzedaży i zakupu."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Centralne miejsce na dokumenty firmy: przesyłanie, strony wiki, przegląd i wiedza AI"
