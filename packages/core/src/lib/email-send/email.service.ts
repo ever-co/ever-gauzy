@@ -45,8 +45,37 @@ import { Organization, EmailHistory } from './../core/entities/internal';
 import { TypeOrmEmailHistoryRepository } from './../email-history/repository/type-orm-email-history.repository';
 import { TypeOrmEmailTemplateRepository } from './../email-template/repository/type-orm-email-template.repository';
 import { TypeOrmOrganizationRepository } from './../organization/repository/type-orm-organization.repository';
+import { formatInvoiceDay } from '../invoice/invoice-date.util';
 
 const DISALLOW_EMAIL_SERVER_DOMAIN: string[] = ['@example.com'];
+
+/** One line of an order as its confirmation email lists it, each figure as the buyer's language writes it. */
+export interface IOrderConfirmationEmailLine {
+	title: string;
+	quantity: string;
+	amount: string;
+}
+
+/** What the order confirmation email says, each amount already written as the buyer's language writes it. */
+export interface IOrderConfirmationEmail {
+	languageCode: LanguagesEnum;
+	email: string;
+	/** The order's organization, whose mail settings the email goes through and whose name it is signed with. */
+	organizationId: ID;
+	tenantId: ID;
+	orderNumber: string;
+	placedAt?: Date | string | null;
+	customerName?: string | null;
+	currency: string;
+	lines: IOrderConfirmationEmailLine[];
+	subtotal: string;
+	/** Absent when the order carries no discount, which the template then leaves out. */
+	discount?: string | null;
+	/** Absent when the order carries no delivery charge, which the template then leaves out. */
+	shipping?: string | null;
+	tax: string;
+	total: string;
+}
 
 /**
  * Headers for emails that carry a sign-in or verification secret in a link.
@@ -438,6 +467,100 @@ export class EmailService {
 		} finally {
 			await this.createEmailRecord(body);
 		}
+	}
+
+	/**
+	 * Confirms an order to its buyer (`order-confirmation`): the order number, the day it was placed, its lines and its
+	 * totals, through the organization's mail settings and in the buyer's language.
+	 *
+	 * Nothing is read from a request: the tenant and the organization are the order's, so the same call serves a user's
+	 * request and a pass without one. Every attempt is filed in the organization's email history. A failure is logged and
+	 * raised, so the caller can say the email did not go.
+	 *
+	 * @param input - The recipient, the order's organization and what the email says.
+	 * @returns Whether the email was handed to the mail transport: false for an address of a domain this platform never
+	 * emails, to which nothing is sent.
+	 * @throws NotFoundException when the tenant has no such organization.
+	 */
+	async sendOrderConfirmation(input: IOrderConfirmationEmail): Promise<boolean> {
+		const { languageCode, email, orderNumber } = input;
+
+		const isEmailBlocked = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => email.includes(server));
+		if (isEmailBlocked) {
+			return false;
+		}
+
+		const organization = await this.typeOrmOrganizationRepository.findOneBy({
+			id: input.organizationId,
+			tenantId: input.tenantId
+		});
+		if (!organization) {
+			throw new NotFoundException(`The organization of order ${orderNumber} was not found.`);
+		}
+
+		const sendOptions = {
+			template: EmailTemplateEnum.ORDER_CONFIRMATION,
+			message: {
+				to: email
+			},
+			locals: this.orderConfirmationLocals(input, organization)
+		};
+		const body = {
+			templateName: sendOptions.template,
+			email,
+			languageCode,
+			organization,
+			message: ''
+		};
+		try {
+			const instance = await this.emailSendService.getEmailInstance({
+				organizationId: organization.id,
+				tenantId: organization.tenantId
+			});
+			const sendResult = await instance.send(sendOptions);
+			body.message = sendResult.originalMessage;
+			return true;
+		} catch (error) {
+			this.logger.error(
+				`The confirmation of order ${orderNumber} could not be emailed: ${describeEmailSendError(error)}`
+			);
+			throw error;
+		} finally {
+			await this.createEmailRecord(body);
+		}
+	}
+
+	/**
+	 * What the `order-confirmation` template reads. A value the order does not state is sent empty, and the template
+	 * leaves out its row.
+	 */
+	private orderConfirmationLocals(input: IOrderConfirmationEmail, organization: IOrganization) {
+		return {
+			// The deployment's name, logo and links, which the layout's header and footer show
+			...env.appIntegrationConfig,
+			locale: input.languageCode,
+			organizationId: organization.id,
+			tenantId: organization.tenantId,
+			organizationName: organization.name,
+			orderNumber: input.orderNumber,
+			placedOn: this.orderDayOf(input.placedAt, organization),
+			customerName: input.customerName ?? '',
+			currency: input.currency,
+			lines: input.lines,
+			subtotal: input.subtotal,
+			discount: input.discount ?? '',
+			shipping: input.shipping ?? '',
+			tax: input.tax,
+			total: input.total
+		};
+	}
+
+	/** The day an order was placed, as the organization writes a day; empty when the order does not say. */
+	private orderDayOf(placedAt: Date | string | null | undefined, organization: IOrganization): string {
+		if (!placedAt) {
+			return '';
+		}
+		return formatInvoiceDay(placedAt, organization);
 	}
 
 	/**
