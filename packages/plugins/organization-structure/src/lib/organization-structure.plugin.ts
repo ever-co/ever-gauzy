@@ -1,6 +1,7 @@
 import { GauzyCorePlugin as Plugin } from '@gauzy/plugin';
 import { ORGANIZATION_STRUCTURE_FEATURE_CONTRIBUTIONS } from './organization-structure.features';
 import { OrganizationStructureModule } from './organization-structure.module';
+import { ORGANIZATION_STRUCTURE_PERMISSION_CONTRIBUTIONS } from './organization-structure.permissions';
 import { ORGANIZATION_STRUCTURE_SETTING_CONTRIBUTIONS } from './organization-structure.settings';
 
 /**
@@ -13,6 +14,7 @@ import { ORGANIZATION_STRUCTURE_SETTING_CONTRIBUTIONS } from './organization-str
  */
 @Plugin({
 	imports: [OrganizationStructureModule],
+	permissions: ORGANIZATION_STRUCTURE_PERMISSION_CONTRIBUTIONS,
 	features: ORGANIZATION_STRUCTURE_FEATURE_CONTRIBUTIONS,
 	settings: ORGANIZATION_STRUCTURE_SETTING_CONTRIBUTIONS
 })
