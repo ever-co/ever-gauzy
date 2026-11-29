@@ -497,6 +497,23 @@ function exercise(open: () => Promise<Database>): void {
 			expect(lyon['spec.tenant']).toEqual({ value: 'tenant', source: SettingSource.TENANT });
 		});
 
+		it('leaves an organization’s own row alone when the tenant-wide value is saved after it', async () => {
+			// The organization's row is stored after the tenant-wide one, so it is the one a lookup by tenant finds last.
+			await database.dataSource
+				.getRepository(TypeOrmRowSchema)
+				.insert([
+					{ ...tenant('spec.saveTarget', 'tenant'), organizationId: null, channelId: null, id: randomUUID() },
+					{ ...organization(ACME_LYON, 'spec.saveTarget', 'lyon'), channelId: null, id: randomUUID() }
+				]);
+
+			await build().saveSettings({ 'spec.saveTarget': 'acme' } as never, ACME);
+
+			const rows = await rowsNamed('spec.saveTarget');
+			expect(rows.find((row) => row.organizationId === ACME_LYON).value).toBe('lyon');
+			const tenantWide = rows.filter((row) => !row.organizationId);
+			expect(tenantWide.map((row) => row.value)).toEqual(['acme']);
+		});
+
 		it('refuses, with 422 and the ancestor, a setting an ancestor enforces, and writes nothing', async () => {
 			const error = await build(new GroupInheritance())
 				.saveOrganizationSettings(ACME_PARIS, { 'spec.enforced': 'paris' }, ACME)

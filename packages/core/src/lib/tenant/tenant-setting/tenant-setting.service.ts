@@ -583,7 +583,9 @@ export class TenantSettingService extends TenantAwareCrudService<TenantSetting> 
 	 * @throws {Error} - Throws an error if the operation fails.
 	 */
 	async saveSettings(input: ITenantSetting, tenantId: ID): Promise<ITenantSetting> {
-		return await this.upsertSettingRows(input, { tenantId }, { tenantId });
+		// Tenant-wide rows only: an organization's own row of the same name is never written by a tenant save. Scope is
+		// not read, because older tenant rows may carry none.
+		return await this.upsertSettingRows(input, { tenantId, organizationId: IsNull() }, { tenantId });
 	}
 
 	/**
