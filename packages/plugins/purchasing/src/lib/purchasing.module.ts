@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import {
+	EventOutboxModule,
 	FeatureModule,
 	RequestApprovalModule,
 	RolePermissionModule,
@@ -60,7 +61,8 @@ export const ALL_PURCHASING_ENTITIES = [
  * is imported for the receipt service, which reads the organization's standing over-receipt allowance
  * from the platform's settings. `RequestApprovalModule` is imported so that the approval capability
  * below can file a purchase order's request against the platform's own `request_approval` row, which
- * is the one place an approval lives.
+ * is the one place an approval lives. `EventOutboxModule` is imported so the order and receipt services append the
+ * `purchasing.*` facts to the platform outbox.
  *
  * The inventory capability is deliberately **not** imported. It is reached through the
  * `PURCHASING_INVENTORY` injection token, which is what lets this package be installed without the
@@ -82,7 +84,8 @@ export const ALL_PURCHASING_ENTITIES = [
 		RolePermissionModule,
 		SequenceModule,
 		TenantSettingModule,
-		RequestApprovalModule
+		RequestApprovalModule,
+		EventOutboxModule
 	],
 	providers: [
 		PurchaseOrderService,

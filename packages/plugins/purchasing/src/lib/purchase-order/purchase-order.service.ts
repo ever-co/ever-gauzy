@@ -4,6 +4,7 @@ import { DatabaseTypeEnum } from '@gauzy/config';
 import { CurrencyCode, DecimalString, ID } from '@gauzy/contracts';
 import {
 	ApiErrorCode,
+	EventOutboxService,
 	OrganizationVendor,
 	RequestContext,
 	readAffectedRows,
@@ -22,6 +23,7 @@ import {
 	PurchaseOrderStatus
 } from '../purchasing.types';
 import { isAtLeastQuantity, sumQuantity, toQuantityUnits } from '../purchasing.quantity';
+import { purchaseOrderConfirmedEvent } from '../events/purchasing.events';
 import { PurchaseOrderLine } from '../purchase-order-line/purchase-order-line.entity';
 import { PurchaseOrderLineService } from '../purchase-order-line/purchase-order-line.service';
 import { PurchaseOrder } from './purchase-order.entity';
@@ -103,7 +105,9 @@ export class PurchaseOrderService extends PurchasingCrudService<PurchaseOrder> {
 		private readonly sequenceService: SequenceService,
 		@Optional()
 		@Inject(PURCHASING_APPROVAL)
-		private readonly approval?: IPurchaseApprovalPort
+		private readonly approval?: IPurchaseApprovalPort,
+		@Optional()
+		private readonly outbox?: EventOutboxService
 	) {
 		super(typeOrmPurchaseOrderRepository, mikroOrmPurchaseOrderRepository);
 	}
@@ -650,7 +654,33 @@ export class PurchaseOrderService extends PurchasingCrudService<PurchaseOrder> {
 			options.expectedVersion
 		);
 
-		return await this.findOneScoped(id);
+		const acknowledged = await this.findOneScoped(id);
+
+		await this.announceConfirmed(acknowledged);
+
+		return acknowledged;
+	}
+
+	/**
+	 * Appends `purchasing.purchase_order.confirmed` to the platform outbox, with the order's lines and what each still
+	 * waits for.
+	 *
+	 * The order's lifecycle writes are not made in a transaction of their own, so the append follows the conditional
+	 * write that earned it, through the order repository's manager, as the fulfilment and return services announce
+	 * their moves: a write the version predicate refused throws before this is reached, so no fact is produced for a
+	 * confirmation that did not happen, and an append that fails reaches the caller rather than being dropped.
+	 *
+	 * @param purchaseOrder The order as the confirmation left it.
+	 */
+	private async announceConfirmed(purchaseOrder: PurchaseOrder): Promise<void> {
+		if (!this.outbox) {
+			return;
+		}
+
+		const lines = await this.lineService.findForOrder(purchaseOrder.id);
+		const event = purchaseOrderConfirmedEvent(purchaseOrder, lines);
+
+		await this.outbox.append(this.typeOrmPurchaseOrderRepository.manager, event);
 	}
 
 	/**
