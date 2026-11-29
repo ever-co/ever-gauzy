@@ -113,6 +113,7 @@ export * from './lib/idempotency.model';
 export * from './lib/image-asset.model';
 export * from './lib/import-export.model';
 export * from './lib/income.model';
+export * from './lib/integration-hub.model';
 export * from './lib/integration-setting.model';
 export * from './lib/integration-sync.model';
 export * from './lib/integration.model';

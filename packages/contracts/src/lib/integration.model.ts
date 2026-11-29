@@ -6,6 +6,7 @@ import {
 } from './base-entity.model';
 import { ITag } from './tag.model';
 import { IIntegrationSetting } from './integration-setting.model';
+import { IIntegrationCapabilities } from './integration-hub.model';
 import { ISyncJobSettings } from './integration-sync.model';
 
 export interface IRelationIntegration {
@@ -87,6 +88,16 @@ export interface IIntegration extends IBaseEntityModel {
 	integrationTypes?: IIntegrationType[];
 	tags?: ITag[];
 	fullImgUrl?: string;
+	/** Whether the platform ships it or a plugin's connector declares it; empty on every existing row. */
+	source?: IntegrationSource | null;
+	/** What it can sync and how it signs in, from its connector's manifest. */
+	capabilities?: IIntegrationCapabilities | null;
+}
+
+/** Who provides an integration of the catalogue. */
+export enum IntegrationSource {
+	BUILT_IN = 'BUILT_IN',
+	PLUGIN = 'PLUGIN'
 }
 
 export interface IIntegrationType extends IBaseEntityModel {
