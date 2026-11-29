@@ -294,9 +294,13 @@ previous text, and an update against that revision then passes.
 
 #### Tax tool group (1 tool, off by default)
 
-Switched on by `GAUZY_MCP_TOOLS_TAX=true`. A server made for one session grants it by `tax:read` (a session whose
-scopes name only the groups of today does not get it); the shared server registers it whole, as it registers each
-group of today, and the tax routes check the permission of every call. `tax_determine` takes the party's assigned regime and whether it states a tax registration number, a tax
+Switched on by `GAUZY_MCP_TOOLS_TAX=true`, granted by `tax:read` (a session whose scopes name only other groups does
+not get it). The grant is checked for each caller on every transport, as for the purchasing group below: a bearer
+token holds the tax scopes it names, else reads with `mcp.read`, `mcp.write` or `mcp.admin`; a caller without a
+token holds the tax scopes its session's list or `GAUZY_MCP_TOOLS_SCOPES` names (none for a list that names none of
+them, the whole group when no list is set). A tool outside the grant is not listed and answers "not found", and the
+tax routes still check the permission of every call. `tax_determine` takes the party's assigned regime and whether
+it states a tax registration number, a tax
 category, a destination, the side of the document and, optionally, an amount with its currency. It answers the
 selected regime and, for an amount, the net, tax and gross of one line with the rates that calculation applied under
 that regime. Without an amount it lists the general rates of the category (`ratesAreGeneral`), with a note when a
@@ -550,7 +554,7 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
   on every replica that serves the same clients
 - `GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS`: how long a `previewToken` can commit,
   in seconds (default `900`, 15 minutes)
-- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
+- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration, tax and purchasing scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
 - `MCP_AUTH_REQUIRED_SCOPES`: the scopes every bearer token must hold (default `mcp.read`); while it is unset, a token holding collaboration scopes alone is admitted for the collaboration tools only
 
 ```bash
