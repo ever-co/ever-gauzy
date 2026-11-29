@@ -243,7 +243,10 @@
 			"PRODUCT_TYPE_NO_DATA": "Не сте създали никакви типове продукти.",
 			"TEAM_DASHBOARD": "Нямате никакви екипи.",
 			"PLUGIN": "Не сте инсталирали никакви плъгини.",
-			"PLUGIN_MARKETPLACE": "Този плъгин не е наличен на пазара"
+			"PLUGIN_MARKETPLACE": "Този плъгин не е наличен на пазара",
+			"GOAL_TEMPLATE": "Не сте създали шаблони за цели.",
+			"KPI_TEMPLATE": "Не сте създали шаблони за KPI.",
+			"ARCHIVED": "Няма архивирани записи."
 		},
 		"QUEUE": "Опашка",
 		"ATTEMPTS": "Опити",
@@ -2606,6 +2609,7 @@
 		"GOAL_SETTINGS": "Goals Settings",
 		"NO_DESCRIPTION": "No Description",
 		"PROGRESS": "Progress",
+		"CURRENT_TARGET": "Текущо / цел",
 		"EXPECTED": "Expected",
 		"UPDATES": "Updates",
 		"UPDATE": "Update",
@@ -2665,7 +2669,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Are you sure you want to delete Time Frame?",
 			"DELETE_KPI_TITLE": "Delete KPI",
 			"DELETE_KPI_CONFIRMATION": "Are you sure you want to delete KPI?",
-			"ANNUAL": "Annual"
+			"ANNUAL": "Annual",
+			"TEMPLATE": "Шаблон за цел",
+			"KPI_TEMPLATE": "Шаблон за KPI",
+			"KPI_TEMPLATES": "Шаблони за KPI",
+			"ADD_TEMPLATE": "Добавяне на шаблон за цел",
+			"EDIT_TEMPLATE": "Редактиране на шаблон за цел",
+			"ADD_KPI_TEMPLATE": "Добавяне на шаблон за KPI",
+			"EDIT_KPI_TEMPLATE": "Редактиране на шаблон за KPI",
+			"DELETE_TEMPLATE_TITLE": "Изтриване на шаблон за цел",
+			"DELETE_TEMPLATE_CONFIRMATION": "Сигурни ли сте, че искате да изтриете този шаблон за цел и ключовите му резултати? Действието е необратимо.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Изтриване на шаблон за KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Сигурни ли сте, че искате да изтриете този шаблон за KPI? Действието е необратимо.",
+			"NO_KPI_TEMPLATE_HINT": "Първо добавете шаблон за KPI в раздела „Шаблони за KPI“.",
+			"ARCHIVED": "Архивирани",
+			"GUIDE": {
+				"TITLE": "Цели и ключови резултати",
+				"DESCRIPTION": "Измервайте всяка цел с ключови резултати и следете напредъка ѝ на страницата с цели."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No Key Results to display.",
@@ -2739,6 +2760,12 @@
 			"KPI_DESCRIPTION": "Write a short description to give some context to your KPI",
 			"KPI_METRIC": "KPI measurable unit",
 			"KPI_LEAD": "Person who is responsible for updating the values of this KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Управление на продукти",
+			"SALES": "Продажби",
+			"HR": "Човешки ресурси",
+			"MARKETING": "Маркетинг"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -6194,7 +6221,16 @@
 			"MODULE_CREATED": "Модулът е създаден успешно!",
 			"MODULE_UPDATED": "Модулът е актуализиран успешно!",
 			"MODULE_SAVE_ERROR": "Неуспешно записване на модула. Моля, опитайте отново.",
-			"PASSWORD_REQUIRED": "Изисква се парола."
+			"PASSWORD_REQUIRED": "Изисква се парола.",
+			"GOAL_TEMPLATE_CREATED": "Шаблонът за цел '{{ name }}' беше добавен",
+			"GOAL_TEMPLATE_UPDATED": "Шаблонът за цел '{{ name }}' беше променен",
+			"GOAL_TEMPLATE_DELETED": "Шаблонът за цел '{{ name }}' беше премахнат",
+			"KPI_TEMPLATE_CREATED": "Шаблонът за KPI '{{ name }}' беше добавен",
+			"KPI_TEMPLATE_UPDATED": "Шаблонът за KPI '{{ name }}' беше променен",
+			"KPI_TEMPLATE_DELETED": "Шаблонът за KPI '{{ name }}' беше премахнат",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' беше архивиран",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' беше възстановен",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' се измерва от ключови резултати на: {{ users }}. Първо променете тези ключови резултати."
 		}
 	},
 	"ACCEPT_INVITE": {

@@ -236,7 +236,10 @@
 			"TEAM_DASHBOARD": "Je hebt geen teams.",
 			"PLUGIN": "Je hebt geen enkele plugin geïnstalleerd.",
 			"PLUGIN_MARKETPLACE": "Deze plugin is niet beschikbaar op de marktplaats",
-			"LOADING": "Laden..."
+			"LOADING": "Laden...",
+			"GOAL_TEMPLATE": "U hebt geen doelsjablonen gemaakt.",
+			"KPI_TEMPLATE": "U hebt geen KPI-sjablonen gemaakt.",
+			"ARCHIVED": "Er zijn geen gearchiveerde items."
 		},
 		"QUEUE": "Wachtrij",
 		"ATTEMPTS": "Pogingen",
@@ -2534,6 +2537,7 @@
 		"GOAL_SETTINGS": "Doelinstellingen",
 		"NO_DESCRIPTION": "Geen beschrijving.",
 		"PROGRESS": "Voortgang",
+		"CURRENT_TARGET": "Huidig / doel",
 		"EXPECTED": "Verwacht",
 		"UPDATES": "Updates",
 		"UPDATE": "Bijwerken",
@@ -2588,12 +2592,29 @@
 			"ADD_KPI_TO_KEY_RESULT": "KPI toevoegen aan Key Result Type?",
 			"ADD_TASK_TO_KEY_RESULT": "Taak toevoegen aan Key Result Type?",
 			"GENERAL": "Algemeen",
-			"KPI": "KPI stands for Key Performance Indicator.",
+			"KPI": "KPI",
 			"DELETE_TIME_FRAME_TITLE": "Verwijder tijdskader",
 			"DELETE_TIME_FRAME_CONFIRMATION": "Weet je zeker dat je Tijdskader wilt verwijderen?",
 			"DELETE_KPI_TITLE": "KPI verwijderen",
 			"DELETE_KPI_CONFIRMATION": "Weet u zeker dat u de KPI wilt verwijderen?",
-			"ANNUAL": "Jaarlijks"
+			"ANNUAL": "Jaarlijks",
+			"TEMPLATE": "Doelsjabloon",
+			"KPI_TEMPLATE": "KPI-sjabloon",
+			"KPI_TEMPLATES": "KPI-sjablonen",
+			"ADD_TEMPLATE": "Doelsjabloon toevoegen",
+			"EDIT_TEMPLATE": "Doelsjabloon bewerken",
+			"ADD_KPI_TEMPLATE": "KPI-sjabloon toevoegen",
+			"EDIT_KPI_TEMPLATE": "KPI-sjabloon bewerken",
+			"DELETE_TEMPLATE_TITLE": "Doelsjabloon verwijderen",
+			"DELETE_TEMPLATE_CONFIRMATION": "Weet u zeker dat u dit doelsjabloon en de bijbehorende kernresultaten wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+			"DELETE_KPI_TEMPLATE_TITLE": "KPI-sjabloon verwijderen",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Weet u zeker dat u dit KPI-sjabloon wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+			"NO_KPI_TEMPLATE_HINT": "Voeg eerst een KPI-sjabloon toe op het tabblad KPI-sjablonen.",
+			"ARCHIVED": "Gearchiveerd",
+			"GUIDE": {
+				"TITLE": "Doelstellingen en belangrijkste resultaten",
+				"DESCRIPTION": "Meet elke doelstelling met belangrijkste resultaten en volg de voortgang op de doelenpagina."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Geen sleutelresultaten om weer te geven.",
@@ -2667,6 +2688,12 @@
 			"KPI_DESCRIPTION": "Schrijf een korte beschrijving om wat context te geven aan je KPI.",
 			"KPI_METRIC": "Meetbare KPI-eenheid",
 			"KPI_LEAD": "Persoon die verantwoordelijk is voor het bijwerken van de waarden van deze KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Productmanagement",
+			"SALES": "Verkoop",
+			"HR": "HR",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -6146,7 +6173,16 @@
 			"MODULE_CREATED": "Module succesvol aangemaakt!",
 			"MODULE_UPDATED": "Module succesvol bijgewerkt!",
 			"MODULE_SAVE_ERROR": "Het opslaan van de module is mislukt. Probeer het opnieuw.",
-			"PASSWORD_REQUIRED": "Wachtwoord is vereist."
+			"PASSWORD_REQUIRED": "Wachtwoord is vereist.",
+			"GOAL_TEMPLATE_CREATED": "Doelsjabloon '{{ name }}' is toegevoegd",
+			"GOAL_TEMPLATE_UPDATED": "Doelsjabloon '{{ name }}' is gewijzigd",
+			"GOAL_TEMPLATE_DELETED": "Doelsjabloon '{{ name }}' is verwijderd",
+			"KPI_TEMPLATE_CREATED": "KPI-sjabloon '{{ name }}' is toegevoegd",
+			"KPI_TEMPLATE_UPDATED": "KPI-sjabloon '{{ name }}' is gewijzigd",
+			"KPI_TEMPLATE_DELETED": "KPI-sjabloon '{{ name }}' is verwijderd",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' is gearchiveerd",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' is hersteld",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' wordt gemeten door kernresultaten van: {{ users }}. Wijzig eerst die kernresultaten."
 		}
 	},
 	"ACCEPT_INVITE": {

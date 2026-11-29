@@ -236,7 +236,10 @@
 			"TEAM_DASHBOARD": "Non hai nessuna squadra",
 			"PLUGIN": "Non hai installato alcun plugin.",
 			"PLUGIN_MARKETPLACE": "Questo plugin non è disponibile sul marketplace",
-			"LOADING": "Caricamento..."
+			"LOADING": "Caricamento...",
+			"GOAL_TEMPLATE": "Non hai creato nessun modello di obiettivo.",
+			"KPI_TEMPLATE": "Non hai creato nessun modello di KPI.",
+			"ARCHIVED": "Non ci sono elementi archiviati."
 		},
 		"QUEUE": "Coda",
 		"ATTEMPTS": "Tentativi",
@@ -2534,6 +2537,7 @@
 		"GOAL_SETTINGS": "Impostazione degli obiettivi",
 		"NO_DESCRIPTION": "Nessuna descrizione",
 		"PROGRESS": "Progresso",
+		"CURRENT_TARGET": "Attuale / obiettivo",
 		"EXPECTED": "Previsto/Aspettato",
 		"UPDATES": "Aggiornamenti",
 		"UPDATE": "Aggiornamento",
@@ -2593,7 +2597,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Sei sicuro di voler eliminare il Frame temporale?",
 			"DELETE_KPI_TITLE": "Elimina KPI",
 			"DELETE_KPI_CONFIRMATION": "Sei sicuro di voler eliminare l'indicatore chiave di performance (KPI)?",
-			"ANNUAL": "Annuale"
+			"ANNUAL": "Annuale",
+			"TEMPLATE": "Modello di obiettivo",
+			"KPI_TEMPLATE": "Modello di KPI",
+			"KPI_TEMPLATES": "Modelli di KPI",
+			"ADD_TEMPLATE": "Aggiungi modello di obiettivo",
+			"EDIT_TEMPLATE": "Modifica modello di obiettivo",
+			"ADD_KPI_TEMPLATE": "Aggiungi modello di KPI",
+			"EDIT_KPI_TEMPLATE": "Modifica modello di KPI",
+			"DELETE_TEMPLATE_TITLE": "Elimina modello di obiettivo",
+			"DELETE_TEMPLATE_CONFIRMATION": "Eliminare questo modello di obiettivo e i suoi risultati chiave? L'operazione non può essere annullata.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Elimina modello di KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Eliminare questo modello di KPI? L'operazione non può essere annullata.",
+			"NO_KPI_TEMPLATE_HINT": "Aggiungi prima un modello di KPI nella scheda Modelli di KPI.",
+			"ARCHIVED": "Archiviati",
+			"GUIDE": {
+				"TITLE": "Obiettivi e risultati chiave",
+				"DESCRIPTION": "Misura ogni obiettivo con risultati chiave e seguine i progressi nella pagina degli obiettivi."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Nessun risultato chiave da visualizzare",
@@ -2667,6 +2688,12 @@
 			"KPI_DESCRIPTION": "Scrivi una breve descrizione per fornire un contesto ai tuoi KPI",
 			"KPI_METRIC": "Unità misurabile KPI",
 			"KPI_LEAD": "Persona responsabile dell'aggiornamento dei valori di questo KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Gestione del prodotto",
+			"SALES": "Vendite",
+			"HR": "Risorse umane",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -6146,7 +6173,16 @@
 			"MODULE_CREATED": "Modulo creato con successo!",
 			"MODULE_UPDATED": "Modulo aggiornato con successo!",
 			"MODULE_SAVE_ERROR": "Salvataggio del modulo non riuscito. Riprova.",
-			"PASSWORD_REQUIRED": "La password è obbligatoria."
+			"PASSWORD_REQUIRED": "La password è obbligatoria.",
+			"GOAL_TEMPLATE_CREATED": "Il modello di obiettivo '{{ name }}' è stato aggiunto",
+			"GOAL_TEMPLATE_UPDATED": "Il modello di obiettivo '{{ name }}' è stato modificato",
+			"GOAL_TEMPLATE_DELETED": "Il modello di obiettivo '{{ name }}' è stato rimosso",
+			"KPI_TEMPLATE_CREATED": "Il modello di KPI '{{ name }}' è stato aggiunto",
+			"KPI_TEMPLATE_UPDATED": "Il modello di KPI '{{ name }}' è stato modificato",
+			"KPI_TEMPLATE_DELETED": "Il modello di KPI '{{ name }}' è stato rimosso",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' è stato archiviato",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' è stato ripristinato",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' è misurato da risultati chiave di: {{ users }}. Modifica prima quei risultati chiave."
 		}
 	},
 	"ACCEPT_INVITE": {

@@ -236,7 +236,10 @@
 			"TEAM_DASHBOARD": "Du hast keine Teams.",
 			"PLUGIN": "Sie haben kein Plugin installiert.",
 			"PLUGIN_MARKETPLACE": "Dieses Plugin ist im Marktplatz nicht verfügbar",
-			"LOADING": "Laden..."
+			"LOADING": "Laden...",
+			"GOAL_TEMPLATE": "Sie haben keine Zielvorlagen erstellt.",
+			"KPI_TEMPLATE": "Sie haben keine KPI-Vorlagen erstellt.",
+			"ARCHIVED": "Es gibt keine archivierten Einträge."
 		},
 		"QUEUE": "Warteschlange",
 		"ATTEMPTS": "Versuche",
@@ -2534,6 +2537,7 @@
 		"GOAL_SETTINGS": "Zieleinstellungen",
 		"NO_DESCRIPTION": "Keine Beschreibung",
 		"PROGRESS": "Fortschritt",
+		"CURRENT_TARGET": "Aktuell / Ziel",
 		"EXPECTED": "Erwartet",
 		"UPDATES": "Aktualisierungen",
 		"UPDATE": "Aktualisierung",
@@ -2593,7 +2597,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Bist du sicher, dass du Time Frame löschen möchtest?",
 			"DELETE_KPI_TITLE": "Lösche KPI.",
 			"DELETE_KPI_CONFIRMATION": "Bist du sicher, dass du das KPI löschen möchtest?",
-			"ANNUAL": "jährlich"
+			"ANNUAL": "jährlich",
+			"TEMPLATE": "Zielvorlage",
+			"KPI_TEMPLATE": "KPI-Vorlage",
+			"KPI_TEMPLATES": "KPI-Vorlagen",
+			"ADD_TEMPLATE": "Zielvorlage hinzufügen",
+			"EDIT_TEMPLATE": "Zielvorlage bearbeiten",
+			"ADD_KPI_TEMPLATE": "KPI-Vorlage hinzufügen",
+			"EDIT_KPI_TEMPLATE": "KPI-Vorlage bearbeiten",
+			"DELETE_TEMPLATE_TITLE": "Zielvorlage löschen",
+			"DELETE_TEMPLATE_CONFIRMATION": "Möchten Sie diese Zielvorlage und ihre Schlüsselergebnisse wirklich löschen? Das kann nicht rückgängig gemacht werden.",
+			"DELETE_KPI_TEMPLATE_TITLE": "KPI-Vorlage löschen",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Möchten Sie diese KPI-Vorlage wirklich löschen? Das kann nicht rückgängig gemacht werden.",
+			"NO_KPI_TEMPLATE_HINT": "Fügen Sie zuerst im Tab KPI-Vorlagen eine KPI-Vorlage hinzu.",
+			"ARCHIVED": "Archiviert",
+			"GUIDE": {
+				"TITLE": "Ziele und Schlüsselergebnisse",
+				"DESCRIPTION": "Messen Sie jedes Ziel mit Schlüsselergebnissen und verfolgen Sie den Fortschritt auf der Zielseite."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Keine Key Results anzuzeigen.",
@@ -2667,6 +2688,12 @@
 			"KPI_DESCRIPTION": "Schreiben Sie eine kurze Beschreibung, um Ihrem KPI etwas Kontext zu geben.",
 			"KPI_METRIC": "KPI messbare Einheit",
 			"KPI_LEAD": "Person, der für die Aktualisierung der Werte dieses KPI verantwortlich ist."
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Produktmanagement",
+			"SALES": "Vertrieb",
+			"HR": "Personal",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -6142,7 +6169,16 @@
 			"MODULE_CREATED": "Modul erfolgreich erstellt!",
 			"MODULE_UPDATED": "Modul erfolgreich aktualisiert!",
 			"MODULE_SAVE_ERROR": "Das Speichern des Moduls ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
-			"PASSWORD_REQUIRED": "Passwort erforderlich."
+			"PASSWORD_REQUIRED": "Passwort erforderlich.",
+			"GOAL_TEMPLATE_CREATED": "Zielvorlage '{{ name }}' wurde hinzugefügt",
+			"GOAL_TEMPLATE_UPDATED": "Zielvorlage '{{ name }}' wurde geändert",
+			"GOAL_TEMPLATE_DELETED": "Zielvorlage '{{ name }}' wurde entfernt",
+			"KPI_TEMPLATE_CREATED": "KPI-Vorlage '{{ name }}' wurde hinzugefügt",
+			"KPI_TEMPLATE_UPDATED": "KPI-Vorlage '{{ name }}' wurde geändert",
+			"KPI_TEMPLATE_DELETED": "KPI-Vorlage '{{ name }}' wurde entfernt",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' wurde archiviert",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' wurde wiederhergestellt",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' wird von Schlüsselergebnissen gemessen in: {{ users }}. Ändern Sie zuerst diese Schlüsselergebnisse."
 		}
 	},
 	"ACCEPT_INVITE": {
