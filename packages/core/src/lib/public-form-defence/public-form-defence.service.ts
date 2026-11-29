@@ -1,4 +1,4 @@
-import { Inject, Injectable, OnApplicationShutdown, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnApplicationShutdown, Optional } from '@nestjs/common';
 import { ThrottlerStorage, ThrottlerStorageService } from '@nestjs/throttler';
 import { createHash } from 'node:crypto';
 import { createClient } from 'redis';
@@ -25,6 +25,12 @@ import {
 	PUBLIC_FORM_DEFENCE_CLOCK,
 	SYSTEM_PUBLIC_FORM_DEFENCE_CLOCK
 } from './public-form-defence.clock';
+import {
+	MemoryPublicFormCounters,
+	PublicFormAllowance,
+	PublicFormCounters,
+	RedisPublicFormCounters
+} from './public-form-defence.counters';
 import { resolvePublicFormDefencePolicy, ResolvedPublicFormDefencePolicy } from './public-form-defence.policy';
 import { hasBlockedDomain, isBlockedAddress, isTrapFilled } from './public-form-defence.rules';
 import { PublicFormProofOfWork } from './public-form-proof-of-work';
@@ -45,6 +51,34 @@ interface CountedHit {
 }
 
 const NOT_COUNTED: CountedHit = Object.freeze({ hits: 0, blocked: false, retryAfterSeconds: 0 });
+
+/** One allowance a submission asks a use of, with the refusal it gets when there is none left. */
+interface AllowanceRequest {
+	readonly key: string;
+	readonly rateLimit: IPublicFormRateLimit;
+	readonly reason: PublicFormBlockReason;
+}
+
+/** One use taken from an allowance, with the store to give it back to. */
+interface TakenUse {
+	readonly key: string;
+	readonly store: PublicFormCounters;
+}
+
+/** The uses a submission took, or the refusal of the allowance it ran out of (then it holds none). */
+interface AllowanceOutcome {
+	readonly taken: readonly TakenUse[];
+	readonly refusal: IPublicFormDefenceVerdict | null;
+}
+
+/** The message of a failure, for the log. */
+function messageOf(error: unknown): string {
+	if (error instanceof Error) {
+		return error.message;
+	}
+
+	return String(error);
+}
 
 /** A refusal for one reason, with the wait when a rate limit refused it. */
 function blocked(reason: PublicFormBlockReason, retryAfterSeconds?: number): IPublicFormDefenceVerdict {
@@ -72,10 +106,13 @@ function counterKey(parts: readonly string[]): string {
  */
 @Injectable()
 export class PublicFormDefenceService implements IPublicFormDefence, OnApplicationShutdown {
+	private readonly logger = new Logger(PublicFormDefenceService.name);
 	private readonly clock: IPublicFormDefenceClock;
 	private readonly challenges: IPublicFormChallengeVerifier;
 	private readonly memoryCounters: ThrottlerStorageService | null = null;
 	private readonly counters: ThrottlerStorage;
+	private readonly sharedAllowances: PublicFormCounters | null = null;
+	private readonly localAllowances: MemoryPublicFormCounters;
 
 	constructor(
 		@Optional() @Inject(EVER_REDIS_CLIENT) redisClient?: RedisClient | null,
@@ -84,9 +121,11 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 	) {
 		this.clock = clock ?? SYSTEM_PUBLIC_FORM_DEFENCE_CLOCK;
 		this.challenges = verifier ?? new PublicFormProofOfWork(this.clock);
+		this.localAllowances = new MemoryPublicFormCounters(this.clock);
 
 		if (redisClient) {
 			this.counters = new RedisThrottlerStorage(redisClient);
+			this.sharedAllowances = new RedisPublicFormCounters(redisClient);
 			return;
 		}
 
@@ -111,9 +150,9 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 	}
 
 	/**
-	 * The verdict on one submission: the checks that need no counter first, so a refused submission never
-	 * uses up an honest visitor's allowance; then the visitor's address, the values the caller counts, the
-	 * challenge, and the form's own allowance last.
+	 * The verdict on one submission: the checks that need no counter first, then the visitor's address, which
+	 * counts every attempt, then the challenge. Only a submission that passes all of them takes a use of the
+	 * allowances of the values it names and of the form, so a challenged or refused one spends nobody's.
 	 *
 	 * @param submission The submission and the request it came with.
 	 * @param policy The caller's own limits.
@@ -136,25 +175,7 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 			return blocked(PublicFormBlockReason.ADDRESS_RATE, addressHit.retryAfterSeconds);
 		}
 
-		const identityVerdict = await this.identityVerdict(submission, rules);
-
-		if (identityVerdict !== null) {
-			return identityVerdict;
-		}
-
-		const challengeVerdict = await this.challengeVerdict(submission, rules, addressHit.hits);
-
-		if (challengeVerdict !== null) {
-			return challengeVerdict;
-		}
-
-		const formHit = await this.count(rules.perForm, ['form', submission.formKey]);
-
-		if (formHit.blocked) {
-			return blocked(PublicFormBlockReason.FORM_RATE, formHit.retryAfterSeconds);
-		}
-
-		return ACCEPTED;
+		return this.verdictAfterAddress(submission, rules, addressHit.hits);
 	}
 
 	/**
@@ -212,47 +233,69 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 		return isTrapFilled(submission.fields?.[rules.trapField]);
 	}
 
-	/** The refusal for the first counted value over its limit, or `null`. */
-	private async identityVerdict(
-		submission: IPublicFormSubmission,
-		rules: ResolvedPublicFormDefencePolicy
-	): Promise<IPublicFormDefenceVerdict | null> {
-		for (const [name, rateLimit] of Object.entries(rules.perIdentity)) {
-			const value = submission.identities?.[name];
-
-			if (typeof value !== 'string' || value.trim() === '') {
-				continue;
-			}
-
-			const normalized = value.trim().toLowerCase();
-			const hit = await this.count(rateLimit, ['identity', submission.formKey, name, normalized]);
-
-			if (hit.blocked) {
-				return blocked(PublicFormBlockReason.IDENTITY_RATE, hit.retryAfterSeconds);
-			}
-		}
-
-		return null;
-	}
-
 	/**
-	 * Past the policy's number of submissions from one address, each further one answers a challenge first:
-	 * none sent gets one, a wrong one is refused, an expired or already spent one gets a new one.
+	 * The challenge, then the allowances; a solved answer is spent last, once the submission is otherwise
+	 * accepted, and the uses taken are given back when it cannot be spent.
 	 */
-	private async challengeVerdict(
+	private async verdictAfterAddress(
 		submission: IPublicFormSubmission,
 		rules: ResolvedPublicFormDefencePolicy,
 		addressHits: number
-	): Promise<IPublicFormDefenceVerdict | null> {
+	): Promise<IPublicFormDefenceVerdict> {
+		const context = this.requiredChallenge(submission.formKey, rules, addressHits);
+
+		if (context !== null) {
+			const answerVerdict = await this.answerVerdict(submission.challengeAnswer, context);
+
+			if (answerVerdict !== null) {
+				return answerVerdict;
+			}
+		}
+
+		const allowances = await this.takeAllowances(this.allowanceRequests(submission, rules));
+
+		if (allowances.refusal !== null) {
+			return allowances.refusal;
+		}
+
+		if (context === null) {
+			return ACCEPTED;
+		}
+
+		const spent = await this.spend(submission.challengeAnswer, context);
+
+		if (spent) {
+			return ACCEPTED;
+		}
+
+		await this.giveBackAll(allowances.taken);
+
+		return this.challenged(context);
+	}
+
+	/** The challenge a submission must answer: past the policy's number of submissions from one address. */
+	private requiredChallenge(
+		formKey: string,
+		rules: ResolvedPublicFormDefencePolicy,
+		addressHits: number
+	): IPublicFormChallengeContext | null {
 		const challenge = rules.challenge;
 
 		if (challenge === null || addressHits <= challenge.afterAddressHits) {
 			return null;
 		}
 
-		const context = this.challengeContext(submission.formKey, challenge);
-		const answer = submission.challengeAnswer;
+		return this.challengeContext(formKey, challenge);
+	}
 
+	/**
+	 * `null` for a solved answer; otherwise a challenge for none sent or an expired one, a refusal for a
+	 * wrong one.
+	 */
+	private async answerVerdict(
+		answer: IPublicFormChallengeAnswer | null | undefined,
+		context: IPublicFormChallengeContext
+	): Promise<IPublicFormDefenceVerdict | null> {
 		if (!answer) {
 			return this.challenged(context);
 		}
@@ -267,13 +310,90 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 			return this.challenged(context);
 		}
 
-		const firstUse = await this.spend(answer, context);
+		return null;
+	}
 
-		if (!firstUse) {
-			return this.challenged(context);
+	/** The allowances a submission takes a use of: each value it names that the policy counts, then the form. */
+	private allowanceRequests(
+		submission: IPublicFormSubmission,
+		rules: ResolvedPublicFormDefencePolicy
+	): AllowanceRequest[] {
+		const requests: AllowanceRequest[] = [];
+
+		for (const [name, rateLimit] of Object.entries(rules.perIdentity)) {
+			const value = submission.identities?.[name];
+
+			if (typeof value !== 'string' || value.trim() === '') {
+				continue;
+			}
+
+			const normalized = value.trim().toLowerCase();
+			const key = counterKey(['identity', submission.formKey, name, normalized]);
+
+			requests.push({ key, rateLimit, reason: PublicFormBlockReason.IDENTITY_RATE });
 		}
 
-		return null;
+		if (rules.perForm !== null) {
+			const key = counterKey(['form', submission.formKey]);
+
+			requests.push({ key, rateLimit: rules.perForm, reason: PublicFormBlockReason.FORM_RATE });
+		}
+
+		return requests;
+	}
+
+	/** Takes one use of each allowance; on the first one with none left, gives back what it took. */
+	private async takeAllowances(requests: readonly AllowanceRequest[]): Promise<AllowanceOutcome> {
+		const taken: TakenUse[] = [];
+
+		for (const request of requests) {
+			const { store, allowance } = await this.takeUse(request);
+
+			if (!allowance.granted) {
+				await this.giveBackAll(taken);
+
+				return { taken: [], refusal: blocked(request.reason, allowance.retryAfterSeconds) };
+			}
+
+			taken.push({ key: request.key, store });
+		}
+
+		return { taken, refusal: null };
+	}
+
+	/**
+	 * One use from the shared store, or from this process while the shared store cannot answer: an allowance
+	 * kept per replica for a while is better than refusing every visitor during a Redis outage.
+	 */
+	private async takeUse(
+		request: AllowanceRequest
+	): Promise<{ store: PublicFormCounters; allowance: PublicFormAllowance }> {
+		const { key, rateLimit } = request;
+
+		if (this.sharedAllowances !== null) {
+			try {
+				const allowance = await this.sharedAllowances.take(key, rateLimit.limit, rateLimit.windowMs);
+
+				return { store: this.sharedAllowances, allowance };
+			} catch (error) {
+				this.logger.warn(`Shared allowance store unavailable, counting in this process: ${messageOf(error)}`);
+			}
+		}
+
+		const allowance = await this.localAllowances.take(key, rateLimit.limit, rateLimit.windowMs);
+
+		return { store: this.localAllowances, allowance };
+	}
+
+	/** Gives back uses taken for a submission that is not accepted after all. */
+	private async giveBackAll(taken: readonly TakenUse[]): Promise<void> {
+		for (const use of taken) {
+			try {
+				await use.store.giveBack(use.key);
+			} catch (error) {
+				this.logger.warn(`Could not give back an allowance use: ${messageOf(error)}`);
+			}
+		}
 	}
 
 	/** A new challenge for the visitor. */
@@ -284,7 +404,14 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 	}
 
 	/** Spends a solved challenge; `false` when it was spent before, so one answer lets one submission through. */
-	private async spend(answer: IPublicFormChallengeAnswer, context: IPublicFormChallengeContext): Promise<boolean> {
+	private async spend(
+		answer: IPublicFormChallengeAnswer | null | undefined,
+		context: IPublicFormChallengeContext
+	): Promise<boolean> {
+		if (!answer) {
+			return false;
+		}
+
 		const onePerLifetime: IPublicFormRateLimit = { limit: 1, windowMs: context.lifetimeMs };
 		const hit = await this.count(onePerLifetime, ['challenge', context.formKey, answer.token]);
 

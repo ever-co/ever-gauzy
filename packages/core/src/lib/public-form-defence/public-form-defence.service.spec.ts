@@ -354,6 +354,82 @@ describe('PublicFormDefenceService', () => {
 
 		await expect(defence.check({ formKey: FORM, client: { ip: MARIE }, fields }, policy)).resolves.toEqual(ACCEPT);
 	});
+
+	describe('allowances', () => {
+		const everyoneChallenged: IPublicFormDefencePolicy = {
+			perIdentity: { email: { limit: 1, windowMs: 86_400_000 } },
+			challenge: { afterAddressHits: 0, difficultyBits: 8 }
+		};
+		const marieEmail = { email: 'marie@example.com' };
+
+		/** The challenge a verdict carries. */
+		function challengeIn(verdict: IPublicFormDefenceVerdict): IPublicFormChallenge {
+			expect(verdict.outcome).toBe(PublicFormDefenceOutcome.CHALLENGE);
+
+			return (verdict as { challenge: IPublicFormChallenge }).challenge;
+		}
+
+		it("accepts the answered retry: a challenged submission takes no use of the email's allowance", async () => {
+			const first = await submitAfterFiveSeconds({ identities: marieEmail }, everyoneChallenged);
+			const answer = solve(challengeIn(first));
+
+			await expect(
+				submitAfterFiveSeconds({ identities: marieEmail, challengeAnswer: answer }, everyoneChallenged)
+			).resolves.toEqual(ACCEPT);
+		});
+
+		it("never lets unanswered challenges from someone else spend Marie's allowance", async () => {
+			for (let attempt = 0; attempt < 5; attempt++) {
+				const verdict = await submitAfterFiveSeconds(
+					{ client: { ip: '198.51.100.66' }, identities: marieEmail },
+					everyoneChallenged
+				);
+
+				expect(verdict.outcome).toBe(PublicFormDefenceOutcome.CHALLENGE);
+			}
+
+			const marie = await submitAfterFiveSeconds({ identities: marieEmail }, everyoneChallenged);
+			const answer = solve(challengeIn(marie));
+
+			await expect(
+				submitAfterFiveSeconds({ identities: marieEmail, challengeAnswer: answer }, everyoneChallenged)
+			).resolves.toEqual(ACCEPT);
+		});
+
+		it("gives back the email's use when the form's allowance refuses the submission", async () => {
+			const policy: IPublicFormDefencePolicy = {
+				perIdentity: { email: { limit: 1, windowMs: 86_400_000 } },
+				perForm: { limit: 1, windowMs: 3_600_000 }
+			};
+
+			await submitAfterFiveSeconds({ client: { ip: '198.51.100.9' } }, policy);
+
+			const refused = await submitAfterFiveSeconds({ identities: marieEmail }, policy);
+
+			clock.advance(3_600_000);
+
+			const later = await submitAfterFiveSeconds({ identities: marieEmail }, policy);
+
+			expect(refused).toMatchObject({ reason: PublicFormBlockReason.FORM_RATE });
+			expect(later).toEqual(ACCEPT);
+		});
+
+		it("never spends the form's allowance on a challenged submission", async () => {
+			const policy: IPublicFormDefencePolicy = {
+				perForm: { limit: 1, windowMs: 3_600_000 },
+				challenge: { afterAddressHits: 0, difficultyBits: 8 }
+			};
+
+			for (let attempt = 0; attempt < 3; attempt++) {
+				await submitAfterFiveSeconds({ client: { ip: '198.51.100.66' } }, policy);
+			}
+
+			const marie = await submitAfterFiveSeconds({}, policy);
+			const answer = solve(challengeIn(marie));
+
+			await expect(submitAfterFiveSeconds({ challengeAnswer: answer }, policy)).resolves.toEqual(ACCEPT);
+		});
+	});
 });
 
 /** A feature's public route that uses the shared defence, the way any other plugin would. */
