@@ -368,7 +368,10 @@ export class OfflineSyncService {
 		return answer;
 	}
 
-	/** An unexpected failure answers this operation with a retry and lets the rest of the batch go on. */
+	/**
+	 * An earlier operation of the same queue left unsettled by another upload holds this one too. An unexpected failure
+	 * answers this operation with a retry and lets the rest of the batch go on.
+	 */
 	private async syncOperationSafely(
 		kind: IOfflineOperationKind,
 		operation: IOfflineOperationInput,
@@ -376,6 +379,15 @@ export class OfflineSyncService {
 		scope: IOfflineSyncScope
 	): Promise<IOfflineOperationResult> {
 		try {
+			const isHeld = await this.operationService.hasUnsettledBefore({
+				ownerType: kind.ownerType,
+				ownerId: operation.ownerId,
+				deviceId,
+				sequence: operation.sequence
+			});
+			if (isHeld) {
+				return retryOf(operation, IdempotencyService.DEFAULT_STALE_LOCK_MS);
+			}
 			return await this.claimAndApply(kind, operation, deviceId, scope);
 		} catch (error) {
 			this.logger.warn(

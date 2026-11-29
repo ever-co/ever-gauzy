@@ -669,4 +669,37 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+	it(
+		'holds the later operations of an owner behind one left unsettled by an earlier upload',
+		inRequest(async () => {
+			const failing = operation('floor.flaky', { binId: 'BIN-A1', quantity: 0 });
+			const behind = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			const elsewhere = operation('floor.pick', { binId: 'BIN-A1', quantity: 2 }, { ownerId: OTHER_TASK });
+
+			expect(outcomes(await sync([failing]))).toEqual(['RETRY']);
+			const later = await sync([behind, elsewhere]);
+
+			expect(outcomes(later)).toEqual(['RETRY', 'APPLIED']);
+			expect(later.results[0].retryAfterMs).toBeGreaterThan(0);
+			expect(stock.get('BIN-A1')).toBe(8);
+
+			// Another scanner's queue has an order of its own.
+			const otherScanner = await service.syncBatch({
+				deviceId: 'scanner-9',
+				operations: [operation('floor.pick', { binId: 'BIN-A1', quantity: 1 })]
+			});
+			expect(outcomes(otherScanner)).toEqual(['APPLIED']);
+
+			// The lease of the interrupted upload has gone stale.
+			await dataSource.query(
+				`UPDATE "idempotency_key" SET "lockedAt" = '2000-01-01 00:00:00' WHERE "status" = 'IN_PROGRESS'`
+			);
+			const resent = await sync([failing, behind]);
+
+			expect(outcomes(resent)).toEqual(['APPLIED', 'APPLIED']);
+			expect(flakyAttempts).toHaveLength(2);
+			expect(stock.get('BIN-A1')).toBe(6);
+		}),
+		TIMEOUT
+	);
 });

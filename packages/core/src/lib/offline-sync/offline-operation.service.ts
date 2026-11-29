@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { IsNull, LessThan } from 'typeorm';
 import { TenantAwareCrudService } from '../core/crud';
 import { OfflineOperation } from './offline-operation.entity';
 import { MikroOrmOfflineOperationRepository } from './repository/mikro-orm-offline-operation.repository';
@@ -21,5 +22,27 @@ export class OfflineOperationService extends TenantAwareCrudService<OfflineOpera
 	async findByClientOperationId(clientOperationId: string): Promise<OfflineOperation | null> {
 		const [operation] = await this.find({ where: { clientOperationId }, take: 1 });
 		return operation ?? null;
+	}
+
+	/**
+	 * Whether the device queued an earlier operation on the same owner that is still not settled. Sequences order one
+	 * device's queue, so they are compared for that device only.
+	 *
+	 * @param operation The owner, the device and the position of the operation about to be applied.
+	 * @returns True when an earlier operation of that queue was received and not settled.
+	 */
+	async hasUnsettledBefore(
+		operation: Pick<OfflineOperation, 'ownerType' | 'ownerId' | 'deviceId' | 'sequence'>
+	): Promise<boolean> {
+		const unsettled = await this.count({
+			where: {
+				ownerType: operation.ownerType,
+				ownerId: operation.ownerId,
+				deviceId: operation.deviceId,
+				sequence: LessThan(operation.sequence),
+				outcome: IsNull()
+			}
+		});
+		return unsettled > 0;
 	}
 }
