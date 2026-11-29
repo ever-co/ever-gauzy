@@ -361,7 +361,8 @@ describe('Record-change events, the same through both ORMs, on one database', ()
 			measured = await measure();
 		} catch (error) {
 			// A MikroORM error carries the entity, which a test worker cannot hand back to the runner.
-			throw new Error(`${(error as Error)?.message}\n${(error as Error)?.stack}`);
+			delete (error as { entity?: unknown }).entity;
+			throw new Error(`The measurement failed: ${(error as Error)?.message}`, { cause: error });
 		}
 	}, TIMEOUT);
 
