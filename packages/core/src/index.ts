@@ -99,6 +99,7 @@ export {
 	lockMigrations,
 	migrationDialect,
 	quoteIdentifierFor,
+	sqliteForeignKeys,
 	sqliteTenantOrganizationForeignKeys,
 	tenantOrganizationBaseColumns,
 	tenantOrganizationBaseIndexes,

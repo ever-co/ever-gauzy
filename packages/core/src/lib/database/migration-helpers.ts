@@ -29,6 +29,11 @@ export interface MigrationForeignKeySpec {
 	readonly column: string;
 	readonly references: string;
 	readonly onDelete: 'CASCADE' | 'SET NULL';
+	/**
+	 * The update rule, `NO ACTION` when not stated. A core table states `CASCADE` on its organization key, as the
+	 * base entity declares it, so TypeORM's schema diff finds nothing to change.
+	 */
+	readonly onUpdate?: 'CASCADE' | 'NO ACTION';
 }
 
 const SQLITE_DRIVERS: readonly string[] = [DatabaseTypeEnum.sqlite, DatabaseTypeEnum.betterSqlite3, 'sqljs'];
@@ -274,9 +279,10 @@ export async function addForeignKeyIfMissing(
 	const columnName = quoteIdentifierFor(dialect, foreignKey.column);
 	const referencedTable = quoteIdentifierFor(dialect, foreignKey.references);
 	const referencedId = quoteIdentifierFor(dialect, 'id');
+	const onUpdate = updateRuleOf(foreignKey);
 	await runDdlAcceptingConcurrentCreation(
 		queryRunner,
-		`ALTER TABLE ${tableName} ADD CONSTRAINT ${constraintName} FOREIGN KEY (${columnName}) REFERENCES ${referencedTable}(${referencedId}) ON DELETE ${foreignKey.onDelete} ON UPDATE NO ACTION`,
+		`ALTER TABLE ${tableName} ADD CONSTRAINT ${constraintName} FOREIGN KEY (${columnName}) REFERENCES ${referencedTable}(${referencedId}) ON DELETE ${foreignKey.onDelete} ON UPDATE ${onUpdate}`,
 		() => hasConstraint(queryRunner, table, foreignKey.name)
 	);
 }
@@ -321,12 +327,22 @@ export function tenantOrganizationForeignKeys(prefix: string): MigrationForeignK
 
 /** The same foreign keys, written inline for a SQLite `CREATE TABLE`. */
 export function sqliteTenantOrganizationForeignKeys(prefix: string): string {
-	return tenantOrganizationForeignKeys(prefix).map(sqliteForeignKeyClause).join(', ');
+	return sqliteForeignKeys(tenantOrganizationForeignKeys(prefix));
+}
+
+/** Foreign keys written inline for a SQLite `CREATE TABLE`, which declares them there only. */
+export function sqliteForeignKeys(foreignKeys: readonly MigrationForeignKeySpec[]): string {
+	return foreignKeys.map(sqliteForeignKeyClause).join(', ');
 }
 
 function sqliteForeignKeyClause(foreignKey: MigrationForeignKeySpec): string {
 	const name = quoteIdentifierFor('sqlite', foreignKey.name);
 	const column = quoteIdentifierFor('sqlite', foreignKey.column);
 	const references = quoteIdentifierFor('sqlite', foreignKey.references);
-	return `CONSTRAINT ${name} FOREIGN KEY (${column}) REFERENCES ${references} ("id") ON DELETE ${foreignKey.onDelete} ON UPDATE NO ACTION`;
+	const onUpdate = updateRuleOf(foreignKey);
+	return `CONSTRAINT ${name} FOREIGN KEY (${column}) REFERENCES ${references} ("id") ON DELETE ${foreignKey.onDelete} ON UPDATE ${onUpdate}`;
+}
+
+function updateRuleOf(foreignKey: MigrationForeignKeySpec): string {
+	return foreignKey.onUpdate ?? 'NO ACTION';
 }
