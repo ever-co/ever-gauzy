@@ -20,6 +20,10 @@ import {
 	CreateReportRunTables1791000037110,
 	REPORT_RUN_TABLES
 } from './migrations/1791000037110-CreateReportRunTables';
+import {
+	CreateReportSnapshotTables1791000037120,
+	REPORT_SNAPSHOT_TABLES
+} from './migrations/1791000037120-CreateReportSnapshotTables';
 import { REPORT_BUILDER_MIGRATIONS } from './report-builder-migrations';
 import { IReportBuilderTable } from './report-builder-tables';
 
@@ -31,7 +35,8 @@ interface IMigrationCase {
 /** Every table migration of the plugin, in timestamp order, with the tables it creates. */
 const TABLE_MIGRATIONS: readonly IMigrationCase[] = [
 	{ migration: CreateReportDefinitionTables1791000037100, tables: REPORT_DEFINITION_TABLES },
-	{ migration: CreateReportRunTables1791000037110, tables: REPORT_RUN_TABLES }
+	{ migration: CreateReportRunTables1791000037110, tables: REPORT_RUN_TABLES },
+	{ migration: CreateReportSnapshotTables1791000037120, tables: REPORT_SNAPSHOT_TABLES }
 ];
 
 const ALL_TABLES = TABLE_MIGRATIONS.flatMap((entry) => entry.tables);
