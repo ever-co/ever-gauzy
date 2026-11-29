@@ -31,9 +31,15 @@ import {
 	SharedModule
 } from '@gauzy/ui-core/shared';
 import { EditKpiComponent } from './edit-kpi/edit-kpi.component';
+import { EditKpiTemplateComponent } from './edit-kpi-template/edit-kpi-template.component';
 
 @NgModule({
-	declarations: [GoalSettingsComponent, EditTimeFrameComponent, EditKpiComponent],
+	declarations: [
+		GoalSettingsComponent,
+		EditTimeFrameComponent,
+		EditKpiComponent,
+		EditKpiTemplateComponent
+	],
 	imports: [
 		CommonModule,
 		NbCardModule,
