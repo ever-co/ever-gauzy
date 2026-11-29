@@ -166,6 +166,7 @@ describe('EnableCatalogForActiveTenants1791000022140 (SQLite)', () => {
 
 	it.each(CATALOG_DATA_TABLES)('counts a row of %s as catalogue use', async (table) => {
 		await insertCatalogRow(table, GLOBEX);
+		await insertToggle(GLOBEX, CATALOG_FEATURE, false);
 
 		await run('up', new EnableCatalogForActiveTenants1791000022140());
 
@@ -176,10 +177,13 @@ describe('EnableCatalogForActiveTenants1791000022140 (SQLite)', () => {
 
 	it('counts a soft-deleted catalogue row, which the tenant can still restore through the routes', async () => {
 		await insertCatalogRow('collection', GLOBEX, '2026-01-01 00:00:00');
+		await insertToggle(GLOBEX, CATALOG_FEATURE, false);
 
 		await run('up', new EnableCatalogForActiveTenants1791000022140());
 
-		await expect(togglesOf(GLOBEX)).resolves.toHaveLength(1);
+		await expect(togglesOf(GLOBEX)).resolves.toEqual([
+			{ tenantId: GLOBEX, organizationId: null, featureId: CATALOG_FEATURE, isEnabled: 1, deletedAt: null }
+		]);
 	});
 
 	it('writes a live tenant-wide toggle beside a soft-deleted one and leaves the deleted one as it was', async () => {
