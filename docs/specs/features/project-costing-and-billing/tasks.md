@@ -101,7 +101,7 @@
       factory reset; no seed migration. Files: `PC/project-costing.permissions.ts`, `PC/project-costing.features.ts`,
       `PC/project-costing.plugin.ts`. Test: `PC/project-costing.permissions.spec.ts` (grants per role from the
       contributions, only while the feature is on; export lists the tables).
-- [ ] **T61**. Core outbox events of time tracking, on the facts core appends today: every time-log write appends
+- [x] **T61**. Core outbox events of time tracking, on the facts core appends today: every time-log write appends
       `time_log.started`, `.stopped`, `.created`, `.updated` or `.deleted` through `TimeLogFactsService`
       (`TT/time-log/time-log-facts.service.ts`, called by the create, update, delete, delete-span and schedule-entries
       handlers in `TT/time-log/commands/handlers/`, which the timer start and stop path of `TT/timer/timer.service.ts`
@@ -115,14 +115,14 @@
       `TT/time-tracking-events.dual-orm.spec.ts` (a submit and each status change append one
       `time_tracking.timesheet.status_changed` under both ORMs, none without a consumer; a registered consumer receives
       the existing `time_log.*` facts of a create, a timer stop, an edit and a delete, one per entry); existing time-log
-      suites and `TT/time-log/time-log-facts.service.spec.ts` green.
-- [ ] **T62**. Core optional ports `TIME_LOG_WRITE_GUARD`, `TASK_WRITE_GUARD`, `TIMESHEET_APPROVAL_ROUTER` called from
+      suites and `TT/time-log/time-log-facts.service.spec.ts` green. (PR #12241, 6183552266; unsubmit is told too, as `WITHDRAWN`)
+- [x] **T62**. Core optional ports `TIME_LOG_WRITE_GUARD`, `TASK_WRITE_GUARD`, `TIMESHEET_APPROVAL_ROUTER` called from
       `time-log.service.ts`, `timer.service.ts`, `task.service.ts`, `task-linked-issue.service.ts` and the timesheet
       status handler. Files: `TT/time-log/time-log.service.ts`, `TT/timer/timer.service.ts`,
       `packages/core/src/lib/tasks/task.service.ts`, `packages/core/src/lib/tasks/linked-issue/task-linked-issue.service.ts`,
       `TT/timesheet/commands/handlers/timesheet-update-status.handler.ts`, `packages/core/src/lib/time-tracking/time-tracking.ports.ts`.
       Test: `TT/time-tracking.ports.spec.ts` (bound fake guard can refuse); unbound ports change nothing (existing
-      suites).
+      suites). (PR #12241, 6183552266; changed 2026-11-29: the tokens and guard interfaces live in core `time-tracking.ports.ts`, so T1 re-exports them; timer stop, discard and start moves and integration time-log imports are not guarded yet)
 
 ## Phase 2 — Services, endpoints, events
 

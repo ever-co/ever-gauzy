@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleInit, Optional, Type } from '@nestjs/common';
-import { EverConnectAuditService } from '../ever-connect-audit.service';
+import { AuditEntry, EverConnectAuditService } from '../ever-connect-audit.service';
 import { EVER_CONNECT_CLOCK } from '../ever-connect.constants';
 import { EverConnectEntitlementService } from '../ever-connect-entitlement.service';
 import { EverConnectIntegrationStateService } from '../ever-connect-integration-state.service';
@@ -25,6 +25,9 @@ const CLOCK_SKEW_MS = 300_000;
  * `429`, or revoked the installation's credentials).
  */
 type ReportOutcome = 'sent' | 'skipped' | 'stop';
+
+/** An audit entry whose write failed, with the link of its report. */
+type QueuedAudit = { linkId: string; entry: AuditEntry };
 
 /** The day (`YYYY-MM-DD`, UTC) a report sent at `now` names. */
 export function reportDay(now: number): string {
@@ -67,6 +70,13 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	private readonly offs = new Map<string, number>();
 	/** The links a pass stopped by a `429` left out: the next pass tries them first. */
 	private readonly deferred = new Set<string>();
+	/**
+	 * The audit entries of reports already taken (or refused) whose write failed, with their link: saved again at the
+	 * next heartbeat, without sending the report again. Kept in memory only, like the day of the last report.
+	 */
+	private readonly unaudited = new Map<number, QueuedAudit>();
+	/** The queue key of the next audit entry: each report's entry has its own, even two of one day with one count. */
+	private nextAuditKey = 0;
 
 	constructor(
 		private readonly platform: EverConnectPlatformService,
@@ -112,6 +122,7 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 	 * the links it did not try are tried first at the next heartbeat (before the one that answered `429`).
 	 */
 	async retry(): Promise<void> {
+		await this.saveUnaudited();
 		const rows = (await this.store.integrations({ name: USAGE_REPORTING })).filter((row) => row.enabled);
 		const left = (row: IntegrationRecord) => (this.deferred.has(row.scope) ? 0 : 1);
 		const last = (row: IntegrationRecord) => this.reported.get(row.scope) ?? '';
@@ -230,20 +241,64 @@ export class UsageReportingHandler implements IntegrationHandler, OnModuleInit {
 		return link;
 	}
 
+	/**
+	 * Saves the audit entry of a report Ever Platform took or refused. The report is already settled at this point, so a
+	 * failed write never sends it again and never stops the pass: the entry is kept and saved again at the next heartbeat,
+	 * with the time of the report.
+	 */
 	private async record(
 		link: LinkRecord,
 		day: string,
 		quantity: number,
 		result: 'accepted' | 'refused'
 	): Promise<void> {
-		await this.audit.record({
+		const entry: AuditEntry = {
+			at: this.now(),
 			action: 'usage.report',
 			actorLabel: 'system',
 			tenantId: link.tenantId,
 			organizationId: link.organizationId,
 			integration: USAGE_REPORTING,
 			details: { link_id: link.linkId, period: day, count: quantity, result }
-		});
+		};
+		await this.write(++this.nextAuditKey, { linkId: link.linkId, entry });
+	}
+
+	/**
+	 * Saves the audit entries whose write failed. Each entry is taken from the queue before its write, so overlapping
+	 * passes never save one twice. An entry whose link is gone (its organization was deleted and its history purged) is
+	 * dropped, so the purged history does not come back.
+	 */
+	private async saveUnaudited(): Promise<void> {
+		for (const key of [...this.unaudited.keys()]) {
+			const queued = this.unaudited.get(key);
+			if (!queued) {
+				continue; // Taken by an overlapping pass.
+			}
+			this.unaudited.delete(key);
+			let link: LinkRecord | null;
+			try {
+				link = await this.store.linkById(queued.linkId);
+			} catch {
+				this.unaudited.set(key, queued);
+				continue;
+			}
+			if (link) {
+				await this.write(key, queued);
+			}
+		}
+	}
+
+	/** Saves one audit entry; when the write fails, the entry is queued for the next heartbeat. */
+	private async write(key: number, queued: QueuedAudit): Promise<void> {
+		try {
+			await this.audit.record(queued.entry);
+		} catch (error) {
+			this.unaudited.set(key, queued);
+			this.logger.warn(
+				`The audit entry of a usage report could not be saved now (${errorCode(error)}); it is saved again at the next heartbeat.`
+			);
+		}
 	}
 }
 

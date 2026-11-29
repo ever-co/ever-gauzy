@@ -171,6 +171,12 @@ export { RolePermissionModule, RolePermissionService } from './lib/role-permissi
 // through the module that provides the service and the service itself.
 export { RequestApprovalModule } from './lib/request-approval/request-approval.module';
 export { RequestApprovalService } from './lib/request-approval/request-approval.service';
+// A package that files request approvals of its own type registers what a decision does to its record here.
+export { registerRequestApprovalSettler } from './lib/request-approval/request-approval-settler.registry';
+export type {
+	IRequestApprovalSettlerTransaction,
+	RequestApprovalSettler
+} from './lib/request-approval/request-approval-settler.registry';
 // The finance document is public API for the same reason: a package whose record is billed — an order
 // invoiced, an order quoted — issues the platform's own `invoice` row (and, for a quote, the estimate and the
 // estimate e-mail that rides it) rather than a parallel accounting table, and it can only do that through the
@@ -318,6 +324,22 @@ export { CommandHandlers } from './lib/time-tracking/timer/commands/handlers';
 export { QueryHandlers } from './lib/time-tracking/timer/queries/handlers';
 export { TimerModule } from './lib/time-tracking/timer/timer.module';
 export { TimerService } from './lib/time-tracking/timer/timer.service';
+// The time-tracking events an outbox consumer subscribes to: the time entry facts, and the timesheet status event.
+export {
+	TIME_LOG_AGGREGATE_TYPE,
+	TIME_LOG_CREATED,
+	TIME_LOG_DELETED,
+	TIME_LOG_STARTED,
+	TIME_LOG_STOPPED,
+	TIME_LOG_UPDATED
+} from './lib/time-tracking/time-log/time-log-facts.service';
+export {
+	TIMESHEET_AGGREGATE_TYPE,
+	TIMESHEET_STATUS_CHANGED,
+	TimesheetStatusTransition
+} from './lib/time-tracking/time-tracking-events';
+// The optional ports a feature binds to refuse a time entry, task or timesheet status write before it is written.
+export * from './lib/time-tracking/time-tracking.ports';
 // The reminders of a timer left running. The worker application fires their schedule, so it imports the schedule's
 // module by name (the API consumes it), behind the switch both processes read.
 export {
@@ -455,6 +477,12 @@ export {
  */
 export * from './lib/api';
 /**
+ * The record type registry: the one list of the kinds of record that fields, views, comments and links hang on.
+ * Exported because a plugin registers its own types there (`registerRecordTypes`) and a package that serves tenant
+ * types binds `RECORD_TYPE_SOURCE`.
+ */
+export * from './lib/record-type';
+/**
  * The kernel capabilities every domain builds on: exact money arithmetic, the generic rule engine,
  * the money-adjustment and tax ledgers, document numbering, the retry-safe request store, the
  * transactional outbox, the durable-operation runtime, outbound delivery, and platform search.
@@ -483,6 +511,7 @@ export * from './lib/rule';
 export * from './lib/adjustment';
 export * from './lib/tax-line';
 export * from './lib/sequence';
+export * from './lib/recurrence';
 export * from './lib/search';
 export * from './lib/event-outbox';
 /**

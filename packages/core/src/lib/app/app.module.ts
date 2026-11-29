@@ -152,6 +152,7 @@ import { RequestApprovalModule } from '../request-approval/request-approval.modu
 import { ResourceLinkModule } from '../resource-link/resource-link.module';
 import { RolePermissionModule } from '../role-permission/role-permission.module';
 import { PluginContributionModule } from '../plugin-contributions/plugin-contribution.module';
+import { RecordTypeModule } from '../record-type/record-type.module';
 import { RuleModule } from '../rule/rule.module';
 import { SequenceModule } from '../sequence/sequence.module';
 import { SearchModule } from '../search/search.module';
@@ -536,6 +537,7 @@ if (environment.EVER_TEAMS_CLIENT_IP_SECRET?.trim() && !clientIpSecretOf(environ
 		RequestApprovalModule,
 		RolePermissionModule,
 		PluginContributionModule,
+		RecordTypeModule,
 		SequenceModule,
 		// Platform search. The index tables are core because the platform searches contacts,
 		// invoices, expenses, products, orders, projects, tasks, employees and documents alike —

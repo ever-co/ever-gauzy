@@ -21,7 +21,7 @@ import {
 } from '@mikro-orm/core';
 import { BetterSqliteDriver } from '@mikro-orm/better-sqlite';
 import * as gauzyConfig from '@gauzy/config';
-import { ID, SequenceResetPolicy } from '@gauzy/contracts';
+import { ID, RolesEnum, SequenceResetPolicy } from '@gauzy/contracts';
 import { RequestContext } from '../core/context/request-context';
 import { MikroOrmBaseEntityRepository } from '../core/repository/mikro-orm-base-entity.repository';
 import { MultiORMEnum } from '../core/utils';
@@ -201,6 +201,8 @@ interface ISeriesStore {
 	overtakeNextRead(): { reads(): number };
 	/** The lock mode of every series read the configured ORM was asked for, in order. */
 	locks(): Array<string | undefined>;
+	/** Runs work in a transaction of the store's ORM, handing it that transaction's manager. */
+	transaction<R>(work: (manager: any) => Promise<R>): Promise<R>;
 	close(): Promise<void>;
 }
 
@@ -261,6 +263,7 @@ async function typeOrmSeriesStore(): Promise<ISeriesStore> {
 			return { reads: () => reads.mock.calls.length - before };
 		},
 		locks: () => locks,
+		transaction: (work) => dataSource.transaction((manager) => work(manager)),
 		close: () => dataSource.destroy()
 	};
 }
@@ -337,6 +340,7 @@ async function mikroOrmSeriesStore(): Promise<ISeriesStore> {
 			return { reads: () => (reads.mock.calls.length - before) / 2 };
 		},
 		locks: () => locks,
+		transaction: (work) => orm.em.fork().transactional((em) => work(em)),
 		close: () => orm.close(true)
 	};
 }
@@ -348,6 +352,14 @@ function actAs(tenantId: string | null, organizationId: string | null = null): v
 		.mockReturnValue(tenantId ? ({ id: `user-of-${tenantId}`, tenantId, lastOrganizationId: organizationId } as never) : null);
 	jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(tenantId as never);
 	jest.spyOn(RequestContext, 'currentOrganizationId').mockReturnValue(organizationId as never);
+}
+
+/** Acts as a signed-in tenant admin of a tenant, with no organization selected. */
+function actAsTenantAdmin(tenantId: string, role: RolesEnum): void {
+	actAs(tenantId, null);
+	jest
+		.spyOn(RequestContext, 'currentUser')
+		.mockReturnValue({ id: `admin-of-${tenantId}`, tenantId, lastOrganizationId: null, role: { name: role } } as never);
 }
 
 /** The instant a stored `datetime` names: both stores keep TypeORM's zone-less UTC text. */
@@ -459,6 +471,263 @@ describe.each([
 			expect(outside).toBeGreaterThan(0);
 			expect(store.locks().slice(0, outside).every((lock) => lock === undefined)).toBe(true);
 			expect(store.locks().slice(outside)).toEqual(['pessimistic_write']);
+		});
+	});
+
+	describe('allocating inside the caller’s transaction', () => {
+		it('numbers the document the caller’s transaction writes, and the counter commits with it', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+
+			const allocated = await store.transaction((manager) => store.service.allocateWithin(manager, 'INVOICE'));
+
+			expect(allocated).toEqual({ formatted: 'INV-000001', value: 1, key: 'INVOICE' });
+			expect((await store.rows())[0].nextValue).toBe(2);
+		});
+
+		it('gives the number back when the caller’s transaction rolls back, so the next document takes it', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+			await store.service.allocate('INVOICE');
+
+			const refused = store.transaction(async (manager) => {
+				await store.service.allocateWithin(manager, 'INVOICE');
+				throw new Error('The invoice failed its totals check.');
+			});
+
+			await expect(refused).rejects.toThrow('The invoice failed its totals check.');
+			expect((await store.rows())[0].nextValue).toBe(2);
+
+			const next = await store.transaction((manager) => store.service.allocateWithin(manager, 'INVOICE'));
+
+			expect(next.value).toBe(2);
+		});
+
+		it('moves no counter when the number cannot be formatted, even when the caller catches the error and commits', async () => {
+			// A width the DTO accepts and the column stores, and wider than any string can be.
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-', padding: 1_073_741_824 });
+
+			await store.transaction(async (manager) => {
+				await expect(store.service.allocateWithin(manager, 'INVOICE')).rejects.toThrow(/Invalid string length/);
+			});
+
+			expect((await store.rows())[0].nextValue).toBe(1);
+
+			await expect(store.service.allocate('INVOICE')).rejects.toThrow(/Invalid string length/);
+			expect((await store.rows())[0].nextValue).toBe(1);
+		});
+
+		it('reads again and takes the next number when the series moved under it', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+			await store.service.allocate('INVOICE');
+
+			const overtaken = store.overtakeNextRead();
+			const allocated = await store.transaction((manager) => store.service.allocateWithin(manager, 'INVOICE'));
+
+			expect(allocated.value).toBe(2);
+			expect(overtaken.reads()).toBe(2);
+			expect((await store.rows())[0].nextValue).toBe(3);
+		});
+
+		it('reads the series FOR UPDATE on Postgres, on the caller’s transaction', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+			isPostgresMock.mockReturnValue(true);
+			const before = store.locks().length;
+
+			await store.transaction((manager) => store.service.allocateWithin(manager, 'INVOICE'));
+
+			expect(store.locks().slice(before)).toEqual(['pessimistic_write']);
+		});
+
+		it('refuses a manager outside a transaction and moves no counter', async () => {
+			await store.service.ensure({ key: 'INVOICE', prefix: 'INV-' });
+			const outsideTransaction = (store.service as any).seriesManager;
+
+			await expect(store.service.allocateWithin(outsideTransaction, 'INVOICE')).rejects.toThrow(
+				/needs the caller's transaction/
+			);
+			expect((await store.rows())[0].nextValue).toBe(1);
+		});
+	});
+
+	describe('moving a counter forward', () => {
+		/** Binds a counter guard that refuses every move of one key, as a gap-free feature would. */
+		const guardKey = (key: string) => {
+			const guard = {
+				refusalFor: jest.fn(async (series: { key: string }, _move: string) => {
+					if (series.key !== key) {
+						return null;
+					}
+					return `the series '${key}' is numbered without gaps.`;
+				})
+			};
+			(store.service as any).counterGuard = guard;
+			return guard;
+		};
+
+		it('moves the counter forward, so the next document takes the stated value', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', prefix: 'SO-' });
+
+			const moved = await store.service.advanceSeries(series.id as ID, 500);
+
+			expect(moved.nextValue).toBe(500);
+			expect((await store.service.allocate('ORDER')).formatted).toBe('SO-000500');
+		});
+
+		it.each([[1], [0], [-4], [2.5]])('refuses %p, which is not above the current next value of 1', async (nextValue) => {
+			const series = await store.service.ensure({ key: 'ORDER', prefix: 'SO-' });
+
+			await expect(store.service.advanceSeries(series.id as ID, nextValue)).rejects.toBeInstanceOf(
+				BadRequestException
+			);
+			expect((await store.rows())[0].nextValue).toBe(1);
+		});
+
+		it('refuses a value below the current next value, so a number already handed out is never repeated', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', nextValue: 40 });
+
+			await expect(store.service.advanceSeries(series.id as ID, 12)).rejects.toThrow(
+				/already continues from 40/
+			);
+			expect((await store.rows())[0].nextValue).toBe(40);
+		});
+
+		it('moves nothing when an allocation moved the series between its read and its write', async () => {
+			const series = await store.service.ensure({ key: 'ORDER' });
+			await store.service.allocate('ORDER');
+
+			store.overtakeNextRead();
+
+			await expect(store.service.advanceSeries(series.id as ID, 90)).rejects.toBeInstanceOf(ConflictException);
+			expect((await store.rows())[0].nextValue).toBe(2);
+		});
+
+		it('refuses a series of another organization as a miss', async () => {
+			const series = await store.service.ensure({ key: 'ORDER' });
+			actAs('tenant-a', 'org-b');
+
+			await expect(store.service.advanceSeries(series.id as ID, 90)).rejects.toBeInstanceOf(NotFoundException);
+		});
+
+		it('refuses moving or restarting an organization’s series for a caller with no organization, as a miss', async () => {
+			const series = await store.service.ensure({
+				key: 'ORDER',
+				resetPolicy: SequenceResetPolicy.MONTHLY,
+				nextValue: 77,
+				lastResetAt: new Date('2026-02-01T00:00:00.000Z')
+			});
+			const march = new Date('2026-03-10T09:00:00.000Z');
+			actAs('tenant-a', null);
+
+			await expect(store.service.advanceSeries(series.id as ID, 90, { at: march })).rejects.toBeInstanceOf(
+				NotFoundException
+			);
+			await expect(store.service.resetSeries(series.id as ID, { at: march })).rejects.toBeInstanceOf(
+				NotFoundException
+			);
+
+			const [row] = await store.rows();
+
+			expect(row.nextValue).toBe(77);
+			expect(instantOf(row.lastResetAt)).toBe('2026-02-01T00:00:00.000Z');
+		});
+
+		it('keeps the tenant’s own series reachable for any caller with no organization, and every series for a tenant admin or a job', async () => {
+			const organizationSeries = await store.service.ensure({ key: 'ORDER' });
+			actAs('tenant-a', null);
+			const tenantSeries = await store.service.ensure({ key: 'IMPORT' });
+
+			expect((await store.service.advanceSeries(tenantSeries.id as ID, 10)).nextValue).toBe(10);
+
+			actAsTenantAdmin('tenant-a', RolesEnum.ADMIN);
+			expect((await store.service.advanceSeries(organizationSeries.id as ID, 20)).nextValue).toBe(20);
+
+			actAsTenantAdmin('tenant-a', RolesEnum.SUPER_ADMIN);
+			expect((await store.service.advanceSeries(organizationSeries.id as ID, 30)).nextValue).toBe(30);
+
+			actAs(null);
+			expect((await store.service.advanceSeries(organizationSeries.id as ID, 40)).nextValue).toBe(40);
+		});
+
+		it('refuses moving or restarting a series its feature guards, with the feature’s reason, and moves no counter', async () => {
+			const guarded = await store.service.ensure({ key: 'INVOICE', resetPolicy: SequenceResetPolicy.MONTHLY });
+			const guard = guardKey('INVOICE');
+
+			await expect(store.service.advanceSeries(guarded.id as ID, 90)).rejects.toThrow(
+				"PRECONDITION_REQUIRED: the series 'INVOICE' is numbered without gaps."
+			);
+			await expect(store.service.resetSeries(guarded.id as ID)).rejects.toThrow(/numbered without gaps/);
+
+			expect(guard.refusalFor.mock.calls.map(([, move]) => move)).toEqual(['advance', 'reset']);
+			expect(guard.refusalFor.mock.calls[0][0]).toMatchObject({
+				id: guarded.id,
+				key: 'INVOICE',
+				tenantId: 'tenant-a',
+				organizationId: 'org-a'
+			});
+			expect((await store.rows())[0]).toMatchObject({ nextValue: 1, lastResetAt: null });
+		});
+
+		it('refuses a value whose next allocation the counter column could not store', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', step: 10 });
+
+			await expect(store.service.advanceSeries(series.id as ID, 2_147_483_640)).rejects.toThrow(
+				/above the largest value the counter holds/
+			);
+			expect((await store.service.advanceSeries(series.id as ID, 2_147_483_637)).nextValue).toBe(2_147_483_637);
+		});
+
+		it('keeps an advance made after a restart fell due, so the next allocation does not rewind it', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', resetPolicy: SequenceResetPolicy.MONTHLY });
+			const february = new Date('2026-02-10T09:00:00.000Z');
+			const march = new Date('2026-03-04T09:00:00.000Z');
+			await store.service.allocate('ORDER', { at: february });
+			await store.service.allocate('ORDER', { at: february });
+
+			await store.service.advanceSeries(series.id as ID, 500, { at: march });
+
+			expect((await store.service.allocate('ORDER', { at: march })).value).toBe(500);
+		});
+
+		it('compares an advance with the value the due restart starts from', async () => {
+			const series = await store.service.ensure({ key: 'ORDER', resetPolicy: SequenceResetPolicy.MONTHLY });
+			const february = new Date('2026-02-10T09:00:00.000Z');
+			const march = new Date('2026-03-04T09:00:00.000Z');
+			await store.service.allocate('ORDER', { at: february });
+			await store.service.allocate('ORDER', { at: february });
+
+			// February ended at 3; March restarts from 1, so number 1 issued elsewhere in March is skipped with 2.
+			await store.service.advanceSeries(series.id as ID, 2, { at: march });
+
+			expect((await store.service.allocate('ORDER', { at: march })).value).toBe(2);
+		});
+
+		it('refuses a move a guard refuses without a reason, with a default reason, and moves no counter', async () => {
+			const guarded = await store.service.ensure({
+				key: 'INVOICE',
+				resetPolicy: SequenceResetPolicy.MONTHLY,
+				nextValue: 77,
+				lastResetAt: new Date('2026-02-01T00:00:00.000Z')
+			});
+			const march = new Date('2026-03-10T09:00:00.000Z');
+			(store.service as any).counterGuard = { refusalFor: jest.fn(async () => '') };
+
+			await expect(store.service.advanceSeries(guarded.id as ID, 90, { at: march })).rejects.toThrow(
+				"PRECONDITION_REQUIRED: the feature that numbers the series 'INVOICE' does not allow this advance."
+			);
+			await expect(store.service.resetSeries(guarded.id as ID, { at: march })).rejects.toThrow(
+				/does not allow this reset/
+			);
+
+			const [row] = await store.rows();
+
+			expect(row.nextValue).toBe(77);
+			expect(instantOf(row.lastResetAt)).toBe('2026-02-01T00:00:00.000Z');
+		});
+
+		it('lets a guard allow the series it does not own', async () => {
+			const series = await store.service.ensure({ key: 'ORDER' });
+			guardKey('INVOICE');
+
+			expect((await store.service.advanceSeries(series.id as ID, 7)).nextValue).toBe(7);
 		});
 	});
 
