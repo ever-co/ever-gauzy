@@ -60,7 +60,9 @@ async function loadEntities() {
 		...(await import('./item-attribute/item-attribute-translation.entity')),
 		...(await import('./item-attribute-value/item-attribute-value.entity')),
 		...(await import('./item-attribute-value/item-attribute-value-translation.entity')),
-		...(await import('./item-variant-attribute/item-variant-attribute.entity'))
+		...(await import('./item-variant-attribute/item-variant-attribute.entity')),
+		...(await import('./item-customer-code/item-customer-code.entity')),
+		...(await import('./item-code-alias/item-code-alias.entity'))
 	};
 }
 
@@ -260,6 +262,44 @@ describe('the item master entities', () => {
 					columns: ['variantId', 'attributeId', 'numericValue', 'textValue'],
 					references: { variant: 'CASCADE', attribute: 'RESTRICT' },
 					unique: { UQ_item_variant_attribute: { columns: ['variantId', 'attributeId'], where: LIVE } }
+				}
+			],
+			[
+				'ItemCustomerCode',
+				entities.ItemCustomerCode,
+				{
+					table: 'item_customer_code',
+					columns: [
+						'productId',
+						'variantId',
+						'contactId',
+						'contactGroupId',
+						'ownerKey',
+						'code',
+						'description'
+					],
+					references: { product: 'CASCADE', variant: 'CASCADE', contact: 'CASCADE', contactGroup: 'CASCADE' },
+					unique: {
+						UQ_item_customer_code_owner_code: {
+							columns: ['organizationId', 'ownerKey', 'code'],
+							where: LIVE
+						}
+					}
+				}
+			],
+			[
+				'ItemCodeAlias',
+				entities.ItemCodeAlias,
+				{
+					table: 'item_code_alias',
+					columns: ['productId', 'code', 'retiredAt'],
+					references: { product: 'CASCADE' },
+					unique: {
+						UQ_item_code_alias_product_code: {
+							columns: ['organizationId', 'productId', 'code'],
+							where: LIVE
+						}
+					}
 				}
 			]
 		];
