@@ -47,6 +47,20 @@ describe('notification category registry', () => {
 		expect(registeredNotificationCategories()).toEqual([category({ label: 'Time off requests' })]);
 	});
 
+	it('lists copies, so a caller changing one changes nothing that is declared', () => {
+		registerNotificationCategories([category()]);
+
+		const [listed] = registeredNotificationCategories();
+		listed.key = 'acme-leave.answer';
+		listed.owner = OTHER;
+
+		expect(notificationCategoryFilingOf('acme-leave.request')).toEqual({
+			type: EmployeeNotificationTypeEnum.MEETING,
+			category: 'acme-leave.request'
+		});
+		expect(withdrawNotificationCategories(ACME)).toBe(1);
+	});
+
 	it('refuses one new key under two owners in the same batch, and declares nothing of it', () => {
 		expect(() => registerNotificationCategories([category(), category({ owner: OTHER })])).toThrow(
 			`declared by ${ACME}, so ${OTHER} cannot declare it`

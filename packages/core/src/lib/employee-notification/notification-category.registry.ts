@@ -74,9 +74,10 @@ export function registerNotificationCategories(declarations: readonly INotificat
 	}
 }
 
-/** The categories the loaded packages declared, by key. */
+/** The categories the loaded packages declared, by key: copies, so a caller cannot change what is declared. */
 export function registeredNotificationCategories(): INotificationCategoryDeclaration[] {
-	return [...declared.values()].sort((left, right) => left.key.localeCompare(right.key));
+	const copies = [...declared.values()].map((declaration) => ({ ...declaration }));
+	return copies.sort((left, right) => left.key.localeCompare(right.key));
 }
 
 /**
