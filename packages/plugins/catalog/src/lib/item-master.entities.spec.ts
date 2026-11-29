@@ -54,7 +54,8 @@ async function loadEntities() {
 		...(await import('./brand/brand.entity')),
 		...(await import('./brand/brand-translation.entity')),
 		...(await import('./manufacturer/manufacturer.entity')),
-		...(await import('./item-manufacturer-part/item-manufacturer-part.entity'))
+		...(await import('./item-manufacturer-part/item-manufacturer-part.entity')),
+		...(await import('./item-barcode/item-barcode.entity'))
 	};
 }
 
@@ -174,6 +175,19 @@ describe('the item master entities', () => {
 							columns: ['variantId'],
 							where: `"isDefault" = true AND ${LIVE}`
 						}
+					}
+				}
+			],
+			[
+				'ItemBarcode',
+				entities.ItemBarcode,
+				{
+					table: 'item_barcode',
+					columns: ['variantId', 'code', 'type', 'unitId', 'isPrimary'],
+					references: { variant: 'CASCADE', unit: 'SET NULL' },
+					unique: {
+						UQ_item_barcode_org_code: { columns: ['organizationId', 'code'], where: LIVE },
+						UQ_item_barcode_primary: { columns: ['variantId'], where: `"isPrimary" = true AND ${LIVE}` }
 					}
 				}
 			]

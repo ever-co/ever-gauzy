@@ -1,0 +1,18 @@
+/**
+ * The value sets the item master tables store. They carry the values of the item master contracts, so a
+ * column written here reads the same once those contracts are the shared declaration.
+ */
+
+export enum ItemBarcodeType {
+	EAN_13 = 'EAN_13',
+	EAN_8 = 'EAN_8',
+	UPC_A = 'UPC_A',
+	GTIN_14 = 'GTIN_14',
+	ISBN = 'ISBN',
+	ISSN = 'ISSN',
+	CODE_128 = 'CODE_128',
+	CODE_39 = 'CODE_39',
+	QR = 'QR',
+	/** No check digit: what a barcode written through the existing variant forms is stored as. */
+	INTERNAL = 'INTERNAL'
+}
