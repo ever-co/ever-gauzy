@@ -618,8 +618,9 @@ function sliceFunction(name: string, take: (text: string, count: number) => stri
 /**
  * @param name A function of one text.
  * @param transform What it does to the text.
- * @returns The function. A change of case can make a text longer (`upper("ß")` is `SS`), so the result is measured
- * against the longest text a formula holds.
+ * @returns The function. The text read is paid for before it is changed. A change of case can make a text longer
+ * (`upper("ß")` is `SS`), at most three times as long, so the result is measured against the longest text a formula
+ * holds once it is built.
  */
 function textFunction(name: string, transform: (text: string) => string): IFormulaEagerFunction {
 	return plainFunction({
@@ -628,16 +629,22 @@ function textFunction(name: string, transform: (text: string) => string): IFormu
 		result: FormulaTypes.text,
 		evaluate: ([text], context) => {
 			const read = textOf(text);
+			const readSpent = spendTextSteps(context.spend, read.length);
+
+			if (readSpent !== null) {
+				return readSpent;
+			}
+
 			const result = fittedText(transform(read));
 
 			if (isFormulaFault(result)) {
 				return result;
 			}
 
-			const spent = spendTextSteps(context.spend, read.length + result.value.length);
+			const writeSpent = spendTextSteps(context.spend, result.value.length);
 
-			if (spent !== null) {
-				return spent;
+			if (writeSpent !== null) {
+				return writeSpent;
 			}
 
 			return result;

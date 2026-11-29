@@ -351,6 +351,23 @@ describe('formula functions', () => {
 			expect(run('upper(title)', { title: 'ß'.repeat(30_000) })).toBe('SS'.repeat(30_000));
 		});
 
+		it('upper, lower and trim pay for the text they read before they change it', () => {
+			const title = 'ß'.repeat(65_536);
+
+			for (const source of ['upper(title)', 'lower(title)', 'trim(title)']) {
+				// Two nodes, then 65 steps for the characters read: a budget of 50 stops the call before the text changes.
+				const spent = evaluateFormula(
+					astOf(source),
+					{ title },
+					{ schema, today, budget: createFormulaStepBudget(50) }
+				);
+
+				expect(spent.ok === false && spent.errors[0].code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
+			}
+
+			expect(failureOf('upper(title)', { title }).code).toBe(FormulaErrorCode.TEXT_TOO_LONG);
+		});
+
 		it('take a step for every thousand characters they read or write', () => {
 			const title = 'x'.repeat(30_000);
 			// The nodes of the call, and a step per thousand characters: read, or read and written for a new text.
