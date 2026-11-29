@@ -179,6 +179,11 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 	const DUNE = 'tenant-dune';
 	/** Holds no fulfilment data and has no toggle. */
 	const ELM = 'tenant-elm';
+	/** Holds no fulfilment data and stored the code off for one organization only. */
+	const GALE = 'tenant-gale';
+	const GALE_SHOP = 'organization-gale-shop';
+	/** Was soft-deleted, holds no fulfilment data and has no toggle. */
+	const FERN = 'tenant-fern';
 
 	interface IToggle {
 		id: string;
@@ -216,9 +221,10 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 			);
 		}
 
-		for (const tenant of [ACME, BLUEBIRD, CEDAR, DUNE, ELM]) {
+		for (const tenant of [ACME, BLUEBIRD, CEDAR, DUNE, ELM, GALE]) {
 			database.prepare(`INSERT INTO "tenant" ("id") VALUES (?)`).run(tenant);
 		}
+		database.prepare(`INSERT INTO "tenant" ("id", "deletedAt") VALUES (?, '2026-04-01 00:00:00')`).run(FERN);
 		database
 			.prepare(`INSERT INTO "feature" ("id", "code") VALUES (?, ?), (?, ?)`)
 			.run(FULFILLMENT, 'FEATURE_FULFILLMENT', RETURNS, 'FEATURE_RETURNS');
@@ -232,6 +238,7 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 		toggle.run('bluebird-retired', BLUEBIRD, null, FULFILLMENT, '2026-02-01 00:00:00');
 		toggle.run('cedar-depot', CEDAR, CEDAR_DEPOT, FULFILLMENT, null);
 		toggle.run('dune-tenant-wide', DUNE, null, FULFILLMENT, null);
+		toggle.run('gale-shop', GALE, GALE_SHOP, FULFILLMENT, null);
 
 		database.prepare(`INSERT INTO "fulfillment" ("id", "tenantId") VALUES ('fulfillment-acme', ?)`).run(ACME);
 		database
@@ -267,6 +274,15 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 			.all(tenantId, FULFILLMENT) as IToggle[];
 	}
 
+	/** A tenant's live tenant-wide toggle of the code, the row Settings > Features reads for the tenant. */
+	function tenantWideToggleOf(tenantId: string): unknown {
+		return db
+			.prepare(
+				`SELECT "isEnabled" FROM "feature_organization" WHERE "tenantId" = ? AND "featureId" = ? AND "organizationId" IS NULL AND "deletedAt" IS NULL`
+			)
+			.get(tenantId, FULFILLMENT);
+	}
+
 	function everyToggle(): unknown[] {
 		return db.prepare(`SELECT * FROM "feature_organization" ORDER BY "id"`).all();
 	}
@@ -297,7 +313,23 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 		expect(resolvesOn(DUNE, null)).toBe(false);
 		expect(togglesOf(DUNE)).toEqual([{ id: 'dune-tenant-wide', isEnabled: 0, deletedAt: null }]);
 		expect(resolvesOn(ELM, null)).toBe(false);
-		expect(togglesOf(ELM)).toEqual([]);
+		expect(resolvesOn(GALE, GALE_SHOP)).toBe(false);
+	});
+
+	it('gives a live tenant without fulfilment data and without a tenant-wide toggle a disabled one', async () => {
+		// Settings > Features shows a code with no toggle row as on, while the guard reads it as off.
+		await new EnableFulfillmentForActiveTenants1791000021150().up(sqliteRunner());
+
+		const [written] = togglesOf(ELM);
+		expect(togglesOf(ELM)).toEqual([expect.objectContaining({ isEnabled: 0, deletedAt: null })]);
+		expect(written.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+		expect(tenantWideToggleOf(ELM)).toEqual({ isEnabled: 0 });
+		expect(tenantWideToggleOf(GALE)).toEqual({ isEnabled: 0 });
+		expect(
+			db.prepare(`SELECT "isEnabled", "updatedAt" FROM "feature_organization" WHERE "id" = 'gale-shop'`).get()
+		).toEqual({ isEnabled: 0, updatedAt: '2026-01-01 00:00:00' });
+		expect(togglesOf(DUNE)).toEqual([{ id: 'dune-tenant-wide', isEnabled: 0, deletedAt: null }]);
+		expect(togglesOf(FERN)).toEqual([]);
 	});
 
 	it('switches live toggles on, writes the missing tenant-wide one, and leaves retired toggles and other codes', async () => {
@@ -335,8 +367,12 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 				if (/FROM .feature. WHERE/.test(sql)) {
 					return [{ id: FULFILLMENT }];
 				}
-				if (sql.includes('NOT EXISTS')) {
+				const selectsTenants = sql.includes('NOT EXISTS');
+				if (selectsTenants && sql.includes('UNION')) {
 					return [{ id: BLUEBIRD }];
+				}
+				if (selectsTenants) {
+					return [{ id: ELM }];
 				}
 				return [];
 			};
@@ -360,17 +396,22 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 			[],
 			[],
 			[],
-			[BLUEBIRD, FULFILLMENT]
+			[BLUEBIRD, FULFILLMENT],
+			[],
+			[ELM, FULFILLMENT]
 		]);
 		expect(postgres[2].sql).toContain(
 			'SELECT "tenantId" FROM "fulfillment" UNION SELECT "tenantId" FROM "shipping_option" UNION SELECT "tenantId" FROM "shipping_profile"'
 		);
 		expect(postgres[4].sql).toContain('VALUES ($1, $2, $3, TRUE)');
+		expect(postgres[5].sql).toContain('WHERE "tenant"."deletedAt" IS NULL AND NOT EXISTS');
+		expect(postgres[6].sql).toContain('VALUES ($1, $2, $3, FALSE)');
 
 		const mysql = await sent(DatabaseTypeEnum.mysql);
-		expect(mysql).toHaveLength(4);
+		expect(mysql).toHaveLength(6);
 		expect(mysql[1].sql).toContain('UPDATE `feature_organization` SET `isEnabled` = TRUE');
 		expect(mysql[3].sql).toContain('VALUES (?, ?, ?, TRUE)');
+		expect(mysql[5].sql).toContain('VALUES (?, ?, ?, FALSE)');
 	});
 
 	it('refuses a dialect it has no statements for, before sending anything', async () => {

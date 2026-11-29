@@ -16,8 +16,10 @@ const FULFILLMENT_TABLES: readonly string[] = ['fulfillment', 'shipping_option',
 interface IFulfillmentToggleStatements {
 	findFeature: string;
 	enableStoredToggles: string;
-	tenantsWithoutToggle: string;
-	insertToggle: string;
+	tenantsWithDataWithoutToggle: string;
+	liveTenantsWithoutToggle: string;
+	insertEnabledToggle: string;
+	insertDisabledToggle: string;
 }
 
 /**
@@ -29,8 +31,9 @@ interface IFulfillmentToggleStatements {
  * tenant-wide enabled toggle is written when it has none. Soft-deleted rows count, because the recover routes bring
  * them back.
  *
- * A tenant without fulfilment data keeps its toggles as they are. One without a toggle stays off, which is the
- * catalogue default of this code, so no tenant-wide row is written for it.
+ * A tenant without fulfilment data keeps its toggles as they are. A live one with no tenant-wide toggle gets a
+ * disabled one: the guard reads a missing row as off, the catalogue default of this code, while Settings > Features
+ * shows a code with no row as on, so without the row an administrator would see the feature on and get a `404`.
  *
  * Running it again changes nothing: every toggle it would switch is on and every row it would write exists.
  */
@@ -62,7 +65,9 @@ export class EnableFulfillmentForActiveTenants1791000021150 implements Migration
 	 * Down Migration
 	 *
 	 * Changes nothing. A toggle switched on here cannot be told apart from one an administrator switched on, and
-	 * switching it off again would refuse the fulfilment routes to a tenant that holds fulfilment data.
+	 * switching it off again would refuse the fulfilment routes to a tenant that holds fulfilment data. A disabled
+	 * toggle written here holds what the guard read before it, and removing it would make the settings page show the
+	 * feature on again.
 	 */
 	public async down(): Promise<void> {
 		console.log(chalk.yellow(this.name + ' reverting changes!'));
@@ -103,20 +108,33 @@ async function enableFulfillmentFeature(queryRunner: QueryRunner, dialect: Migra
 
 	for (const feature of features) {
 		await queryRunner.query(statements.enableStoredToggles, [feature.id]);
-		await addTenantToggles(queryRunner, statements, feature.id);
+		await addTenantToggles(
+			queryRunner,
+			statements.tenantsWithDataWithoutToggle,
+			statements.insertEnabledToggle,
+			feature.id
+		);
+		// Every tenant with fulfilment data now has a live tenant-wide toggle, so a live tenant still without one holds none.
+		await addTenantToggles(
+			queryRunner,
+			statements.liveTenantsWithoutToggle,
+			statements.insertDisabledToggle,
+			feature.id
+		);
 	}
 }
 
-/** Writes an enabled tenant-wide toggle for each tenant with fulfilment data that has no live one. */
+/** Writes a tenant-wide toggle, with the state the insert states, for each tenant the selection returns. */
 async function addTenantToggles(
 	queryRunner: QueryRunner,
-	statements: IFulfillmentToggleStatements,
+	selectTenants: string,
+	insertToggle: string,
 	featureId: string
 ): Promise<void> {
-	const tenants: Array<{ id: string }> = await queryRunner.query(statements.tenantsWithoutToggle, [featureId]);
+	const tenants: Array<{ id: string }> = await queryRunner.query(selectTenants, [featureId]);
 
 	for (const tenant of tenants) {
-		await queryRunner.query(statements.insertToggle, [randomUUID(), tenant.id, featureId]);
+		await queryRunner.query(insertToggle, [randomUUID(), tenant.id, featureId]);
 	}
 }
 
@@ -133,6 +151,9 @@ function fulfillmentToggleStatements(dialect: MigrationDialect): IFulfillmentTog
 		`AND ${q('toggle')}.${q('tenantId')} = ${tenantId} ` +
 		`AND ${q('toggle')}.${q('organizationId')} IS NULL ` +
 		`AND ${q('toggle')}.${q('deletedAt')} IS NULL`;
+	const insertToggle =
+		`INSERT INTO ${q('feature_organization')} (${q('id')}, ${q('tenantId')}, ${q('featureId')}, ${q('isEnabled')}) ` +
+		`VALUES (${parameter(1)}, ${parameter(2)}, ${parameter(3)},`;
 
 	return {
 		findFeature: `SELECT ${q('id')} FROM ${q('feature')} WHERE ${q('code')} = ${parameter(1)}`,
@@ -140,12 +161,14 @@ function fulfillmentToggleStatements(dialect: MigrationDialect): IFulfillmentTog
 			`UPDATE ${q('feature_organization')} SET ${q('isEnabled')} = TRUE, ${q('updatedAt')} = CURRENT_TIMESTAMP ` +
 			`WHERE ${q('featureId')} = ${parameter(1)} AND ${q('isEnabled')} = FALSE AND ${q('deletedAt')} IS NULL ` +
 			`AND ${q('tenantId')} IN (${tenantsWithData})`,
-		tenantsWithoutToggle:
+		tenantsWithDataWithoutToggle:
 			`SELECT ${tenantId} FROM ${q('tenant')} ` +
 			`WHERE ${tenantId} IN (${tenantsWithData}) AND NOT EXISTS (${liveTenantWideToggle})`,
-		insertToggle:
-			`INSERT INTO ${q('feature_organization')} (${q('id')}, ${q('tenantId')}, ${q('featureId')}, ${q('isEnabled')}) ` +
-			`VALUES (${parameter(1)}, ${parameter(2)}, ${parameter(3)}, TRUE)`
+		liveTenantsWithoutToggle:
+			`SELECT ${tenantId} FROM ${q('tenant')} ` +
+			`WHERE ${q('tenant')}.${q('deletedAt')} IS NULL AND NOT EXISTS (${liveTenantWideToggle})`,
+		insertEnabledToggle: `${insertToggle} TRUE)`,
+		insertDisabledToggle: `${insertToggle} FALSE)`
 	};
 }
 
