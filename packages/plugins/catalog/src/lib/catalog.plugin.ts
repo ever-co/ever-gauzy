@@ -16,6 +16,21 @@ import { ProductRelation } from './product-relation/product-relation.entity';
 import { ProductVariantChannel } from './product-variant-channel/product-variant-channel.entity';
 import { ProductVariantMedia } from './product-variant-media/product-variant-media.entity';
 import { TagProductVariant } from './tag-product-variant/tag-product-variant.entity';
+import { Brand } from './brand/brand.entity';
+import { BrandTranslation } from './brand/brand-translation.entity';
+import { Manufacturer } from './manufacturer/manufacturer.entity';
+import { ItemManufacturerPart } from './item-manufacturer-part/item-manufacturer-part.entity';
+import { ItemBarcode } from './item-barcode/item-barcode.entity';
+import { ItemAttribute } from './item-attribute/item-attribute.entity';
+import { ItemAttributeTranslation } from './item-attribute/item-attribute-translation.entity';
+import { ItemAttributeValue } from './item-attribute-value/item-attribute-value.entity';
+import { ItemAttributeValueTranslation } from './item-attribute-value/item-attribute-value-translation.entity';
+import { ItemVariantAttribute } from './item-variant-attribute/item-variant-attribute.entity';
+import { ItemCustomerCode } from './item-customer-code/item-customer-code.entity';
+import { ItemCodeAlias } from './item-code-alias/item-code-alias.entity';
+import { ItemBundle } from './item-bundle/item-bundle.entity';
+import { ItemBundleComponent } from './item-bundle-component/item-bundle-component.entity';
+import { ItemDefault } from './item-default/item-default.entity';
 
 /**
  * The catalog plugin.
@@ -48,7 +63,22 @@ import { TagProductVariant } from './tag-product-variant/tag-product-variant.ent
 		ProductVariantChannel,
 		ProductRelation,
 		ProductVariantMedia,
-		TagProductVariant
+		TagProductVariant,
+		Brand,
+		BrandTranslation,
+		Manufacturer,
+		ItemManufacturerPart,
+		ItemBarcode,
+		ItemAttribute,
+		ItemAttributeTranslation,
+		ItemAttributeValue,
+		ItemAttributeValueTranslation,
+		ItemVariantAttribute,
+		ItemCustomerCode,
+		ItemCodeAlias,
+		ItemBundle,
+		ItemBundleComponent,
+		ItemDefault
 	],
 	/**
 	 * The database migrations this plugin owns.

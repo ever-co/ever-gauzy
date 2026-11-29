@@ -28,6 +28,8 @@ jest.mock('@gauzy/core', () => {
 });
 
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { EntityProperty, MetadataStorage, ReferenceKind } from '@mikro-orm/core';
 import { getMetadataArgsStorage } from 'typeorm';
 
@@ -383,6 +385,16 @@ describe('the item master entities', () => {
 	it('declares the unique rules of the migration, among the rows that are not deleted', () => {
 		for (const [name, entity, entry] of expected) {
 			expect({ name, unique: typeOrmUniqueRules(entity) }).toEqual({ name, unique: entry.unique });
+		}
+	});
+
+	it('registers every entity with the plugin', () => {
+		const plugin = readFileSync(join(__dirname, 'catalog.plugin.ts'), 'utf8');
+		const registered = /entities:\s*\[([^\]]*)\]/.exec(plugin)?.[1] ?? '';
+		const names = registered.split(',').map((name) => name.trim());
+
+		for (const [name] of expected) {
+			expect({ name, registered: names.includes(name) }).toEqual({ name, registered: true });
 		}
 	});
 });
