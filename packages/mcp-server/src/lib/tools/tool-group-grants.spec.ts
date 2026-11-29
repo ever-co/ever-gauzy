@@ -1,0 +1,106 @@
+/**
+ * The grant of the groups added since the groups of today: a bearer token holds the group scopes it names, else what
+ * its general scopes allow; a caller without a token holds its session's or the deployment's scopes. A tool of such a
+ * group is reached only as the grant allows, a writing one only under its group's write scope; every other tool is
+ * reached as before.
+ *
+ * Env for mcp-server module load is set in `src/test-setup.ts`.
+ */
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { registerPurchasingTools } from './purchasing';
+import { OPT_IN_TOOL_GROUPS } from './tool-groups';
+import {
+	filterGrantedTools,
+	grantsTool,
+	refuseToolNotGranted,
+	requestToolGroupGrant,
+	sessionToolGroupGrant,
+	tokenToolGroupGrant
+} from './tool-group-grants';
+
+const [PURCHASING] = OPT_IN_TOOL_GROUPS;
+const NOTHING = { read: false, write: false };
+const READS = { read: true, write: false };
+const EVERYTHING = { read: true, write: true };
+
+describe('the grant of the groups added since', () => {
+	const saved = { ...process.env };
+
+	beforeAll(() => {
+		// Declares the metadata of the purchasing tools, which says their group and whether each writes.
+		registerPurchasingTools(
+			new McpServer({ name: 'grants-spec', version: '0.0.0' }, { capabilities: { tools: {} } })
+		);
+	});
+
+	beforeEach(() => {
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('gives a bearer token the purchasing scopes it names, though it also holds mcp.write', () => {
+		expect(tokenToolGroupGrant(['mcp.write', 'purchasing:read'])(PURCHASING)).toEqual(READS);
+		expect(tokenToolGroupGrant(['purchasing:write'])(PURCHASING)).toEqual(EVERYTHING);
+		expect(tokenToolGroupGrant(['mcp.write', 'tasks:write'])(PURCHASING)).toEqual(NOTHING);
+	});
+
+	it('gives a bearer token that names no group scope what its general scopes allow', () => {
+		expect(tokenToolGroupGrant(['mcp.read'])(PURCHASING)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.read', 'mcp.write'])(PURCHASING)).toEqual(EVERYTHING);
+		expect(tokenToolGroupGrant(['mcp.admin'])(PURCHASING)).toEqual(EVERYTHING);
+		expect(tokenToolGroupGrant(['chat:write'])(PURCHASING)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant([])(PURCHASING)).toEqual(NOTHING);
+	});
+
+	it("gives a caller without a token the deployment's scopes, every group while they name none", () => {
+		const grantUnder = (scopes?: string) => {
+			if (scopes !== undefined) {
+				process.env['GAUZY_MCP_TOOLS_SCOPES'] = scopes;
+			}
+			return sessionToolGroupGrant()(PURCHASING);
+		};
+
+		expect(grantUnder()).toEqual(EVERYTHING);
+		expect(grantUnder('chat:read')).toEqual(EVERYTHING);
+		expect(grantUnder('purchasing:read')).toEqual(READS);
+		expect(grantUnder('tasks:read')).toEqual(NOTHING);
+	});
+
+	it("grants a request by its bearer token's scopes when it has a token, else by the deployment's", () => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'purchasing:read';
+
+		expect(requestToolGroupGrant(['purchasing:write'])(PURCHASING)).toEqual(EVERYTHING);
+		expect(requestToolGroupGrant(undefined)(PURCHASING)).toEqual(READS);
+	});
+
+	it('lets a read grant reach the purchasing reads and refuses its writes as not found', () => {
+		const reads = tokenToolGroupGrant(['purchasing:read']);
+		const tools = [
+			{ name: 'purchasing_order_status' },
+			{ name: 'purchasing_send_order' },
+			{ name: 'purchasing_record_receipt' },
+			{ name: 'create_task' }
+		];
+
+		expect(filterGrantedTools(tools, reads).map((tool) => tool.name)).toEqual([
+			'purchasing_order_status',
+			'create_task'
+		]);
+		expect(() => refuseToolNotGranted('purchasing_send_order', reads)).toThrow(
+			"Tool 'purchasing_send_order' not found"
+		);
+		expect(() => refuseToolNotGranted('purchasing_order_status', reads)).not.toThrow();
+	});
+
+	it('reaches every tool of today whatever the grant, as before', () => {
+		const none = tokenToolGroupGrant([]);
+
+		expect(['create_task', 'get_task', 'post_chat_message', 'login'].every((name) => grantsTool(name, none))).toBe(
+			true
+		);
+		expect(grantsTool(undefined, none)).toBe(true);
+	});
+});
