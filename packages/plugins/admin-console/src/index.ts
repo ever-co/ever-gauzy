@@ -10,3 +10,4 @@ export * from './lib/common/installation-operator.guard';
 
 export * from './lib/database/migrations/1791000029100-CreateAdminJobsAndErrorsTables';
 export * from './lib/database/migrations/1791000029170-SeedAdminConsoleFeature';
+export * from './lib/database/migrations/1791000029180-SeedAdminJobsRolePermissions';

@@ -6,6 +6,7 @@ import { ADMIN_CONSOLE_PERMISSION_CONTRIBUTIONS } from './admin-console.permissi
 import { ADMIN_CONSOLE_SETTING_CONTRIBUTIONS } from './admin-console.settings';
 import { CreateAdminJobsAndErrorsTables1791000029100 } from './database/migrations/1791000029100-CreateAdminJobsAndErrorsTables';
 import { SeedAdminConsoleFeature1791000029170 } from './database/migrations/1791000029170-SeedAdminConsoleFeature';
+import { SeedAdminJobsRolePermissions1791000029180 } from './database/migrations/1791000029180-SeedAdminJobsRolePermissions';
 
 /**
  * The administration console: the operator's jobs, workers, errors, health and installation pages, and the tenant
@@ -17,7 +18,11 @@ import { SeedAdminConsoleFeature1791000029170 } from './database/migrations/1791
 @Plugin({
 	imports: [AdminConsoleModule],
 	entities: ADMIN_CONSOLE_ENTITIES,
-	migrations: [CreateAdminJobsAndErrorsTables1791000029100, SeedAdminConsoleFeature1791000029170],
+	migrations: [
+		CreateAdminJobsAndErrorsTables1791000029100,
+		SeedAdminConsoleFeature1791000029170,
+		SeedAdminJobsRolePermissions1791000029180
+	],
 	permissions: ADMIN_CONSOLE_PERMISSION_CONTRIBUTIONS,
 	features: ADMIN_CONSOLE_FEATURE_CONTRIBUTIONS,
 	settings: ADMIN_CONSOLE_SETTING_CONTRIBUTIONS,
