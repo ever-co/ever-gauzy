@@ -80,6 +80,18 @@ describe('WorkingDayLine', () => {
 			`no working day in ${MAX_NON_WORKING_DAYS_IN_A_ROW} days`
 		);
 	});
+
+	it('refuses an index no loaded span reaches, rather than answering no day', async () => {
+		const { calendar } = calendarOff(() => false);
+		const line = new WorkingDayLine('2026-12-01', calendar);
+
+		expect(() => line.dayAt(0)).toThrow(RangeError);
+		await line.load([{ start: -1, end: 1 }]);
+
+		expect(line.dayAt(1)).toBe('2026-12-02');
+		expect(() => line.dayAt(2)).toThrow('working day 2 from 2026-12-01 was not loaded');
+		expect(() => line.dayAt(-2)).toThrow(RangeError);
+	});
 });
 
 describe('OfficialHolidayWorkingCalendar', () => {

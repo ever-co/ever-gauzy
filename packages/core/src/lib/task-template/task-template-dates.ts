@@ -116,8 +116,20 @@ export class WorkingDayLine {
 		await this.collect(this.beforeAnchor, -lowest, addCalendarDays(this.anchor, -1), -1);
 	}
 
-	/** The working day at `index`, once {@link load} has read a span that reaches it. */
+	/**
+	 * The working day at `index`, once {@link load} has read a span that reaches it.
+	 *
+	 * @throws RangeError for an index no loaded span reaches.
+	 */
 	dayAt(index: number): CalendarDay {
+		const day = this.loadedDayAt(index);
+		if (!day) {
+			throw new RangeError(`The working day ${index} from ${this.anchor} was not loaded`);
+		}
+		return day;
+	}
+
+	private loadedDayAt(index: number): CalendarDay | undefined {
 		if (index >= 0) {
 			return this.onOrAfterAnchor[index];
 		}
