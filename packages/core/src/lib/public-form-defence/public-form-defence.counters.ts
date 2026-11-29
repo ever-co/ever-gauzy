@@ -9,7 +9,7 @@ const KEY_PREFIX = 'public-form-defence:';
 
 /**
  * Upper bound on the windows kept by the in-process store, so a spray of distinct email addresses cannot
- * grow it without limit. The oldest window is dropped first.
+ * grow it without limit. Ended windows are dropped first, the oldest live one only when none has ended.
  */
 export const PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES = 50_000;
 
@@ -68,59 +68,82 @@ function refusedFor(remainingMs: number): PublicFormRefusedUse {
 	return { granted: false, retryAfterSeconds: Math.max(1, seconds) };
 }
 
+/** The uses counted in one window of the in-process store. */
+interface MemoryWindow {
+	readonly count: number;
+	readonly endsAt: number;
+}
+
 /** The store of a deployment without Redis, timed by the defence's clock. */
 export class MemoryPublicFormCounters implements PublicFormCounters {
-	private readonly counts = new Map<string, number>();
+	private readonly windows = new Map<string, MemoryWindow>();
 
 	constructor(private readonly clock: IPublicFormDefenceClock) {}
 
 	async take(key: string, limit: number, windowMs: number): Promise<PublicFormAllowance> {
 		const now = this.clock.now();
 		const window = windowAt(key, now, windowMs);
-		const count = this.countOf(window.key);
+		const count = this.countOf(window.key, now);
 
 		if (count >= limit) {
 			return refusedFor(window.windowEndsAt - now);
 		}
 
-		this.counts.set(window.key, count + 1);
+		this.windows.set(window.key, { count: count + 1, endsAt: window.windowEndsAt });
 
 		return { granted: true, receipt: window };
 	}
 
+	/** A window whose every use came back is forgotten, so refused submissions leave nothing to evict others. */
 	async giveBack(receipt: PublicFormUseReceipt): Promise<void> {
 		const ended = receipt.windowEndsAt <= this.clock.now();
-		const count = this.counts.get(receipt.key);
+		const window = this.windows.get(receipt.key);
 
-		if (ended || count === undefined) {
+		if (ended || window === undefined) {
 			return;
 		}
 
-		this.counts.set(receipt.key, Math.max(0, count - 1));
+		if (window.count <= 1) {
+			this.windows.delete(receipt.key);
+			return;
+		}
+
+		this.windows.set(receipt.key, { count: window.count - 1, endsAt: window.endsAt });
 	}
 
 	/** The uses counted in a window, making room for it when it is new. */
-	private countOf(windowKey: string): number {
-		const count = this.counts.get(windowKey);
+	private countOf(windowKey: string, now: number): number {
+		const window = this.windows.get(windowKey);
 
-		if (count !== undefined) {
-			return count;
+		if (window !== undefined) {
+			return window.count;
 		}
 
-		this.makeRoom();
+		this.makeRoom(now);
 
 		return 0;
 	}
 
-	private makeRoom(): void {
-		if (this.counts.size < PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES) {
+	/** When full, forgets every ended window; the oldest live one goes only when none has ended. */
+	private makeRoom(now: number): void {
+		if (this.windows.size < PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES) {
 			return;
 		}
 
-		const oldest = this.counts.keys().next();
+		for (const [key, window] of this.windows) {
+			if (window.endsAt <= now) {
+				this.windows.delete(key);
+			}
+		}
+
+		if (this.windows.size < PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES) {
+			return;
+		}
+
+		const oldest = this.windows.keys().next();
 
 		if (!oldest.done) {
-			this.counts.delete(oldest.value);
+			this.windows.delete(oldest.value);
 		}
 	}
 }

@@ -146,6 +146,33 @@ describe('MemoryPublicFormCounters', () => {
 		await expect(counters.take('marie', 1, 60_000)).resolves.toMatchObject({ granted: false });
 	});
 
+	it('makes room by forgetting ended windows before a live one', async () => {
+		await counters.take('form', 1, 3_600_000);
+
+		for (let visitor = 1; visitor < PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES; visitor++) {
+			await counters.take(`visitor-${visitor}`, 1, 1_000);
+		}
+
+		now += 1_000;
+		await counters.take('newcomer', 1, 1_000);
+
+		await expect(counters.take('form', 1, 3_600_000)).resolves.toMatchObject({ granted: false });
+	});
+
+	it('keeps no window for uses that all came back, so they never push a live one out', async () => {
+		await counters.take('form', 1, 3_600_000);
+
+		for (let visitor = 1; visitor < PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES; visitor++) {
+			const receipt = receiptOf(await counters.take(`visitor-${visitor}`, 1, 3_600_000));
+
+			await counters.giveBack(receipt);
+		}
+
+		await counters.take('newcomer', 1, 3_600_000);
+
+		await expect(counters.take('form', 1, 3_600_000)).resolves.toMatchObject({ granted: false });
+	});
+
 	it('keeps a bounded number of windows, dropping the oldest', async () => {
 		for (let visitor = 0; visitor <= PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES; visitor++) {
 			await counters.take(`visitor-${visitor}`, 1, 60_000);
