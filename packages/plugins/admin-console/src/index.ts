@@ -20,3 +20,4 @@ export * from './lib/jobs/admin-job-run-request.service';
 export * from './lib/database/migrations/1791000029100-CreateAdminJobsAndErrorsTables';
 export * from './lib/database/migrations/1791000029170-SeedAdminConsoleFeature';
 export * from './lib/database/migrations/1791000029180-SeedAdminJobsRolePermissions';
+export * from './lib/database/migrations/1791000029190-AddAdminJobRunRequestPendingIndex';

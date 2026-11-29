@@ -131,13 +131,14 @@ describe('AdminConsolePlugin contributions', () => {
 		]);
 	});
 
-	it('hands the platform its jobs and errors migration, its feature row seed and its jobs grants', () => {
+	it('hands the platform its jobs and errors migration, its feature row seed, its jobs grants and run request rule', () => {
 		const migrations = getMigrationsFromPlugins([AdminConsolePlugin]);
 
 		expect(migrations.map((migration) => migration.name)).toEqual([
 			'CreateAdminJobsAndErrorsTables1791000029100',
 			'SeedAdminConsoleFeature1791000029170',
-			'SeedAdminJobsRolePermissions1791000029180'
+			'SeedAdminJobsRolePermissions1791000029180',
+			'AddAdminJobRunRequestPendingIndex1791000029190'
 		]);
 	});
 });
