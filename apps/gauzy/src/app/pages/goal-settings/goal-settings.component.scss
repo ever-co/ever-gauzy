@@ -248,6 +248,17 @@ $control-column: 14rem;
   --tabset-tab-text-font-size: 12px;
 }
 
+// The column titles start where their column's content does: the sort arrow goes after
+// the title, idle (`::after`) or sorted (`::before`), instead of pushing it in.
+:host ::ng-deep angular2-smart-table table tr.angular2-smart-titles th a.sort {
+  flex-direction: row;
+  justify-content: flex-start;
+
+  &::before {
+    order: 1;
+  }
+}
+
 // The pager's page-size select. The app unsets the min-width of every select inside
 // a card-scroll with !important, which left this one as wide as its padding, its
 // arrow covering the number.
