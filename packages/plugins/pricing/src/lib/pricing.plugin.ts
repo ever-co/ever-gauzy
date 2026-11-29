@@ -20,7 +20,8 @@ import {
 	AddPriceListForeignKeys1791000000130,
 	AddPriceUnitForeignKey1791000000186,
 	AddProductPriceSellerColumn1791000000652,
-	CreatePricingTables1791000000120
+	CreatePricingTables1791000000120,
+	SeedPricingRulesFeature1791000023105
 } from './database/migrations';
 
 /**
@@ -99,21 +100,24 @@ const PRICING_UNIT_REFERENCES: IUnitReference[] = [
 	 * request whether or not any other plugin is installed. The fourth adds the constraint from a price
 	 * row to the unit its amount is stated in, and it sits at a tick above the kernel revision block
 	 * because the table it points at is created there — the iteration order is the timestamp, not the
-	 * range this package's earlier files happen to occupy.
+	 * range this package's earlier files happen to occupy. The sixth gives an existing installation the
+	 * catalogue row of `FEATURE_PRICING_RULES`.
 	 */
 	migrations: [
 		CreatePricingTables1791000000120,
 		AddPriceListForeignKeys1791000000130,
 		AddPriceComputationColumns1791000000135,
 		AddPriceUnitForeignKey1791000000186,
-		AddProductPriceSellerColumn1791000000652
+		AddProductPriceSellerColumn1791000000652,
+		SeedPricingRulesFeature1791000023105
 	],
 	/**
 	 * The pricing capabilities a role may be granted.
 	 */
 	permissions: PRICING_PERMISSIONS,
 	/**
-	 * The flags that decide whether the module and its two authoring shapes exist for a tenant.
+	 * The flags that decide whether the module, its two authoring shapes and its pricing rules exist for a
+	 * tenant.
 	 */
 	features: PRICING_FEATURES,
 	/**
