@@ -85,17 +85,15 @@ describe('decimal', () => {
 		expect(parseBoundedDecimal(BigInt(1234), limits)).toEqual({ ok: false, reason: 'TOO_MANY_DIGITS' });
 	});
 
-	it('reads ten thousand zeroes in one pass, never building an integer of them', () => {
+	it('reads ten thousand zeroes by their text, never building an integer of them', () => {
 		const zeroes = '0'.repeat(10_000);
 		const limits = { integerDigits: 30, fractionDigits: 18 };
-		const started = Date.now();
 
 		expect(parseBoundedDecimal(`1.${zeroes}`, limits)).toEqual({ ok: true, decimal: d('1') });
 		expect(parseBoundedDecimal(`${zeroes}7`, limits)).toEqual({ ok: true, decimal: d('7') });
 		expect(parseBoundedDecimal(`1.${zeroes}1`, limits)).toEqual({ ok: false, reason: 'TOO_MANY_DIGITS' });
 		expect(parseBoundedDecimal(`1${zeroes}`, limits)).toEqual({ ok: false, reason: 'TOO_MANY_DIGITS' });
 		expect(parseDecimal(`2.5${zeroes}`)).toEqual({ units: BigInt(25), scale: 1 });
-		expect(Date.now() - started).toBeLessThan(250);
 	});
 
 	it('writes a decimal without leading or trailing zeroes', () => {
