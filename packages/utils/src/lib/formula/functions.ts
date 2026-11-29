@@ -458,6 +458,11 @@ function extremeFunction(name: string, wanted: -1 | 1): IFormulaEagerFunction {
 function extremeType(name: string, argumentTypes: readonly FormulaType[]): FormulaType | IFormulaArgumentMismatch {
 	if (argumentTypes.length === 1) {
 		const list = argumentTypes[0];
+
+		if (list.kind === 'null') {
+			return FormulaTypes.null;
+		}
+
 		const orderedList = list.kind === 'list' && isFormulaKind(list.element, ...ORDERED_KINDS);
 
 		if (!orderedList) {
@@ -777,6 +782,10 @@ function totalFunction(
 		minArguments: 1,
 		maxArguments: 1,
 		resultType: ([list]) => {
+			if (list.kind === 'null') {
+				return FormulaTypes.null;
+			}
+
 			const totalList = list.kind === 'list' && isFormulaKind(list.element, ...TOTAL_KINDS);
 
 			if (!totalList) {
@@ -1116,7 +1125,9 @@ const COUNT: FormulaFunction = {
 	minArguments: 1,
 	maxArguments: 1,
 	resultType: ([list]) => {
-		if (list.kind !== 'list') {
+		const listOrEmpty = isFormulaKind(list, 'list', 'null');
+
+		if (!listOrEmpty) {
 			return argumentMismatch('count', 0, 'a list', list);
 		}
 

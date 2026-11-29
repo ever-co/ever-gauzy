@@ -463,6 +463,17 @@ describe('formula functions', () => {
 			expect(refusalOf('count(amount)').message).toBe('count needs a list as its first value, not a number.');
 		});
 
+		it('take the literal null as every other function does, and give an empty result for it', () => {
+			for (const source of ['count(null)', 'sum(null)', 'average(null)', 'min(null)', 'max(null)']) {
+				expect(run(source)).toBeNull();
+			}
+
+			expect(run('count(null) + 1')).toBeNull();
+			expect(run('if(done, sum(null), 1)')).toBeNull();
+			expect(run('count(tags)', { tags: [] })).toBe('0');
+			expect(refusalOf('count(amount)').message).toBe('count needs a list as its first value, not a number.');
+		});
+
 		it('average divides the total by the count of values that are not empty, and is empty for none', () => {
 			expect(run('average(lines.quantity)')).toBe('2.5');
 			expect(run('average(numbers)')).toBe('2.25');
