@@ -87,6 +87,29 @@ export type {
 	ICheckConstraintDefinition,
 	TCheckConstraintOutcome
 } from './lib/database/check-constraint.helper';
+// The probes and idempotent DDL a plugin's hand-written migrations need on all three dialects.
+export {
+	addColumnIfMissing,
+	addForeignKeyIfMissing,
+	createIndexIfMissing,
+	dropTableIfExists,
+	hasColumn,
+	hasConstraint,
+	hasIndex,
+	lockMigrations,
+	migrationDialect,
+	quoteIdentifierFor,
+	sqliteTenantOrganizationForeignKeys,
+	tenantOrganizationBaseColumns,
+	tenantOrganizationBaseIndexes,
+	tenantOrganizationForeignKeys
+} from './lib/database/migration-helpers';
+export type {
+	MigrationColumnType,
+	MigrationDialect,
+	MigrationForeignKeySpec,
+	MigrationIndexSpec
+} from './lib/database/migration-helpers';
 export * from './lib/event-bus';
 export * from './lib/logger';
 export { EVER_REDIS_CLIENT, RedisModule } from './lib/redis';
