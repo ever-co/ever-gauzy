@@ -170,6 +170,16 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		defaultEnabled: false
 	},
 	{
+		name: 'Stock valuation',
+		code: 'FEATURE_INVENTORY_VALUATION',
+		description: 'Valuation layers, costing methods, landed cost, stock closing and integrity checks.',
+		image: null,
+		link: 'pages/inventory/valuation',
+		status: 'info',
+		icon: 'pricetags-outline',
+		defaultEnabled: false
+	},
+	{
 		name: 'Fulfillment',
 		code: 'FEATURE_FULFILLMENT',
 		description: 'Shipping profiles and options, fulfillments, labels and the packing and manifest flow.',
@@ -441,7 +451,7 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 	}
 ];
 
-/** The 35 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 36 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */

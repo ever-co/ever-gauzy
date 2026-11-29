@@ -5486,6 +5486,7 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Bestandsbuch und Reservierungen",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Lagerverwaltung",
+		"STOCK_VALUATION": "Bestandsbewertung",
 		"FULFILLMENT": "Fulfillment",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Retouren, Reklamationen und Umtausch",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Abonnements und wiederkehrende Abrechnung",
@@ -5637,6 +5638,9 @@
 		},
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Zonen, Lagerplätze, Kommissionierwellen, Kommissionierlisten, Verpackung und Versandmanifeste."
+		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Bewertungsschichten, Bewertungsverfahren, Anschaffungsnebenkosten, Bestandsabschluss und Integritätsprüfungen."
 		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Versandprofile und -optionen, Fulfillments, Etiketten und der Pack- und Manifestablauf."
