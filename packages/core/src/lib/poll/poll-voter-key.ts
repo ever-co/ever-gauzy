@@ -37,7 +37,8 @@ function voterKeys(env: Env): Buffer[] {
  * A database copy cannot tell who voted, and nobody can find a person's ballot without the key. One hash per configured
  * key, so a ballot hashed under `JWT_SECRET` is still found, changed or withdrawn once `ENCRYPTION_KEY` is configured.
  * With no usable secret the hash is an unkeyed SHA-256, warned once: the ballot stays anonymous through the API, but a
- * database copy could be matched against the tenant's users.
+ * database copy could be matched against the tenant's users. That unkeyed hash is always the last one, so a ballot cast
+ * before a secret was configured is still found once one is; a new ballot is never stored under it then.
  *
  * @param tenantId The poll's tenant.
  * @param pollId The poll.
@@ -46,13 +47,15 @@ function voterKeys(env: Env): Buffer[] {
  */
 export function anonymousVoterHashes(tenantId: ID, pollId: ID, userId: ID, env: Env = process.env): string[] {
 	const subject = `${tenantId}:${pollId}:${userId}`;
+	const unkeyed = createHash('sha256').update(subject, 'utf8').digest('hex');
 	const keys = voterKeys(env);
 	if (keys.length > 0) {
-		return keys.map((key) => createHmac('sha256', key).update(subject, 'utf8').digest('hex'));
+		const keyed = keys.map((key) => createHmac('sha256', key).update(subject, 'utf8').digest('hex'));
+		return [...keyed, unkeyed];
 	}
 	if (!warned) {
 		warned = true;
 		logger.warn('No ENCRYPTION_KEY or JWT_SECRET of its own is set: anonymous ballots are hashed without a key.');
 	}
-	return [createHash('sha256').update(subject, 'utf8').digest('hex')];
+	return [unkeyed];
 }

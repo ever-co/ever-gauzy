@@ -67,6 +67,15 @@ function mayAct(action: PollHostAction, caller: ID | null, poll?: IPoll): boolea
 	return poll?.createdByUserId === caller;
 }
 
+/** Puts an environment variable back as it was, absent included. */
+function restoreEnv(name: string, value: string | undefined): void {
+	if (value === undefined) {
+		delete process.env[name];
+		return;
+	}
+	process.env[name] = value;
+}
+
 describe('PollService on SQLite', () => {
 	let dataSource: DataSource;
 	let service: PollService;
@@ -326,6 +335,26 @@ describe('PollService on SQLite', () => {
 			expect(marieView.myOptionIds).toEqual([friday]);
 			expect((await as(PAUL, () => service.findOne(poll.id))).myOptionIds).toEqual([monday]);
 			expect((await as(LEA, () => service.findOne(poll.id))).myOptionIds).toEqual([]);
+		});
+
+		it('keeps counting Marie once after a secret is configured, for a ballot she cast before there was one', async () => {
+			const previous = { ENCRYPTION_KEY: process.env.ENCRYPTION_KEY, JWT_SECRET: process.env.JWT_SECRET };
+			const poll = await service.create(newPoll({ anonymous: true, allowChange: false }));
+			try {
+				delete process.env.ENCRYPTION_KEY;
+				delete process.env.JWT_SECRET;
+				await service.vote(poll.id, { optionIds: [optionId(poll, 'Friday')] });
+
+				process.env.ENCRYPTION_KEY = 'acme-poll-test-encryption-key';
+				const again = await failureOf(() => service.vote(poll.id, { optionIds: [optionId(poll, 'Monday')] }));
+
+				expect(again).toBeInstanceOf(ConflictException);
+				expect((await service.findOne(poll.id)).myOptionIds).toEqual([optionId(poll, 'Friday')]);
+				expect(await dataSource.getRepository(PollVote).count({ where: { pollId: poll.id } })).toBe(1);
+			} finally {
+				restoreEnv('ENCRYPTION_KEY', previous.ENCRYPTION_KEY);
+				restoreEnv('JWT_SECRET', previous.JWT_SECRET);
+			}
 		});
 
 		it('stores no voter, and no voter as the author of a row, and names no actor in its events', async () => {
