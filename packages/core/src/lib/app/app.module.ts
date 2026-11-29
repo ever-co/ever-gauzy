@@ -135,6 +135,7 @@ import { PaymentModule } from '../payment/payment.module';
 import { PayrollRunModule } from '../payroll-run/payroll-run.module';
 import { StageModule } from '../pipeline-stage/pipeline-stage.module';
 import { PipelineModule } from '../pipeline/pipeline.module';
+import { PollModule } from '../poll/poll.module';
 import { PlaceholderImageModule } from '../placeholder-image/placeholder-image.module';
 import { ProductCategoryModule } from '../product-category/product-category.module';
 import { ProductVariantSettingModule } from '../product-setting/product-setting.module';
@@ -152,6 +153,7 @@ import { RequestApprovalModule } from '../request-approval/request-approval.modu
 import { ResourceLinkModule } from '../resource-link/resource-link.module';
 import { RolePermissionModule } from '../role-permission/role-permission.module';
 import { PluginContributionModule } from '../plugin-contributions/plugin-contribution.module';
+import { RecordTypeModule } from '../record-type/record-type.module';
 import { RuleModule } from '../rule/rule.module';
 import { SequenceModule } from '../sequence/sequence.module';
 import { SearchModule } from '../search/search.module';
@@ -536,6 +538,7 @@ if (environment.EVER_TEAMS_CLIENT_IP_SECRET?.trim() && !clientIpSecretOf(environ
 		RequestApprovalModule,
 		RolePermissionModule,
 		PluginContributionModule,
+		RecordTypeModule,
 		SequenceModule,
 		// Platform search. The index tables are core because the platform searches contacts,
 		// invoices, expenses, products, orders, projects, tasks, employees and documents alike —
@@ -641,6 +644,7 @@ if (environment.EVER_TEAMS_CLIENT_IP_SECRET?.trim() && !clientIpSecretOf(environ
 		GlobalFavoriteModule,
 		StatsModule,
 		ReactionModule,
+		PollModule,
 		CommentModule,
 		ActivityLogModule,
 		ApiCallLogModule,

@@ -121,6 +121,7 @@ COPY --chown=node:node packages/plugins/integration-asana/package.json ./package
 COPY --chown=node:node packages/plugins/integration-trello/package.json ./packages/plugins/integration-trello/
 COPY --chown=node:node packages/plugins/realtime/package.json ./packages/plugins/realtime/
 COPY --chown=node:node packages/plugins/task-automations/package.json ./packages/plugins/task-automations/
+COPY --chown=node:node packages/plugins/integration-hub/package.json ./packages/plugins/integration-hub/
 COPY --chown=node:node packages/plugins/changelog/package.json ./packages/plugins/changelog/
 COPY --chown=node:node packages/plugins/chat/package.json ./packages/plugins/chat/
 COPY --chown=node:node packages/plugins/job-search/package.json ./packages/plugins/job-search/
@@ -149,6 +150,7 @@ COPY --chown=node:node packages/plugins/catalog/package.json ./packages/plugins/
 COPY --chown=node:node packages/plugins/pricing/package.json ./packages/plugins/pricing/
 COPY --chown=node:node packages/plugins/tax/package.json ./packages/plugins/tax/
 COPY --chown=node:node packages/plugins/inventory/package.json ./packages/plugins/inventory/
+COPY --chown=node:node packages/plugins/inventory-valuation/package.json ./packages/plugins/inventory-valuation/
 COPY --chown=node:node packages/plugins/warehouse/package.json ./packages/plugins/warehouse/
 COPY --chown=node:node packages/plugins/cart/package.json ./packages/plugins/cart/
 COPY --chown=node:node packages/plugins/order/package.json ./packages/plugins/order/
@@ -161,6 +163,7 @@ COPY --chown=node:node packages/plugins/purchasing/package.json ./packages/plugi
 COPY --chown=node:node packages/plugins/entitlement/package.json ./packages/plugins/entitlement/
 COPY --chown=node:node packages/plugins/marketplace/package.json ./packages/plugins/marketplace/
 COPY --chown=node:node packages/plugins/search/package.json ./packages/plugins/search/
+COPY --chown=node:node packages/plugins/business-documents/package.json ./packages/plugins/business-documents/
 COPY --chown=node:node packages/plugins/admin-console/package.json ./packages/plugins/admin-console/
 
 # We do not build Wakatime plugin here, because it is used in Desktop Apps for now
@@ -291,6 +294,7 @@ COPY --chown=node:node packages/plugins/integration-asana/package.json ./package
 COPY --chown=node:node packages/plugins/integration-trello/package.json ./packages/plugins/integration-trello/
 COPY --chown=node:node packages/plugins/realtime/package.json ./packages/plugins/realtime/
 COPY --chown=node:node packages/plugins/task-automations/package.json ./packages/plugins/task-automations/
+COPY --chown=node:node packages/plugins/integration-hub/package.json ./packages/plugins/integration-hub/
 COPY --chown=node:node packages/plugins/changelog/package.json ./packages/plugins/changelog/
 COPY --chown=node:node packages/plugins/chat/package.json ./packages/plugins/chat/
 COPY --chown=node:node packages/plugins/job-search/package.json ./packages/plugins/job-search/
@@ -319,6 +323,7 @@ COPY --chown=node:node packages/plugins/catalog/package.json ./packages/plugins/
 COPY --chown=node:node packages/plugins/pricing/package.json ./packages/plugins/pricing/
 COPY --chown=node:node packages/plugins/tax/package.json ./packages/plugins/tax/
 COPY --chown=node:node packages/plugins/inventory/package.json ./packages/plugins/inventory/
+COPY --chown=node:node packages/plugins/inventory-valuation/package.json ./packages/plugins/inventory-valuation/
 COPY --chown=node:node packages/plugins/warehouse/package.json ./packages/plugins/warehouse/
 COPY --chown=node:node packages/plugins/cart/package.json ./packages/plugins/cart/
 COPY --chown=node:node packages/plugins/order/package.json ./packages/plugins/order/
@@ -331,6 +336,7 @@ COPY --chown=node:node packages/plugins/purchasing/package.json ./packages/plugi
 COPY --chown=node:node packages/plugins/entitlement/package.json ./packages/plugins/entitlement/
 COPY --chown=node:node packages/plugins/marketplace/package.json ./packages/plugins/marketplace/
 COPY --chown=node:node packages/plugins/search/package.json ./packages/plugins/search/
+COPY --chown=node:node packages/plugins/business-documents/package.json ./packages/plugins/business-documents/
 COPY --chown=node:node packages/plugins/admin-console/package.json ./packages/plugins/admin-console/
 
 # We do not build here Wakatime plugin, because it used in Desktop Apps for now
@@ -570,6 +576,7 @@ RUN --mount=type=bind,from=prod-dependencies,source=/srv/gauzy/node_modules,targ
     cp -r /mnt/packages/plugins/pricing/node_modules ./node_modules/@gauzy/plugin-pricing/ && \
     cp -r /mnt/packages/plugins/tax/node_modules ./node_modules/@gauzy/plugin-tax/ && \
     cp -r /mnt/packages/plugins/inventory/node_modules ./node_modules/@gauzy/plugin-inventory/ && \
+    if [ -d /mnt/packages/plugins/inventory-valuation/node_modules ]; then cp -r /mnt/packages/plugins/inventory-valuation/node_modules ./node_modules/@gauzy/plugin-inventory-valuation/; fi && \
     cp -r /mnt/packages/plugins/warehouse/node_modules ./node_modules/@gauzy/plugin-warehouse/ && \
     cp -r /mnt/packages/plugins/cart/node_modules ./node_modules/@gauzy/plugin-cart/ && \
     cp -r /mnt/packages/plugins/order/node_modules ./node_modules/@gauzy/plugin-order/ && \
@@ -582,6 +589,7 @@ RUN --mount=type=bind,from=prod-dependencies,source=/srv/gauzy/node_modules,targ
     cp -r /mnt/packages/plugins/entitlement/node_modules ./node_modules/@gauzy/plugin-entitlement/ && \
     cp -r /mnt/packages/plugins/marketplace/node_modules ./node_modules/@gauzy/plugin-marketplace/ && \
     cp -r /mnt/packages/plugins/search/node_modules ./node_modules/@gauzy/plugin-search/ && \
+    if [ -d /mnt/packages/plugins/business-documents/node_modules ]; then cp -r /mnt/packages/plugins/business-documents/node_modules ./node_modules/@gauzy/plugin-business-documents/; fi && \
     if [ -d /mnt/packages/plugins/admin-console/node_modules ]; then cp -r /mnt/packages/plugins/admin-console/node_modules ./node_modules/@gauzy/plugin-admin-console/; fi
 
 RUN mkdir /import && chown node:node /import && touch ormlogs.log && chown node:node ormlogs.log && chown node:node wait && \

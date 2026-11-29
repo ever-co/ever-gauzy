@@ -8,6 +8,20 @@ export enum RecurrenceFrequency {
 	YEARLY = 'YEARLY'
 }
 
+/** What happens to an occurrence that falls on a holiday or a weekend of the organization. */
+export enum RecurrenceHolidayPolicy {
+	NONE = 'NONE',
+	SKIP = 'SKIP',
+	NEXT_WORKING_DAY = 'NEXT_WORKING_DAY'
+}
+
+/** Which of the dates missed while the platform was down or the recurrence was paused are created. */
+export enum RecurrenceCatchUp {
+	ALL = 'ALL',
+	LATEST = 'LATEST',
+	NONE = 'NONE'
+}
+
 /** The `dayOfMonth` that stands for the last day of each month. */
 export const RECURRENCE_LAST_DAY_OF_MONTH = -1;
 

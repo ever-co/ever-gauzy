@@ -50,7 +50,7 @@
   `PRICING_RATE_BOOK` port read by
   `ExchangeRateService.findRateAt`. Test: existing pricing specs unchanged; purpose preference spec; unbound port →
   today's lookup.
-- [ ] **T51**. Core guard slot: `ORGANIZATION_CHANGE_GUARDS` consulted by
+- [x] **T51**. Core guard slot: `ORGANIZATION_CHANGE_GUARDS` consulted by
   `packages/core/src/lib/organization/organization.service.ts` (update, with `afterUpdate(before, after)`) and
   `organization-deletion.ts` (soft delete, delete for good); unbound → unchanged. Core settings store: the organization
   level in `packages/core/src/lib/tenant/tenant-setting/tenant-setting.service.ts` (`resolve(names, { tenantId,
@@ -62,7 +62,7 @@
   `packages/core/src/lib/tenant/tenant-setting/setting-inheritance.ts`. Test:
   `packages/core/src/lib/tenant/tenant-setting/tenant-setting.resolve.spec.ts` and
   `packages/core/src/lib/organization/organization-change-guards.spec.ts`: core specs unchanged; guard refusal surfaces as `422`; resolution-order table spec on three dialects; a plugin setting declared
-  with scope `ORGANIZATION` resolves per organization.
+  with scope `ORGANIZATION` resolves per organization. (PR #12225, ff0a43fce3; changed 2026-11-29: the update guard is asked in `commands/handlers/organization.update.handler.ts`, which every update path dispatches, and the deletion guards in `OrganizationService.softRemove` and `delete`; `organization-deletion.ts` is unchanged)
 
 ## Phase 2 — Services, endpoints, events
 
