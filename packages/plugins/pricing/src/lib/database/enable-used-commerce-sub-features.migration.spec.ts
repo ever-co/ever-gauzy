@@ -21,6 +21,9 @@ const BIRCH_ORGANIZATION = '00000000-0000-4000-8000-00000000b011';
 /** Cedar sells in euros: a dollar price list, and untiered prices in its own currency written in lower case. */
 const CEDAR = '00000000-0000-4000-8000-00000000c001';
 const CEDAR_ORGANIZATION = '00000000-0000-4000-8000-00000000c011';
+/** Hazel sells in euros and holds only a price and a list in its own currency, written in lower case. */
+const HAZEL = '00000000-0000-4000-8000-00000000c002';
+const HAZEL_ORGANIZATION = '00000000-0000-4000-8000-00000000c012';
 /** Maple holds nothing and switched the three codes off. */
 const MAPLE = '00000000-0000-4000-8000-00000000d001';
 /** Willow holds nothing and has no toggle. */
@@ -84,6 +87,11 @@ describe.each(testDialects())('EnableUsedCommerceSubFeatures1791000023120 on %s'
 			const cedar = { tenantId: CEDAR, organizationId: CEDAR_ORGANIZATION };
 			await database.addRow('price_list', { id: rowId(), ...cedar, currency: 'USD' });
 			await database.addRow('product_price', { id: rowId(), ...cedar, currency: 'eur' });
+			await database.addTenant(HAZEL);
+			await database.addOrganization(HAZEL_ORGANIZATION, HAZEL, 'EUR');
+			const hazel = { tenantId: HAZEL, organizationId: HAZEL_ORGANIZATION };
+			await database.addRow('price_list', { id: rowId(), ...hazel, currency: 'eur' });
+			await database.addRow('product_price', { id: rowId(), ...hazel, currency: 'eur' });
 
 			for (const featureId of [GIFT_CARDS, PRICE_TIERS, MULTI_CURRENCY, PRICING]) {
 				await database.addToggle(toggleId(), ACME, featureId, false);
@@ -128,6 +136,12 @@ describe.each(testDialects())('EnableUsedCommerceSubFeatures1791000023120 on %s'
 			expect(states(await togglesOf(CEDAR, MULTI_CURRENCY))).toEqual([[null, true]]);
 			expect(states(await togglesOf(CEDAR, PRICE_TIERS))).toEqual([[null, false]]);
 			expect(states(await togglesOf(CEDAR, GIFT_CARDS))).toEqual([[null, false]]);
+		});
+
+		it('keeps multi-currency off for a tenant whose prices and lists are all in its own currency, in another case', async () => {
+			await runUp();
+
+			expect(states(await togglesOf(HAZEL, MULTI_CURRENCY))).toEqual([[null, false]]);
 		});
 
 		it('keeps the toggles of tenants that use none of the three, and gives a live one without a toggle a disabled one', async () => {
