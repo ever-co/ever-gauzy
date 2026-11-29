@@ -2,6 +2,9 @@ import { RoutePlannerRegistry } from '../route-planner.registry';
 import { GeoPoint } from '../trip.types';
 import {
 	DEFAULT_AVERAGE_SPEED_KMH,
+	MAX_AVERAGE_SPEED_KMH,
+	MAX_DISTANCE_METERS,
+	MIN_AVERAGE_SPEED_KMH,
 	STRAIGHT_LINE_TRAVEL_TIME_KEY,
 	StraightLineTravelTimeProvider,
 	estimateStraightLine,
@@ -63,6 +66,36 @@ describe('travelSecondsAt', () => {
 	it.each([0, -30, Number.NaN, Number.POSITIVE_INFINITY])('refuses an average speed of %p km/h', (speed: number) => {
 		expect(() => travelSecondsAt(1_000, speed)).toThrow(RangeError);
 	});
+
+	it.each([Number.MAX_VALUE, 1_000_000, 10_001, 0.5])(
+		'refuses %p km/h, outside 1 to 10,000 km/h, instead of rounding a trip down to no time',
+		(speed: number) => {
+			expect(() => travelSecondsAt(111_195, speed)).toThrow(
+				`The average speed must be from 1 to 10000 km/h (got ${speed}).`
+			);
+		}
+	);
+
+	it('accepts the slowest and the fastest speed, and takes at least a second for any distance', () => {
+		expect(MIN_AVERAGE_SPEED_KMH).toBe(1);
+		expect(MAX_AVERAGE_SPEED_KMH).toBe(10_000);
+		expect(travelSecondsAt(1, MAX_AVERAGE_SPEED_KMH)).toBe(1);
+		expect(travelSecondsAt(111_195, MAX_AVERAGE_SPEED_KMH)).toBe(41);
+		expect(travelSecondsAt(20_015_114, MIN_AVERAGE_SPEED_KMH)).toBe(72_054_411);
+	});
+
+	it('answers a whole number of seconds for the longest distance it accepts', () => {
+		const seconds = travelSecondsAt(MAX_DISTANCE_METERS, MIN_AVERAGE_SPEED_KMH);
+
+		expect(Number.isSafeInteger(seconds)).toBe(true);
+		expect(seconds).toBe(Math.ceil((MAX_DISTANCE_METERS * 3_600) / 1_000));
+	});
+
+	it.each([-1, 1.5, Number.NaN, MAX_DISTANCE_METERS + 1])('refuses a distance of %p meters', (meters: number) => {
+		expect(() => travelSecondsAt(meters, 36)).toThrow(
+			`A distance must be a whole number of meters from 0 to ${MAX_DISTANCE_METERS} (got ${meters}).`
+		);
+	});
 });
 
 describe('StraightLineTravelTimeProvider', () => {
@@ -102,6 +135,12 @@ describe('StraightLineTravelTimeProvider', () => {
 
 	it('refuses an average speed that is not positive', async () => {
 		await expect(provider.matrix([origin], { averageSpeedKmh: 0 })).rejects.toThrow(RangeError);
+	});
+
+	it('refuses a speed so high that a trip would take no time', async () => {
+		await expect(provider.matrix([origin, oneDegreeEast], { averageSpeedKmh: Number.MAX_VALUE })).rejects.toThrow(
+			RangeError
+		);
 	});
 });
 

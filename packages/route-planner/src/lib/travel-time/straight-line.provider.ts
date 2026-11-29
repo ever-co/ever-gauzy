@@ -9,9 +9,16 @@ export const EARTH_MEAN_RADIUS_METERS = 6_371_008.8;
 /** The speed used when a request gives none. */
 export const DEFAULT_AVERAGE_SPEED_KMH = 40;
 
+/** The slowest and the fastest average speed accepted. */
+export const MIN_AVERAGE_SPEED_KMH = 1;
+export const MAX_AVERAGE_SPEED_KMH = 10_000;
+
 const RADIANS_PER_DEGREE = Math.PI / 180;
 const METERS_PER_KILOMETER = 1_000;
 const SECONDS_PER_HOUR = 3_600;
+
+/** The longest distance whose meters × 3600 is still a whole number a float holds exactly. */
+export const MAX_DISTANCE_METERS = Math.floor(Number.MAX_SAFE_INTEGER / SECONDS_PER_HOUR);
 const MAX_LATITUDE = 90;
 const MAX_LONGITUDE = 180;
 
@@ -48,6 +55,7 @@ export function straightLineMeters(from: GeoPoint, to: GeoPoint): number {
  */
 export function travelSecondsAt(distanceMeters: number, averageSpeedKmh: number): number {
 	assertSpeed(averageSpeedKmh);
+	assertDistance(distanceMeters);
 	const meterSeconds = distanceMeters * SECONDS_PER_HOUR;
 	const metersPerHour = averageSpeedKmh * METERS_PER_KILOMETER;
 	return Math.ceil(meterSeconds / metersPerHour);
@@ -99,10 +107,29 @@ function isWithin(value: number, limit: number): boolean {
 	return Number.isFinite(value) && Math.abs(value) <= limit;
 }
 
+/**
+ * Refuses a speed outside what any route travels at. Up to the fastest one, a positive distance still takes at least
+ * a second; a speed near the largest number would round a trip down to no time at all.
+ */
 function assertSpeed(averageSpeedKmh: number): void {
-	const positive = Number.isFinite(averageSpeedKmh) && averageSpeedKmh > 0;
-	if (positive) {
+	const fastEnough = averageSpeedKmh >= MIN_AVERAGE_SPEED_KMH;
+	const slowEnough = averageSpeedKmh <= MAX_AVERAGE_SPEED_KMH;
+	if (fastEnough && slowEnough) {
 		return;
 	}
-	throw new RangeError(`The average speed must be a positive number of km/h (got ${averageSpeedKmh}).`);
+	throw new RangeError(
+		`The average speed must be from ${MIN_AVERAGE_SPEED_KMH} to ${MAX_AVERAGE_SPEED_KMH} km/h (got ${averageSpeedKmh}).`
+	);
+}
+
+/** Refuses a distance that is not whole meters, or so long that its travel time in seconds would not be exact. */
+function assertDistance(distanceMeters: number): void {
+	const whole = Number.isSafeInteger(distanceMeters);
+	const inRange = distanceMeters >= 0 && distanceMeters <= MAX_DISTANCE_METERS;
+	if (whole && inRange) {
+		return;
+	}
+	throw new RangeError(
+		`A distance must be a whole number of meters from 0 to ${MAX_DISTANCE_METERS} (got ${distanceMeters}).`
+	);
 }
