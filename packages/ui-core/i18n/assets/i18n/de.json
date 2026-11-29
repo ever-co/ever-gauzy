@@ -5499,6 +5499,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Nutzungsrechte, Aktivierungen und Lizenzschlüssel",
 		"MARKETPLACE": "Marktplatz",
 		"GLOBAL_SEARCH": "Globale Suche",
+		"BUSINESS_DOCUMENTS": "Geschäftsdokumente",
 		"MULTI-CURRENCY_PRICING": "Preise in mehreren Währungen",
 		"MULTI-REGION_PRICING": "Preise in mehreren Regionen",
 		"MULTI-LOCATION_ALLOCATION": "Zuteilung über mehrere Standorte",
@@ -5662,6 +5663,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Die Such-, Vorschlags- und Facetten-Endpunkte und die Indexdefinitionen, die sie lesen."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Nummernkreise, Belegfluss, Änderungssätze, Wiederholung und Massenläufe für Geschäftsdokumente."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Mehr als eine Währung pro Kanal: Nutzung von Wechselkursen, Währungsüberschreibungen und Devisenumrechnung."

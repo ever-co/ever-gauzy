@@ -23,6 +23,7 @@ import {
 	resolveConnectionWindow
 } from '@gauzy/core';
 import { FeatureFlag } from '@gauzy/common';
+import { FEATURE_INVENTORY } from './../inventory.features';
 import { InventoryPermission } from './../inventory.permissions';
 import { StockAdjustmentStatus } from './../inventory.enums';
 import { StockAdjustment } from './../stock-adjustment/stock-adjustment.entity';
@@ -43,6 +44,7 @@ import { STOCK_LEVEL_VERSION_TARGET } from './../stock-level/stock-level.types';
 @Resolver('StockAdjustment')
 @UseGuards(TenantPermissionGuard, PermissionGuard, FeatureFlagGuard)
 @FeatureFlag(FEATURE_GRAPHQL)
+@FeatureFlag(FEATURE_INVENTORY)
 @Permissions(InventoryPermission.STOCK_VIEW as PermissionsEnum)
 export class StockAdjustmentResolver {
 	constructor(

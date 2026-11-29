@@ -5554,6 +5554,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Права за ползване, активации и лицензни ключове",
 		"MARKETPLACE": "Маркетплейс",
 		"GLOBAL_SEARCH": "Глобално търсене",
+		"BUSINESS_DOCUMENTS": "Бизнес документи",
 		"MULTI-CURRENCY_PRICING": "Ценообразуване в няколко валути",
 		"MULTI-REGION_PRICING": "Ценообразуване в няколко региона",
 		"MULTI-LOCATION_ALLOCATION": "Разпределение в няколко локации",
@@ -5717,6 +5718,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Крайните точки за търсене, предложения и фасети и дефинициите на индекси, които те четат."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Серии за номериране, поток на документите, набори от промени, повторение и масови изпълнения за бизнес документите."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Повече от една валута в канал: използване на валутни курсове, заместване на валути и валутно преобразуване."

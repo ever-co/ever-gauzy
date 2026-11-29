@@ -8,5 +8,14 @@ export {
 	isOperatorOnlyTenantSetting,
 	TENANT_SETTING_OPERATOR_ONLY
 } from './operator-only-tenant-settings';
+export type {
+	IAncestorSettingValue,
+	IInheritedSetting,
+	ISettingInheritance,
+	ISettingOrganization
+} from './setting-inheritance';
+export { ORG_DEFAULT_ENFORCED, SETTING_INHERITANCE } from './setting-inheritance';
+export type { IResolvedSetting, ISettingResolveOptions } from './setting-resolution';
+export { SettingSource } from './setting-resolution';
 export * from './tenant-setting.service';
 export * from './tenant-ui-preferences.controller';

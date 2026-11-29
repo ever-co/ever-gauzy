@@ -62,6 +62,17 @@ describe('the operator and scope tables', () => {
 		expect(isScopeAllowedForOwnerType('UNKNOWN' as RuleOwnerType, RuleScope.ORDER)).toBe(false);
 	});
 
+	it('lets a numbering series and a recurrence skip read the document, its party and the request', () => {
+		for (const ownerType of [RuleOwnerType.DOCUMENT_SERIES, RuleOwnerType.DOCUMENT_RECURRENCE_SKIP]) {
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.ORDER)).toBe(true);
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.CUSTOMER)).toBe(true);
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.CONTEXT)).toBe(true);
+			// Neither is evaluated per line or against a buy-and-get action.
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.ITEM)).toBe(false);
+			expect(isScopeAllowedForOwnerType(ownerType, RuleScope.BUY)).toBe(false);
+		}
+	});
+
 	it('accepts a pattern that is a full match, and refuses one whose cost depends on its input', () => {
 		expect(isSafePattern('[A-Z]{2}[0-9]{4}')).toBe(true);
 		expect(isSafePattern('(a)\\1')).toBe(false);

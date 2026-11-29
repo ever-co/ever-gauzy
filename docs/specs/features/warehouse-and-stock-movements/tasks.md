@@ -36,7 +36,8 @@
   own, before T59 and T61. That shared
   core part is delivered with T59 and T61 (PR #12243, 68309229e8); the rest of
   T1 stays open.
-- [ ] **T2**. Feature wiring: `FeatureFlagGuard` + `@FeatureFlag(FEATURE_INVENTORY)` on every controller under
+- [x] **T2**. Feature wiring: `FeatureFlagGuard` +
+  `@FeatureFlag(FEATURE_INVENTORY)` on every controller under
   `packages/plugins/inventory/src/lib/**/**.controller.ts` and resolvers; menu entries read the code; data step
   `EnableInventoryForActiveTenants` switching the code on for tenants holding inventory rows. Files: the controllers
   under `INV/` (`stock-level/stock-level.controller.ts`, `stock-movement/stock-movement.controller.ts`,
@@ -47,6 +48,12 @@
   resolvers under `INV/graphql/`, `INV/inventory.features.ts`,
   `INV/database/migrations/1791000085100-EnableInventoryForActiveTenants.ts`. Test: `INV/inventory-feature-gate.spec.ts`
   (guard metadata on every controller and resolver; code off answers 404; a tenant with inventory rows keeps access).
+  Guard and data step done in PR #12254 (70a65f613a). Inventory data also covers
+  transfer lines, count lines and channel locations, which the gated controllers
+  read; levels are the core warehouse_product_variant rows. No menu entry leads
+  to a gated route: the Inventory entry opens the core product pages behind
+  FEATURE_ORGANIZATION_INVENTORY, so the menu waits for the stock pages of T32
+  and T33.
 - [ ] **T3**. Core migration `packages/core/src/lib/database/migrations/1791000085900-AddStockLocationTree.ts` + entity columns in `packages/core/src/lib/warehouse/warehouse.entity.ts`
   (`parentId`, `isGroup`, `path`, `isNonSellable`, `nonSellablePurpose`, `inTransitWarehouseId`, `expectedTransitDays`,
   `ownerContactId`, `ownerVendorId`), `WarehouseType.TRANSIT`. Test:
