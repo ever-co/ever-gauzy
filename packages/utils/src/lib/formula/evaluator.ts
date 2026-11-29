@@ -1,6 +1,13 @@
-import { FORMULA_DEFAULT_STEP_BUDGET, FORMULA_MAX_LENGTH } from './formula.constants';
+import {
+	FORMULA_DEFAULT_STEP_BUDGET,
+	FORMULA_MAX_DEPTH,
+	FORMULA_MAX_INTEGER_DIGITS,
+	FORMULA_MAX_LENGTH,
+	FORMULA_MAX_SCALE,
+	FORMULA_MAX_TEXT_LENGTH
+} from './formula.constants';
 import { dayNumberOfInstant, parseIsoDate } from './calendar';
-import { decimalOf, parseDecimal } from './decimal';
+import { IDecimal, decimalOf, integerDigitCount, parseDecimal } from './decimal';
 import {
 	FormulaNode,
 	IFormulaBinaryNode,
@@ -24,14 +31,16 @@ import {
 import { FormulaArgument, FormulaFunctions, IFormulaCallContext, formulaArityMismatch } from './formula-function';
 import { calculateValues, compareValues, concatenateValues, conditionOf, negateValue } from './formula-operators';
 import { IFormulaRecordType } from './formula-type';
-import { resolveFormulaFunction } from './functions';
+import { FORMULA_FUNCTIONS, resolveFormulaFunction } from './functions';
 import {
 	FormulaComputed,
 	FormulaValue,
+	IFormulaListValue,
 	booleanValue,
 	fittedDuration,
 	fittedNumber,
-	fittedText,
+	formulaTextTooLong,
+	listValue,
 	textValue
 } from './formula-value';
 import { readStoredPath } from './stored-values';
@@ -327,13 +336,154 @@ function guarded(name: string, run: () => FormulaComputed): FormulaComputed {
 	}
 }
 
+/** The lists of one result already fitted, so that a list held in several places is walked once. */
+type FittedLists = Map<IFormulaListValue, FormulaComputed>;
+
+/**
+ * @param name The function's name.
+ * @returns The fault for a result that is not a value of the language.
+ */
+function notAValue(name: string): IFormulaFault {
+	return formulaFault(
+		FormulaErrorCode.FUNCTION_FAILED,
+		`The function "${name}" returned something that is not a value.`
+	);
+}
+
+/**
+ * @param value A number or a duration.
+ * @param decimal Its decimal.
+ * @param fit Builds the value within the digits a formula carries.
+ * @returns The value as it is when it fits, otherwise what `fit` makes of it: rounded, or the overflow fault.
+ */
+function fittedDecimal(
+	value: FormulaValue,
+	decimal: IDecimal,
+	fit: (decimal: IDecimal) => FormulaComputed
+): FormulaComputed {
+	const withinScale = decimal.scale <= FORMULA_MAX_SCALE;
+	const withinDigits = integerDigitCount(decimal) <= FORMULA_MAX_INTEGER_DIGITS;
+
+	if (withinScale && withinDigits) {
+		return value;
+	}
+
+	return fit(decimal);
+}
+
+/**
+ * A list a function returns may hold itself, or share a list in several places, so its lists are walked at most
+ * {@link FORMULA_MAX_DEPTH} deep, as deep as a formula nests, and each once.
+ *
+ * @param name The function's name, for the fault.
+ * @param list A list the function returned, or one inside it.
+ * @param lists The lists of the result already fitted.
+ * @param depth How many lists it is inside.
+ * @returns The list as it is when every value fits, a copy with its numbers rounded, or the first fault.
+ */
+function fittedList(name: string, list: IFormulaListValue, lists: FittedLists, depth: number): FormulaComputed {
+	const known = lists.get(list);
+
+	if (known !== undefined) {
+		return known;
+	}
+
+	if (depth >= FORMULA_MAX_DEPTH) {
+		return formulaFault(
+			FormulaErrorCode.FUNCTION_FAILED,
+			`The function "${name}" returned lists nested more than ${FORMULA_MAX_DEPTH} deep.`
+		);
+	}
+
+	const items: FormulaValue[] = [];
+	let changed = false;
+
+	for (const item of list.items) {
+		const fitted = fittedItem(name, item, lists, depth + 1);
+
+		if (isFormulaFault(fitted)) {
+			return fitted;
+		}
+
+		if (fitted !== item) {
+			changed = true;
+		}
+
+		items.push(fitted);
+	}
+
+	let result: IFormulaListValue = list;
+
+	if (changed) {
+		result = listValue(items, list.element);
+	}
+
+	lists.set(list, result);
+
+	return result;
+}
+
+/**
+ * @param name The function's name, for the fault.
+ * @param item A value of a list, empty or not.
+ * @param lists The lists of the result already fitted.
+ * @param depth How many lists it is inside.
+ * @returns The value fitted, empty for an empty one.
+ */
+function fittedItem(name: string, item: FormulaValue, lists: FittedLists, depth: number): FormulaComputed {
+	if (item === null) {
+		return null;
+	}
+
+	return fittedValue(name, item, lists, depth);
+}
+
+/**
+ * @param name The function's name, for the fault.
+ * @param value A value the function returned, or one of its lists holds.
+ * @param lists The lists of the result already fitted.
+ * @param depth How many lists it is inside.
+ * @returns The value as it is when it fits, the value rounded, or the fault for a value past the limits or for
+ * something that is not a value of the language.
+ */
+function fittedValue(
+	name: string,
+	value: NonNullable<FormulaValue>,
+	lists: FittedLists,
+	depth: number
+): FormulaComputed {
+	switch (value.type) {
+		case 'number':
+			return fittedDecimal(value, value.value, fittedNumber);
+		case 'duration':
+			return fittedDecimal(value, value.seconds, fittedDuration);
+		case 'text':
+			if (value.value.length > FORMULA_MAX_TEXT_LENGTH) {
+				return formulaTextTooLong();
+			}
+
+			return value;
+		case 'list':
+			return fittedList(name, value, lists, depth);
+		// A record carries the values it was given, unread, as a record read from a field does: a value is checked
+		// against the schema when a path reads it, so a field no formula reads is never refused.
+		case 'record':
+		case 'boolean':
+		case 'date':
+		case 'datetime':
+			return value;
+		default:
+			return notAValue(name);
+	}
+}
+
 /**
  * A feature function's result is held to the limits every result of the language keeps, as the operators refit
- * theirs; a built-in result already fits and comes out the same.
+ * theirs, down to each value of its lists; a list or a value that fits comes out as it is.
  *
  * @param name The function's name, for the fault.
  * @param computed What the function returned.
- * @returns The result within the digits and the text length a formula carries, or the fault for a result past them
+ * @returns The result within the digits and the text length a formula carries, or the fault for a value past them
  * or for something that is not a value of the language.
  */
 function fittedResult(name: string, computed: FormulaComputed): FormulaComputed {
@@ -341,25 +491,25 @@ function fittedResult(name: string, computed: FormulaComputed): FormulaComputed 
 		return computed;
 	}
 
-	switch (computed.type) {
-		case 'number':
-			return fittedNumber(computed.value);
-		case 'duration':
-			return fittedDuration(computed.seconds);
-		case 'text':
-			return fittedText(computed.value);
-		case 'boolean':
-		case 'date':
-		case 'datetime':
-		case 'list':
-		case 'record':
+	return fittedValue(name, computed, new Map(), 0);
+}
+
+/**
+ * @param name The function's name.
+ * @param run Calls the function.
+ * @returns What it returned: a built-in's result as it is, since every built-in fits its own, and a feature
+ * function's result fitted; the fault for an exception either threw.
+ */
+function called(name: string, run: () => FormulaComputed): FormulaComputed {
+	return guarded(name, () => {
+		const computed = run();
+
+		if (FORMULA_FUNCTIONS.has(name)) {
 			return computed;
-		default:
-			return formulaFault(
-				FormulaErrorCode.FUNCTION_FAILED,
-				`The function "${name}" returned something that is not a value.`
-			);
-	}
+		}
+
+		return fittedResult(name, computed);
+	});
 }
 
 /**
@@ -388,7 +538,7 @@ function evaluateCall(node: IFormulaCallNode, state: IEvaluationState): Evaluate
 		);
 
 		return placed(
-			guarded(node.name, () => fittedResult(node.name, definition.evaluate(args, state.context))),
+			called(node.name, () => definition.evaluate(args, state.context)),
 			node.position
 		);
 	}
@@ -412,7 +562,7 @@ function evaluateCall(node: IFormulaCallNode, state: IEvaluationState): Evaluate
 	}
 
 	return placed(
-		guarded(node.name, () => fittedResult(node.name, definition.evaluate(values, state.context))),
+		called(node.name, () => definition.evaluate(values, state.context)),
 		node.position
 	);
 }

@@ -13,6 +13,7 @@ import { FormulaTypes } from './formula-type';
 import {
 	FormulaPlainValue,
 	FormulaValue,
+	IFormulaRecordValue,
 	booleanValue,
 	formulaValueToPlain,
 	listValue,
@@ -112,6 +113,22 @@ const refuse: FormulaFunction = {
 	evaluate: () => formulaFault(FormulaErrorCode.INVALID_ARGUMENT, 'refuse never computes.')
 };
 const functions = new Map([twice, blank, pick, refuse].map((definition) => [definition.name, definition]));
+
+/**
+ * @param lazy Whether the function is lazy.
+ * @param result What it returns.
+ * @returns A catalogue holding one feature function, `feature()`, that returns the result as it is.
+ */
+function featureReturning(lazy: boolean, result: FormulaValue): FormulaFunctions {
+	const base = { name: 'feature', minArguments: 0, maxArguments: 0, resultType: () => FormulaTypes.null };
+	let feature: FormulaFunction = { ...base, evaluate: () => result };
+
+	if (lazy) {
+		feature = { ...base, lazy: true, evaluate: () => result };
+	}
+
+	return new Map([['feature', feature]]);
+}
 
 /**
  * @param source A formula.
@@ -779,15 +796,6 @@ describe('evaluateFormula', () => {
 		});
 
 		it('holds the result of a feature function to the limits of the language, eager or lazy', () => {
-			const returning = (lazy: boolean, result: FormulaValue): FormulaFunction => {
-				const base = { name: 'feature', minArguments: 0, maxArguments: 0, resultType: () => FormulaTypes.null };
-
-				if (lazy) {
-					return { ...base, lazy: true, evaluate: () => result };
-				}
-
-				return { ...base, evaluate: () => result };
-			};
 			const thirtyNines = BigInt(10) ** BigInt(30) - BigInt(1);
 			const oversized: Array<[FormulaValue, FormulaErrorCode, string]> = [
 				[
@@ -809,10 +817,9 @@ describe('evaluateFormula', () => {
 
 			for (const lazy of [false, true]) {
 				for (const [result, code, message] of oversized) {
-					const feature = new Map([['feature', returning(lazy, result)]]);
 					const outcome = evaluateFormula(unchecked('is_blank(feature())'), values, {
 						schema,
-						functions: feature
+						functions: featureReturning(lazy, result)
 					});
 
 					expect(outcome.ok === false && outcome.errors[0]).toEqual({
@@ -828,12 +835,102 @@ describe('evaluateFormula', () => {
 				];
 
 				for (const [result, plain] of fitting) {
-					const feature = new Map([['feature', returning(lazy, result)]]);
-					const outcome = evaluateFormula(unchecked('feature()'), values, { schema, functions: feature });
+					const outcome = evaluateFormula(unchecked('feature()'), values, {
+						schema,
+						functions: featureReturning(lazy, result)
+					});
 
 					expect(outcome.ok === true && formulaValueToPlain(outcome.value)).toBe(plain);
 				}
 			}
+		});
+
+		it('holds every value of the lists a feature function returns to the same limits, at the call', () => {
+			const one = numberValue({ units: BigInt(1), scale: 0 });
+			const long = textValue('x'.repeat(FORMULA_MAX_TEXT_LENGTH + 1));
+			const huge = numberValue({ units: BigInt(10) ** BigInt(30), scale: 0 });
+			const cyclic = listValue([], FormulaTypes.number);
+
+			cyclic.items.push(cyclic);
+
+			const oversized: Array<[FormulaValue, FormulaErrorCode, string]> = [
+				[
+					listValue([textValue('vip'), long], FormulaTypes.text),
+					FormulaErrorCode.TEXT_TOO_LONG,
+					'A text holds at most 65536 UTF-16 code units.'
+				],
+				[
+					listValue(
+						[listValue([one, null, huge], FormulaTypes.number)],
+						FormulaTypes.list(FormulaTypes.number)
+					),
+					FormulaErrorCode.NUMBER_OVERFLOW,
+					'A result has at most 30 digits before the decimal point.'
+				],
+				[
+					listValue([{ type: 'money' } as unknown as FormulaValue], FormulaTypes.number),
+					FormulaErrorCode.FUNCTION_FAILED,
+					'The function "feature" returned something that is not a value.'
+				],
+				[
+					cyclic,
+					FormulaErrorCode.FUNCTION_FAILED,
+					'The function "feature" returned lists nested more than 32 deep.'
+				]
+			];
+
+			for (const lazy of [false, true]) {
+				for (const [result, code, message] of oversized) {
+					const outcome = evaluateFormula(unchecked('is_blank(feature())'), values, {
+						schema,
+						functions: featureReturning(lazy, result)
+					});
+
+					expect(outcome.ok === false && outcome.errors[0]).toEqual({
+						code,
+						message,
+						position: { start: 9, end: 18 }
+					});
+				}
+			}
+		});
+
+		it('keeps a list a feature function returns as it is when it fits, walking a shared list once', () => {
+			let shared = listValue([numberValue({ units: BigInt(15), scale: 1 }), null], FormulaTypes.number);
+
+			// Thirty levels of a list holding the same list twice: a billion paths, thirty-one lists.
+			for (let level = 0; level < 30; level += 1) {
+				shared = listValue([shared, shared], FormulaTypes.list(shared.element));
+			}
+
+			const kept = evaluateFormula(unchecked('feature()'), values, {
+				schema,
+				functions: featureReturning(false, shared)
+			});
+
+			expect(kept.ok === true && kept.value).toBe(shared);
+
+			// A record carries the values it was given, unread, as a record read from a field does.
+			const customer: IFormulaRecordValue = {
+				type: 'record',
+				fields: { notes: ['x'.repeat(FORMULA_MAX_TEXT_LENGTH + 1)] }
+			};
+			const record = evaluateFormula(unchecked('feature()'), values, {
+				schema,
+				functions: featureReturning(false, listValue([customer], FormulaTypes.record({})))
+			});
+
+			expect(record.ok === true && formulaValueToPlain(record.value)).toEqual([customer.fields]);
+
+			// A number past eighteen digits after the point is rounded, as every result is, in a copy of its list.
+			const precise = listValue([numberValue({ units: BigInt(15), scale: 19 })], FormulaTypes.number);
+			const rounded = evaluateFormula(unchecked('feature()'), values, {
+				schema,
+				functions: featureReturning(true, precise)
+			});
+
+			expect(rounded.ok === true && formulaValueToPlain(rounded.value)).toEqual(['0.000000000000000002']);
+			expect(precise.items[0]).toEqual(numberValue({ units: BigInt(15), scale: 19 }));
 		});
 
 		it('places a fault a function builds with a class, and takes an object of any other code for no fault', () => {
