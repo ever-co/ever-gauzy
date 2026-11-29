@@ -43,6 +43,22 @@ export const PLUGIN_METADATA = {
 	SETTINGS: 'settings',
 
 	/**
+	 * Key representing the datasets, report definitions and dashboard templates the plugin declares.
+	 */
+	REPORTS: 'reports',
+
+	/**
+	 * Key representing the assistant purposes, agent templates and skills the plugin declares.
+	 */
+	AI: 'ai',
+
+	/**
+	 * Key representing the import profiles, migration toolkits and merge participants the plugin
+	 * declares.
+	 */
+	DATA_EXCHANGE: 'dataExchange',
+
+	/**
 	 * Key representing the plugins this plugin requires to be loaded first.
 	 */
 	DEPENDS_ON: 'dependsOn',

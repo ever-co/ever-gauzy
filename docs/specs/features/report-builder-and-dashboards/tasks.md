@@ -47,12 +47,12 @@
 - [ ] **T1**. Contracts `packages/contracts/src/lib/report-builder.model.ts` (dataset, field, measure, dimension,
   parameter, definition document, chart, card, dashboard template, run, result page, drill token, schedule, provider and
   port interfaces); export from `packages/contracts/src/index.ts`. Test: definition document schema validation spec.
-- [ ] **T2**. `PluginContributions.reports` (`datasets`, `definitions`, `dashboardTemplates`) in
+- [x] **T2**. `PluginContributions.reports` (`datasets`, `definitions`, `dashboardTemplates`) in
   `packages/plugin/src/lib/plugin-contributions.ts` and `PluginReportRegistry` in
   `packages/core/src/lib/plugin-contributions/plugin-report.registry.ts` beside the permission, feature and setting
   registries of `plugin-contribution.registry.ts`; helpers
   `registerReportDatasets`, `registerReportDefinitions`, `registerDashboardTemplates`; duplicate keys refused and
-  listed in the contributions report. Test: registry spec (duplicates, versions, lookup by catalogue slug).
+  listed in the contributions report. Test: registry spec (duplicates, versions, lookup by catalogue slug). (PR #12224, 0f54948f18)
 - [ ] **T3**. Plugin scaffold `packages/plugins/report-builder` (package, project, tsconfig, jest, eslint),
   `rb/report-builder-enabled.ts` (exact `true`); `PluginContributions` on `@GauzyCorePlugin`:
   `rb/report-builder.features.ts` (`FEATURE_REPORT_BUILDER`), `rb/report-builder.permissions.ts` (with `defaultFor`),

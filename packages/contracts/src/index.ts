@@ -4,6 +4,7 @@
 export * from './lib/account-deletion.model';
 export * from './lib/accounting-template.model';
 export * from './lib/activepieces-integration-config.model';
+export * from './lib/ai-agents.model';
 export * from './lib/ai-chat.model';
 /** App Setting Model */
 export * from './lib/activity-log.model';
@@ -53,6 +54,7 @@ export * from './lib/screenshot-capture-acknowledgement.util';
 export * from './lib/currency.model';
 export * from './lib/custom-smtp.model';
 export * from './lib/daily-plan.model';
+export * from './lib/data-exchange.model';
 export * from './lib/dashboard-widget.model';
 export * from './lib/dashboard.model';
 export * from './lib/date-picker.model';
@@ -169,6 +171,7 @@ export * from './lib/recurring-expense.model';
 export * from './lib/region-country.model';
 export * from './lib/region.model';
 export * from './lib/report.model';
+export * from './lib/report-builder.model';
 export * from './lib/request-approval-employee.model';
 export * from './lib/request-approval-team.model';
 export * from './lib/request-approval.model';
