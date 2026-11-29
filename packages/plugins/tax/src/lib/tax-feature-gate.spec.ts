@@ -172,6 +172,13 @@ describe('the tax feature gate', () => {
 			}
 		});
 
+		it('refuses every root field while GraphQL is off and FEATURE_TAX is on', async () => {
+			const guard = guardOver(enabling(TaxFeatures.TAX));
+			for (const field of fields) {
+				expect(await outcome(guard, graphqlContext(resolver, field))).toBeInstanceOf(NotFoundException);
+			}
+		});
+
 		it('lets every root field through while both codes are on', async () => {
 			const guard = guardOver(enabling(FEATURE_GRAPHQL, TaxFeatures.TAX));
 			for (const field of fields) {
