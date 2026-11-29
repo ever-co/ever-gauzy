@@ -31,7 +31,8 @@
   `IProductVariantSetting`), `IUnit` declared in `item-catalogue.model.ts` (contracts has no unit interface today),
   `packages/contracts/src/index.ts`. Test: `packages/contracts/src/lib/item-catalogue.model.spec.ts` (type
   tests). [1]
-- [ ] **T2**. Feature and permissions: `FEATURE_ITEM_MASTER` in `catalog.features.ts` (off, depends on
+- [x] **T2**. Feature and permissions: `FEATURE_ITEM_MASTER` in
+  `catalog.features.ts` (off, depends on
   `FEATURE_CATALOG`); `PRODUCTS_MERGE`, `CATALOG_SETTINGS_EDIT` as permission contributions with `defaultFor` in
   `catalog.permissions.ts` (existing tenants through the permission reload; no seed migration). Files:
   `C/catalog.features.ts`, `C/catalog.permissions.ts`. Test: `C/catalog.permissions.spec.ts` (keys, `defaultFor`,
@@ -73,7 +74,8 @@
 
 ## Phase 2 — Services, endpoints, events
 
-- [ ] **T8**. Feature guard on the nine existing catalogue controllers (`@FeatureFlag(FEATURE_CATALOG)` +
+- [x] **T8**. Feature guard on the nine existing catalogue controllers
+  (`@FeatureFlag(FEATURE_CATALOG)` +
   `FeatureFlagGuard`) and data step `1791000022140-EnableCatalogForActiveTenants` (switches the code on for tenants
   holding catalogue rows). Files: the nine controllers `C/collection/collection.controller.ts`,
   `C/collection-channel/collection-channel.controller.ts`, `C/collection-product/collection-product.controller.ts`,
@@ -82,6 +84,11 @@
   `C/product-variant-media/product-variant-media.controller.ts`, `C/tag-product-variant/tag-product-variant.controller.ts`;
   `C/database/migrations/1791000022140-EnableCatalogForActiveTenants.ts`. Test: `C/catalog-feature-gate.spec.ts` (`404`
   when off; a tenant with catalogue rows keeps access). [1]
+  T2 and T8 done in PR #12251 (4055de579a). T2 also lists FEATURE_ITEM_MASTER in
+  the core feature catalogue with its labels (the permission contribution check
+  needs it) and seeds its row with disabled toggles on existing installations
+  (1791000022150). T8 also gates the eight catalog GraphQL resolvers (FR-1) and
+  gives every live tenant without a tenant-wide toggle an enabled one.
 - [ ] **T9**. Ports `CATALOG_PRICE_WRITER`, `CATALOG_STOCK_AVAILABILITY` (`StockAvailabilityService`),
   `CATALOG_STOCK_LEDGER` (opening receipts and merge transfers), `CATALOG_SUPPLIER_TERMS`, `CATALOG_ASSISTANT` in
   `catalog.references.ts`; bindings in `apps/api/src/plugin-composition.ts`. Files: `C/catalog.references.ts`,
