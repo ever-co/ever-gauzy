@@ -1,19 +1,23 @@
 /**
- * Every catalogue route answers `404` while `FEATURE_CATALOG` is off for the caller and is served while it is on.
+ * Every catalogue route answers `404` while `FEATURE_CATALOG` is off for the caller and is served while it is on,
+ * and every catalogue GraphQL operation is refused and served alongside it, so GraphQL never answers what REST
+ * refuses.
  *
  * The controllers are the real ones over the kernel's own `CrudController`, so the routes they inherit are
- * gated as well, and the guard is the kernel's `FeatureFlagGuard`: only the feature service behind it answers
- * from a set of enabled codes. Which tenants hold the code after the release is the data step's suite
- * (`database/enable-catalog-for-active-tenants.migration.spec.ts`): a tenant with catalogue rows has it on.
+ * gated as well, the resolvers are the real ones, and the guard is the kernel's `FeatureFlagGuard`: only the
+ * feature service behind it answers from a set of enabled codes. Which tenants hold the code after the release is
+ * the data step's suite (`database/enable-catalog-for-active-tenants.migration.spec.ts`): a tenant with catalogue
+ * rows has it on.
  */
 import { NotFoundException, Type } from '@nestjs/common';
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import { Cache } from 'cache-manager';
-import { FeatureFlagGuard, FeatureService, PermissionGuard, TenantPermissionGuard } from '@gauzy/core';
+import { FEATURE_GRAPHQL, FeatureFlagGuard, FeatureService, PermissionGuard, TenantPermissionGuard } from '@gauzy/core';
 import { CatalogFeatures } from './catalog.features';
 import { CatalogModule } from './catalog.module';
+import { resolvers } from './graphql/resolvers';
 import { CollectionController } from './collection/collection.controller';
 import { CollectionChannelController } from './collection-channel/collection-channel.controller';
 import { CollectionProductController } from './collection-product/collection-product.controller';
@@ -42,6 +46,12 @@ const CATALOGUE_CONTROLLERS: Array<Type<unknown>> = [
 /** Each controller under its name, for the case titles. */
 const CASES = CATALOGUE_CONTROLLERS.map((controller) => [controller.name, controller] as const);
 
+/** Each catalogue resolver under its name, for the case titles. */
+const RESOLVER_CASES = resolvers.map((resolver) => [resolver.name, resolver as Type<unknown>] as const);
+
+/** The operation kinds the guard runs on; a field resolver runs no guard. */
+const GRAPHQL_OPERATIONS = ['Query', 'Mutation', 'Subscription'];
+
 /** Every route handler Nest registers for the controller, inherited ones included. */
 function routeHandlersOf(controller: Type<unknown>): RouteHandler[] {
 	const prototype = controller.prototype as Record<string, RouteHandler>;
@@ -49,6 +59,25 @@ function routeHandlersOf(controller: Type<unknown>): RouteHandler[] {
 	const routes = names.filter((name) => Reflect.getMetadata(PATH_METADATA, prototype[name]) !== undefined);
 
 	return routes.map((name) => prototype[name]);
+}
+
+/** Every query, mutation and subscription the resolver declares, with the field name it is served under. */
+function operationsOf(resolver: Type<unknown>): Array<{ fieldName: string; handler: RouteHandler }> {
+	const prototype = resolver.prototype as Record<string, RouteHandler>;
+	const names = new MetadataScanner().getAllMethodNames(prototype);
+	const operations = names.filter((name) =>
+		GRAPHQL_OPERATIONS.includes(Reflect.getMetadata('graphql:resolver_type', prototype[name]))
+	);
+
+	return operations.map((name) => ({ fieldName: name, handler: prototype[name] }));
+}
+
+/** The GraphQL execution context of one operation: root, arguments, context and the field being resolved. */
+function operationOf(resolver: Type<unknown>, fieldName: string, handler: RouteHandler): ExecutionContextHost {
+	const host = new ExecutionContextHost([{}, {}, {}, { fieldName }], resolver, handler);
+	host.setType('graphql');
+
+	return host;
 }
 
 /** A cache that keeps nothing, so every request asks the feature service. */
@@ -118,5 +147,36 @@ describe('the catalogue feature gate', () => {
 				NotFoundException
 			);
 		}
+	});
+
+	it.each(RESOLVER_CASES)(
+		'refuses every operation of %s while FEATURE_CATALOG is off and GraphQL is on',
+		async (_name, resolver) => {
+			const { guard } = guardEnabling([FEATURE_GRAPHQL]);
+			const operations = operationsOf(resolver);
+
+			expect(operations.length).toBeGreaterThan(0);
+			for (const { fieldName, handler } of operations) {
+				await expect(guard.canActivate(operationOf(resolver, fieldName, handler))).rejects.toBeInstanceOf(
+					NotFoundException
+				);
+			}
+		}
+	);
+
+	it.each(RESOLVER_CASES)('serves every operation of %s while both codes are on', async (_name, resolver) => {
+		const { guard, asked } = guardEnabling([FEATURE_GRAPHQL, CatalogFeatures.CATALOG]);
+
+		for (const { fieldName, handler } of operationsOf(resolver)) {
+			await expect(guard.canActivate(operationOf(resolver, fieldName, handler))).resolves.toBe(true);
+		}
+		expect([...new Set(asked)].sort()).toEqual(['FEATURE_CATALOG', 'FEATURE_GRAPHQL']);
+	});
+
+	it('covers every resolver the catalogue module provides', () => {
+		const providers: unknown[] = Reflect.getMetadata('providers', CatalogModule);
+
+		expect(providers).toEqual(expect.arrayContaining(resolvers));
+		expect(resolvers).toHaveLength(8);
 	});
 });
