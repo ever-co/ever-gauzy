@@ -517,8 +517,12 @@ export class SequenceService extends CrudService<Sequence> {
 	 * handed another organization's counters. The order is the series' own — by key — because that is
 	 * the order an operator reads a numbering configuration in.
 	 *
+	 * A request with no organization leaves it out of the read, and then the platform's organization boundary decides
+	 * which series are listed: a tenant admin, or a call with no signed-in user, lists every series of the tenant;
+	 * anyone else lists only the series stored without an organization.
+	 *
 	 * @param filter Optional narrowing by series key, by the start of the key, and by channel.
-	 * @returns The series of the caller's organization, by key.
+	 * @returns The series the caller may reach, by key.
 	 */
 	async listSeries(filter: { key?: string; keyPrefix?: string; channelId?: ID } = {}): Promise<Sequence[]> {
 		const tenantId = RequestContext.currentTenantId();
@@ -534,7 +538,8 @@ export class SequenceService extends CrudService<Sequence> {
 			order: { key: 'ASC' }
 		} as any);
 
-		const listed = series ?? [];
+		const found = series ?? [];
+		const listed = found.filter((row) => this.isInCallerOrganizationBoundary(row, organizationId));
 		const keyPrefix = filter.keyPrefix;
 
 		if (!keyPrefix) {
@@ -989,7 +994,7 @@ export class SequenceService extends CrudService<Sequence> {
 	}
 
 	/**
-	 * Whether a series found by id lies inside the caller's organization boundary.
+	 * Whether a series a read found lies inside the caller's organization boundary.
 	 *
 	 * A lookup made with the request's organization finds only that organization's series. A request with no
 	 * organization leaves it out of the lookup, and then the platform's boundary decides: a tenant admin, or a call
@@ -998,7 +1003,7 @@ export class SequenceService extends CrudService<Sequence> {
 	 *
 	 * @param series The series the lookup found.
 	 * @param organizationId The organization of the request.
-	 * @returns True when the caller may read, change or move the series.
+	 * @returns True when the caller may list, read, change or move the series.
 	 */
 	private isInCallerOrganizationBoundary(series: Sequence, organizationId: ID | undefined): boolean {
 		if (organizationId) {

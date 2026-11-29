@@ -918,6 +918,47 @@ describe.each([
 		});
 	});
 
+	describe('listing the series', () => {
+		/** Series of org-a, of org-b, and of the tenant itself (stored without an organization). */
+		const seedTenantSeries = async (): Promise<void> => {
+			await store.service.ensure({ key: 'ORDER' });
+			actAs('tenant-a', 'org-b');
+			await store.service.ensure({ key: 'RETURN' });
+			actAs('tenant-a', null);
+			await store.service.ensure({ key: 'IMPORT' });
+		};
+
+		const listedKeys = async (filter?: { key?: string }): Promise<string[]> => {
+			const listed = await store.request(() => store.service.listSeries(filter));
+
+			return listed.map((series) => series.key);
+		};
+
+		it('lists only the tenant’s own series for a caller with no organization, never another organization’s', async () => {
+			await seedTenantSeries();
+			actAs('tenant-a', null);
+
+			expect(await listedKeys()).toEqual(['IMPORT']);
+			expect(await listedKeys({ key: 'ORDER' })).toEqual([]);
+		});
+
+		it('lists every series of the tenant for a tenant admin or a job, and its own for an organization', async () => {
+			await seedTenantSeries();
+
+			actAsTenantAdmin('tenant-a', RolesEnum.ADMIN);
+			expect(await listedKeys()).toEqual(['IMPORT', 'ORDER', 'RETURN']);
+
+			actAsTenantAdmin('tenant-a', RolesEnum.SUPER_ADMIN);
+			expect(await listedKeys()).toEqual(['IMPORT', 'ORDER', 'RETURN']);
+
+			actAs(null);
+			expect(await listedKeys()).toEqual(['IMPORT', 'ORDER', 'RETURN']);
+
+			actAs('tenant-a', 'org-b');
+			expect(await listedKeys()).toEqual(['RETURN']);
+		});
+	});
+
 	describe('creating a series', () => {
 		it('creates a series in the caller’s scope with the documented defaults, once per key and channel', async () => {
 			const created = await store.service.createSeries({ key: 'INVOICE', prefix: 'INV-' });
