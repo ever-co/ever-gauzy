@@ -41,6 +41,7 @@ import {
 	buildKpiTemplateViewSections,
 	buildKpiViewSections,
 	buildTimeFrameViewSections,
+	goalsOfTimeFrame,
 	translateKpiEnum
 } from './goal-settings-record-view';
 
@@ -328,7 +329,9 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				return;
 			}
 			this.viewHeading = 'GOALS_PAGE.SETTINGS.TIME_FRAME_PAGE_TITLE';
-			this.viewSections = buildTimeFrameViewSections();
+			this.viewSections = buildTimeFrameViewSections(timeFrame, (key, params) =>
+				this.getTranslation(key, params)
+			);
 			this.viewedRecord = timeFrame;
 			this.viewFullLink = '/pages/goals/settings/time-frame/' + timeFrame.id;
 		} else if (this.selectedTab === 'template') {
@@ -948,10 +951,12 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 
 	/** A time frame as its tab lists it: its objectives, how far along they are, and where a steady pace would be. */
 	private timeFrameMapper(timeFrame: IGoalTimeFrame, goals: IGoal[]) {
-		const { count, progress } = summarizeGoals(goals.filter(({ deadline }) => deadline === timeFrame.name));
+		const ownGoals = goalsOfTimeFrame(timeFrame, goals);
+		const { count, progress } = summarizeGoals(ownGoals);
 		return {
 			...timeFrame,
 			status: this.statusMapper(timeFrame.status),
+			goals: ownGoals,
 			goalsCount: count,
 			progressPercent: progress,
 			expectedProgress: progress === 100 ? null : elapsedPercent(timeFrame.startDate, timeFrame.endDate)

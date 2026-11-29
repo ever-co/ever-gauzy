@@ -1,8 +1,10 @@
 import { Injector } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
+import { differenceInCalendarDays } from 'date-fns';
 import {
 	GoalLevelEnum,
 	GoalTemplateCategoriesEnum,
+	IGoal,
 	IGoalKPITemplate,
 	IGoalTemplate,
 	IGoalTimeFrame,
@@ -12,7 +14,7 @@ import {
 	KpiMetricEnum,
 	KpiOperatorEnum
 } from '@gauzy/contracts';
-import { GoalSettingsService, GoalTemplatesService } from '@gauzy/ui-core/core';
+import { GoalService, GoalSettingsService, GoalTemplatesService } from '@gauzy/ui-core/core';
 import {
 	IRecordViewField,
 	IRecordViewRouteData,
@@ -20,8 +22,14 @@ import {
 	IRecordViewSection,
 	IRecordViewStatus
 } from '@gauzy/ui-core/shared';
-import { clampPercent, kpiProgress, progressStatus } from '../goals/goal-rows';
+import { clampPercent, elapsedPercent, kpiProgress, progressStatus, summarizeGoals } from '../goals/goal-rows';
+import { dueInWords } from '../projects/components/project-view/project-view.utils';
 import { inCreationOrder } from './goal-template-key-results';
+
+/** A time frame with the objectives that are due in it. */
+export interface ITimeFrameWithGoals extends IGoalTimeFrame {
+	goals?: IGoal[];
+}
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -173,8 +181,43 @@ export function buildKpiTemplateViewSections(
 	return kpiSections(kpiTemplate as IKPI, translate);
 }
 
-/** A time frame, described for `ngx-record-view` — the grid columns read vertically. */
-export function buildTimeFrameViewSections(status?: { text: string; class: string }): IRecordViewSection[] {
+/** The objectives due in a time frame: they name it. */
+export function goalsOfTimeFrame(timeFrame: IGoalTimeFrame, goals: IGoal[]): IGoal[] {
+	return goals.filter(({ deadline }) => deadline === timeFrame.name);
+}
+
+/** How far off the end of a time frame is. Nothing once its objectives are complete, or if it ended without any. */
+function timeFrameDeadline(
+	{ endDate }: IGoalTimeFrame,
+	progress: number | null,
+	translate: Translate
+): IRecordViewField[] {
+	const daysLeft = endDate ? differenceInCalendarDays(new Date(endDate), new Date()) : null;
+	const overdue = daysLeft !== null && daysLeft < 0;
+	if (daysLeft === null || progress === 100 || (overdue && progress === null)) {
+		return [];
+	}
+	const { key, count } = dueInWords(daysLeft, false);
+	return [
+		{
+			label: 'GOALS_PAGE.FORM.LABELS.DEADLINE',
+			value: translate(key, { count }),
+			tone: overdue ? 'danger' : undefined
+		}
+	];
+}
+
+/** A time frame and its objectives, described for `ngx-record-view`. */
+export function buildTimeFrameViewSections(
+	timeFrame: ITimeFrameWithGoals,
+	translate: Translate,
+	status?: { text: string; class: string }
+): IRecordViewSection[] {
+	const goals = timeFrame.goals ?? [];
+	const { count, progress } = summarizeGoals(goals);
+	const expected =
+		progress === null || progress === 100 ? null : elapsedPercent(timeFrame.startDate, timeFrame.endDate);
+
 	return [
 		{
 			fields: [
@@ -183,15 +226,33 @@ export function buildTimeFrameViewSections(status?: { text: string; class: strin
 				{ label: 'SM_TABLE.END_DATE', key: 'endDate', type: 'date' },
 				// The drawer's rows already carry the grid's `{ text, class }` badge as `status`; the page passes
 				// the badge it builds from the raw status, in the current language.
-				{ label: 'SM_TABLE.STATUS', type: 'badge', ...(status ? { value: status } : { key: 'status' }) }
+				{ label: 'SM_TABLE.STATUS', type: 'badge', ...(status ? { value: status } : { key: 'status' }) },
+				...timeFrameDeadline(timeFrame, progress, translate),
+				{ label: 'GOALS_PAGE.FORM.LABELS.OBJECTIVE', value: count },
+				{
+					label: 'GOALS_PAGE.PROGRESS',
+					type: 'status',
+					value: progress === null ? null : progressValue(progress)
+				},
+				{ label: 'GOALS_PAGE.EXPECTED', value: expected === null ? null : `${expected}%` }
 			]
-		}
+		},
+		{
+			title: 'GOALS_PAGE.FORM.LABELS.OBJECTIVE',
+			fields: goals.map((goal) => ({
+				label: goal.name,
+				type: 'status' as const,
+				value: progressValue(goal.progress),
+				wide: true
+			}))
+		},
+		{ variant: 'meta', fields: [CREATED, UPDATED] }
 	];
 }
 
 const translatorOf = (injector: Injector) => {
 	const translateService = injector.get(TranslateService);
-	return (key: string) => translateService.instant(key);
+	return (key: string, params?: Record<string, unknown>): string => translateService.instant(key, params);
 };
 
 const settingsScope = (id: string, scope: IRecordViewScope) =>
@@ -210,16 +271,28 @@ export const KPI_RECORD_VIEW: IRecordViewRouteData<IKPI> = {
 };
 
 /** `/pages/goals/settings/time-frame/:id` — one time frame, full width. */
-export const TIME_FRAME_RECORD_VIEW: IRecordViewRouteData<IGoalTimeFrame> = {
+export const TIME_FRAME_RECORD_VIEW: IRecordViewRouteData<ITimeFrameWithGoals> = {
 	heading: 'GOALS_PAGE.SETTINGS.TIME_FRAME_PAGE_TITLE',
 	backLink: '/pages/goals/settings',
 	load: async (id: string, injector: Injector, scope: IRecordViewScope) => {
-		const { items } = await injector.get(GoalSettingsService).getAllTimeFrames(settingsScope(id, scope));
-		return items?.find((item) => item.id === id) ?? null;
+		const { organizationId, tenantId } = scope;
+		const [{ items }, goals] = await Promise.all([
+			injector.get(GoalSettingsService).getAllTimeFrames(settingsScope(id, scope)),
+			// Without its objectives a time frame is still worth showing.
+			injector
+				.get(GoalService)
+				.getAllGoals([], { organizationId, tenantId })
+				.then((response) => response.items)
+				.catch((): IGoal[] => [])
+		]);
+		const timeFrame = items?.find((item) => item.id === id);
+		return timeFrame ? { ...timeFrame, goals: goalsOfTimeFrame(timeFrame, goals) } : null;
 	},
 	// The badge is built with the sections, so a language change re-translates it (the raw status stays).
-	sections: (timeFrame, injector) =>
-		buildTimeFrameViewSections(timeFrameStatusBadge(timeFrame.status, translatorOf(injector))),
+	sections: (timeFrame, injector) => {
+		const translate = translatorOf(injector);
+		return buildTimeFrameViewSections(timeFrame, translate, timeFrameStatusBadge(timeFrame.status, translate));
+	},
 	subtitle: (timeFrame) => timeFrame.name
 };
 
