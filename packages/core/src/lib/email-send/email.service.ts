@@ -49,6 +49,24 @@ import { formatInvoiceDay } from '../invoice/invoice-date.util';
 
 const DISALLOW_EMAIL_SERVER_DOMAIN: string[] = ['@example.com'];
 
+/** An address's domain with its `@`, lower-cased, the way `DISALLOW_EMAIL_SERVER_DOMAIN` lists domains. */
+function recipientDomainOf(email: string): string {
+	const atIndex = email.lastIndexOf('@');
+	if (atIndex < 0) {
+		return '';
+	}
+	return email.slice(atIndex).trim().toLowerCase();
+}
+
+/**
+ * Whether an address is of a domain this platform never emails. The whole domain is compared, so an address of a
+ * longer domain that only contains a blocked one (`example.com.au`) is still emailed.
+ */
+function isBlockedRecipientDomain(email: string): boolean {
+	const recipientDomain = recipientDomainOf(email);
+	return DISALLOW_EMAIL_SERVER_DOMAIN.some((server) => server.toLowerCase() === recipientDomain);
+}
+
 /** One line of an order as its confirmation email lists it, each figure as the buyer's language writes it. */
 export interface IOrderConfirmationEmailLine {
 	title: string;
@@ -485,8 +503,7 @@ export class EmailService {
 	async sendOrderConfirmation(input: IOrderConfirmationEmail): Promise<boolean> {
 		const { languageCode, email, orderNumber } = input;
 
-		const isEmailBlocked = !!DISALLOW_EMAIL_SERVER_DOMAIN.find((server) => email.includes(server));
-		if (isEmailBlocked) {
+		if (isBlockedRecipientDomain(email)) {
 			return false;
 		}
 

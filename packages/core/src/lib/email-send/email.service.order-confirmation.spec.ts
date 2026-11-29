@@ -141,6 +141,23 @@ describe('EmailService.sendOrderConfirmation', () => {
 		expect(save).not.toHaveBeenCalled();
 	});
 
+	it('reads the blocked domain in any case', async () => {
+		await expect(service.sendOrderConfirmation({ ...confirmation, email: 'Marie@EXAMPLE.COM' })).resolves.toBe(
+			false
+		);
+
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	it.each(['buyer@example.com.au', 'buyer@notexample.com'])(
+		'emails %s, whose domain only contains the blocked one',
+		async (email) => {
+			await expect(service.sendOrderConfirmation({ ...confirmation, email })).resolves.toBe(true);
+
+			expect(send).toHaveBeenCalledWith(expect.objectContaining({ message: { to: email } }));
+		}
+	);
+
 	it('sends nothing for an organization the tenant does not have', async () => {
 		findOrganization.mockResolvedValueOnce(null);
 
