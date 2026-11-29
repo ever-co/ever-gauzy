@@ -428,15 +428,33 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 		}
 
 		const key = counterKey(['challenge', context.formKey, answer.token]);
-		const expiresAt = this.clock.now() + context.lifetimeMs;
 
 		try {
+			const expiresAt = await this.spentUntil(answer, context);
+
 			return await this.spentChallenges.spend(key, expiresAt);
 		} catch (error) {
 			this.logger.warn(`Could not record a solved challenge, asking a new one: ${messageOf(error)}`);
 
 			return false;
 		}
+	}
+
+	/**
+	 * How long a spent answer stays spent: until the expiry its challenge was issued with, which a later
+	 * policy with a longer life does not move; for a verifier that cannot tell, the current policy's lifetime.
+	 */
+	private async spentUntil(
+		answer: IPublicFormChallengeAnswer,
+		context: IPublicFormChallengeContext
+	): Promise<number> {
+		const signedExpiry = await this.challenges.expiresAt?.(answer);
+
+		if (typeof signedExpiry === 'number') {
+			return signedExpiry;
+		}
+
+		return this.clock.now() + context.lifetimeMs;
 	}
 
 	private challengeContext(

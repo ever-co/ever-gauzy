@@ -21,6 +21,8 @@ interface ChallengeClaims {
 	readonly form: string;
 	readonly bits: number;
 	readonly at: number;
+	/** When the challenge stops being answerable, fixed when it is issued. */
+	readonly until: number;
 	readonly salt: string;
 }
 
@@ -66,8 +68,9 @@ function claimsOf(token: string): ChallengeClaims | null {
 
 	const wholeBits = Number.isInteger(claims.bits);
 	const hasTime = Number.isFinite(claims.at);
+	const hasExpiry = Number.isFinite(claims.until);
 
-	if (wholeBits && hasTime) {
+	if (wholeBits && hasTime && hasExpiry) {
 		return claims;
 	}
 
@@ -87,10 +90,12 @@ export class PublicFormProofOfWork implements IPublicFormChallengeVerifier {
 	 * @param context The form, the difficulty and the lifetime.
 	 */
 	async issue(context: IPublicFormChallengeContext): Promise<IPublicFormChallenge> {
+		const now = this.clock.now();
 		const claims: ChallengeClaims = {
 			form: context.formKey,
 			bits: context.difficultyBits,
-			at: this.clock.now(),
+			at: now,
+			until: now + context.lifetimeMs,
 			salt: randomBytes(CHALLENGE_SALT_BYTES).toString('base64url')
 		};
 		const token = signPurposeToken(TokenPurposeEnum.PUBLIC_FORM_CHALLENGE, { ...claims });
@@ -100,7 +105,7 @@ export class PublicFormProofOfWork implements IPublicFormChallengeVerifier {
 
 	/**
 	 * How an answer stands: wrong when the token is not a challenge of this form or the work is not done,
-	 * expired when the challenge is too old or easier than the policy asks now.
+	 * expired past the expiry signed at issue, when the policy now asks a shorter life or more work.
 	 *
 	 * @param answer The challenge token and the visitor's solution.
 	 * @param context The form, the difficulty and the lifetime.
@@ -127,14 +132,35 @@ export class PublicFormProofOfWork implements IPublicFormChallengeVerifier {
 			return PublicFormChallengeResult.WRONG;
 		}
 
-		const age = this.clock.now() - claims.at;
-		const tooOld = age > context.lifetimeMs;
-		const tooEasy = claims.bits < context.difficultyBits;
-
-		if (tooOld || tooEasy) {
+		if (this.hasExpired(claims, context)) {
 			return PublicFormChallengeResult.EXPIRED;
 		}
 
 		return PublicFormChallengeResult.SOLVED;
+	}
+
+	/**
+	 * The expiry signed in the answer's challenge, which no later policy moves; `null` for a token not issued here.
+	 *
+	 * @param answer The challenge token and the visitor's solution.
+	 */
+	async expiresAt(answer: IPublicFormChallengeAnswer): Promise<number | null> {
+		const claims = claimsOf(answer.token);
+
+		if (claims === null) {
+			return null;
+		}
+
+		return claims.until;
+	}
+
+	/** Past its signed expiry, older than the policy allows now, or easier than it asks now. */
+	private hasExpired(claims: ChallengeClaims, context: IPublicFormChallengeContext): boolean {
+		const now = this.clock.now();
+		const pastExpiry = now > claims.until;
+		const tooOld = now - claims.at > context.lifetimeMs;
+		const tooEasy = claims.bits < context.difficultyBits;
+
+		return pastExpiry || tooOld || tooEasy;
 	}
 }

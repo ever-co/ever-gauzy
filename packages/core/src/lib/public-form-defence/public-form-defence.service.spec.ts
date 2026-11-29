@@ -359,6 +359,39 @@ describe('PublicFormDefenceService', () => {
 			).resolves.toEqual(ACCEPT);
 		});
 
+		describe('lifetime', () => {
+			const shortLived: IPublicFormDefencePolicy = {
+				challenge: { afterAddressHits: 0, difficultyBits: 8, lifetimeMs: 300_000 }
+			};
+			const longLived: IPublicFormDefencePolicy = {
+				challenge: { afterAddressHits: 0, difficultyBits: 8, lifetimeMs: 3_600_000 }
+			};
+
+			it('never revives a spent answer when the policy later lets challenges live longer', async () => {
+				const answer = solve(challengeIn(await submitAfterFiveSeconds({}, shortLived)));
+
+				await expect(submitAfterFiveSeconds({ challengeAnswer: answer }, shortLived)).resolves.toEqual(ACCEPT);
+
+				clock.advance(360_000);
+
+				const replay = await submitAfterFiveSeconds({ challengeAnswer: answer }, longLived);
+
+				expect(replay.outcome).toBe(PublicFormDefenceOutcome.CHALLENGE);
+			});
+
+			it('keeps a spent answer spent until its signed expiry, whatever the policy says when it is spent', async () => {
+				const answer = solve(challengeIn(await submitAfterFiveSeconds({}, longLived)));
+
+				await expect(submitAfterFiveSeconds({ challengeAnswer: answer }, shortLived)).resolves.toEqual(ACCEPT);
+
+				clock.advance(360_000);
+
+				const replay = await submitAfterFiveSeconds({ challengeAnswer: answer }, longLived);
+
+				expect(replay.outcome).toBe(PublicFormDefenceOutcome.CHALLENGE);
+			});
+		});
+
 		it('keeps a spent answer spent however many allowances are counted in the meantime', async () => {
 			const everyoneChallenged: IPublicFormDefencePolicy = {
 				challenge: { afterAddressHits: 0, difficultyBits: 8 }

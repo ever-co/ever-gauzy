@@ -168,6 +168,11 @@ export interface IPublicFormChallengeVerifier {
 		answer: IPublicFormChallengeAnswer,
 		context: IPublicFormChallengeContext
 	): Promise<PublicFormChallengeResult>;
+	/**
+	 * When the answer's challenge stops being answerable, as fixed when it was issued (`null` when unknown).
+	 * A spent answer is kept spent until then; without it, for the lifetime of the current policy.
+	 */
+	expiresAt?(answer: IPublicFormChallengeAnswer): Promise<number | null>;
 }
 
 /** The shared defence, provided by core's `PublicFormDefenceModule`. */

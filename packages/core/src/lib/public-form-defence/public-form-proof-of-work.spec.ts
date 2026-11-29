@@ -101,4 +101,24 @@ describe('PublicFormProofOfWork', () => {
 			PublicFormChallengeResult.EXPIRED
 		);
 	});
+
+	it('keeps the expiry signed at issue, however long the policy later lets challenges live', async () => {
+		const challenge = await proofOfWork.issue(context);
+		const answer = solve(challenge.token, 8);
+
+		now = ISSUED_AT + context.lifetimeMs + 1;
+
+		await expect(proofOfWork.verify(answer, { ...context, lifetimeMs: 3_600_000 })).resolves.toBe(
+			PublicFormChallengeResult.EXPIRED
+		);
+	});
+
+	it('tells the expiry signed in a challenge, and nothing for a token not issued here', async () => {
+		const challenge = await proofOfWork.issue(context);
+
+		await expect(proofOfWork.expiresAt({ token: challenge.token, solution: '0' })).resolves.toBe(
+			ISSUED_AT + context.lifetimeMs
+		);
+		await expect(proofOfWork.expiresAt({ token: 'junk', solution: '0' })).resolves.toBeNull();
+	});
 });
