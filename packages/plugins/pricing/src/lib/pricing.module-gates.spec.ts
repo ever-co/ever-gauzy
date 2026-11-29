@@ -263,9 +263,10 @@ const VARIANT = '00000000-0000-4000-8000-00000000a021';
 const EURO_ORGANIZATION = '00000000-0000-4000-8000-00000000a012';
 const EURO_LIST = '00000000-0000-4000-8000-00000000a031';
 const EURO_PRICE = '00000000-0000-4000-8000-00000000a041';
+const ACME_TIER_PRICE = '00000000-0000-4000-8000-00000000a042';
 const CURRENCY_OF: Record<string, string> = { [ACME_ORGANIZATION]: 'USD', [EURO_ORGANIZATION]: 'EUR' };
 
-/** The rows stored before a case: a list and a price of the euro organization. */
+/** The rows stored before a case: a list and a price of the euro organization, and a quantity tier of Acme. */
 const STORED_ROWS = [
 	{
 		id: EURO_LIST,
@@ -284,6 +285,17 @@ const STORED_ROWS = [
 		amount: '11.000000',
 		computeMode: 'AMOUNT',
 		status: 'ACTIVE'
+	},
+	{
+		id: ACME_TIER_PRICE,
+		tenantId: ACME,
+		organizationId: ACME_ORGANIZATION,
+		variantId: VARIANT,
+		currency: 'USD',
+		amount: '9.000000',
+		computeMode: 'AMOUNT',
+		status: 'ACTIVE',
+		minQuantity: '10'
 	}
 ];
 
@@ -430,6 +442,39 @@ describe('the tier and currency checks of the price services', () => {
 			expect.objectContaining({ index: 1, message: expect.stringContaining('FEATURE_PRICE_TIERS') })
 		]);
 		expect(written).toHaveLength(1);
+	});
+
+	it('lets a plain, atomic or GraphQL batch change the amount of a stored tier while FEATURE_PRICE_TIERS is off', async () => {
+		const { prices, written } = servicesEnabling();
+		const resolver = new ProductPriceResolver(prices);
+		const amountOnly = { id: ACME_TIER_PRICE, currency: 'USD', amount: '8.000000' };
+
+		const plain = await prices.bulkUpsert({ items: [amountOnly] as never });
+		const atomic = await prices.bulkUpsert({ atomic: true, items: [amountOnly] as never });
+		const graphql = await resolver.bulkUpsertProductPrices({ items: [amountOnly] } as never);
+
+		expect(plain.failed).toEqual([]);
+		expect(atomic.failed).toEqual([]);
+		expect(graphql.failedCount).toBe(0);
+		expect(written).toEqual([
+			expect.objectContaining({ id: ACME_TIER_PRICE, amount: '8.000000', minQuantity: '10' }),
+			expect.objectContaining({ id: ACME_TIER_PRICE, amount: '8.000000', minQuantity: '10' }),
+			expect.objectContaining({ id: ACME_TIER_PRICE, amount: '8.000000', minQuantity: '10' })
+		]);
+	});
+
+	it('still refuses a batch row that states a bound of a stored tier while FEATURE_PRICE_TIERS is off', async () => {
+		const { prices, written } = servicesEnabling();
+		const withNewBound = { id: ACME_TIER_PRICE, currency: 'USD', amount: '8.000000', minQuantity: '20' };
+
+		const plain = await prices.bulkUpsert({ items: [withNewBound] as never });
+		const atomic = await writeOutcome(() => prices.bulkUpsert({ atomic: true, items: [withNewBound] as never }));
+
+		expect(plain.failed).toEqual([
+			expect.objectContaining({ index: 0, message: expect.stringContaining('FEATURE_PRICE_TIERS') })
+		]);
+		expect((atomic as Error).message).toMatch(/PRICE_BULK_INVALID: row 0 .*FEATURE_PRICE_TIERS/);
+		expect(written).toEqual([]);
 	});
 
 	it('refuses a list in another currency with a 400 naming FEATURE_MULTI_CURRENCY, and writes one without a currency', async () => {
