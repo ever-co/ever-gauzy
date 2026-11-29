@@ -245,6 +245,23 @@ describe('the condition evaluator, against the rule evaluator', () => {
 		expect(unreplayedCases(ruleSource, readFileSync(__filename, 'utf8'))).toEqual([]);
 	});
 
+	it('reads the rule evaluator suite as an input of the utils tests, so a change there runs this file again', () => {
+		const workspaceRoot = join(__dirname, '..', '..', '..', '..', '..');
+		const project = JSON.parse(readFileSync(join(workspaceRoot, 'packages', 'utils', 'project.json'), 'utf8')) as {
+			targets: { test: { inputs?: string[] } };
+		};
+		const workspace = JSON.parse(readFileSync(join(workspaceRoot, 'nx.json'), 'utf8')) as {
+			targetDefaults: Record<string, { inputs?: string[] }>;
+		};
+		const defaults = workspace.targetDefaults['@nx/jest:jest'].inputs ?? [];
+
+		expect(defaults.length).toBeGreaterThan(0);
+		expect(project.targets.test.inputs).toEqual([
+			...defaults,
+			'{workspaceRoot}/packages/core/src/lib/rule/rule.evaluator.spec.ts'
+		]);
+	});
+
 	it('counts each row of a table as a case, however its rows are wrapped', () => {
 		const ruleSource = [
 			'it.each([',
