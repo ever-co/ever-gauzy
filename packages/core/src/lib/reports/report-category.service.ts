@@ -3,6 +3,7 @@ import { environment as env } from '@gauzy/config';
 import { ID, IPagination } from '@gauzy/contracts';
 import { CrudService } from '../core/crud';
 import { IFindManyOptions } from '../core/crud/icrud.service';
+import { statedRowOffset } from '../core/crud/find-window.helper';
 import { ReportCategory } from './report-category.entity';
 import { TypeOrmReportCategoryRepository } from './repository/type-orm-report-category.repository';
 import { MikroOrmReportCategoryRepository } from './repository/mikro-orm-report-category.repository';
@@ -14,13 +15,17 @@ export interface IReportCategoryInput {
 	iconClass?: string;
 }
 
-/** The rows of one page: `skip` is a row offset and a `take` of zero is an empty page, as the base read reads them. */
-function pageOf<T>(rows: T[], skip?: number, take?: number): T[] {
-	const start = skip ?? 0;
+/**
+ * The rows of one page: `skip` is a row offset and a `take` of zero is an empty page, as the base read reads them.
+ * Either may still be the string a query string carried, which the base read also reads as the number it spells.
+ */
+function pageOf<T>(rows: T[], skip?: unknown, take?: unknown): T[] {
+	const start = statedRowOffset({ skip }) ?? 0;
 	if (take === undefined || take === null) {
 		return rows.slice(start);
 	}
-	return rows.slice(start, start + take);
+	const count = Number(take);
+	return rows.slice(start, start + count);
 }
 
 /** The longest text any member of a catalogue row may hold: the columns are plain `varchar`s. */

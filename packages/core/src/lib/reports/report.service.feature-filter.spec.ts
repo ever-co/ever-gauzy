@@ -188,6 +188,22 @@ describe('the report catalogue feature filter', () => {
 			expect(featureService.isFeatureEnabled).not.toHaveBeenCalled();
 		});
 
+		it('pages the categories by a skip and take read from a query string, as the base read does', async () => {
+			const OPERATIONS = { id: 'operations', name: 'Operations', featureKey: null };
+			const INVOICING = { id: 'invoicing', name: 'Invoicing', featureKey: null };
+			const { filter } = filterWith([], [TIME_TRACKING, OPERATIONS, INVOICING]);
+			const service = new ReportCategoryService({} as never, {} as never, filter);
+			jest.spyOn(CrudService.prototype, 'findAll').mockResolvedValue({
+				items: [TIME_TRACKING, OPERATIONS, INVOICING],
+				total: 3
+			} as never);
+
+			// The list route binds its query string without transforming it, so `?skip=1&take=1` arrives as two strings.
+			const page = await service.findAll({ skip: '1', take: '1' } as never);
+
+			expect(page).toEqual({ items: [OPERATIONS], total: 3 });
+		});
+
 		it('asks about each feature once, however many rows carry it', async () => {
 			const { filter, featureService } = filterWith(['FEATURE_SALES_REPORTS']);
 			const sameCategory = [PIPELINE, { ...PIPELINE, id: 'pipeline-by-owner' }, { ...PIPELINE, id: 'won-deals' }];
