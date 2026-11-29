@@ -5549,6 +5549,7 @@
 		"MARKETPLACE_PAYOUTS": "Выплаты маркетплейса",
 		"SCHEDULED_SELLER_PAYOUTS": "Плановые выплаты продавцам",
 		"ITEM_MASTER": "Справочник товаров",
+		"PRICING_RULES": "Правила ценообразования",
 		"DOCUMENTS": "Документы"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5758,6 +5759,9 @@
 		},
 		"ITEM_MASTER": {
 			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Виды товаров, бренды, наследуемые значения по умолчанию, штрихкоды, атрибуты и комплекты."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Правила ценообразования, цепочки прайс-листов, контроль цен и расчёт корзины в документах продажи и закупки."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Единый центр документов компании: загрузки, вики-страницы, проверка и знания для ИИ"
