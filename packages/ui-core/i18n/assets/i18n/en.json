@@ -7664,6 +7664,7 @@
 			"organization-team-join-request": "Organization team join request",
 			"payment-receipt": "Payment Receipt",
 			"invoice-reminder": "Invoice Reminder",
+			"order-confirmation": "Order Confirmation",
 			"reject-candidate": "Reject Candidate"
 		},
 		"HTML_EDITOR": "HTML Editor",

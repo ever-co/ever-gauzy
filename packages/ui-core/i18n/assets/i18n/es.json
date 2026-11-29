@@ -7055,6 +7055,7 @@
 			"organization-team-join-request": "Solicitud de unión al equipo de la organización",
 			"payment-receipt": "Recibo de pago",
 			"invoice-reminder": "Recordatorio de factura",
+			"order-confirmation": "Confirmación de pedido",
 			"reject-candidate": "Rechazar Candidato"
 		},
 		"HTML_EDITOR": "Editor HTML",
