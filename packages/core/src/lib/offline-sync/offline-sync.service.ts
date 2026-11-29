@@ -603,14 +603,30 @@ export class OfflineSyncService {
 		answer: IOfflineOperationResult,
 		key: IIdempotencyKey
 	): Promise<IOfflineOperationResult> {
-		await this.operationService.update(operation.id, {
+		const isFirstSettlement = await this.operationService.settleIfUnsettled(operation.id, {
 			outcome: answer.outcome,
 			result: answer,
 			error: answer.error?.message,
 			idempotencyKeyId: key.id
 		});
+		if (!isFirstSettlement) {
+			return this.answerSettledMeanwhile(operation, key);
+		}
 		await this.completeKeyQuietly(key, answerCompletion(answer));
 		return answer;
+	}
+
+	/** Another attempt settled the operation first: the answer it stored is the operation's answer. */
+	private async answerSettledMeanwhile(
+		operation: OfflineOperation,
+		key: IIdempotencyKey
+	): Promise<IOfflineOperationResult> {
+		const stored = await this.operationService.findByClientOperationId(operation.clientOperationId);
+		if (!isSettledAnswer(stored?.result)) {
+			return retryOf(operation, IdempotencyService.DEFAULT_STALE_LOCK_MS);
+		}
+		await this.completeKeyQuietly(key, answerCompletion(stored.result));
+		return stored.result;
 	}
 
 	private async decide(

@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { IsNull, LessThan } from 'typeorm';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { IsNull, LessThan, UpdateResult } from 'typeorm';
+import { ID } from '@gauzy/contracts';
 import { TenantAwareCrudService } from '../core/crud';
 import { OfflineOperation } from './offline-operation.entity';
 import { MikroOrmOfflineOperationRepository } from './repository/mikro-orm-offline-operation.repository';
@@ -49,5 +50,28 @@ export class OfflineOperationService extends TenantAwareCrudService<OfflineOpera
 			}
 		});
 		return unsettled > 0;
+	}
+
+	/**
+	 * Stores how an operation was settled, unless it is settled already: an attempt taken over once its lease went
+	 * stale can end after the attempt that took it over, and the first answer stored stays the operation's answer.
+	 *
+	 * @param id The operation.
+	 * @param settlement How it was settled.
+	 * @returns False when the operation was settled already, and nothing was written.
+	 */
+	async settleIfUnsettled(
+		id: ID,
+		settlement: Pick<OfflineOperation, 'outcome' | 'result' | 'error' | 'idempotencyKeyId'>
+	): Promise<boolean> {
+		try {
+			const written = await this.update({ id, outcome: IsNull() }, settlement);
+			return (written as UpdateResult).affected !== 0;
+		} catch (error) {
+			if (error instanceof NotFoundException) {
+				return false;
+			}
+			throw error;
+		}
 	}
 }

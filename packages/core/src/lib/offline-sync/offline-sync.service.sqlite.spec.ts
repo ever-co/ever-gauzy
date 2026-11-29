@@ -1048,4 +1048,27 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'keeps the answer an operation was settled with when the attempt it was taken over from ends later',
+		inRequest(async () => {
+			const take = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			const firstPick = holdNextPick();
+			const supersededUpload = sync([take]);
+			await firstPick.reached;
+			await letLeasesGoStale();
+
+			const takeover = await sync([take]);
+			firstPick.release();
+			const superseded = await supersededUpload;
+
+			expect(outcomes(takeover)).toEqual(['APPLIED']);
+			expect(superseded.results).toEqual(takeover.results);
+			const stored = await dataSource
+				.getRepository(OfflineOperation)
+				.findOneByOrFail({ clientOperationId: take.clientOperationId });
+			expect(stored.result).toEqual(takeover.results[0]);
+		}),
+		TIMEOUT
+	);
 });
