@@ -11,6 +11,7 @@ import {
 	TaskRelatedIssuesRelationEnum,
 	TaskStatusEnum,
 	TimeLogSourceEnum,
+	TimeLogType,
 	TimesheetStatus
 } from '@gauzy/contracts';
 import { RequestContext } from '../core/context';
@@ -29,6 +30,8 @@ import { at, SPAN_EMPLOYEE_ID, SPAN_ORGANIZATION_ID, SPAN_TENANT_ID, TimeSpanSto
 import { TimeLogCreateCommand } from './time-log/commands';
 import { TypeOrmTimeLogRepository } from './time-log/repository/type-orm-time-log.repository';
 import { TimeLogService } from './time-log/time-log.service';
+import * as references from './time-log/time-log-references';
+import { Timesheet } from './timesheet/timesheet.entity';
 import { TimerService } from './timer/timer.service';
 import { TimesheetUpdateStatusCommand } from './timesheet/commands';
 import { TimesheetUpdateStatusHandler } from './timesheet/commands/handlers/timesheet-update-status.handler';
@@ -235,6 +238,69 @@ describe('time-tracking write guards', () => {
 			expect(guard.beforeDelete.mock.calls[0][0].timeLogs.map((log: { id: string }) => log.id)).toEqual([
 				'edited'
 			]);
+		});
+	});
+
+	describe('TIME_LOG_WRITE_GUARD on a split (TimeLogService)', () => {
+		const LOG = {
+			id: 'log-marie',
+			tenantId: 'tenant-acme',
+			organizationId: 'org-acme',
+			employeeId: 'employee-marie',
+			timesheetId: 'ts-1',
+			startedAt: new Date('2026-11-16T09:00:00.000Z'),
+			stoppedAt: new Date('2026-11-16T13:00:00.000Z'),
+			isRunning: false,
+			logType: TimeLogType.MANUAL
+		};
+
+		it('refuses a split once its own rules pass, before anything is cut', async () => {
+			jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-acme');
+			jest.spyOn(references, 'assertTimeLogReferencesOfTenant').mockResolvedValue(undefined);
+			const query: Record<string, unknown> = { alias: 'time_log' };
+			for (const step of ['innerJoin', 'where', 'andWhere']) {
+				query[step] = () => query;
+			}
+			// A log without time slots, on no live invoice
+			query.getCount = async () => 0;
+			const manager = {
+				findOne: jest.fn(async (entity: unknown) => {
+					if (entity === Timesheet) {
+						return { id: 'ts-1', status: TimesheetStatus.DRAFT, isBilled: false };
+					}
+					return { id: 'org-acme', requireReason: false, allowBreaks: false };
+				})
+			};
+			const repository = { manager, createQueryBuilder: () => query, findOne: jest.fn(async () => null) };
+			const execute = jest.fn();
+			const beforeUpdate = jest.fn(async () => LOCKED);
+			const service = new TimeLogService(
+				repository as never,
+				{} as never,
+				{} as never,
+				{} as never,
+				{} as never,
+				{ execute } as never,
+				{ canManageEmployee: jest.fn(async () => true) } as never,
+				{ beforeUpdate }
+			);
+			const unfiltered = service as unknown as { withoutEmployeeFilter: (work: () => unknown) => unknown };
+			jest.spyOn(unfiltered, 'withoutEmployeeFilter').mockImplementation((work) => work());
+			jest.spyOn(service, 'findOneByIdString').mockResolvedValue({ ...LOG } as never);
+			const splitAt = new Date('2026-11-16T11:00:00.000Z');
+
+			const error = await refusalOf(
+				service.splitTimeLog('log-marie', { splitAt: splitAt.toISOString() } as never)
+			);
+
+			expectLockedRefusal(error);
+			expect(execute).not.toHaveBeenCalled();
+			expect(beforeUpdate).toHaveBeenCalledWith({
+				timeLog: LOG,
+				changes: {},
+				kind: TimeLogUpdateKind.SPLIT,
+				splitAt
+			});
 		});
 	});
 
