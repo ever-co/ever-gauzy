@@ -23,3 +23,10 @@ export enum ItemAttributeKind {
 	RANGE = 'RANGE',
 	TEXT = 'TEXT'
 }
+
+export enum ItemBundleKind {
+	/** Sold as one line; stock and delivery work on its component lines. */
+	BUNDLE = 'BUNDLE',
+	/** A stock item assembled from its components and taken apart again by stock documents. */
+	KIT = 'KIT'
+}

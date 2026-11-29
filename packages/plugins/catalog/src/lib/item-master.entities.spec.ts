@@ -62,7 +62,9 @@ async function loadEntities() {
 		...(await import('./item-attribute-value/item-attribute-value-translation.entity')),
 		...(await import('./item-variant-attribute/item-variant-attribute.entity')),
 		...(await import('./item-customer-code/item-customer-code.entity')),
-		...(await import('./item-code-alias/item-code-alias.entity'))
+		...(await import('./item-code-alias/item-code-alias.entity')),
+		...(await import('./item-bundle/item-bundle.entity')),
+		...(await import('./item-bundle-component/item-bundle-component.entity'))
 	};
 }
 
@@ -300,6 +302,31 @@ describe('the item master entities', () => {
 							where: LIVE
 						}
 					}
+				}
+			],
+			[
+				'ItemBundle',
+				entities.ItemBundle,
+				{
+					table: 'item_bundle',
+					columns: ['productId', 'kind', 'name', 'version'],
+					references: { product: 'CASCADE' },
+					unique: {
+						UQ_item_bundle_active: {
+							columns: ['productId', 'kind'],
+							where: `"isActive" = true AND ${LIVE}`
+						}
+					}
+				}
+			],
+			[
+				'ItemBundleComponent',
+				entities.ItemBundleComponent,
+				{
+					table: 'item_bundle_component',
+					columns: ['bundleId', 'variantId', 'quantity', 'unitId', 'priceShare', 'description', 'position'],
+					references: { bundle: 'CASCADE', variant: 'RESTRICT', unit: 'SET NULL' },
+					unique: {}
 				}
 			]
 		];
