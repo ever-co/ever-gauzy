@@ -21,6 +21,9 @@ export const INVENTORY_DATA_TABLES: readonly string[] = [
 	'channel_warehouse'
 ];
 
+/** The lock the inventory migrations take: advisory on PostgreSQL, named on MySQL (at most 64 characters there). */
+const INVENTORY_MIGRATIONS_LOCK = 'gauzy-inventory:migrations';
+
 /**
  * Switches `FEATURE_INVENTORY` on for every tenant holding inventory data, before the inventory routes read it.
  *
@@ -38,7 +41,7 @@ export class EnableInventoryForActiveTenants1791000085100 implements MigrationIn
 
 	public async up(queryRunner: QueryRunner): Promise<void> {
 		console.log(chalk.yellow(this.name + ' start running!'));
-		await lockMigrations(queryRunner, 'gauzy-inventory:migrations');
+		await lockMigrations(queryRunner, INVENTORY_MIGRATIONS_LOCK);
 
 		switch (migrationDialect(queryRunner)) {
 			case 'postgres':
@@ -65,12 +68,32 @@ export class EnableInventoryForActiveTenants1791000085100 implements MigrationIn
 		await new InventoryFeatureToggles(queryRunner, 'postgres').enable();
 	}
 
+	/**
+	 * The advisory lock does nothing on MySQL, so two processes booting together could both find a tenant without
+	 * a tenant-wide toggle and both insert one: a named lock makes the selection and the inserts one critical
+	 * section.
+	 */
 	public async mysqlUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
-		await new InventoryFeatureToggles(queryRunner, 'mysql').enable();
+		await withMysqlNamedLock(queryRunner, () => new InventoryFeatureToggles(queryRunner, 'mysql').enable());
 	}
 
 	public async sqliteUpQueryRunner(queryRunner: QueryRunner): Promise<void> {
 		await new InventoryFeatureToggles(queryRunner, 'sqlite').enable();
+	}
+}
+
+/** Runs `work` holding the inventory migrations' MySQL named lock, released whether `work` succeeds or fails. */
+async function withMysqlNamedLock(queryRunner: QueryRunner, work: () => Promise<void>): Promise<void> {
+	const [row] = await queryRunner.query(`SELECT GET_LOCK(?, 120) AS \`acquired\``, [INVENTORY_MIGRATIONS_LOCK]);
+	const acquired = Number(row?.acquired) === 1;
+	if (!acquired) {
+		throw new Error(`Could not acquire the MySQL migration lock ${INVENTORY_MIGRATIONS_LOCK}.`);
+	}
+
+	try {
+		await work();
+	} finally {
+		await queryRunner.query(`SELECT RELEASE_LOCK(?)`, [INVENTORY_MIGRATIONS_LOCK]);
 	}
 }
 

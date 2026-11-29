@@ -154,3 +154,73 @@ describe('EnableInventoryForActiveTenants1791000085100 on PostgreSQL', () => {
 		]);
 	});
 });
+
+describe('EnableInventoryForActiveTenants1791000085100 on MySQL', () => {
+	const LOCK = `SELECT GET_LOCK(?, 120) AS \`acquired\``;
+	const RELEASE = 'SELECT RELEASE_LOCK(?)';
+
+	/**
+	 * A MySQL connection that records every statement: the catalogue holds `FEATURE_INVENTORY` and Acme has no
+	 * tenant-wide toggle, so the step inserts one. `failing` names the first word of a statement that fails.
+	 */
+	const mysqlRecording = (acquired: number, failing?: string) => {
+		const statements: string[] = [];
+		const answerTo = (statement: string): unknown[] => {
+			if (statement === LOCK) {
+				return [{ acquired }];
+			}
+			if (statement.startsWith('SELECT `id` FROM `feature`')) {
+				return [{ id: INVENTORY_FEATURE_ID }];
+			}
+			if (statement.startsWith('SELECT `tenant`.`id`')) {
+				return [{ id: 'acme' }];
+			}
+			return [];
+		};
+		const queryRunner = {
+			connection: { options: { type: 'mysql' } },
+			query: async (statement: string) => {
+				statements.push(statement);
+				if (failing && statement.startsWith(failing)) {
+					throw new Error('Deadlock found when trying to get lock');
+				}
+				return answerTo(statement);
+			}
+		};
+
+		return { statements, queryRunner: queryRunner as unknown as QueryRunner };
+	};
+
+	it('takes the named lock before the tenant selection and releases it after the inserts', async () => {
+		const { statements, queryRunner } = mysqlRecording(1);
+
+		await new EnableInventoryForActiveTenants1791000085100().up(queryRunner);
+
+		const selection = statements.findIndex((statement) => statement.startsWith('SELECT `tenant`.`id`'));
+		const insert = statements.findIndex((statement) => statement.startsWith('INSERT INTO `feature_organization`'));
+		expect(statements[0]).toBe(LOCK);
+		expect(selection).toBeGreaterThan(0);
+		expect(insert).toBeGreaterThan(selection);
+		expect(statements[statements.length - 1]).toBe(RELEASE);
+		expect(statements.filter((statement) => statement === RELEASE)).toHaveLength(1);
+	});
+
+	it('releases the named lock when a statement fails', async () => {
+		const { statements, queryRunner } = mysqlRecording(1, 'INSERT');
+
+		await expect(new EnableInventoryForActiveTenants1791000085100().up(queryRunner)).rejects.toThrow('Deadlock');
+
+		expect(statements[0]).toBe(LOCK);
+		expect(statements[statements.length - 1]).toBe(RELEASE);
+	});
+
+	it('writes nothing when the named lock cannot be taken', async () => {
+		const { statements, queryRunner } = mysqlRecording(0);
+
+		await expect(new EnableInventoryForActiveTenants1791000085100().up(queryRunner)).rejects.toThrow(
+			'Could not acquire the MySQL migration lock gauzy-inventory:migrations.'
+		);
+
+		expect(statements).toEqual([LOCK]);
+	});
+});
