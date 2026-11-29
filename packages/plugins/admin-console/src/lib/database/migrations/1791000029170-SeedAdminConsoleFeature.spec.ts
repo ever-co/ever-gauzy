@@ -10,7 +10,7 @@ jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { DataSource, QueryRunner } from 'typeorm';
+import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
 import { ADMIN_CONSOLE_FEATURE_ROW } from '../../admin-console.features';
 import { SeedAdminConsoleFeature1791000029170 } from './1791000029170-SeedAdminConsoleFeature';
 
@@ -85,7 +85,8 @@ describe('SeedAdminConsoleFeature1791000029170', () => {
 				`SELECT "fo"."tenantId", "fo"."organizationId", "fo"."isEnabled", "fo"."deletedAt" FROM "feature_organization" "fo" JOIN "feature" ON "feature"."id" = "fo"."featureId" WHERE "feature"."code" = ? ORDER BY "fo"."tenantId", "fo"."id"`,
 				[CODE]
 			);
-		const run = () => new SeedAdminConsoleFeature1791000029170();
+		// Typed as the platform calls it, with the query runner it hands every migration.
+		const run = (): MigrationInterface => new SeedAdminConsoleFeature1791000029170();
 
 		beforeEach(async () => {
 			dbPath = path.join(
@@ -187,17 +188,38 @@ describe('SeedAdminConsoleFeature1791000029170', () => {
 			]);
 		});
 
-		it('removes the console row and its toggles on the way down, and nothing else', async () => {
-			await dataSource.query(`INSERT INTO "tenant" ("id") VALUES ('acme')`);
-			await run().up(queryRunner);
+		it('changes nothing on the way down of a fresh installation, where the core seed wrote the row and its toggles', async () => {
+			await dataSource.query(`INSERT INTO "tenant" ("id") VALUES ('acme'), ('globex')`);
 			await dataSource.query(
-				`INSERT INTO "feature_organization" ("id", "tenantId", "featureId") VALUES ('t2', 'acme', 'f-search')`
+				`INSERT INTO "feature" ("id", "name", "code", "description", "link") VALUES ('f-console', 'Administration console', 'FEATURE_ADMIN_CONSOLE', 'Written by the seed.', 'pages/settings/administration')`
 			);
+			await dataSource.query(
+				`INSERT INTO "feature_organization" ("id", "tenantId", "featureId", "isEnabled") VALUES ('seeded', 'acme', 'f-console', 0), ('switched-on', 'globex', 'f-console', 1)`
+			);
+			await run().up(queryRunner);
+			const rowsBefore = await features();
+			const togglesBefore = await consoleToggles();
+			const query = jest.spyOn(queryRunner, 'query');
 
 			await run().down(queryRunner);
 
-			expect((await features()).map((row: { code: string }) => row.code)).toEqual(['FEATURE_SEARCH']);
-			expect(await dataSource.query(`SELECT "id" FROM "feature_organization"`)).toEqual([{ id: 't2' }]);
+			expect(query).not.toHaveBeenCalled();
+			expect(await features()).toEqual(rowsBefore);
+			expect(await consoleToggles()).toEqual(togglesBefore);
+			expect(togglesBefore).toHaveLength(2);
+		});
+
+		it('changes nothing on the way down of an upgraded installation either', async () => {
+			await dataSource.query(`INSERT INTO "tenant" ("id") VALUES ('acme')`);
+			await run().up(queryRunner);
+			const rowsBefore = await features();
+			const togglesBefore = await consoleToggles();
+
+			await run().down(queryRunner);
+
+			expect(await features()).toEqual(rowsBefore);
+			expect(await consoleToggles()).toEqual(togglesBefore);
+			expect(rowsBefore.map((row: { code: string }) => row.code)).toContain(CODE);
 		});
 	});
 

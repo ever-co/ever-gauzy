@@ -123,21 +123,9 @@ export class SeedAdminConsoleFeature1791000029170 implements MigrationInterface 
 		}
 	}
 
-	public async down(queryRunner: QueryRunner): Promise<void> {
-		const dialect = migrationDialect(queryRunner);
-		const feature = quoteIdentifierFor(dialect, 'feature');
-		const toggles = quoteIdentifierFor(dialect, 'feature_organization');
-		const featureId = quoteIdentifierFor(dialect, 'featureId');
-		const id = quoteIdentifierFor(dialect, 'id');
-		const code = quoteIdentifierFor(dialect, 'code');
-		const codeParameter = placeholder(dialect, 1);
-		await lockMigrations(queryRunner, ADMIN_CONSOLE_MIGRATION_LOCK);
-		await queryRunner.query(
-			`DELETE FROM ${toggles} WHERE ${featureId} IN (SELECT ${id} FROM ${feature} WHERE ${code} = ${codeParameter})`,
-			[ADMIN_CONSOLE_FEATURE_ROW.code]
-		);
-		await queryRunner.query(`DELETE FROM ${feature} WHERE ${code} = ${codeParameter}`, [
-			ADMIN_CONSOLE_FEATURE_ROW.code
-		]);
+	public async down(): Promise<void> {
+		// Changes nothing: on a fresh installation the core feature seed writes this row, and administrators set
+		// toggles for it afterwards. Neither can be told apart from what `up` wrote, so removing them would take a
+		// catalogue row and tenant choices this migration does not own.
 	}
 }
