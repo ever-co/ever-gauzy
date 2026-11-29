@@ -3051,6 +3051,8 @@
 		"GOAL_TEMPLATES": "目标模板",
 		"CREATE_NEW_MENU": "创建新的",
 		"CREATE_FROM_PRESET": "从预设创建",
+		"SEARCH_PLACEHOLDER": "搜索目标和关键结果",
+		"NO_MATCHING_OBJECTIVES": "没有与搜索匹配的目标。",
 		"SELECT_A_PRESET": "选择预设",
 		"ADDITIONAL_DETAILS": "其他详情",
 		"OWNERSHIP": {
@@ -4709,7 +4711,11 @@
 			"STATUS": "状态",
 			"JOB_POST_CONTENT": "职位发布内容",
 			"PROPOSAL_CONTENT": "建议内容",
-			"VIEW_JOB_POST": "查看工作岗位"
+			"VIEW_JOB_POST": "查看工作岗位",
+			"PROJECT_PROPOSAL": "项目提案",
+			"ACCEPTED_BY": "接受人",
+			"PREPARED_FOR": "提交对象",
+			"PREPARED_BY": "编制人"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "编辑提案",

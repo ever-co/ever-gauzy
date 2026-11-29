@@ -2605,6 +2605,8 @@
 		"GOAL_TEMPLATES": "Goal Templates",
 		"CREATE_NEW_MENU": "Create New",
 		"CREATE_FROM_PRESET": "Create from Preset",
+		"SEARCH_PLACEHOLDER": "חיפוש יעדים ותוצאות מפתח",
+		"NO_MATCHING_OBJECTIVES": "אין יעדים התואמים לחיפוש שלך.",
 		"SELECT_A_PRESET": "Select a Preset",
 		"ADDITIONAL_DETAILS": "Additional Details",
 		"OWNERSHIP": {
@@ -4208,7 +4210,11 @@
 			"STATUS": "סטטוס",
 			"JOB_POST_CONTENT": "תוכן משרה",
 			"PROPOSAL_CONTENT": "תוכן הצעה",
-			"VIEW_JOB_POST": "צפה במשרה"
+			"VIEW_JOB_POST": "צפה במשרה",
+			"PROJECT_PROPOSAL": "הצעת פרויקט",
+			"ACCEPTED_BY": "התקבל על ידי",
+			"PREPARED_FOR": "הוכן עבור",
+			"PREPARED_BY": "הוכן על ידי"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "ערוך הצעה",

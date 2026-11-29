@@ -74,13 +74,13 @@
   `packages/core/src/lib/sequence/sequence.service.spec.ts`, `sequence.service.orm-parity.spec.ts`: rollback returns
   the value, advance refused at or below the current value and for a guarded key; existing allocation and
   administration specs (`sequence.administration.spec.ts`) unchanged. (PR #12223, 05ad3cd001)
-- [ ] **T62**. Core recurrence module `packages/core/src/lib/recurrence/` lifted from `invoice-schedule.rules.ts`
+- [x] **T62**. Core recurrence module `packages/core/src/lib/recurrence/` lifted from `invoice-schedule.rules.ts`
   (day-key periods, re-exports kept in `invoice-schedule.rules.ts`), extended with daily, quarterly, half-yearly and
   yearly cadences, intervals and last-day rules, plus the run helper (claim before create, author permission re-read,
   pause with reason) (FR-92; the run rules of FR-85 and FR-89); no dependency on this plugin or its flag. Files:
   `packages/core/src/lib/recurrence/{recurrence.rules.ts,recurrence-run.helper.ts,index.ts}`,
   `packages/core/src/lib/invoice-schedule/invoice-schedule.rules.ts`. Test:
-  existing `invoice-schedule.rules.spec.ts` unchanged; `packages/core/src/lib/recurrence/recurrence.rules.spec.ts`, a table spec over two years of dates.
+  existing `invoice-schedule.rules.spec.ts` unchanged; `packages/core/src/lib/recurrence/recurrence.rules.spec.ts`, a table spec over two years of dates. (PR #12227, 78ef9f1427; changed 2026-11-29: the rule model types are in `packages/contracts/src/lib/recurrence.model.ts`, as plan §4 names them)
 
 ## Phase 2 — Services, endpoints, events
 

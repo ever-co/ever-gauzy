@@ -3049,6 +3049,8 @@
 		"GOAL_TEMPLATES": "Modelos de objetivos",
 		"CREATE_NEW_MENU": "Criar novo",
 		"CREATE_FROM_PRESET": "Criar a partir de predefinição",
+		"SEARCH_PLACEHOLDER": "Pesquisar objetivos e resultados-chave",
+		"NO_MATCHING_OBJECTIVES": "Nenhum objetivo corresponde à sua pesquisa.",
 		"SELECT_A_PRESET": "Selecionar uma predefinição",
 		"ADDITIONAL_DETAILS": "Detalhes adicionais",
 		"OWNERSHIP": {
@@ -4706,7 +4708,11 @@
 			"STATUS": "Status",
 			"JOB_POST_CONTENT": "Conteúdo da vaga",
 			"PROPOSAL_CONTENT": "Conteúdo da proposta",
-			"VIEW_JOB_POST": "Ver vaga"
+			"VIEW_JOB_POST": "Ver vaga",
+			"PROJECT_PROPOSAL": "Proposta de projeto",
+			"ACCEPTED_BY": "Aceito por",
+			"PREPARED_FOR": "Preparado para",
+			"PREPARED_BY": "Preparado por"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "Editar Proposta",
