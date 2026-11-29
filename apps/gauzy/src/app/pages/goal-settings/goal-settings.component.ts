@@ -51,6 +51,9 @@ const DEFAULT_GENERAL_SETTINGS = {
 	krTypeTask: true
 };
 
+/** The tabs whose records can be archived and restored. */
+const TABS_WITH_ARCHIVE = ['kpi', 'template', 'kpi-template'];
+
 @UntilDestroy({ checkProperties: true })
 @Component({
     selector: 'ga-goal-settings',
@@ -68,6 +71,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	selectedTemplate: any = null;
 	selectedKpiTemplate: any = null;
 	selectedTab: string;
+	/** Whether the tab lists its archived records instead of the live ones. */
+	showArchived = false;
 
 	/*
 	 * Read-only View: KPIs and Time Frames are both small records, so one
@@ -185,6 +190,10 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		return this.store.hasPermission(PermissionsEnum.GOALS_EDIT);
 	}
 
+	get hasArchive(): boolean {
+		return TABS_WITH_ARCHIVE.includes(this.selectedTab);
+	}
+
 	/** Saves the General tab as it is now; an organization's first save creates its settings. */
 	saveGeneralSettings(): Promise<void> {
 		const { organization } = this;
@@ -233,12 +242,19 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 
 	tabChange(e) {
 		this.selectedTab = e.tabId;
+		this.showArchived = false;
 		this._loadTableSettings(e.tabId);
 		this._loadTableData(e.tabId);
 		this._refresh$.next(true);
 		this.smartTableData.empty();
 		// The drawer's record and the selection belong to the tab being left.
 		this.clearItem();
+	}
+
+	/** Switches the tab between its live and its archived records. */
+	async toggleArchived(): Promise<void> {
+		this.showArchived = !this.showArchived;
+		await this._reload();
 	}
 
 	private _clearSelection(): void {
@@ -321,6 +337,11 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			this.viewedRecord = kpiTemplate;
 			this.viewFullLink = '/pages/goals/settings/kpi-template/' + kpiTemplate.id;
 		}
+
+		// The full-width pages read the live lists, which have no archived record.
+		if (this.showArchived) {
+			this.viewFullLink = null;
+		}
 	}
 
 	closeView(): void {
@@ -350,15 +371,21 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 
 			let records: any[];
 			if (tab === 'kpi') {
-				records = (await this.goalSettingService.getAllKPI(findObj)).items;
+				records = this.showArchived
+					? await this.goalSettingService.getArchivedKPIs(scope)
+					: (await this.goalSettingService.getAllKPI(findObj)).items;
 			} else if (tab === 'timeframe') {
 				const { items } = await this.goalSettingService.getAllTimeFrames(findObj);
 				records = items.map((item) => ({ ...item, status: this.statusMapper(item.status) }));
 			} else if (tab === 'template') {
-				const { items } = await this.goalTemplatesService.getAllGoalTemplates(scope);
-				records = items.map((template) => this.templateMapper(template));
+				const templates = this.showArchived
+					? await this.goalTemplatesService.getArchivedGoalTemplates(scope)
+					: (await this.goalTemplatesService.getAllGoalTemplates(scope)).items;
+				records = templates.map((template) => this.templateMapper(template));
 			} else if (tab === 'kpi-template') {
-				records = (await this.goalTemplatesService.getAllGoalKpiTemplates(scope)).items;
+				records = this.showArchived
+					? await this.goalTemplatesService.getArchivedGoalKpiTemplates(scope)
+					: (await this.goalTemplatesService.getAllGoalKpiTemplates(scope)).items;
 			} else {
 				const generalSettings = await this._findGeneralSettings(this.organization);
 				if (!isStale()) {
@@ -512,6 +539,12 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				}
 			};
 		}
+		if (this.showArchived) {
+			this.smartTableSettings = {
+				...this.smartTableSettings,
+				noDataMessage: this.getTranslation('SM_TABLE.NO_DATA.ARCHIVED')
+			};
+		}
 	}
 
 	/** Adds a goal template, or edits the selected one with its key results. */
@@ -546,6 +579,47 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		} else {
 			this.clearItem();
 		}
+	}
+
+	/** Archives the selected record; the tab's archived records bring it back. */
+	async archive(selectedItem?: any): Promise<void> {
+		const record = selectedItem ?? this._selectedRecord;
+		if (!record || !this.hasArchive) {
+			return;
+		}
+		await this._write(async () => {
+			if (!(await this._isFree(record))) {
+				return false;
+			}
+			if (this.selectedTab === 'kpi') {
+				await this.goalSettingService.archiveKPI(record.id);
+			} else if (this.selectedTab === 'template') {
+				await this.goalTemplatesService.archiveGoalTemplate(record.id);
+			} else {
+				await this.goalTemplatesService.archiveGoalKpiTemplate(record.id);
+			}
+			this.toastrService.success('TOASTR.MESSAGE.GOAL_SETTING_ARCHIVED', { name: record.name });
+			return true;
+		});
+	}
+
+	/** Brings the selected archived record back to its tab's list. */
+	async restore(selectedItem?: any): Promise<void> {
+		const record = selectedItem ?? this._selectedRecord;
+		if (!record || !this.hasArchive) {
+			return;
+		}
+		await this._write(async () => {
+			if (this.selectedTab === 'kpi') {
+				await this.goalSettingService.restoreKPI(record.id);
+			} else if (this.selectedTab === 'template') {
+				await this.goalTemplatesService.restoreGoalTemplate(record.id);
+			} else {
+				await this.goalTemplatesService.restoreGoalKpiTemplate(record.id);
+			}
+			this.toastrService.success('TOASTR.MESSAGE.GOAL_SETTING_RESTORED', { name: record.name });
+			return true;
+		});
 	}
 
 	/** Deletes the selected goal template, and its key results with it. */
@@ -586,6 +660,21 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			this.toastrService.success('TOASTR.MESSAGE.KPI_TEMPLATE_DELETED', { name: kpiTemplate.name });
 			return true;
 		});
+	}
+
+	private get _selectedRecord(): any {
+		switch (this.selectedTab) {
+			case 'kpi':
+				return this.selectedKPI;
+			case 'timeframe':
+				return this.selectedTimeFrame;
+			case 'template':
+				return this.selectedTemplate;
+			case 'kpi-template':
+				return this.selectedKpiTemplate;
+			default:
+				return null;
+		}
 	}
 
 	/** Runs a write, then reads the tab again; a refused one is reported and leaves the list as it is. */
