@@ -70,7 +70,10 @@ function columnTypeOf(declared: IDeclaredColumn): string {
 	return (declared.type as { getColumnType(): string }).getColumnType();
 }
 
-function shapeOf(declared: IDeclaredColumn): IColumnShape {
+function shapeOf(declared: IDeclaredColumn | undefined): IColumnShape | undefined {
+	if (!declared) {
+		return undefined;
+	}
 	const shape: IColumnShape = { columnType: columnTypeOf(declared), nullable: declared.nullable === true };
 	if (declared.default !== undefined) {
 		shape.default = declared.default;
@@ -78,7 +81,7 @@ function shapeOf(declared: IDeclaredColumn): IColumnShape {
 	return shape;
 }
 
-function typeOrmShapeOf(property: string): IColumnShape {
+function typeOrmShapeOf(property: string): IColumnShape | undefined {
 	const column = getMetadataArgsStorage().columns.find(
 		(args) => args.target === TaxLine && args.propertyName === property
 	);
