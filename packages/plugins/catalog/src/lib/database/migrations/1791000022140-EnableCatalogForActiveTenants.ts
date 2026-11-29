@@ -1,7 +1,8 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 import * as chalk from 'chalk';
 import { randomUUID } from 'node:crypto';
-import { lockMigrations, migrationDialect, quoteIdentifierFor } from '@gauzy/core';
+import { lockMigrations, migrationDialect } from '@gauzy/core';
+import { hasFeatureTables, IMigrationSql, MYSQL_SQL, POSTGRES_SQL, SQLITE_SQL } from '../migration-support';
 
 /** The feature code the catalogue controllers start reading with this release. */
 export const CATALOG_FEATURE_CODE = 'FEATURE_CATALOG';
@@ -18,34 +19,6 @@ export const CATALOG_DATA_TABLES: readonly string[] = [
 	'product_variant_media',
 	'tag_product_variant'
 ];
-
-/** How a dialect quotes a name, writes a positional parameter and stores "on" in a boolean column. */
-interface IMigrationSql {
-	readonly quote: (name: string) => string;
-	readonly parameter: (position: number) => string;
-	readonly enabled: string;
-}
-
-/** PostgreSQL has a boolean type and numbered parameters. */
-const POSTGRES_SQL: IMigrationSql = {
-	quote: (name: string) => quoteIdentifierFor('postgres', name),
-	parameter: (position: number) => `$${position}`,
-	enabled: 'true'
-};
-
-/** MySQL stores a boolean as 1. */
-const MYSQL_SQL: IMigrationSql = {
-	quote: (name: string) => quoteIdentifierFor('mysql', name),
-	parameter: () => '?',
-	enabled: '1'
-};
-
-/** SQLite stores a boolean as 1. */
-const SQLITE_SQL: IMigrationSql = {
-	quote: (name: string) => quoteIdentifierFor('sqlite', name),
-	parameter: () => '?',
-	enabled: '1'
-};
 
 /**
  * Switches `FEATURE_CATALOG` on for every tenant that holds catalogue rows, before the catalogue routes read it.
@@ -122,9 +95,8 @@ export class EnableCatalogForActiveTenants1791000022140 implements MigrationInte
 
 /** The id of the `FEATURE_CATALOG` catalogue row, or null when the installation has none. */
 async function findCatalogFeatureId(queryRunner: QueryRunner, sql: IMigrationSql): Promise<string | null> {
-	const hasFeatureTable = await queryRunner.hasTable('feature');
-	const hasToggleTable = await queryRunner.hasTable('feature_organization');
-	if (!hasFeatureTable || !hasToggleTable) {
+	const featureTablesExist = await hasFeatureTables(queryRunner);
+	if (!featureTablesExist) {
 		return null;
 	}
 
