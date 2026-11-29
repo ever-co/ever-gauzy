@@ -73,7 +73,7 @@ export class RecordChangeMikroOrmSubscriber implements EventSubscriber<object> {
 		if (!type) {
 			return;
 		}
-		const record = args.entity as RecordRow;
+		const record = recordAsWritten(args.entity, args.meta);
 		await this.record(args.em, { type, action: RecordChangeAction.CREATED, record, changedFields: [] });
 	}
 
@@ -86,7 +86,7 @@ export class RecordChangeMikroOrmSubscriber implements EventSubscriber<object> {
 		if (changed.length === 0) {
 			return;
 		}
-		await this.record(args.em, recordUpdate(type, args.entity as RecordRow, changed));
+		await this.record(args.em, recordUpdate(type, recordAsWritten(args.entity, args.meta), changed));
 	}
 
 	async afterDelete(args: EventArgs<object>): Promise<void> {
@@ -94,7 +94,7 @@ export class RecordChangeMikroOrmSubscriber implements EventSubscriber<object> {
 		if (!type) {
 			return;
 		}
-		const record = args.entity as RecordRow;
+		const record = recordAsWritten(args.entity, args.meta);
 		await this.record(args.em, { type, action: RecordChangeAction.DELETED, record, changedFields: [] });
 	}
 
@@ -116,6 +116,57 @@ export class RecordChangeMikroOrmSubscriber implements EventSubscriber<object> {
 }
 
 /**
+ * The record as the flush wrote it. MikroORM writes a relation and never the id field that mirrors it, so a record read
+ * with one related record and given another, or none, still holds the first one's id there: each relation this table
+ * holds puts its own id, or null, in that field.
+ */
+function recordAsWritten(entity: object, meta: EntityMetadata<object>): RecordRow {
+	const record: RecordRow = { ...(entity as RecordRow) };
+	const properties = Object.values((meta?.properties ?? {}) as RecordProperties);
+	for (const property of properties) {
+		const idField = idFieldOf(property);
+		if (!idField) {
+			continue;
+		}
+		const id = relationIdOf(record[property.name]);
+		if (id !== undefined) {
+			record[idField] = id;
+		}
+	}
+	return record;
+}
+
+/** The id field of a relation this table holds with one column, or undefined for any other property. */
+function idFieldOf(property: EntityProperty<object> | undefined): string | undefined {
+	if (!property || !isOwnedRelation(property)) {
+		return undefined;
+	}
+	const fieldNames = property.fieldNames ?? [];
+	if (fieldNames.length !== 1) {
+		return undefined;
+	}
+	return fieldNames[0];
+}
+
+/** The related record's id, null for a relation cleared, or undefined when the value names no relation. */
+function relationIdOf(value: unknown): string | null | undefined {
+	if (value === null) {
+		return null;
+	}
+	const id = (value as { id?: unknown } | undefined)?.id;
+	if (typeof id === 'string') {
+		return id;
+	}
+	return undefined;
+}
+
+function isOwnedRelation(property: EntityProperty<object>): boolean {
+	const isManyToOne = property.kind === ReferenceKind.MANY_TO_ONE;
+	const isOwnedOneToOne = property.kind === ReferenceKind.ONE_TO_ONE && property.owner === true;
+	return isManyToOne || isOwnedOneToOne;
+}
+
+/**
  * The fields an update changed, named as TypeORM names them: a column by its property, and a relation this table
  * holds by its id column. Collections are written apart from the change set, and are left out.
  */
@@ -132,9 +183,7 @@ function fieldNamesOf(property: EntityProperty<object> | undefined, name: string
 	if (isColumn) {
 		return [property.name];
 	}
-	const isManyToOne = property.kind === ReferenceKind.MANY_TO_ONE;
-	const isOwnedOneToOne = property.kind === ReferenceKind.ONE_TO_ONE && property.owner === true;
-	if (isManyToOne || isOwnedOneToOne) {
+	if (isOwnedRelation(property)) {
 		return [...(property.fieldNames ?? [])];
 	}
 	return [];

@@ -25,6 +25,7 @@ const MARIE = '7b000000-0000-4000-8000-0000000000d1';
 const PAUL = '7b000000-0000-4000-8000-0000000000d2';
 const TEAM = '7b000000-0000-4000-8000-0000000000e1';
 const PROJECT = '7b000000-0000-4000-8000-0000000000e2';
+const OTHER_PROJECT = '7b000000-0000-4000-8000-0000000000e3';
 const TEAM_MEMBERSHIP = '7b000000-0000-4000-8000-0000000000f1';
 const PROJECT_MEMBERSHIP = '7b000000-0000-4000-8000-0000000000f2';
 const TIME_OFF = '7b000000-0000-4000-8000-000000000101';
@@ -64,6 +65,9 @@ interface IStoredEvent {
 interface IMeasurement {
 	typeOrm: IStoredEvent[];
 	mikroOrm: IStoredEvent[];
+	/** The expense's stored project after it was given another one, then none, through each ORM. */
+	typeOrmStoredProjects: Array<string | null>;
+	mikroOrmStoredProjects: Array<string | null>;
 	/** What MikroORM appended for an employee created, changed and deleted with nothing registered or bound. */
 	mikroOrmUnwanted: IStoredEvent[];
 	/** The statements MikroORM sent for those writes. */
@@ -147,6 +151,10 @@ async function measure(): Promise<IMeasurement> {
 			};
 			const row = (entity: unknown, values: Record<string, unknown>) =>
 				rowWithPlaceholders(database, entity, { ...ACME, ...values });
+			const storedProject = async (): Promise<string | null> => {
+				const [expense] = await database.query(`SELECT "projectId" FROM "expense" WHERE "id" = ?`, [EXPENSE]);
+				return expense.projectId;
+			};
 
 			// TypeORM: the changes of the TypeORM suite, through the data source's manager.
 			const typeOrmOutbox = new EventOutboxService(
@@ -191,11 +199,16 @@ async function measure(): Promise<IMeasurement> {
 			);
 			await manager.remove(entities.OrganizationProjectEmployee, projectMembership);
 			await typeOrmSave(entities.TimeOffRequest, { id: TIME_OFF }, { policy: POLICY });
-			await typeOrmSave(
+			const expense = await typeOrmSave(
 				entities.Expense,
 				{ id: EXPENSE },
-				{ employee: MARIE, vendor: VENDOR, category: CATEGORY }
+				{ employee: MARIE, vendor: VENDOR, category: CATEGORY, project: PROJECT }
 			);
+			// The retained expense keeps the project id it was saved with while it gets another project, then none.
+			await manager.save(entities.Expense, Object.assign(expense, { project: { id: OTHER_PROJECT } }));
+			measurement.typeOrmStoredProjects = [await storedProject()];
+			await manager.save(entities.Expense, Object.assign(expense, { project: null }));
+			measurement.typeOrmStoredProjects.push(await storedProject());
 			await typeOrmSave(entities.Candidate, { id: CANDIDATE }, { user: CANDIDATE_USER });
 			await typeOrmSave(
 				entities.TimeLog,
@@ -283,11 +296,18 @@ async function measure(): Promise<IMeasurement> {
 				em.remove(mikroProjectMembership);
 				await em.flush();
 				await mikroOrmCreate(entities.TimeOffRequest, { id: TIME_OFF }, { policy: POLICY });
-				await mikroOrmCreate(
+				// Created with the project id beside the project, as a caller states both.
+				const mikroExpense = await mikroOrmCreate(
 					entities.Expense,
-					{ id: EXPENSE },
-					{ employee: MARIE, vendor: VENDOR, category: CATEGORY }
+					{ id: EXPENSE, projectId: PROJECT },
+					{ employee: MARIE, vendor: VENDOR, category: CATEGORY, project: PROJECT }
 				);
+				mikroExpense.project = em.getReference(entities.OrganizationProject, OTHER_PROJECT);
+				await em.flush();
+				measurement.mikroOrmStoredProjects = [await storedProject()];
+				mikroExpense.project = null;
+				await em.flush();
+				measurement.mikroOrmStoredProjects.push(await storedProject());
 				await mikroOrmCreate(entities.Candidate, { id: CANDIDATE }, { user: CANDIDATE_USER });
 				await mikroOrmCreate(
 					entities.TimeLog,
@@ -355,6 +375,8 @@ describe('Record-change events, the same through both ORMs, on one database', ()
 			`organization_project_employee.deleted ${PROJECT_MEMBERSHIP}`,
 			`time_off_request.created ${TIME_OFF}`,
 			`expense.created ${EXPENSE}`,
+			`expense.updated ${EXPENSE}`,
+			`expense.updated ${EXPENSE}`,
 			`candidate.created ${CANDIDATE}`,
 			`employee.deleted ${MARIE}`
 		]);
@@ -363,6 +385,18 @@ describe('Record-change events, the same through both ORMs, on one database', ()
 	it('appends the same events through MikroORM, payloads, scope and order included', () => {
 		expect(measured.mikroOrm).toEqual(measured.typeOrm);
 	});
+
+	it.each(['typeOrm', 'mikroOrm'] as const)(
+		'names the project %s stored when the retained expense got another project, then none',
+		(orm) => {
+			const stored = { typeOrm: measured.typeOrmStoredProjects, mikroOrm: measured.mikroOrmStoredProjects }[orm];
+			const updates = measured[orm].filter((event) => event.eventName === 'expense.updated');
+
+			expect(stored).toEqual([OTHER_PROJECT, null]);
+			expect(updates.map((event) => event.payload.projectId)).toEqual(stored);
+			expect(updates.map((event) => event.payload.changedFields)).toEqual([['projectId'], ['projectId']]);
+		}
+	);
 
 	it('names the changed fields alike: the update of the employee changed isActive alone', () => {
 		const updated = measured.mikroOrm.find((event) => event.eventName === 'employee.updated');
