@@ -1,0 +1,16 @@
+import { GauzyCorePlugin as Plugin } from '@gauzy/plugin';
+import { AdvancedAccessModule } from './advanced-access.module';
+
+/**
+ * Advanced access control: role bundles and access profiles on top of the existing roles, field and record rules,
+ * sharing, user types, sign-in and credential policies, elevation, impersonation, the audit trail and personal data
+ * requests with retention.
+ *
+ * Loaded only where `GAUZY_ADVANCED_ACCESS_ENABLED` is exactly `true`, and then with `FEATURE_ADVANCED_ACCESS` off
+ * for every tenant. The core roles, permissions, sign-in and credentials stay as they are: nothing changes for a
+ * tenant until the feature is switched on.
+ */
+@Plugin({
+	imports: [AdvancedAccessModule]
+})
+export class AdvancedAccessPlugin {}
