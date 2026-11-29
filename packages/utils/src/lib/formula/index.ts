@@ -1,4 +1,5 @@
 export * from './formula.constants';
+export * from './decimal';
 export * from './formula-ast';
 export * from './formula-error';
 export * from './formula-function';
