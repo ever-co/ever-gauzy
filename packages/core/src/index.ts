@@ -150,6 +150,15 @@ export {
 	withdrawNotificationCategories
 } from './lib/employee-notification/notification-category.registry';
 export type { INotificationCategoryFiling } from './lib/employee-notification/notification-category.registry';
+// How a package sends a notice: it imports `EmployeeNotificationModule` and injects `NotificationDispatcher`. A plugin
+// that sends notices its own way binds `NOTIFICATION_DISPATCHER` and files in-app entries through
+// `EmployeeNotificationDispatcher`.
+export { EmployeeNotificationModule } from './lib/employee-notification/employee-notification.module';
+export {
+	EmployeeNotificationDispatcher,
+	NOTIFICATION_DISPATCHER,
+	NotificationDispatcher
+} from './lib/employee-notification/notification-dispatcher';
 export { FollowerFanOutService, isNotificationFanOutEnabled } from './lib/entity-subscription/fan-out';
 // Same rationale as `MentionService` above, for the entity-subscription fan-out: the handler is
 // registered by core, but a plugin that wants an author subscribed to the entity they just created
