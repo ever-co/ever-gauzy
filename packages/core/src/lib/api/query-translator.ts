@@ -186,7 +186,8 @@ function prototypePathRefused(path: readonly string[]): ApiQueryError {
 type FilterCondition = Extract<FilterNode, { kind: 'condition' }>;
 
 /**
- * The parts of the TypeORM fragments dynamic-field resolvers wrote: their operators and their relation objects.
+ * The parts of the TypeORM fragments dynamic-field resolvers wrote: their operators (plain values included, as the
+ * `Equal` operators they mean), their relation objects and their lists.
  *
  * A resolver keys its conditions on paths of its choosing (a semi-join keys them on the record's id), so two of them,
  * or one of them and a declared field's condition, can meet on one path of one conjunction. Such a meeting keeps both
@@ -213,19 +214,49 @@ function isRelationObject(value: unknown): value is Record<string, unknown> {
 	return !(value instanceof Date);
 }
 
-/** Notes every operator and relation object of a resolver's TypeORM fragment as dynamic. */
-function markDynamicParts(value: unknown): void {
+/** Whether a value is a plain value a column is compared with, which `Equal` carries as it is. */
+function isComparableValue(value: unknown): boolean {
+	return COMPARABLE_KINDS.has(typeof value) || value instanceof Date;
+}
+
+/**
+ * One value of a resolver's TypeORM fragment as a dynamic part.
+ *
+ * A plain value becomes the `Equal` operator it means, so it can be noted as dynamic like an operator: a string or a
+ * number cannot be noted, and would otherwise be replaced by the next condition on its column. A relation object is
+ * copied with its values converted the same way. A list is noted as it is, so a condition meeting it is refused.
+ */
+function toDynamicPart(value: unknown, path: readonly string[]): unknown {
 	if (InstanceChecker.isFindOperator(value)) {
 		dynamicParts.add(value);
-		return;
+		return value;
 	}
-	if (!isRelationObject(value)) {
-		return;
+	if (isRelationObject(value)) {
+		return toDynamicFragment(value, path);
 	}
-	dynamicParts.add(value);
-	for (const child of Object.values(value)) {
-		markDynamicParts(child);
+	if (isComparableValue(value)) {
+		const equal = Equal(value);
+		dynamicParts.add(equal);
+		return equal;
 	}
+	if (Array.isArray(value)) {
+		dynamicParts.add(value);
+	}
+	return value;
+}
+
+/** A resolver's TypeORM fragment, or a relation object of it, as a new object of dynamic parts. */
+function toDynamicFragment(fragment: Record<string, unknown>, path: readonly string[]): Record<string, unknown> {
+	const parts: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(fragment)) {
+		const keyPath = [...path, key];
+		if (key === '__proto__') {
+			throw prototypePathRefused(keyPath);
+		}
+		parts[key] = toDynamicPart(value, keyPath);
+	}
+	dynamicParts.add(parts);
+	return parts;
 }
 
 /** Whether a dynamic-field resolver wrote a value. */
@@ -259,8 +290,7 @@ function asOperator(value: unknown, path: readonly string[]): FindOperator<unkno
 	if (InstanceChecker.isFindOperator(value)) {
 		return value;
 	}
-	const isComparable = COMPARABLE_KINDS.has(typeof value) || value instanceof Date;
-	if (!isComparable) {
+	if (!isComparableValue(value)) {
 		throw conflictingConditions(path);
 	}
 	return Equal(value);
@@ -389,8 +419,7 @@ function typeOrmConditionClause(node: FilterCondition, negate: boolean): Record<
 	}
 	const resolver = resolverOf(node.dynamic, 'QUERY_UNKNOWN_FILTER_FIELD');
 	const fragment = resolver.toTypeOrmWhere({ field: node.dynamic, op: node.op, value: node.value, negate });
-	markDynamicParts(fragment);
-	return fragment;
+	return toDynamicFragment(fragment, []);
 }
 
 /**

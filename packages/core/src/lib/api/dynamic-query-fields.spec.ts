@@ -484,4 +484,40 @@ describe('dynamic query fields, bound: TypeORM fragments that meet on one path',
 
 		expect(() => toWhereClause(filter)).toThrow('Two conditions on "id" cannot be combined');
 	});
+
+	it('keeps both plain values two fragments put on one column at the top of a conjunction', () => {
+		bindFieldsWriting((condition) => {
+			if (condition.op === 'eq') {
+				return { id: 'c-18' };
+			}
+			return { id: 'c-17' };
+		});
+		const where = toWhereClause(
+			parseFilter({ 'cf.renewal': { lt: '2026-12-01' }, 'cf.region': 'North' }, contacts)
+		);
+		const combined = operatorAt(where, ['id']);
+
+		expect(combined.type).toBe('and');
+		expect(JSON.stringify(combined)).toContain('"_type":"equal","_value":"c-17"');
+		expect(JSON.stringify(combined)).toContain('"_type":"equal","_value":"c-18"');
+	});
+
+	it.each([
+		['before', { id: 'c-17', 'cf.region': 'North' }],
+		['after', { 'cf.region': 'North', id: 'c-17' }]
+	])('keeps a plain value a fragment puts on a column a declared condition uses, read %s it', (_order, raw) => {
+		bindFieldsWriting(() => ({ id: 'c-18' }));
+		const combined = operatorAt(toWhereClause(parseFilter(raw, contacts)), ['id']);
+
+		expect(combined.type).toBe('and');
+		expect(JSON.stringify(combined)).toContain('"_value":"c-17"');
+		expect(JSON.stringify(combined)).toContain('"_value":"c-18"');
+	});
+
+	it('refuses a list a fragment puts on a column a declared condition uses', () => {
+		bindFieldsWriting(() => ({ id: ['c-18', 'c-19'] }));
+		const filter = parseFilter({ id: 'c-17', 'cf.region': 'North' }, contacts);
+
+		expect(() => toWhereClause(filter)).toThrow('Two conditions on "id" cannot be combined');
+	});
 });
