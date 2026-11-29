@@ -26,6 +26,7 @@ import {
 	isGreaterThanQuantity,
 	negateQuantity,
 	normalizeQuantity,
+	openLineQuantity,
 	quantityWithTolerance,
 	sumQuantity,
 	toQuantityUnits
@@ -728,13 +729,7 @@ export class GoodsReceiptService extends PurchasingCrudService<GoodsReceipt> {
 		const lines = await this.purchaseOrderLineService.findForOrder(purchaseOrderId);
 
 		return sumQuantity(
-			lines.map((line) => {
-				const settled = sumQuantity([line.receivedQuantity, line.damagedQuantity]);
-
-				return isGreaterThanQuantity(settled, line.quantity)
-					? '0'
-					: sumQuantity([line.quantity, negateQuantity(settled)]);
-			})
+			lines.map((line) => openLineQuantity(line.quantity, line.receivedQuantity, line.damagedQuantity))
 		);
 	}
 
