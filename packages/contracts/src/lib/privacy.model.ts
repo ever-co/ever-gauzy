@@ -169,13 +169,26 @@ export interface IPrivacyResidencyPolicy extends IBasePerTenantAndOrganizationEn
 
 // ------------------------------------------------------------------ ports
 
-/** The person a request is about. */
-export interface ISubjectRef {
+/** What every subject reference holds: the tenant and the kind of person. */
+export interface ISubjectRefBase {
 	tenantId: ID;
 	kind: SubjectKind;
-	id?: ID;
+}
+
+/** A subject found by the id of its record, with its email when known. */
+export interface ISubjectRefById extends ISubjectRefBase {
+	id: ID;
 	email?: string;
 }
+
+/** A subject found by its email alone, such as a contact person who asked through the public form. */
+export interface ISubjectRefByEmail extends ISubjectRefBase {
+	id?: ID;
+	email: string;
+}
+
+/** The person a request is about, found by an id, an email or both, never by neither. */
+export type ISubjectRef = ISubjectRefById | ISubjectRefByEmail;
 
 /** One record a handler found for a subject. */
 export interface IRecordRef {

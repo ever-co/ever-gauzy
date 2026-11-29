@@ -58,6 +58,7 @@ import {
 	IPersonalDataHandler,
 	IPrivacyRequest,
 	IRetentionSource,
+	ISubjectRef,
 	PrivacyAction,
 	PrivacyRequestKind,
 	PrivacyRequestOrigin,
@@ -437,6 +438,22 @@ describe('advanced access contracts', () => {
 		expect(results).toEqual([{ ref: refs[0], action: 'PSEUDONYMIZE', reason: 'Confirmed invoices' }]);
 		expect(kept.defaultKeepFor).toBe('KEEP');
 		expect(Object.values(PrivacyAction)).toContain('ANONYMIZE');
+	});
+
+	it('finds a subject by an id, an email or both, never by neither', () => {
+		const byId: ISubjectRef = { tenantId: ACME, kind: SubjectKind.EMPLOYEE, id: 'employee-1' };
+		const byEmail: ISubjectRef = { tenantId: ACME, kind: SubjectKind.CANDIDATE, email: 'marie@example.com' };
+		const byBoth: ISubjectRef = { ...byId, kind: SubjectKind.USER, email: 'marie@example.com' };
+		// @ts-expect-error a subject reference names at least an id or an email
+		const byNothing: ISubjectRef = { tenantId: ACME, kind: SubjectKind.CONTACT_PERSON };
+
+		expect([byId.id, byEmail.email, byBoth.id, byBoth.email]).toEqual([
+			'employee-1',
+			'marie@example.com',
+			'employee-1',
+			'marie@example.com'
+		]);
+		expect(byNothing.kind).toBe('CONTACT_PERSON');
 	});
 
 	it('reads the subject kind of a privacy request from its subject reference only', () => {
