@@ -499,7 +499,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 					name: {
 						title: this.getTranslation('SM_TABLE.NAME'),
 						type: 'string',
-						width: '50%'
+						width: '30%'
 					},
 					levelName: {
 						title: this.getTranslation('GOALS_PAGE.FORM.LABELS.LEVEL'),
@@ -523,7 +523,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 					name: {
 						title: this.getTranslation('SM_TABLE.NAME'),
 						type: 'string',
-						width: '50%'
+						width: '22%'
 					},
 					startDate: {
 						title: this.getTranslation('SM_TABLE.START_DATE'),
