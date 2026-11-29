@@ -302,6 +302,24 @@ describe('evaluateFormula', () => {
 			expect(failureOf(compiled('started_at + tracked * 100000000000'))).toMatchObject({
 				code: FormulaErrorCode.INVALID_DATE
 			});
+			expect(
+				failureOf(compiled('started_at + tracked'), { started_at: '9999-12-31T23:30:00Z', tracked: 3600 })
+			).toEqual({
+				code: FormulaErrorCode.INVALID_DATE,
+				message: 'The result is a date and time outside the years 1 to 9999.',
+				position: { start: 0, end: 20 }
+			});
+		});
+
+		it('subtracts instants exactly across the whole calendar', () => {
+			// `Date.UTC` reads year 1 as 1901, so the first day of year 1 is set on the date itself.
+			const firstDay = new Date(0);
+
+			firstDay.setUTCFullYear(1, 0, 1);
+
+			const record = { started_at: firstDay, ended_at: new Date(Date.UTC(9999, 11, 31, 23, 59, 59, 999)) };
+
+			expect(run('ended_at - started_at', record)).toBe('315537897599.999');
 		});
 
 		it('leaves arithmetic with an empty value empty', () => {
@@ -358,6 +376,25 @@ describe('evaluateFormula', () => {
 
 			expect(run('amount', { amount: `12.5${zeroes}` }, { budget: createFormulaStepBudget(1) })).toBe('12.5');
 			expect(run('tracked', { tracked: `${zeroes}90` })).toBe('90');
+		});
+
+		it('refuses a stored date or instant outside the years 1 to 9999', () => {
+			const yearTenThousand = new Date(Date.UTC(9999, 11, 31) + 86_400_000);
+
+			expect(failureOf(compiled('due'), { due: yearTenThousand })).toMatchObject({
+				code: FormulaErrorCode.INVALID_FIELD_VALUE,
+				path: 'due'
+			});
+			expect(failureOf(compiled('started_at'), { started_at: yearTenThousand })).toMatchObject({
+				path: 'started_at'
+			});
+			expect(failureOf(compiled('started_at'), { started_at: yearTenThousand.getTime() })).toMatchObject({
+				path: 'started_at'
+			});
+			expect(failureOf(compiled('started_at'), { started_at: '9999-12-31T23:30:00-01:00' })).toMatchObject({
+				path: 'started_at'
+			});
+			expect(run('due', { due: new Date(Date.UTC(9999, 11, 31, 12)) })).toBe('9999-12-31');
 		});
 
 		it('stops at a stored value of another kind, naming the field', () => {

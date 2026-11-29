@@ -6,8 +6,10 @@ import {
 	dayNumberOfInstant,
 	daysInMonth,
 	formatIsoDate,
+	instantOfMilliseconds,
 	isCalendarDay,
 	isDayNumberInRange,
+	isInstantInRange,
 	isLeapYear,
 	parseIsoDate,
 	parseIsoDateTime,
@@ -80,6 +82,30 @@ describe('calendar', () => {
 		expect(parseIsoDateTime('2026-11-29T09:30:00')).toBeNull();
 		expect(parseIsoDateTime('2026-02-30T09:30:00Z')).toBeNull();
 		expect(parseIsoDateTime('November 29, 2026')).toBeNull();
+	});
+
+	it('reads a fraction of one or two digits as the full form, so every engine reads the same instant', () => {
+		const instant = Date.UTC(2026, 10, 29, 9, 30, 0, 200);
+
+		expect(parseIsoDateTime('2026-11-29T09:30:00.2Z')).toBe(instant);
+		expect(parseIsoDateTime('2026-11-29T09:30:00.20Z')).toBe(instant);
+		expect(parseIsoDateTime('2026-11-29T09:30:00.200Z')).toBe(instant);
+	});
+
+	it('keeps a date and time inside the years 1 to 9999 once its offset is applied', () => {
+		expect(parseIsoDateTime('9999-12-31T23:30:00+01:00')).toBe(Date.UTC(9999, 11, 31, 22, 30));
+		expect(parseIsoDateTime('9999-12-31T23:30:00-01:00')).toBeNull();
+		expect(parseIsoDateTime('0001-01-01T00:30:00+01:00')).toBeNull();
+		expect(isInstantInRange(Date.UTC(9999, 11, 31, 23, 59, 59, 999))).toBe(true);
+		expect(isInstantInRange(Date.UTC(9999, 11, 31, 23, 59, 59, 999) + 1)).toBe(false);
+		expect(isInstantInRange(8.64e15)).toBe(false);
+		expect(isInstantInRange(0.5)).toBe(false);
+	});
+
+	it('converts an exact count of milliseconds only inside the calendar', () => {
+		expect(instantOfMilliseconds(BigInt(Date.UTC(2026, 10, 29)))).toBe(Date.UTC(2026, 10, 29));
+		expect(instantOfMilliseconds(BigInt('9007199254740993'))).toBeNull();
+		expect(instantOfMilliseconds(BigInt('-9007199254740993'))).toBeNull();
 	});
 
 	it('takes the day of an instant in UTC', () => {

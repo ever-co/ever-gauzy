@@ -27,12 +27,10 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
  * A date and time written in ISO 8601 with its offset: `2026-11-29T09:30:00Z`, `2026-11-29T09:30:00.250+01:00`. The
- * offset is required, because the same text without it is a different instant on every device.
+ * offset is required, because the same text without it is a different instant on every device. The groups are the
+ * date, the hours and minutes, the seconds, the fraction of a second and the offset.
  */
-const ISO_DATE_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
-
-/** The largest instant a `Date` holds, in milliseconds either side of 1970. */
-const MAX_INSTANT = 8.64e15;
+const ISO_DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /**
  * @param year A year.
@@ -208,12 +206,37 @@ export function dayNumberOfInstant(instant: number): number {
 	return Math.floor(instant / MILLISECONDS_PER_DAY);
 }
 
+/** The first and the last millisecond of the years a date and time may have, in UTC. */
+const FIRST_INSTANT = dayNumberOf({ year: MIN_CALENDAR_YEAR, month: 1, day: 1 }) * MILLISECONDS_PER_DAY;
+const LAST_INSTANT = (dayNumberOf({ year: MAX_CALENDAR_YEAR, month: 12, day: 31 }) + 1) * MILLISECONDS_PER_DAY - 1;
+
 /**
  * @param instant Milliseconds since 1970-01-01T00:00:00Z.
- * @returns True when it is a whole number of milliseconds a `Date` holds.
+ * @returns True when it is a whole number of milliseconds whose day in UTC falls in the years 1 to 9999, so that it
+ * is written, and read back, as an ISO 8601 text of four-digit years.
  */
 export function isInstantInRange(instant: number): boolean {
-	return Number.isInteger(instant) && Math.abs(instant) <= MAX_INSTANT;
+	const whole = Number.isInteger(instant);
+	const notBefore = instant >= FIRST_INSTANT;
+	const notAfter = instant <= LAST_INSTANT;
+
+	return whole && notBefore && notAfter;
+}
+
+/**
+ * @param milliseconds An exact count of milliseconds since 1970-01-01T00:00:00Z.
+ * @returns The instant as a `number`, or null when it falls outside the years 1 to 9999. Inside them the count is
+ * far below 2^53, so the conversion is exact.
+ */
+export function instantOfMilliseconds(milliseconds: bigint): number | null {
+	const notBefore = milliseconds >= BigInt(FIRST_INSTANT);
+	const notAfter = milliseconds <= BigInt(LAST_INSTANT);
+
+	if (!notBefore || !notAfter) {
+		return null;
+	}
+
+	return Number(milliseconds);
 }
 
 /**
@@ -231,9 +254,12 @@ export function parseIsoDateTime(text: string): number | null {
 		return null;
 	}
 
-	const instant = Date.parse(text);
+	// `Date.parse` reads only the full form of the format the same way in every engine; a fraction of one or two
+	// digits is outside it, so the text is written out in full first.
+	const [, date, hoursAndMinutes, seconds = '00', fraction = '', offset] = match;
+	const instant = Date.parse(`${date}T${hoursAndMinutes}:${seconds}.${fraction.padEnd(3, '0')}${offset}`);
 
-	if (Number.isNaN(instant)) {
+	if (!isInstantInRange(instant)) {
 		return null;
 	}
 

@@ -93,13 +93,13 @@ function isEmptyOrRecord(raw: unknown): boolean {
 
 /**
  * @param raw A stored date: `YYYY-MM-DD`, or a `Date`, read in UTC.
- * @returns Its day number, or null.
+ * @returns Its day number, or null for anything else or a day outside the years 1 to 9999.
  */
 function storedDay(raw: unknown): number | null {
 	if (raw instanceof Date) {
 		const instant = raw.getTime();
 
-		if (Number.isNaN(instant)) {
+		if (!isInstantInRange(instant)) {
 			return null;
 		}
 
@@ -115,13 +115,13 @@ function storedDay(raw: unknown): number | null {
 
 /**
  * @param raw A stored date and time: a `Date`, an ISO 8601 text with its offset, or milliseconds since 1970.
- * @returns Its instant, or null.
+ * @returns Its instant, or null for anything else or an instant whose day in UTC falls outside the years 1 to 9999.
  */
 function storedInstant(raw: unknown): number | null {
 	if (raw instanceof Date) {
 		const instant = raw.getTime();
 
-		if (Number.isNaN(instant)) {
+		if (!isInstantInRange(instant)) {
 			return null;
 		}
 

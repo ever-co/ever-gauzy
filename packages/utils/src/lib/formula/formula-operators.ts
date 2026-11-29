@@ -1,5 +1,5 @@
 import { FORMULA_MAX_SCALE } from './formula.constants';
-import { isInstantInRange } from './calendar';
+import { instantOfMilliseconds } from './calendar';
 import {
 	IDecimal,
 	addDecimals,
@@ -182,10 +182,13 @@ export function divideExactly(dividend: IDecimal, divisor: IDecimal): IDecimal |
  */
 function shiftInstant(instant: number, seconds: IDecimal): FormulaComputed {
 	const milliseconds = roundDecimal(multiplyDecimals(seconds, MILLISECONDS_PER_SECOND), 0);
-	const shifted = instant + Number(milliseconds.units);
+	const shifted = instantOfMilliseconds(BigInt(instant) + milliseconds.units);
 
-	if (!isInstantInRange(shifted)) {
-		return formulaFault(FormulaErrorCode.INVALID_DATE, 'The result is a date and time outside the calendar.');
+	if (shifted === null) {
+		return formulaFault(
+			FormulaErrorCode.INVALID_DATE,
+			'The result is a date and time outside the years 1 to 9999.'
+		);
 	}
 
 	return dateTimeValue(shifted);
@@ -227,7 +230,7 @@ const subtract: Arithmetic = (left, right) => {
 	}
 
 	if (left.type === 'datetime' && right.type === 'datetime') {
-		return durationValue(decimalOf(BigInt(left.instant - right.instant), 3));
+		return durationValue(decimalOf(BigInt(left.instant) - BigInt(right.instant), 3));
 	}
 
 	return undefined;
