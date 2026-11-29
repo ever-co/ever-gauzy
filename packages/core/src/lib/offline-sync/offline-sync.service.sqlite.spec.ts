@@ -810,4 +810,16 @@ describe('OfflineSyncService on SQLite', () => {
 		}),
 		TIMEOUT
 	);
+
+	it(
+		'refuses an exception answer whose choices have an empty slot',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-HOLE', quantity: 1 })]);
+
+			expect(outcomes(batch)).toEqual(['REFUSED']);
+			expect(batch.results[0].error?.code).toBe(ApiErrorCode.OFFLINE_KIND_ANSWER_INVALID);
+			expect(await dataSource.query(`SELECT "id" FROM "offline_exception"`)).toEqual([]);
+		}),
+		TIMEOUT
+	);
 });

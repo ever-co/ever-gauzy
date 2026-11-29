@@ -160,7 +160,8 @@ function isStorableConflict(conflict: IOfflineOperationConflict): boolean {
 	if (!hasChoices) {
 		return false;
 	}
-	const choicesAreCodes = conflict.choices.every(isCode);
+	// `Array.from` reads an empty slot as `undefined`, which `every` alone would skip.
+	const choicesAreCodes = Array.from(conflict.choices).every(isCode);
 	return choicesAreCodes && isCode(conflict.reason);
 }
 
