@@ -123,7 +123,13 @@ export class CustomEmojiService {
 		if (!picture) {
 			throw new BadRequestException('Upload the picture of the emoji first.');
 		}
-		if (Number(picture.size ?? 0) > MAX_CUSTOM_EMOJI_BYTES) {
+		// An image asset stored without its file's size (through the generic create route) cannot be held to the limit.
+		const size = Number(picture.size);
+		const sizeKnown = Number.isFinite(size) && size > 0;
+		if (!sizeKnown) {
+			throw new BadRequestException('Upload the picture of the emoji as a file: its size is unknown.');
+		}
+		if (size > MAX_CUSTOM_EMOJI_BYTES) {
 			throw new BadRequestException('The picture of an emoji is 256 KB at most.');
 		}
 	}

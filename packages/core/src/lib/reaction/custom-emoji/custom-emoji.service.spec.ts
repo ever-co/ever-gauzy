@@ -129,6 +129,23 @@ describe('CustomEmojiService on SQLite', () => {
 			expect(shared.fileId).toBe(WAVE);
 		});
 
+		it('refuses a picture whose size is unknown, which the 256 KB limit cannot be checked against', async () => {
+			const unsized = '64391100-0000-4000-8000-000000000025';
+			await insertRow(dataSource, ImageAsset, {
+				id: unsized,
+				tenantId: TENANT,
+				organizationId: ACME,
+				url: 'big.gif'
+			});
+
+			const refusal = await failureOf(() =>
+				service.create({ organizationId: ACME, shortcode: 'unsized', fileId: unsized })
+			);
+
+			expect(refusal).toBeInstanceOf(BadRequestException);
+			expect((refusal as Error).message).toBe('Upload the picture of the emoji as a file: its size is unknown.');
+		});
+
 		it('keeps Marie, a member of Acme only, out of Globex', async () => {
 			const [globexParty] = await asTenantAdmin(() => service.findAll({ organizationId: GLOBEX }));
 
