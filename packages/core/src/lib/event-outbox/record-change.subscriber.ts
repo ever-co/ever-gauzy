@@ -1,0 +1,174 @@
+import { Injectable, Optional } from '@nestjs/common';
+import {
+	DataSource,
+	EntityManager,
+	EntitySubscriberInterface,
+	InsertEvent,
+	ObjectLiteral,
+	RecoverEvent,
+	RemoveEvent,
+	SoftRemoveEvent,
+	UpdateEvent
+} from 'typeorm';
+import { EventOutboxService } from './event-outbox.service';
+import { RecordChangeEventsGate } from './record-change-events.policy';
+import {
+	IRecordChange,
+	RecordChangeAction,
+	recordChangedFields,
+	recordChangeTypeOf,
+	recordRestoration,
+	recordUpdate
+} from './record-change-types';
+
+/** A record as an ORM event hands it over. */
+type RecordRow = Record<string, unknown>;
+
+/**
+ * Appends `<record_type>.created`, `.updated` and `.deleted` for the TypeORM writes of the record types of
+ * `record-change-types.ts`, in the transaction of the write.
+ *
+ * It sees the writes that name their record: `save`, `insert`, `remove`, `softRemove` and `recover`. A statement
+ * that names its rows by a criteria (`update`, `delete`, `softDelete` of a repository or a query builder) hands it no
+ * record, and appends nothing.
+ *
+ * A write of any other table costs a lookup by table name, and a write of one of these types with no consumer
+ * registered for the event and no policy bound costs that check more: nothing is read or written.
+ */
+@Injectable()
+export class RecordChangeSubscriber implements EntitySubscriberInterface<ObjectLiteral> {
+	constructor(
+		private readonly outbox: EventOutboxService,
+		private readonly gate: RecordChangeEventsGate,
+		@Optional() dataSource?: DataSource
+	) {
+		this.subscribeTo(dataSource);
+	}
+
+	/**
+	 * Listens to the writes of a data source. TypeORM writes under both `DB_ORM` settings, so it always listens.
+	 *
+	 * @param dataSource The data source.
+	 */
+	subscribeTo(dataSource: DataSource | undefined): void {
+		const subscribers = dataSource?.subscribers;
+		if (!Array.isArray(subscribers) || subscribers.includes(this)) {
+			return;
+		}
+		subscribers.push(this);
+	}
+
+	async afterInsert(event: InsertEvent<ObjectLiteral>): Promise<void> {
+		const type = recordChangeTypeOf(event.metadata?.tableName);
+		if (!type || !event.entity) {
+			return;
+		}
+		const record = recordAsWritten(event.entity, idRow(event.entityId));
+		await this.record(event.manager, { type, action: RecordChangeAction.CREATED, record, changedFields: [] });
+	}
+
+	async afterUpdate(event: UpdateEvent<ObjectLiteral>): Promise<void> {
+		const type = recordChangeTypeOf(event.metadata?.tableName);
+		// A statement-level update loads no row, so it names no record.
+		if (!type || !event.databaseEntity) {
+			return;
+		}
+		const changed = recordChangedFields(fieldsChangedBy(event));
+		if (changed.length === 0) {
+			return;
+		}
+		const record = recordAsWritten(event.databaseEntity, event.entity);
+		await this.record(event.manager, recordUpdate(type, record, changed));
+	}
+
+	async afterRemove(event: RemoveEvent<ObjectLiteral>): Promise<void> {
+		await this.recordDeletion(event);
+	}
+
+	async afterSoftRemove(event: SoftRemoveEvent<ObjectLiteral>): Promise<void> {
+		await this.recordDeletion(event);
+	}
+
+	async afterRecover(event: RecoverEvent<ObjectLiteral>): Promise<void> {
+		const type = recordChangeTypeOf(event.metadata?.tableName);
+		if (!type || !event.entity) {
+			return;
+		}
+		await this.record(event.manager, recordRestoration(type, removedRecordOf(event)));
+	}
+
+	private async recordDeletion(event: RemoveEvent<ObjectLiteral>): Promise<void> {
+		const type = recordChangeTypeOf(event.metadata?.tableName);
+		// A statement-level delete hands over no entity.
+		if (!type || !event.entity) {
+			return;
+		}
+		const record = removedRecordOf(event);
+		await this.record(event.manager, { type, action: RecordChangeAction.DELETED, record, changedFields: [] });
+	}
+
+	/**
+	 * Appends the event of a change when something wants it: through a savepoint when the write runs in a
+	 * transaction, so it commits with the write and an append that fails is undone alone.
+	 */
+	private async record(manager: EntityManager, change: IRecordChange): Promise<void> {
+		const input = await this.gate.outboxInputFor(change);
+		if (!input) {
+			return;
+		}
+		try {
+			if (manager.queryRunner?.isTransactionActive) {
+				await manager.transaction((savepoint) => this.outbox.append(savepoint, input));
+				return;
+			}
+			await this.outbox.append(manager, input);
+		} catch (error) {
+			this.gate.appendFailed(input, error);
+		}
+	}
+}
+
+/**
+ * The record as a write left it: the stored row with the written values over it, a value left undefined keeping
+ * the stored one.
+ */
+function recordAsWritten(...sources: Array<ObjectLiteral | null | undefined>): RecordRow {
+	const record: RecordRow = {};
+	for (const source of sources) {
+		for (const [field, value] of Object.entries(source ?? {})) {
+			if (value !== undefined) {
+				record[field] = value;
+			}
+		}
+	}
+	return record;
+}
+
+/** A removed record: TypeORM clears the entity's id once it is removed, and keeps it on the event. */
+function removedRecordOf(event: RemoveEvent<ObjectLiteral>): RecordRow {
+	return recordAsWritten(event.databaseEntity, event.entity, idRow(event.entityId));
+}
+
+/** The id an event names, which TypeORM gives as the value itself for a single primary column. */
+function idRow(entityId: unknown): ObjectLiteral | undefined {
+	if (typeof entityId === 'string') {
+		return { id: entityId };
+	}
+	if (entityId && typeof entityId === 'object') {
+		return { id: (entityId as ObjectLiteral).id };
+	}
+	return undefined;
+}
+
+/**
+ * The fields an update changed: its columns, and the id column of each relation it changed that this table holds.
+ * Collections are left out, as MikroORM reports none in an update.
+ */
+function fieldsChangedBy(event: UpdateEvent<ObjectLiteral>): string[] {
+	const columns = event.updatedColumns.map((column) => column.propertyName);
+	const ownedRelations = event.updatedRelations.filter(
+		(relation) => relation.isManyToOne || relation.isOneToOneOwner
+	);
+	const joinColumns = ownedRelations.flatMap((relation) => relation.joinColumns.map((column) => column.propertyName));
+	return [...columns, ...joinColumns];
+}
