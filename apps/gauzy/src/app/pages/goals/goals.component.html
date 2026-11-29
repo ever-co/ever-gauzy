@@ -254,7 +254,7 @@
 							employeeName(keyResult.lead)
 						}}</span>
 						<span role="cell" class="col-session" [class.overdue]="row?.overdue" [title]="deadlineTitle(row)">{{
-							keyResult.hardDeadline | date
+							row?.deadline | date
 						}}</span>
 						<span role="cell" class="col-value">
 							@if (row?.value; as value) {

@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { filter, debounceTime, withLatestFrom, tap } from 'rxjs/operators';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, interval } from 'rxjs';
 import { NbDialogService, NbPopoverDirective } from '@nebular/theme';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import {
@@ -57,10 +57,13 @@ import {
 import { SharedModule } from '@gauzy/ui-core/shared';
 import { GoalsComponentsModule } from './goals-components.module';
 import { GoalProgressComponent } from './goal-progress/goal-progress.component';
-import { buildGoalRows, IGoalRow } from './goal-rows';
+import { buildGoalRows, IGoalRow, refreshGoalRows } from './goal-rows';
 
 /** The key-result statuses the list knows how to show (`KEY_RESULT_PAGE.UPDATE.STATUS.*`). */
 const KEY_RESULT_STATUS_KEYS = ['ON_TRACK', 'NEEDS_ATTENTION', 'OFF_TRACK', 'NONE'];
+
+/** How often what depends on the time is brought up to date on an open page, in milliseconds. */
+const CLOCK_INTERVAL = 60_000;
 
 @UntilDestroy({ checkProperties: true })
 @Component({
@@ -112,6 +115,8 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 	timeFrames: IGoalTimeFrame[] = [];
 	/** What the list works out of each objective and key result, by id. */
 	rows = new Map<ID, IGoalRow>();
+	/** Numbers each read of the page, so that an answer arriving after a newer one does not replace it. */
+	private lastLoad = 0;
 	filters = [
 		{
 			title: this.getTranslation('GOALS_PAGE.ALL_OBJECTIVES'),
@@ -293,6 +298,9 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 				untilDestroyed(this)
 			)
 			.subscribe();
+		interval(CLOCK_INTERVAL)
+			.pipe(untilDestroyed(this))
+			.subscribe(() => refreshGoalRows(this.rows, this.allGoals, this.timeFrames));
 		const storeEmployee$ = this.store.selectedEmployee$;
 		const storeOrganization$ = this.store.selectedOrganization$;
 		storeEmployee$
@@ -352,6 +360,8 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 		if (!this.organization) {
 			return;
 		}
+		const load = ++this.lastLoad;
+		const isStale = () => load !== this.lastLoad;
 		this.loading = true;
 
 		try {
@@ -361,7 +371,7 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 				tenantId
 			};
 			await this.getGoalSettings(findObj);
-			this.timeFrames = await this.getTimeFrames(findObj);
+			const timeFrames = await this.getTimeFrames(findObj);
 			await this.goalService
 				.getAllGoals(
 					[
@@ -394,9 +404,11 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 					findObj
 				)
 				.then((goals) => {
-					if (goals) {
+					if (goals && !isStale()) {
 						this.noGoals = goals.items.length > 0 ? false : true;
-						this.rows = buildGoalRows(goals.items, this.timeFrames);
+						// With the goals they were read for.
+						this.timeFrames = timeFrames;
+						this.rows = buildGoalRows(goals.items, timeFrames);
 						this.goals = goals.items;
 						this.allGoals = goals.items;
 						// The open objective was deleted elsewhere: close its column rather than show a stale copy.
@@ -414,7 +426,9 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 			console.error('Error while retrieving goals', error);
 			this.toastrService.danger(error);
 		} finally {
-			this.loading = false;
+			if (!isStale()) {
+				this.loading = false;
+			}
 		}
 	}
 
