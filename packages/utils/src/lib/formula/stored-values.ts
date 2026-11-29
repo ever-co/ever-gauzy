@@ -311,6 +311,9 @@ function storedValue(raw: unknown, type: FormulaType, path: string, spend: Spend
 			}
 
 			return { type: 'record', fields: raw };
+		case 'null':
+			// A field typed as the literal null holds nothing; anything stored there is a value of another kind.
+			return invalidFieldValue(path, type);
 		default:
 			return null;
 	}

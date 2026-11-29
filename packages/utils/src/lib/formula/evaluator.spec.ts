@@ -617,6 +617,25 @@ describe('evaluateFormula', () => {
 			expect(run('due', { due: new Date(Date.UTC(9999, 11, 31, 12)) })).toBe('9999-12-31');
 		});
 
+		it('refuses a value stored in a field typed as the literal null, and reads nothing there as empty', () => {
+			const blankSchema = FormulaTypes.record({ x: FormulaTypes.null });
+			const ast = unchecked('is_blank(x)');
+			const stored = evaluateFormula(ast, { x: true }, { schema: blankSchema });
+
+			expect(stored.ok === false && stored.errors[0]).toEqual({
+				code: FormulaErrorCode.INVALID_FIELD_VALUE,
+				message: 'The field "x" does not hold an empty value.',
+				position: { start: 9, end: 10 },
+				path: 'x'
+			});
+
+			for (const record of [{ x: null }, {}]) {
+				const outcome = evaluateFormula(ast, record, { schema: blankSchema });
+
+				expect(outcome.ok === true && formulaValueToPlain(outcome.value)).toBe(true);
+			}
+		});
+
 		it('stops at a stored value of another kind, naming the field', () => {
 			const refusals: Array<[string, Record<string, unknown>, string, string]> = [
 				['amount', { amount: 'twelve' }, 'amount', 'a number'],
