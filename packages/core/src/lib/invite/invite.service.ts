@@ -243,6 +243,16 @@ function carriesAcceptCredential(invite: IInvite): boolean {
 }
 
 /**
+ * Whether a listed invitation makes its invitee a team manager and still carries a credential that accepts it.
+ *
+ * @param invite - A listed invitation.
+ */
+function isManagerInviteWithCredential(invite: IInvite): boolean {
+	const makesTeamManager = invite.isTeamManager === true;
+	return makesTeamManager && carriesAcceptCredential(invite);
+}
+
+/**
  * On MikroORM, a condition on an invitation's teams stated with a collection operator (`$some`, `$none`), which
  * MikroORM reads in a subquery of its own. TypeORM's types do not name these operators; the CRUD base hands them to
  * MikroORM as they are.
@@ -1155,6 +1165,7 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 				findRoles: (ids: ID[]) => this.roleService.find({ where: { id: In(ids) } })
 			});
 			await this.withholdCredentialsOfUnmanagedTeams(invites.items);
+			await this.withholdCredentialsOfManagerInvitesOutOfReach(invites.items);
 			return invites;
 		} catch (error) {
 			throw new BadRequestException(error);
@@ -1297,6 +1308,19 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 	 * @throws {ForbiddenException} When one of them is out of the caller's reach.
 	 */
 	private async assertMayInviteTeamManagers(teams: IOrganizationTeam[]): Promise<void> {
+		const teamsOutOfReach = await this.findTeamsOutOfManagerReach(teams);
+		if (isNotEmpty(teamsOutOfReach)) {
+			throw new ForbiddenException(INVITE_MANAGER_OF_UNMANAGED_TEAM);
+		}
+	}
+
+	/**
+	 * The teams among `teams` the caller may not make managers of with their members' work (`teamsOutOfManagerReach`).
+	 * Their own memberships of those teams are read only for a caller who does not act for every employee.
+	 *
+	 * @param teams - The teams to look at.
+	 */
+	private async findTeamsOutOfManagerReach<T extends Pick<IOrganizationTeam, 'id'>>(teams: T[]): Promise<T[]> {
 		const actsForEveryEmployee = RequestContext.hasPermission(PermissionsEnum.CHANGE_SELECTED_EMPLOYEE);
 		const employeeId = RequestContext.currentEmployeeId();
 		const teamIds = teams.map((team) => team.id);
@@ -1307,10 +1331,36 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 				where: { employeeId, tenantId: RequestContext.currentTenantId(), organizationTeamId: In(teamIds) }
 			});
 		}
+		return teamsOutOfManagerReach(teams, callerMemberships, employeeId, actsForEveryEmployee);
+	}
 
-		const teamsOutOfReach = teamsOutOfManagerReach(teams, callerMemberships, employeeId, actsForEveryEmployee);
-		if (isNotEmpty(teamsOutOfReach)) {
-			throw new ForbiddenException(INVITE_MANAGER_OF_UNMANAGED_TEAM);
+	/**
+	 * Removes the accept-invite token and code from every listed invitation that makes its invitee a manager of a team
+	 * the caller may not make managers of. Whoever holds either one accepts the invitation with that grant, so the
+	 * register applies the check sending and resending apply; the invitation itself stays listed. The teams are read
+	 * apart from the register, soft-deleted ones included.
+	 *
+	 * @param invites - The invitations the register lists.
+	 */
+	private async withholdCredentialsOfManagerInvitesOutOfReach(invites: IInvite[]): Promise<void> {
+		const managerInvites = invites.filter(isManagerInviteWithCredential);
+		if (isEmpty(managerInvites)) {
+			return;
+		}
+
+		const inviteIds = managerInvites.map((invite) => invite.id);
+		const teamIdsByInvite = await this.findTeamIdsOfInvitations(inviteIds);
+		const namedTeamIds = [...new Set([...teamIdsByInvite.values()].flat())];
+		const namedTeams = namedTeamIds.map((id) => ({ id }));
+		const teamsOutOfReach = await this.findTeamsOutOfManagerReach(namedTeams);
+		const outOfReachIds = new Set(teamsOutOfReach.map((team) => team.id));
+		for (const invite of managerInvites) {
+			const teamIds = teamIdsByInvite.get(invite.id) ?? [];
+			const namesTeamOutOfReach = teamIds.some((teamId) => outOfReachIds.has(teamId));
+			if (namesTeamOutOfReach) {
+				delete invite.token;
+				delete invite.code;
+			}
 		}
 	}
 

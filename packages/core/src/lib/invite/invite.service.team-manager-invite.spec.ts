@@ -231,4 +231,74 @@ describe('InviteService - an invitation that makes its invitee a manager of its 
 			expect(emailService.inviteTeamMember).toHaveBeenCalledTimes(1);
 		});
 	});
+
+	describe('findAllInvites', () => {
+		const MEMBER_ROLE_OF = { roleId: EMPLOYEE_ROLE.id, role: EMPLOYEE_ROLE };
+		const MANAGER_INVITE = {
+			id: 'invite-manager',
+			token: 'token-manager',
+			code: '111111',
+			isTeamManager: true,
+			...MEMBER_ROLE_OF
+		};
+		const MEMBER_INVITE = {
+			id: 'invite-member',
+			token: 'token-member',
+			code: '222222',
+			isTeamManager: false,
+			...MEMBER_ROLE_OF
+		};
+
+		function list(caller: Caller) {
+			stubCaller(caller);
+			jest.spyOn(RequestContext, 'hasPermission').mockImplementation((permission) => {
+				const mayIssueInvites = permission === PermissionsEnum.ORG_INVITE_EDIT;
+				const actsForEveryone = permission === PermissionsEnum.CHANGE_SELECTED_EMPLOYEE;
+				return mayIssueInvites || (actsForEveryone && caller.actsForEveryEmployee);
+			});
+			const items = [{ ...MANAGER_INVITE }, { ...MEMBER_INVITE }];
+			jest.spyOn(TenantAwareCrudService.prototype, 'findAll').mockResolvedValue({ items, total: items.length });
+			// The invitations' teams, read apart from the register with the deleted ones
+			jest.spyOn(TenantAwareCrudService.prototype, 'find').mockResolvedValue([
+				{ id: MANAGER_INVITE.id, teams: [PLATFORM] },
+				{ id: MEMBER_INVITE.id, teams: [PLATFORM] }
+			] as never);
+			const teamEmployeeRepository = { find: jest.fn(async () => caller.memberships ?? []) };
+			const service: InviteService = Object.create(InviteService.prototype);
+			Object.assign(service, {
+				userService: { findOneByIdString: jest.fn(async () => ({ id: 'user-diane', role: ADMIN_ROLE })) },
+				roleService: { find: jest.fn(async () => [EMPLOYEE_ROLE]) },
+				typeOrmOrganizationTeamEmployeeRepository: teamEmployeeRepository
+			});
+			return { service, items, teamEmployeeRepository };
+		}
+
+		it("withholds a manager invitation's credentials from a manager of its team by role alone", async () => {
+			const memberships = [{ organizationTeamId: PLATFORM.id, employeeId: DIANE, isManager: false }];
+			const { service, items } = list({ actsForEveryEmployee: false, memberships });
+
+			await service.findAllInvites({} as any);
+
+			expect(items[0]).toEqual({ id: MANAGER_INVITE.id, isTeamManager: true, ...MEMBER_ROLE_OF });
+			expect(items[1]).toEqual(MEMBER_INVITE);
+		});
+
+		it('keeps them for a flagged manager of its team', async () => {
+			const memberships = [{ organizationTeamId: PLATFORM.id, employeeId: DIANE, isManager: true }];
+			const { service, items } = list({ actsForEveryEmployee: false, memberships });
+
+			await service.findAllInvites({} as any);
+
+			expect(items).toEqual([MANAGER_INVITE, MEMBER_INVITE]);
+		});
+
+		it('keeps them for a caller who acts for every employee, without reading memberships', async () => {
+			const { service, items, teamEmployeeRepository } = list({ actsForEveryEmployee: true });
+
+			await service.findAllInvites({} as any);
+
+			expect(items).toEqual([MANAGER_INVITE, MEMBER_INVITE]);
+			expect(teamEmployeeRepository.find).not.toHaveBeenCalled();
+		});
+	});
 });
