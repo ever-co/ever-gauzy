@@ -101,6 +101,7 @@ describe('OfflineSyncService on SQLite', () => {
 	let picked: ID[];
 	let counted: ID[];
 	let flakyAttempts: ID[];
+	let resolveAttempts: string[];
 	let resolutions: string[];
 	let failNextResolution: boolean;
 	let sequence = 0;
@@ -135,11 +136,16 @@ describe('OfflineSyncService on SQLite', () => {
 			};
 		},
 		resolve: async ({ exception, resolution }) => {
+			resolveAttempts.push(`${exception.id}:${resolution}`);
 			if (failNextResolution) {
 				failNextResolution = false;
 				throw new Error('the bin service is down');
 			}
-			resolutions.push(`${exception.id}:${resolution}`);
+			// A kind carries one choice out once per exception, however often it is handed the choice.
+			const hasTakenEffect = resolutions.some((effect) => effect.startsWith(`${exception.id}:`));
+			if (!hasTakenEffect) {
+				resolutions.push(`${exception.id}:${resolution}`);
+			}
 		}
 	};
 
@@ -282,6 +288,7 @@ describe('OfflineSyncService on SQLite', () => {
 		picked = [];
 		counted = [];
 		flakyAttempts = [];
+		resolveAttempts = [];
 		resolutions = [];
 		failNextResolution = false;
 
@@ -765,8 +772,9 @@ describe('OfflineSyncService on SQLite', () => {
 
 			expect(resolved.status).toBe(OfflineExceptionStatus.RESOLVED);
 			expect(resolved.resolution).toBe('SHORT_PICK');
-			// The same choice is carried out again; a kind carries one choice out once per exception.
-			expect(resolutions).toEqual([`${emptied}:SHORT_PICK`, `${emptied}:SHORT_PICK`]);
+			// The same choice is handed to the kind again, which carries it out once.
+			expect(resolveAttempts).toEqual([`${emptied}:SHORT_PICK`, `${emptied}:SHORT_PICK`]);
+			expect(resolutions).toEqual([`${emptied}:SHORT_PICK`]);
 		}),
 		TIMEOUT
 	);
