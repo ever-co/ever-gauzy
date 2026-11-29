@@ -7,19 +7,28 @@ import {
 	MYSQL_MIGRATION_RUN_LOCK_PREFIX,
 	MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS,
 	MigrationLockingDataSource,
+	mysqlMigrationRunLockName,
 	usesMigrationRunLock,
 	withMigrationRunLock
 } from './migration-run-lock';
 
-/** The statements a fake database reads as taking and releasing the run lock, and what taking it answers. */
+/**
+ * The statements a fake database reads as taking and releasing the run lock, what taking it answers, and
+ * the rows any other statement answers.
+ */
 interface FakeRunLockStatements {
 	readonly lock: string;
 	readonly unlock: string;
 	readonly lockRows: readonly object[];
+	readonly answers?: Readonly<Record<string, readonly object[]>>;
 }
 
-const MYSQL_LOCK_SQL = 'SELECT GET_LOCK(CONCAT(?, LEFT(DATABASE(), 44)), ?) AS `acquired`';
-const MYSQL_UNLOCK_SQL = 'SELECT RELEASE_LOCK(CONCAT(?, LEFT(DATABASE(), 44)))';
+const MYSQL_DATABASE_SQL = 'SELECT DATABASE() AS `database`';
+const MYSQL_LOCK_SQL = 'SELECT GET_LOCK(?, ?) AS `acquired`';
+const MYSQL_UNLOCK_SQL = 'SELECT RELEASE_LOCK(?)';
+/** Each MySQL lock statement reads the session's database first, to name the lock after it. */
+const MYSQL_LOCK = [MYSQL_DATABASE_SQL, MYSQL_LOCK_SQL];
+const MYSQL_UNLOCK = [MYSQL_DATABASE_SQL, MYSQL_UNLOCK_SQL];
 
 /**
  * A minimal stand-in for one database shared by several processes: the `migrations` table and the run
@@ -49,7 +58,7 @@ class FakeDatabase {
 					this.waiting.splice(0).forEach((wake) => wake());
 				}
 			}
-			return [];
+			return [...(this.statements.answers?.[sql] ?? [])];
 		};
 		return {
 			connect: async () => log.push('connect'),
@@ -83,7 +92,12 @@ class FakePostgres extends FakeDatabase {
 /** MySQL: `GET_LOCK` on the run lock's name, answering 1 once it holds it. */
 class FakeMySql extends FakeDatabase {
 	constructor() {
-		super({ lock: 'SELECT GET_LOCK(', unlock: 'SELECT RELEASE_LOCK(', lockRows: [{ acquired: 1 }] });
+		super({
+			lock: 'SELECT GET_LOCK(',
+			unlock: 'SELECT RELEASE_LOCK(',
+			lockRows: [{ acquired: 1 }],
+			answers: { [MYSQL_DATABASE_SQL]: [{ database: 'gauzy' }] }
+		});
 	}
 }
 
@@ -110,7 +124,19 @@ describe('migration run lock', () => {
 		// Per-migration names: `gauzy:migration:<timestamp or name>` and `gauzy-<plugin>:migrations`.
 		expect(MYSQL_MIGRATION_RUN_LOCK_PREFIX.startsWith('gauzy:migration:')).toBe(false);
 		expect(MYSQL_MIGRATION_RUN_LOCK_PREFIX.startsWith('gauzy-')).toBe(false);
-		expect(MYSQL_MIGRATION_RUN_LOCK_PREFIX.length + 44).toBeLessThanOrEqual(64);
+		for (const database of ['', 'gauzy', 'x'.repeat(64)]) {
+			const name = mysqlMigrationRunLockName(database);
+			expect(name.startsWith(MYSQL_MIGRATION_RUN_LOCK_PREFIX)).toBe(true);
+			expect(name.length).toBeLessThanOrEqual(64);
+		}
+	});
+
+	it('names the MySQL lock from the whole database name, so names alike for 44 characters get two locks', () => {
+		const shared = 'acme_production_tenant_workspace_reporting_e';
+		expect(shared).toHaveLength(44);
+
+		expect(mysqlMigrationRunLockName(`${shared}u1`)).not.toBe(mysqlMigrationRunLockName(`${shared}u2`));
+		expect(mysqlMigrationRunLockName(`${shared}u1`)).toBe(mysqlMigrationRunLockName(`${shared}u1`));
 	});
 
 	describe('withMigrationRunLock', () => {
@@ -248,26 +274,50 @@ describe('migration run lock', () => {
 				});
 
 				expect(ranOn).toBe(queryRunner);
-				expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'run', MYSQL_UNLOCK_SQL, 'release']);
+				expect(log).toEqual(['connect', ...MYSQL_LOCK, 'run', ...MYSQL_UNLOCK, 'release']);
 			});
 
-			it('names the lock after the database and waits a bounded time for it', async () => {
+			/** A session on `database` that records the parameters of every statement. */
+			const recordingSession = (database: string) => {
 				const query = jest.fn(async (sql: string) => {
-					if (sql.startsWith('SELECT GET_LOCK(')) {
+					if (sql === MYSQL_DATABASE_SQL) {
+						return [{ database }];
+					}
+					if (sql === MYSQL_LOCK_SQL) {
 						return [{ acquired: 1 }];
 					}
 					return [];
 				});
 				const queryRunner = { connect: async () => undefined, release: async () => undefined, query };
+				return { queryRunner: queryRunner as unknown as QueryRunner, query };
+			};
 
-				await lockWith(queryRunner as unknown as QueryRunner, async () => undefined);
+			it('locks and releases the name of the session database, and waits a bounded time for it', async () => {
+				const { queryRunner, query } = recordingSession('gauzy');
+				const name = mysqlMigrationRunLockName('gauzy');
 
-				expect(query).toHaveBeenNthCalledWith(1, MYSQL_LOCK_SQL, [
-					MYSQL_MIGRATION_RUN_LOCK_PREFIX,
-					MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS
-				]);
-				expect(query).toHaveBeenNthCalledWith(2, MYSQL_UNLOCK_SQL, [MYSQL_MIGRATION_RUN_LOCK_PREFIX]);
+				await lockWith(queryRunner, async () => undefined);
+
+				expect(query).toHaveBeenCalledWith(MYSQL_LOCK_SQL, [name, MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS]);
+				expect(query).toHaveBeenCalledWith(MYSQL_UNLOCK_SQL, [name]);
 				expect(MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS).toBeGreaterThan(0);
+			});
+
+			it('takes two locks for two databases whose names differ only after 44 characters', async () => {
+				const shared = 'acme_production_tenant_workspace_reporting_e';
+				const first = recordingSession(`${shared}u1`);
+				const second = recordingSession(`${shared}u2`);
+
+				await lockWith(first.queryRunner, async () => undefined);
+				await lockWith(second.queryRunner, async () => undefined);
+
+				const lockedName = (query: jest.Mock): unknown => {
+					const lockCall = query.mock.calls.find(([sql]) => sql === MYSQL_LOCK_SQL);
+					return lockCall?.[1]?.[0];
+				};
+				expect(lockedName(first.query)).toBe(mysqlMigrationRunLockName(`${shared}u1`));
+				expect(lockedName(second.query)).toBe(mysqlMigrationRunLockName(`${shared}u2`));
+				expect(lockedName(first.query)).not.toBe(lockedName(second.query));
 			});
 
 			it('rolls back what a failed migration left open, then releases the lock, and reports the failure', async () => {
@@ -283,7 +333,7 @@ describe('migration run lock', () => {
 					})
 				).rejects.toThrow('migration failed');
 
-				expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'rollback', MYSQL_UNLOCK_SQL, 'release']);
+				expect(log).toEqual(['connect', ...MYSQL_LOCK, 'rollback', ...MYSQL_UNLOCK, 'release']);
 			});
 
 			it.each([
@@ -306,7 +356,7 @@ describe('migration run lock', () => {
 					await expect(lockWith(queryRunner, run)).rejects.toThrow(MYSQL_MIGRATION_RUN_LOCK_PREFIX);
 
 					expect(run).not.toHaveBeenCalled();
-					expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'release']);
+					expect(log).toEqual(['connect', ...MYSQL_LOCK, 'release']);
 				}
 			);
 
@@ -434,7 +484,7 @@ describe('migration run lock', () => {
 
 				expect(plain).not.toHaveBeenCalled();
 				expect(transaction).toBe('each');
-				expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'execute', MYSQL_UNLOCK_SQL, 'release']);
+				expect(log).toEqual(['connect', ...MYSQL_LOCK, 'execute', ...MYSQL_UNLOCK, 'release']);
 			});
 
 			it('releases the named lock last when a migration fails, and reports the failure', async () => {
@@ -446,7 +496,7 @@ describe('migration run lock', () => {
 
 				await expect(runMigrations(mySqlDataSource(new FakeMySql(), log))).rejects.toThrow('migration failed');
 
-				expect(log).toEqual(['connect', MYSQL_LOCK_SQL, 'execute', MYSQL_UNLOCK_SQL, 'release']);
+				expect(log).toEqual(['connect', ...MYSQL_LOCK, 'execute', ...MYSQL_UNLOCK, 'release']);
 			});
 
 			it('records each migration once when two processes boot against one database at the same time', async () => {

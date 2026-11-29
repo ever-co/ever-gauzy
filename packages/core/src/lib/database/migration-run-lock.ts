@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { DataSource, Migration, MigrationExecutor, QueryRunner } from 'typeorm';
 import { DatabaseTypeEnum } from '@gauzy/config';
 import { MYSQL_DRIVERS } from './migration-helpers';
@@ -11,11 +12,14 @@ export const MIGRATION_RUN_LOCK_KEYS: readonly [number, number] = [0x6761757a, 0
 
 /**
  * The start of the MySQL named lock held around a whole migration run. Named locks are server-wide, so the
- * name goes on with the database's own (at most 44 characters of it, MySQL refuses lock names over 64): two
+ * name goes on with a digest of the database's full name (MySQL refuses lock names over 64 characters): two
  * databases on one server never wait for each other, as on Postgres, where advisory locks belong to one
  * database. Individual migrations lock `gauzy:migration:<timestamp or name>`, which this name never equals.
  */
 export const MYSQL_MIGRATION_RUN_LOCK_PREFIX = 'gauzy:migration-run:';
+
+/** Hex characters of the SHA-256 kept after the prefix: 60 characters in all. */
+const MYSQL_MIGRATION_RUN_LOCK_DIGEST_LENGTH = 40;
 
 /**
  * How long a MySQL run waits for the lock. Finite because MariaDB refuses the negative timeout MySQL reads as
@@ -23,7 +27,12 @@ export const MYSQL_MIGRATION_RUN_LOCK_PREFIX = 'gauzy:migration-run:';
  */
 export const MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS = 3600;
 
-const MYSQL_MIGRATION_RUN_LOCK_NAME_SQL = 'CONCAT(?, LEFT(DATABASE(), 44))';
+/** The MySQL run lock's name for one database, from its full name. */
+export function mysqlMigrationRunLockName(database: string): string {
+	const digest = createHash('sha256').update(database).digest('hex');
+	const shortDigest = digest.slice(0, MYSQL_MIGRATION_RUN_LOCK_DIGEST_LENGTH);
+	return `${MYSQL_MIGRATION_RUN_LOCK_PREFIX}${shortDigest}`;
+}
 
 type RunMigrationsOptions = Parameters<DataSource['runMigrations']>[0];
 
@@ -47,9 +56,8 @@ export const POSTGRES_MIGRATION_RUN_LOCK: MigrationRunLock = {
 export const MYSQL_MIGRATION_RUN_LOCK: MigrationRunLock = {
 	acquire: acquireMySqlRunLock,
 	release: async (queryRunner) => {
-		await queryRunner.query(`SELECT RELEASE_LOCK(${MYSQL_MIGRATION_RUN_LOCK_NAME_SQL})`, [
-			MYSQL_MIGRATION_RUN_LOCK_PREFIX
-		]);
+		const name = await readMySqlRunLockName(queryRunner);
+		await queryRunner.query('SELECT RELEASE_LOCK(?)', [name]);
 	},
 	discardSession: discardMySqlSession
 };
@@ -124,15 +132,23 @@ async function unlock(queryRunner: QueryRunner, runLock: MigrationRunLock): Prom
  * an error; only 1 lets the run go on.
  */
 async function acquireMySqlRunLock(queryRunner: QueryRunner): Promise<void> {
-	const [row] = await queryRunner.query(`SELECT GET_LOCK(${MYSQL_MIGRATION_RUN_LOCK_NAME_SQL}, ?) AS \`acquired\``, [
-		MYSQL_MIGRATION_RUN_LOCK_PREFIX,
+	const name = await readMySqlRunLockName(queryRunner);
+	const [row] = await queryRunner.query('SELECT GET_LOCK(?, ?) AS `acquired`', [
+		name,
 		MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS
 	]);
 	if (Number(row?.acquired) !== 1) {
 		throw new Error(
-			`Could not acquire the MySQL migration run lock ${MYSQL_MIGRATION_RUN_LOCK_PREFIX}<database> within ${MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS} seconds: another process may still be running the migrations.`
+			`Could not acquire the MySQL migration run lock ${name} within ${MYSQL_MIGRATION_RUN_LOCK_TIMEOUT_SECONDS} seconds: another process may still be running the migrations.`
 		);
 	}
+}
+
+/** The run lock's name for the database this session uses. */
+async function readMySqlRunLockName(queryRunner: QueryRunner): Promise<string> {
+	const [row] = await queryRunner.query('SELECT DATABASE() AS `database`');
+	const database = String(row?.database ?? '');
+	return mysqlMigrationRunLockName(database);
 }
 
 /**
