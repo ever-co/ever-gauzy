@@ -5,13 +5,17 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createHash } from 'crypto';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, RequestMethod } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { CommandBus } from '@nestjs/cqrs';
 import { getMetadataStorage } from 'class-validator';
 import { DataSource, FindOperator, IsNull, Table } from 'typeorm';
+import { PUBLIC_METHOD_METADATA } from '@gauzy/constants';
 import { BaseEntityEnum, PermissionsEnum } from '@gauzy/contracts';
 import { RequestContext } from '../core/context';
 import { coreEntities } from '../core/entities';
 import { SharedEntity } from '../core/entities/internal';
+import { SharedEntityController } from './shared-entity.controller';
 import { SharedEntityService } from './shared-entity.service';
 import { CreateSharedEntityDTO, UpdateSharedEntityDTO } from './dto';
 import {
@@ -555,5 +559,22 @@ describe('SharedEntityService — the view count on SQLite', () => {
 		expect(untouched).toEqual(withoutViewColumns(before));
 		expect(untouched.updatedAt).toBe('2026-01-01 08:00:00');
 		expect(untouched.updatedByUserId).toBe(AUTHOR);
+	});
+});
+
+describe('SharedEntityController — revoking a link', () => {
+	it('serves PUT /shared-entities/:id/revoke to signed-in callers only, through the service', async () => {
+		const handler = SharedEntityController.prototype.revoke;
+		const revoke = jest.fn().mockResolvedValue({ id: LINK });
+		const controller = new SharedEntityController(
+			{ revoke } as unknown as SharedEntityService,
+			{} as unknown as CommandBus
+		);
+
+		expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(':id/revoke');
+		expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.PUT);
+		expect(Reflect.getMetadata(PUBLIC_METHOD_METADATA, handler)).toBeUndefined();
+		expect(await controller.revoke(LINK)).toEqual({ id: LINK });
+		expect(revoke).toHaveBeenCalledWith(LINK);
 	});
 });
