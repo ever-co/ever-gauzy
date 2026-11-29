@@ -48,6 +48,10 @@ const NUL = '\u0000';
 /** What the two checks of a client operation id accept, as the API description states it. */
 const CLIENT_OPERATION_ID_PATTERN = '^[^\\s\\u0000]+$';
 
+function NotContainsNul(): PropertyDecorator {
+	return NotContains(NUL, { message: '$property must not contain a NUL character' });
+}
+
 /** One action a device captured offline. */
 export class OfflineOperationDTO implements IOfflineOperationInput {
 	@ApiProperty({
@@ -61,7 +65,7 @@ export class OfflineOperationDTO implements IOfflineOperationInput {
 	@IsString()
 	@Length(OFFLINE_CLIENT_OPERATION_ID_MIN_LENGTH, OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH)
 	@Matches(NO_WHITESPACE, { message: 'clientOperationId must not contain spaces or other whitespace' })
-	@NotContains(NUL, { message: 'clientOperationId must not contain a NUL character' })
+	@NotContainsNul()
 	readonly clientOperationId: string;
 
 	@ApiProperty({ type: () => String, maxLength: OFFLINE_OPERATION_KIND_MAX_LENGTH, example: 'warehouse.pick' })
@@ -93,10 +97,15 @@ export class OfflineOperationDTO implements IOfflineOperationInput {
 
 /** The operations one device sends in one upload. */
 export class OfflineSyncBatchDTO implements IOfflineSyncBatchInput {
-	@ApiProperty({ type: () => String, maxLength: OFFLINE_DEVICE_ID_MAX_LENGTH })
+	@ApiProperty({
+		type: () => String,
+		maxLength: OFFLINE_DEVICE_ID_MAX_LENGTH,
+		description: 'The device that queued the operations, without NUL.'
+	})
 	@IsString()
 	@IsNotEmpty()
 	@MaxLength(OFFLINE_DEVICE_ID_MAX_LENGTH)
+	@NotContainsNul()
 	readonly deviceId: string;
 
 	@ApiProperty({ type: () => [OfflineOperationDTO], maxItems: OFFLINE_SYNC_MAX_BATCH_SIZE })

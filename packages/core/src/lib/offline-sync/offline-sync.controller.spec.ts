@@ -10,8 +10,14 @@ jest.mock('./offline-sync.service', () => ({
 
 import '../core/entities/internal';
 
-import { RequestMethod } from '@nestjs/common';
-import { GUARDS_METADATA, HTTP_CODE_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { HttpException, HttpStatus, PipeTransform, RequestMethod } from '@nestjs/common';
+import {
+	GUARDS_METADATA,
+	HTTP_CODE_METADATA,
+	METHOD_METADATA,
+	PATH_METADATA,
+	PIPES_METADATA
+} from '@nestjs/common/constants';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PERMISSIONS_METADATA } from '@gauzy/constants';
@@ -65,6 +71,26 @@ function operationOf(overrides: Record<string, unknown> = {}) {
 async function violationsOf(body: Record<string, unknown>): Promise<string[]> {
 	const errors = await validate(plainToInstance(OfflineSyncBatchDTO, body), { whitelist: true });
 	return errors.map((error) => error.property);
+}
+
+/** Sends a body through the upload route's own validation, then to its handler, in the order the framework does. */
+async function postBatch(controller: OfflineSyncController, body: Record<string, unknown>) {
+	const [pipe] = Reflect.getMetadata(PIPES_METADATA, handlerOf('syncBatch')) as PipeTransform[];
+	const input = await pipe.transform(body, { type: 'body', metatype: OfflineSyncBatchDTO });
+	return controller.syncBatch(input);
+}
+
+/** The refusal of an upload the route's validation stops; an upload that goes through fails the test. */
+async function refusalOf(controller: OfflineSyncController, body: Record<string, unknown>): Promise<HttpException> {
+	try {
+		await postBatch(controller, body);
+	} catch (error) {
+		if (error instanceof HttpException) {
+			return error;
+		}
+		throw error;
+	}
+	throw new Error('The upload went through the route validation');
 }
 
 describe('OfflineSyncController', () => {
@@ -131,6 +157,7 @@ describe('OfflineSyncController', () => {
 
 	it.each([
 		['an empty device id', { deviceId: '' }, 'deviceId'],
+		['a device id ending in a NUL', { deviceId: 'scanner-7\u0000' }, 'deviceId'],
 		['no operation', { operations: [] }, 'operations'],
 		[
 			'a client operation id too short to be a retry key',
@@ -204,6 +231,34 @@ describe('OfflineSyncController', () => {
 
 		expect(idError?.property).toBe('clientOperationId');
 		expect(Object.values(idError?.constraints ?? {})).toEqual([message]);
+	});
+
+	it('says why a device id with a NUL is refused', async () => {
+		const body = { deviceId: 'scanner-7\u0000', operations: [operationOf()] };
+		const [error] = await validate(plainToInstance(OfflineSyncBatchDTO, body), { whitelist: true });
+
+		expect(error?.property).toBe('deviceId');
+		expect(Object.values(error?.constraints ?? {})).toEqual(['deviceId must not contain a NUL character']);
+	});
+
+	it('lets a well-formed upload through the route validation to the service', async () => {
+		const { controller, offlineSyncService } = controllerOver();
+
+		await postBatch(controller, { deviceId: 'scanner-7', operations: [operationOf()] });
+
+		expect(offlineSyncService.syncBatch).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		['a device id ending in a NUL', { deviceId: 'scanner-7\u0000' }, 'deviceId must not contain a NUL character']
+	])('refuses an upload with %s before the service claims or stores anything', async (_case, body, message) => {
+		const { controller, offlineSyncService } = controllerOver();
+
+		const refusal = await refusalOf(controller, { deviceId: 'scanner-7', operations: [operationOf()], ...body });
+
+		expect(refusal.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+		expect(refusal.getResponse()).toMatchObject({ message: [message] });
+		expect(offlineSyncService.syncBatch).not.toHaveBeenCalled();
 	});
 
 	it('refuses a batch larger than one upload may carry', async () => {
