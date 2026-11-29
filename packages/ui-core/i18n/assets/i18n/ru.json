@@ -7079,6 +7079,7 @@
 			"organization-team-join-request": "Запрос на вступление в команду организации",
 			"payment-receipt": "Квитанция об оплате",
 			"invoice-reminder": "Напоминание о счёте",
+			"order-confirmation": "Подтверждение заказа",
 			"reject-candidate": "Отклонить кандидата"
 		},
 		"HTML_EDITOR": "HTML-редактор",

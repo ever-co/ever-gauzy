@@ -7059,6 +7059,7 @@
 			"organization-team-join-request": "Demande de rejoindre l'équipe d'organisation",
 			"payment-receipt": "Reçu de paiement",
 			"invoice-reminder": "Rappel de facture",
+			"order-confirmation": "Confirmation de commande",
 			"reject-candidate": "Rejeter le Candidat"
 		},
 		"HTML_EDITOR": "Éditeur HTML",
