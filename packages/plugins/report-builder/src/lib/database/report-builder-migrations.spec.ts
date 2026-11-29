@@ -84,6 +84,11 @@ const TENANT_WIDE_KEYS = [
 		values: { datasetKey: 'sales.deals', key: 'weighted_value', expression: 'value * probability' }
 	},
 	{
+		table: 'report_user_setting',
+		index: 'UQ_report_user_setting',
+		values: { userId: 'marie', definitionKey: 'sales.pipeline_by_owner' }
+	},
+	{
 		table: 'report_snapshot',
 		index: 'UQ_report_snapshot_name',
 		values: {
@@ -316,6 +321,23 @@ describe('report builder table migrations', () => {
 			await expect(insert('d2')).rejects.toThrow(/UNIQUE/);
 		});
 
+		it("keeps a user's settings of one definition key in each organization, and one per organization", async () => {
+			await runMigrationsUp(queryRunner, TABLE_MIGRATIONS);
+			await dataSource.query(`INSERT INTO "tenant" ("id") VALUES ('acme')`);
+			await dataSource.query(`INSERT INTO "organization" ("id") VALUES ('acme-hq'), ('acme-labs')`);
+			await dataSource.query(`INSERT INTO "user" ("id") VALUES ('marie')`);
+			const insert = (id: string, organizationId: string) =>
+				dataSource.query(
+					`INSERT INTO "report_user_setting" ("id", "tenantId", "organizationId", "userId", "definitionKey") VALUES (?, 'acme', ?, 'marie', 'sales.pipeline_by_owner')`,
+					[id, organizationId]
+				);
+
+			await insert('s1', 'acme-hq');
+			await insert('s2', 'acme-labs');
+
+			await expect(insert('s3', 'acme-hq')).rejects.toThrow(/UNIQUE/);
+		});
+
 		it.each(TENANT_WIDE_KEYS)(
 			"refuses a second tenant-wide row of $table with the same key, and keeps an organization's own",
 			async ({ table, values }) => {
@@ -324,6 +346,7 @@ describe('report builder table migrations', () => {
 				await dataSource.query(`INSERT INTO "organization" ("id") VALUES ('acme-hq')`);
 				await dataSource.query(`INSERT INTO "role" ("id") VALUES ('manager')`);
 				await dataSource.query(`INSERT INTO "dashboard" ("id") VALUES ('sales')`);
+				await dataSource.query(`INSERT INTO "user" ("id") VALUES ('marie')`);
 				const names = Object.keys(values);
 				const columns = ['id', 'tenantId', 'organizationId', ...names].map((name) => `"${name}"`).join(', ');
 				const placeholders = ['?', '?', '?', ...names.map(() => '?')].join(', ');
