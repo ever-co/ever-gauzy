@@ -155,6 +155,7 @@ export * from '../../search/search-document.entity';
 export * from '../../search/search-index-definition.entity';
 export * from '../../shared-entity/shared-entity.entity';
 export * from '../../sequence/sequence.entity';
+export * from '../../stats/usage-counter.entity';
 export * from '../../entity-subscription/entity-subscription.entity';
 export * from '../../tags/tag.entity';
 export * from '../../tag-type/tag-type.entity';
