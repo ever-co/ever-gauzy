@@ -35,16 +35,25 @@ const MAX_SEQUENCE = 2_147_483_647;
 /** A date and a time with its zone (`Z` or an offset), so the moment does not depend on the server's zone. */
 const ZONED_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 
+/**
+ * No whitespace in a client operation id. A MySQL server without a NO PAD binary collation stores the id under
+ * `utf8mb4_bin`, which compares it without its trailing spaces, so `scan-1` and `scan-1 ` would be one id there.
+ */
+const NO_WHITESPACE = /^\S+$/;
+
 /** One action a device captured offline. */
 export class OfflineOperationDTO implements IOfflineOperationInput {
 	@ApiProperty({
 		type: () => String,
 		minLength: OFFLINE_CLIENT_OPERATION_ID_MIN_LENGTH,
 		maxLength: OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH,
-		description: 'Made by the device and unique in the tenant; the same id sent again is the same operation.'
+		pattern: NO_WHITESPACE.source,
+		description:
+			'Made by the device and unique in the tenant, without whitespace; the same id sent again is the same operation.'
 	})
 	@IsString()
 	@Length(OFFLINE_CLIENT_OPERATION_ID_MIN_LENGTH, OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH)
+	@Matches(NO_WHITESPACE, { message: 'clientOperationId must not contain spaces or other whitespace' })
 	readonly clientOperationId: string;
 
 	@ApiProperty({ type: () => String, maxLength: OFFLINE_OPERATION_KIND_MAX_LENGTH, example: 'warehouse.pick' })

@@ -208,14 +208,18 @@ function errorCodeOf(error: HttpException): string {
 	return DEFAULT_CODE_BY_STATUS[error.getStatus()] ?? ApiErrorCode.VALIDATION_FAILED;
 }
 
-/** A 4xx refusal a kind throws is final; any other error leaves the operation to be sent again. */
-function refusalOfClientError(error: unknown): IOfflineOperationRefusal | null {
+/** An HTTP 4xx error: a refusal, which carried nothing out. */
+function isClientError(error: unknown): error is HttpException {
 	if (!(error instanceof HttpException)) {
-		return null;
+		return false;
 	}
 	const status = error.getStatus();
-	const isClientError = status >= HttpStatus.BAD_REQUEST && status < HttpStatus.INTERNAL_SERVER_ERROR;
-	if (!isClientError) {
+	return status >= HttpStatus.BAD_REQUEST && status < HttpStatus.INTERNAL_SERVER_ERROR;
+}
+
+/** A 4xx refusal a kind throws is final; any other error leaves the operation to be sent again. */
+function refusalOfClientError(error: unknown): IOfflineOperationRefusal | null {
+	if (!isClientError(error)) {
 		return null;
 	}
 	return { outcome: OfflineOperationOutcome.REFUSED, code: errorCodeOf(error), message: error.message };
@@ -322,8 +326,7 @@ export class OfflineSyncService {
 			return this.resolveClaimed(kind, exception.id, input.resolution, claim.record);
 		}
 		if (claim.outcome === IdempotencyOutcome.REPLAYED) {
-			const current = await this.exceptionService.findOneByIdString(exception.id);
-			return this.alreadyResolved(current, input.resolution);
+			return this.answerResolveReplay(exception.id, input.resolution, claim.record);
 		}
 		throw new ApiException(
 			HttpStatus.CONFLICT,
@@ -451,11 +454,12 @@ export class OfflineSyncService {
 		if (isSettledAnswer(body)) {
 			return duplicateOf(body);
 		}
-		const stored = await this.operationService.findByClientOperationId(operation.clientOperationId);
-		if (isSettledAnswer(stored?.result)) {
-			return duplicateOf(stored.result);
-		}
-		return retryOf(operation, IdempotencyService.DEFAULT_STALE_LOCK_MS);
+		// A key settles without an answer only when an attempt failed it and could not release it. Such a key says
+		// nothing about the operation stored under its id, which may be another organization's or other content, so it
+		// is released and the device sends the operation again at once: the next claim is a first attempt, and the log
+		// answers it with every check.
+		await this.discardKeyQuietly(claim.record);
+		return retryOf(operation, 0);
 	}
 
 	private async applyClaimed(
@@ -797,6 +801,29 @@ export class OfflineSyncService {
 		return kind;
 	}
 
+	/**
+	 * A key settled for an exception that is not resolved was failed by an attempt that could not release it. It
+	 * holds no answer, and would block every choice until it expires, so it is released and the caller is asked to
+	 * try again: the next attempt is a first attempt.
+	 */
+	private async answerResolveReplay(
+		exceptionId: ID,
+		resolution: string,
+		key: IIdempotencyKey
+	): Promise<OfflineException> {
+		const current = await this.exceptionService.findOneByIdString(exceptionId);
+		if (current.status === OfflineExceptionStatus.RESOLVED) {
+			return this.alreadyResolved(current, resolution);
+		}
+		await this.discardKeyQuietly(key);
+		throw new ApiException(
+			HttpStatus.CONFLICT,
+			ApiErrorCode.IDEMPOTENCY_IN_PROGRESS,
+			'This exception could not be resolved just now. Try again.',
+			{ retryAfterMs: 0 }
+		);
+	}
+
 	private alreadyResolved(exception: OfflineException, resolution: string): OfflineException {
 		if (exception.resolution === resolution) {
 			return exception;
@@ -820,7 +847,8 @@ export class OfflineSyncService {
 			await this.completeKeyQuietly(key, { responseBody: { exceptionId, resolution } });
 			return resolved;
 		} catch (error) {
-			// A failed choice leaves no key behind, so the same or another choice can be picked again.
+			// A failed attempt leaves no key behind, so a choice can be picked again: the recorded one, or any one once
+			// the kind refused it.
 			await this.discardKeyQuietly(key);
 			throw error;
 		}
@@ -831,7 +859,9 @@ export class OfflineSyncService {
 	 * as it stands.
 	 *
 	 * The choice is recorded before the kind carries it out. If marking the exception resolved then fails, the next
-	 * attempt finds the recorded choice: the same choice is carried out again, and any other one is refused.
+	 * attempt finds the recorded choice: the same choice is carried out again, and any other one is refused. It is
+	 * recorded only while no choice is, so an attempt that read the exception before another attempt (one that took
+	 * over its stale lease) recorded a choice is refused as well, rather than writing its own over that one.
 	 */
 	private async recordResolution(
 		kind: IOfflineOperationKind,
@@ -844,7 +874,14 @@ export class OfflineSyncService {
 		}
 		this.assertNoOtherChoice(exception, resolution);
 		const userId = RequestContext.currentUserId();
-		await this.exceptionService.update(exceptionId, { resolution, resolvedByUserId: userId });
+		const isChosenNow = await this.exceptionService.chooseIfUnchosen(exceptionId, {
+			resolution,
+			resolvedByUserId: userId
+		});
+		if (!isChosenNow) {
+			const current = await this.exceptionService.findOneByIdString(exceptionId);
+			this.assertNoOtherChoice(current, resolution);
+		}
 		await this.carryOut(kind, exception, resolution, userId);
 		await this.exceptionService.update(exceptionId, {
 			status: OfflineExceptionStatus.RESOLVED,
@@ -865,7 +902,11 @@ export class OfflineSyncService {
 		}
 	}
 
-	/** A choice the kind failed to carry out is forgotten, so another one can be picked. */
+	/**
+	 * A choice the kind refused (an HTTP 4xx error) is forgotten, so another one can be picked. After any other error
+	 * the kind may have carried the choice out, as on a timeout after its commit, so the choice stays recorded and only
+	 * the same choice can finish the exception.
+	 */
 	private async carryOut(
 		kind: IOfflineOperationKind,
 		exception: OfflineException,
@@ -878,7 +919,9 @@ export class OfflineSyncService {
 		try {
 			await kind.resolve({ exception, resolution, userId });
 		} catch (error) {
-			await this.forgetChoiceQuietly(exception.id);
+			if (isClientError(error)) {
+				await this.forgetChoiceQuietly(exception.id);
+			}
 			throw error;
 		}
 	}

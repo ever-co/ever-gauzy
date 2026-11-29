@@ -32,16 +32,18 @@ export class OfflineOperationService extends TenantAwareCrudService<OfflineOpera
 
 	/**
 	 * Whether the device queued an earlier operation on the same owner that is still not settled. Sequences order one
-	 * device's queue, so they are compared for that device only.
+	 * device's queue in one organization, so they are compared for that device and organization only: a tenant admin
+	 * reaches every organization, and a row of another one must not hold the queue.
 	 *
-	 * @param operation The owner, the device and the position of the operation about to be applied.
+	 * @param operation The organization, the owner, the device and the position of the operation about to be applied.
 	 * @returns True when an earlier operation of that queue was received and not settled.
 	 */
 	async hasUnsettledBefore(
-		operation: Pick<OfflineOperation, 'ownerType' | 'ownerId' | 'deviceId' | 'sequence'>
+		operation: Pick<OfflineOperation, 'organizationId' | 'ownerType' | 'ownerId' | 'deviceId' | 'sequence'>
 	): Promise<boolean> {
 		const unsettled = await this.count({
 			where: {
+				organizationId: operation.organizationId,
 				ownerType: operation.ownerType,
 				ownerId: operation.ownerId,
 				deviceId: operation.deviceId,

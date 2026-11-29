@@ -8,7 +8,7 @@ import '../core/entities/internal';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { BadRequestException, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { DataSource, EntityTarget, ObjectLiteral } from 'typeorm';
 import {
@@ -104,7 +104,7 @@ describe('OfflineSyncService on SQLite', () => {
 	let flakyAttempts: ID[];
 	let resolveAttempts: string[];
 	let resolutions: string[];
-	let failNextResolution: boolean;
+	let failNextResolution: Error | null;
 	let heldPick: { reach: () => void; released: Promise<void> } | null;
 	let sequence = 0;
 
@@ -141,8 +141,9 @@ describe('OfflineSyncService on SQLite', () => {
 		resolve: async ({ exception, resolution }) => {
 			resolveAttempts.push(`${exception.id}:${resolution}`);
 			if (failNextResolution) {
-				failNextResolution = false;
-				throw new Error('the bin service is down');
+				const failure = failNextResolution;
+				failNextResolution = null;
+				throw failure;
 			}
 			// A kind carries one choice out once per exception, however often it is handed the choice.
 			const hasTakenEffect = resolutions.some((effect) => effect.startsWith(`${exception.id}:`));
@@ -341,7 +342,7 @@ describe('OfflineSyncService on SQLite', () => {
 		flakyAttempts = [];
 		resolveAttempts = [];
 		resolutions = [];
-		failNextResolution = false;
+		failNextResolution = null;
 		heldPick = null;
 
 		const kinds = new OfflineOperationKindRegistry();
@@ -738,15 +739,15 @@ describe('OfflineSyncService on SQLite', () => {
 	);
 
 	it(
-		'leaves an exception open when its choice fails, so a choice can be picked again',
+		'leaves an exception open when its kind refuses the choice, so a choice can be picked again',
 		inRequest(async () => {
 			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
 			const emptied = batch.results[0].exceptionId;
 			actAs(SAM, [SUPERVISE]);
-			failNextResolution = true;
+			failNextResolution = new ConflictException('No other bin holds this item.');
 
 			await expect(service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' })).rejects.toThrow(
-				'the bin service is down'
+				'No other bin holds this item.'
 			);
 			const open = await service.findExceptions({ status: OfflineExceptionStatus.OPEN });
 			expect(open.items.map((exception) => exception.id)).toEqual([emptied]);
@@ -1068,6 +1069,160 @@ describe('OfflineSyncService on SQLite', () => {
 				.getRepository(OfflineOperation)
 				.findOneByOrFail({ clientOperationId: take.clientOperationId });
 			expect(stored.result).toEqual(takeover.results[0]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'releases a retry key an upload failed but could not release, so the operation it holds applies again',
+		inRequest(async () => {
+			const failing = operation('floor.flaky', { binId: 'BIN-A1', quantity: 0 });
+			const behind = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			expect(outcomes(await sync([failing]))).toEqual(['RETRY']);
+			// The operation waits behind the failing one, and its key is failed but stays: releasing it fails.
+			jest.spyOn(IdempotencyService.prototype, 'release').mockRejectedValueOnce(
+				new Error('the database went away')
+			);
+			expect(outcomes(await sync([behind]))).toEqual(['RETRY']);
+			await letLeasesGoStale();
+			expect(outcomes(await sync([failing]))).toEqual(['APPLIED']);
+
+			const stuck = await sync([behind]);
+			const resent = await sync([behind]);
+
+			expect(outcomes(stuck)).toEqual(['RETRY']);
+			expect(outcomes(resent)).toEqual(['APPLIED']);
+			expect(picked).toEqual([resent.results[0].operationId]);
+			expect((await storedOperations()).map((row) => row.outcome)).toEqual(['APPLIED', 'APPLIED']);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'never answers a failed retry key with the stored operation of another organization',
+		inRequest(async () => {
+			const take = operation('floor.pick', { binId: 'BIN-A1', quantity: 1 });
+			await sync([take]);
+			actAs(OLGA, [PICK], OTHER_ORGANIZATION);
+			jest.spyOn(IdempotencyService.prototype, 'release').mockRejectedValueOnce(
+				new Error('the database went away')
+			);
+			expect(outcomes(await sync([take]))).toEqual(['REFUSED']);
+
+			const stuck = await sync([take]);
+			const resent = await sync([take]);
+
+			expect(outcomes(stuck)).toEqual(['RETRY']);
+			expect(stuck.results[0].result).toBeUndefined();
+			expect(stuck.results[0].operationId).toBeUndefined();
+			expect(outcomes(resent)).toEqual(['REFUSED']);
+			expect(resent.results[0].error?.code).toBe(ApiErrorCode.OFFLINE_OPERATION_ID_REUSED);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'releases a resolution key an attempt failed but could not release, so the open exception stays resolvable',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			failNextResolution = new ConflictException('No other bin holds this item.');
+			jest.spyOn(IdempotencyService.prototype, 'release').mockRejectedValueOnce(
+				new Error('the database went away')
+			);
+			await expect(service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' })).rejects.toThrow(
+				'No other bin holds this item.'
+			);
+
+			await expect(service.resolveException(emptied, { resolution: 'SHORT_PICK' })).rejects.toMatchObject({
+				code: ApiErrorCode.IDEMPOTENCY_IN_PROGRESS
+			});
+			const resolved = await service.resolveException(emptied, { resolution: 'SHORT_PICK' });
+
+			expect(resolved.status).toBe(OfflineExceptionStatus.RESOLVED);
+			expect(resolved.resolution).toBe('SHORT_PICK');
+			expect(resolutions).toEqual([`${emptied}:SHORT_PICK`]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'keeps a choice its kind failed to carry out for a reason other than a refusal, and refuses another one',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			// The kind may have carried the choice out before it failed, as on a timeout after its commit.
+			failNextResolution = new Error('the bin service timed out');
+
+			await expect(service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' })).rejects.toThrow(
+				'the bin service timed out'
+			);
+			await expect(service.resolveException(emptied, { resolution: 'SHORT_PICK' })).rejects.toThrow(
+				'being resolved with PICK_ELSEWHERE'
+			);
+			const resolved = await service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+
+			expect(resolved.status).toBe(OfflineExceptionStatus.RESOLVED);
+			expect(resolved.resolution).toBe('PICK_ELSEWHERE');
+			expect(resolutions).toEqual([`${emptied}:PICK_ELSEWHERE`]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'records a choice only while none is recorded, so an attempt that read the exception earlier is refused',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			const update = OfflineExceptionService.prototype.update;
+			let hasRaced = false;
+			jest.spyOn(OfflineExceptionService.prototype, 'update').mockImplementation(async function (
+				this: OfflineExceptionService,
+				...args: Parameters<OfflineExceptionService['update']>
+			) {
+				const [, patch] = args;
+				const recordsChoice = typeof (patch as { resolution?: unknown }).resolution === 'string';
+				if (recordsChoice && !hasRaced) {
+					hasRaced = true;
+					// An attempt that took over this one's stale lease records its own choice first.
+					await dataSource.query(`UPDATE "offline_exception" SET "resolution" = ? WHERE "id" = ?`, [
+						'PICK_ELSEWHERE',
+						emptied
+					]);
+				}
+				return update.apply(this, args);
+			});
+
+			await expect(service.resolveException(emptied, { resolution: 'SHORT_PICK' })).rejects.toThrow(
+				'being resolved with PICK_ELSEWHERE'
+			);
+
+			expect(resolveAttempts).toEqual([]);
+			expect(await dataSource.query(`SELECT "resolution", "status" FROM "offline_exception"`)).toEqual([
+				{ resolution: 'PICK_ELSEWHERE', status: 'OPEN' }
+			]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'holds a queue only behind the operations of its own organization',
+		inRequest(async () => {
+			actAs(OLGA, [PICK], OTHER_ORGANIZATION);
+			expect(outcomes(await sync([operation('floor.flaky', { binId: 'BIN-A1', quantity: 0 })]))).toEqual([
+				'RETRY'
+			]);
+			// A tenant administrator reaches every organization of the tenant.
+			actAs(MARIE, [PICK]);
+			jest.spyOn(RequestContext, 'hasRoles').mockReturnValue(true);
+
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-A1', quantity: 1 })]);
+
+			expect(outcomes(batch)).toEqual(['APPLIED']);
+			expect(stock.get('BIN-A1')).toBe(9);
 		}),
 		TIMEOUT
 	);
