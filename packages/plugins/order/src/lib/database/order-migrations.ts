@@ -6,6 +6,7 @@ import { AddOrderLineKindShapeCheck1791000000430 } from './migrations/1791000000
 import { AddOrderVersionedColumns1791000000560 } from './migrations/1791000000560-AddOrderVersionedColumns';
 import { AddOrderCartUniqueIndex1791000000782 } from './migrations/1791000000782-AddOrderCartUniqueIndex';
 import { AddOrderTransactionPaymentFactUniqueIndex1791000000793 } from './migrations/1791000000793-AddOrderTransactionPaymentFactUniqueIndex';
+import { EnableOrderFeatureForTenantsWithOrders1791000020180 } from './migrations/1791000020180-EnableOrderFeatureForTenantsWithOrders';
 
 export { CreateOrderTables1791000000220 } from './migrations/1791000000220-CreateOrderTables';
 export { AddPaymentOrderForeignKey1791000000230 } from './migrations/1791000000230-AddPaymentOrderForeignKey';
@@ -15,6 +16,7 @@ export { AddOrderLineKindShapeCheck1791000000430 } from './migrations/1791000000
 export { AddOrderVersionedColumns1791000000560 } from './migrations/1791000000560-AddOrderVersionedColumns';
 export { AddOrderCartUniqueIndex1791000000782 } from './migrations/1791000000782-AddOrderCartUniqueIndex';
 export { AddOrderTransactionPaymentFactUniqueIndex1791000000793 } from './migrations/1791000000793-AddOrderTransactionPaymentFactUniqueIndex';
+export { EnableOrderFeatureForTenantsWithOrders1791000020180 } from './migrations/1791000020180-EnableOrderFeatureForTenantsWithOrders';
 
 /**
  * The plugin's migration set, in run order.
@@ -36,6 +38,9 @@ export { AddOrderTransactionPaymentFactUniqueIndex1791000000793 } from './migrat
  *
  * All seven files carry all three dialects and a `down()` that reverses what the file changed.
  *
+ * The data step that follows switches `FEATURE_ORDER` on, before the order routes read it, for the tenants that
+ * hold orders or carts. Its `down()` changes nothing, for the reason the file states.
+ *
  * The array lives here rather than beside the migration classes so that every file in the `migrations/`
  * directory is a migration and nothing else.
  */
@@ -48,5 +53,6 @@ export const ALL_ORDER_MIGRATIONS = [
 	AddOrderVersionedColumns1791000000560,
 	AddOrderCartUniqueIndex1791000000782,
 	// One payment-side money fact is one ledger row (Q7-W1b).
-	AddOrderTransactionPaymentFactUniqueIndex1791000000793
+	AddOrderTransactionPaymentFactUniqueIndex1791000000793,
+	EnableOrderFeatureForTenantsWithOrders1791000020180
 ];
