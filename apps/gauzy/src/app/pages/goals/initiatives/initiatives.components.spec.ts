@@ -9,8 +9,10 @@ import {
 	NbDialogService,
 	NbIconModule,
 	NbInputModule,
+	NbProgressBarModule,
 	NbSelectModule,
-	NbSpinnerModule
+	NbSpinnerModule,
+	NbTooltipModule
 } from '@nebular/theme';
 import { NgxPermissionsService } from 'ngx-permissions';
 import { BehaviorSubject, of } from 'rxjs';
@@ -66,7 +68,7 @@ describe('Strategic initiatives pages', () => {
 	};
 	let dialogRef: { close: jest.Mock };
 	let dialogService: { open: jest.Mock };
-	let store: { selectedOrganization$: BehaviorSubject<any>; selectedOrganization: any };
+	let store: { selectedOrganization$: BehaviorSubject<any>; selectedOrganization: any; hasPermission: jest.Mock };
 
 	beforeEach(async () => {
 		initiatives = {
@@ -79,7 +81,11 @@ describe('Strategic initiatives pages', () => {
 		};
 		dialogRef = { close: jest.fn() };
 		dialogService = { open: jest.fn(() => ({ onClose: of(null) })) };
-		store = { selectedOrganization$: new BehaviorSubject(ORGANIZATION), selectedOrganization: ORGANIZATION };
+		store = {
+			selectedOrganization$: new BehaviorSubject(ORGANIZATION),
+			selectedOrganization: ORGANIZATION,
+			hasPermission: jest.fn(() => true)
+		};
 
 		await TestBed.configureTestingModule({
 			declarations: [InitiativesComponent, InitiativeMutationComponent, InitiativeDetailComponent],
@@ -91,8 +97,10 @@ describe('Strategic initiatives pages', () => {
 				NbCardModule,
 				NbIconModule,
 				NbInputModule,
+				NbProgressBarModule,
 				NbSelectModule,
 				NbSpinnerModule,
+				NbTooltipModule,
 				GoalProgressComponent
 			],
 			providers: [
@@ -298,6 +306,30 @@ describe('Strategic initiatives pages', () => {
 
 		const [, { context }] = dialogService.open.mock.calls[0];
 		expect(context.organization).toMatchObject({ id: ORGANIZATION.id, tenantId: ORGANIZATION.tenantId });
+	});
+
+	it('deletes the initiative from its detail page once the confirmation answers yes', async () => {
+		dialogService.open.mockReturnValue({ onClose: of('yes') });
+		const fixture = TestBed.createComponent(InitiativeDetailComponent);
+		await settle(fixture);
+
+		await fixture.componentInstance.delete();
+
+		expect(initiatives.delete).toHaveBeenCalledWith(INITIATIVE.id);
+		expect(TestBed.inject(ToastrService).success).toHaveBeenCalledWith('STRATEGIC_INITIATIVES.DELETED', {
+			name: INITIATIVE.title
+		});
+		expect(fixture.componentInstance.deleting).toBe(false);
+	});
+
+	it('deletes nothing when the confirmation is cancelled', async () => {
+		dialogService.open.mockReturnValue({ onClose: of('no') });
+		const fixture = TestBed.createComponent(InitiativeDetailComponent);
+		await settle(fixture);
+
+		await fixture.componentInstance.delete();
+
+		expect(initiatives.delete).not.toHaveBeenCalled();
 	});
 
 	it('reads a malformed signals document as no signals', () => {

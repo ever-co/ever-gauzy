@@ -35,12 +35,12 @@
   settings in new `pur/purchasing.settings.ts` (keeps `purchasing.overReceiptTolerancePercent`). Test: contribution spec.
 - [ ] **T3**. Permissions in `pur/purchasing.permissions.ts` (18 new values with labels and groups) declared as
   permission contributions with `defaultFor` (plan §9). Test: catalogue spec and default grants per role.
-- [ ] **T4**. Shared migration helpers in core `packages/core/src/lib/database/migration-helpers.ts` beside
+- [x] **T4**. Shared migration helpers in core `packages/core/src/lib/database/migration-helpers.ts` beside
   `check-constraint.helper.ts` (dialect, quoting, `hasColumn`, `hasIndex`, Postgres advisory lock, lifted from the task
   automations copy `packages/plugins/task-automations/src/lib/database/migration-helpers.ts`), exported from
   `@gauzy/core` through `packages/core/src/lib/database/index.ts`; no copy in the plugin. Test: helper spec
   `packages/core/src/lib/database/migration-helpers.spec.ts` on SQLite (dialect, quoting, `hasColumn`, `hasIndex`; the
-  advisory lock is a no-op off PostgreSQL).
+  advisory lock is a no-op off PostgreSQL). (PR #12222, cfd1786095)
 - [ ] **T5** (parallel). Menu entry and route guard for `FEATURE_PURCHASING` in the Angular shell registration; the
   existing controllers already carry `@FeatureFlag`. Files: `apps/gauzy/src/app/pages/pages.routes.ts`,
   `apps/gauzy/src/app/pages/purchasing-feature.guard.ts`. Test: guard spec (flag off → hidden and refused).
@@ -177,13 +177,22 @@
   `PURCHASING_DOCUMENT_OUTPUT`; default templates (request, order, drop-ship, return, notice, open orders). Files:
   `pur/output/purchasing-output.service.ts`, `pur/output/purchasing.print-templates.ts`,
   `pur/purchase-order/purchase-order.controller.ts`. Test: rendering spec per template.
-- [ ] **T31** (parallel). Document flow endpoint `GET /purchase-orders/:id/flow`. Files: `pur/purchase-order/purchase-order-flow.service.ts`,
+- [x] **T31** (parallel). Document flow endpoint `GET
+  /purchase-orders/:id/flow`. Files:
+  `pur/purchase-order/purchase-order-flow.service.ts`,
   `pur/purchase-order/purchase-order.controller.ts`. Test: e2e.
 - [ ] **T32** (parallel). Bills from receipts and chain rules through `PURCHASING_BILLS`; billed share per receipt.
   Files: `pur/billing/receipt-billing.service.ts`. Test: port contract spec.
-- [ ] **T33** (parallel). Domain events of §5 appended through the outbox from every service. Files:
+- [x] **T33** (parallel). Domain events of §5 appended through the outbox from
+  every service. Files:
   `pur/events/purchasing.events.ts`. Test: event spec per lifecycle step; open order lines publish their incoming
   quantities.
+  T31 and T33 done in PR #12268 (e3eb2f3554). The flow lists orders, receipts
+  and bills (requisitions, quotations, shipping notices and returns do not exist
+  yet). T33 announces purchasing.purchase_order.confirmed (on acknowledge),
+  purchasing.goods_receipt.posted and .reversed; events of services that do not
+  exist yet are left out, and send, cancel and close have no purchasing.* name
+  in the plan.
 - [ ] **T34**. Purchase returns service: against receipt or standalone, from accepted or rejected, valuation at
   receipt, returned quantities, credit or replacement request, governed reason through `PURCHASING_RETURN_REASONS`
   (free text only when the returns plugin is absent). Files: `pur/collaboration/purchase-return.service.ts`,

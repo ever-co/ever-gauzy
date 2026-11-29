@@ -11,9 +11,8 @@ import {
 	KpiOperatorEnum
 } from '@gauzy/contracts';
 
-/** What the goals list shows of an objective or of a key result, next to its name and its progress. */
+/** What the goals list works out of an objective or of a key result. */
 export interface IGoalRow {
-	owner: { name: string; imageUrl?: string } | null;
 	/** The reported status, or null while there is none. An objective has the worst one of its key results. */
 	status: string | null;
 	/** Where a key result measured by a value stands, and where it is headed. */
@@ -119,12 +118,9 @@ function expectedOf(timeFrame: IGoalTimeFrame | undefined, end: Date | null, pro
 /** An objective as the list shows it. */
 export function objectiveRow(goal: IGoal, timeFrame: IGoalTimeFrame | undefined, now = new Date()): IGoalRow {
 	const keyResults = goal.keyResults ?? [];
-	const user = goal.ownerEmployee?.user;
 	const deadline = toDate(timeFrame?.endDate);
-	const ownerName = user?.name ?? goal.ownerTeam?.name ?? goal.organization?.name;
 
 	return {
-		owner: ownerName ? { name: ownerName, imageUrl: user?.imageUrl } : null,
 		status: worstStatus(keyResults),
 		value: null,
 		keyResults: {
@@ -147,13 +143,11 @@ export function keyResultRow(
 ): IGoalRow {
 	const measured = MEASURED_TYPES.includes(keyResult.type);
 	const hasValue = measured || keyResult.type === KeyResultTypeEnum.KPI;
-	const user = keyResult.owner?.user;
 	const ownDeadline =
 		keyResult.deadline === KeyResultDeadlineEnum.NO_CUSTOM_DEADLINE ? null : toDate(keyResult.hardDeadline);
 	const deadline = ownDeadline ?? toDate(timeFrame?.endDate);
 
 	return {
-		owner: user?.name ? { name: user.name, imageUrl: user.imageUrl } : null,
 		status: STATUSES.includes(keyResult.status) ? keyResult.status : null,
 		value: hasValue
 			? {
@@ -175,8 +169,8 @@ export function keyResultRow(
 /**
  * The rows of the list, by the id of their objective or key result.
  *
- * Takes off the key results what was read for the rows only (their owner's user, their KPI): the page's dialogs
- * write a key result back as they were given it.
+ * Takes off the key results the KPI, read for the rows only: the page's dialogs write a key result back as they
+ * were given it, and a KPI there would win over the `kpiId` they changed.
  */
 export function buildGoalRows(goals: IGoal[], timeFrames: IGoalTimeFrame[], now = new Date()): Map<ID, IGoalRow> {
 	const rows = new Map<ID, IGoalRow>();
@@ -186,7 +180,6 @@ export function buildGoalRows(goals: IGoal[], timeFrames: IGoalTimeFrame[], now 
 		for (const keyResult of goal.keyResults ?? []) {
 			rows.set(keyResult.id, keyResultRow(keyResult, timeFrame, now));
 			delete keyResult.kpi;
-			delete keyResult.owner?.user;
 		}
 	}
 	return rows;

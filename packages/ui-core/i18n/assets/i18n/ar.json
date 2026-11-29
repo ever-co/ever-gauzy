@@ -2568,6 +2568,8 @@
 		"GOAL_TEMPLATES": "قوالب الأهداف",
 		"CREATE_NEW_MENU": "إنشاء جديد",
 		"CREATE_FROM_PRESET": "إنشاء من الضبط المسبق",
+		"SEARCH_PLACEHOLDER": "ابحث في الأهداف والنتائج الرئيسية",
+		"NO_MATCHING_OBJECTIVES": "لا توجد أهداف تطابق بحثك.",
 		"SELECT_A_PRESET": "اختر ضبطًا مسبقًا",
 		"ADDITIONAL_DETAILS": "تفاصيل إضافية",
 		"OWNERSHIP": {
@@ -4207,7 +4209,11 @@
 			"STATUS": "الحالة",
 			"JOB_POST_CONTENT": "محتوى إعلان الوظيفة",
 			"PROPOSAL_CONTENT": "محتوى الاقتراح",
-			"VIEW_JOB_POST": "عرض الوظيفة"
+			"VIEW_JOB_POST": "عرض الوظيفة",
+			"PROJECT_PROPOSAL": "عرض المشروع",
+			"ACCEPTED_BY": "تمت الموافقة من قبل",
+			"PREPARED_FOR": "مُعدّ لـ",
+			"PREPARED_BY": "أعدّه"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "تحرير الاقتراح",
@@ -5516,6 +5522,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "الاستحقاقات والتفعيلات ومفاتيح الترخيص",
 		"MARKETPLACE": "السوق الإلكتروني",
 		"GLOBAL_SEARCH": "البحث الشامل",
+		"BUSINESS_DOCUMENTS": "المستندات التجارية",
 		"MULTI-CURRENCY_PRICING": "التسعير متعدد العملات",
 		"MULTI-REGION_PRICING": "التسعير متعدد المناطق",
 		"MULTI-LOCATION_ALLOCATION": "التخصيص متعدد المواقع",
@@ -5679,6 +5686,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "نقاط نهاية البحث والاقتراحات والتصفية وتعريفات الفهارس التي تقرأ منها."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "سلاسل الترقيم وتدفق المستندات ومجموعات التغييرات والتكرار والتشغيل المجمّع للمستندات التجارية."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "أكثر من عملة واحدة في القناة: استخدام أسعار الصرف وتجاوزات العملة وتحويل العملات."

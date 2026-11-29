@@ -3055,6 +3055,8 @@
 		"GOAL_TEMPLATES": "目标模板",
 		"CREATE_NEW_MENU": "创建新的",
 		"CREATE_FROM_PRESET": "从预设创建",
+		"SEARCH_PLACEHOLDER": "搜索目标和关键结果",
+		"NO_MATCHING_OBJECTIVES": "没有与搜索匹配的目标。",
 		"SELECT_A_PRESET": "选择预设",
 		"ADDITIONAL_DETAILS": "其他详情",
 		"OWNERSHIP": {
@@ -4736,7 +4738,11 @@
 			"STATUS": "状态",
 			"JOB_POST_CONTENT": "职位发布内容",
 			"PROPOSAL_CONTENT": "建议内容",
-			"VIEW_JOB_POST": "查看工作岗位"
+			"VIEW_JOB_POST": "查看工作岗位",
+			"PROJECT_PROPOSAL": "项目提案",
+			"ACCEPTED_BY": "接受人",
+			"PREPARED_FOR": "提交对象",
+			"PREPARED_BY": "编制人"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "编辑提案",
@@ -6084,6 +6090,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "权益、激活与许可证密钥",
 		"MARKETPLACE": "多商户市场",
 		"GLOBAL_SEARCH": "全局搜索",
+		"BUSINESS_DOCUMENTS": "业务单据",
 		"MULTI-CURRENCY_PRICING": "多币种定价",
 		"MULTI-REGION_PRICING": "多区域定价",
 		"MULTI-LOCATION_ALLOCATION": "多地点分配",
@@ -6247,6 +6254,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "搜索、建议和分面接口，以及它们读取的索引定义。"
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "业务单据的编号序列、单据流、变更集、周期性和批量运行。"
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "一个渠道支持多种货币：使用汇率、货币覆盖和外汇换算。"

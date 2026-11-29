@@ -2570,6 +2570,8 @@
 		"GOAL_TEMPLATES": "Modèles d'objectifs",
 		"CREATE_NEW_MENU": "Créer Nouveau",
 		"CREATE_FROM_PRESET": "Créer à partir d'un préréglage",
+		"SEARCH_PLACEHOLDER": "Rechercher des objectifs et des résultats clés",
+		"NO_MATCHING_OBJECTIVES": "Aucun objectif ne correspond à votre recherche.",
 		"SELECT_A_PRESET": "Sélectionner un préréglage",
 		"ADDITIONAL_DETAILS": "Détails supplémentaires",
 		"OWNERSHIP": {
@@ -4210,7 +4212,11 @@
 			"STATUS": "Statut",
 			"JOB_POST_CONTENT": "Contenu de l'offre d'emploi",
 			"PROPOSAL_CONTENT": "Contenu de la proposition",
-			"VIEW_JOB_POST": "Afficher l'offre d'emploi"
+			"VIEW_JOB_POST": "Afficher l'offre d'emploi",
+			"PROJECT_PROPOSAL": "Proposition de projet",
+			"ACCEPTED_BY": "Accepté par",
+			"PREPARED_FOR": "Préparé pour",
+			"PREPARED_BY": "Préparé par"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "Modifier la proposition",
@@ -5519,6 +5525,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Droits d'utilisation, activations et clés de licence",
 		"MARKETPLACE": "Place de marché",
 		"GLOBAL_SEARCH": "Recherche globale",
+		"BUSINESS_DOCUMENTS": "Documents commerciaux",
 		"MULTI-CURRENCY_PRICING": "Tarification multidevise",
 		"MULTI-REGION_PRICING": "Tarification multirégion",
 		"MULTI-LOCATION_ALLOCATION": "Allocation multisite",
@@ -5682,6 +5689,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Les points de terminaison de recherche, de suggestion et de facettes, et les définitions d'index qu'ils lisent."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Séries de numérotation, flux des documents, ensembles de modifications, récurrence et traitements en masse pour les documents commerciaux."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Plusieurs devises sur un canal : utilisation des taux de change, devises imposées et conversion de devises."

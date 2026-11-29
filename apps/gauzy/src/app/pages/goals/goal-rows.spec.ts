@@ -42,7 +42,6 @@ describe('goal rows', () => {
 		);
 
 		expect(rows.get('g-1')).toEqual({
-			owner: { name: 'Acme', imageUrl: undefined },
 			status: 'needs attention',
 			value: null,
 			keyResults: { done: 1, total: 3 },
@@ -53,13 +52,6 @@ describe('goal rows', () => {
 			expected: 50
 		});
 		expect(rows.get('c').status).toBeNull();
-	});
-
-	it('names the employee, else the team, else the organization as the owner', () => {
-		const owner = (over: any) => buildGoalRows([goal([], over)], [], NOW).get('g-1').owner?.name;
-		expect(owner({ ownerEmployee: { user: { name: 'Ada' } } })).toBe('Ada');
-		expect(owner({ ownerTeam: { name: 'Agents' } })).toBe('Agents');
-		expect(owner({ organization: null })).toBeUndefined();
 	});
 
 	it('states the values of a key result, and the unit of its KPI', () => {
@@ -97,7 +89,7 @@ describe('goal rows', () => {
 		buildGoalRows([goal([kr])], [timeFrame], NOW);
 		expect(kr).not.toHaveProperty('kpi');
 		expect(kr.kpiId).toBe('k-1');
-		expect(kr.owner).toEqual({ id: 'e-1' });
+		expect(kr.owner).toEqual({ id: 'e-1', user: { name: 'Ada', imageUrl: 'ada.png' } });
 	});
 
 	it('takes a goal without key results, and progress that is not a number', () => {

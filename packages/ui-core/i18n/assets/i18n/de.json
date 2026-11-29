@@ -2569,6 +2569,8 @@
 		"GOAL_TEMPLATES": "Zielvorlagen",
 		"CREATE_NEW_MENU": "Erstellen Sie neu",
 		"CREATE_FROM_PRESET": "Erstellen aus Vorlage",
+		"SEARCH_PLACEHOLDER": "Ziele und Schlüsselergebnisse durchsuchen",
+		"NO_MATCHING_OBJECTIVES": "Keine Ziele entsprechen Ihrer Suche.",
 		"SELECT_A_PRESET": "Vorlage auswählen",
 		"ADDITIONAL_DETAILS": "Weitere Details",
 		"OWNERSHIP": {
@@ -2623,7 +2625,7 @@
 		},
 		"LEVELS": {
 			"ORGANIZATION": "Organisation",
-			"TEAM": "The translation for the English word \"Team\" in German is \"Mannschaft\" or \"Team\". Both \"Mannschaft\" and \"Team\" are commonly used in German to refer to a group of individuals working together towards a common goal or objective.",
+			"TEAM": "Team",
 			"EMPLOYEE": "Mitarbeiter"
 		},
 		"TIME_FRAME_STATUS": {
@@ -4205,7 +4207,11 @@
 			"STATUS": "Status",
 			"JOB_POST_CONTENT": "Stellenangebot-Inhalt",
 			"PROPOSAL_CONTENT": "Inhaltsvorschlag",
-			"VIEW_JOB_POST": "Stellenbeschreibung ansehen"
+			"VIEW_JOB_POST": "Stellenbeschreibung ansehen",
+			"PROJECT_PROPOSAL": "Projektangebot",
+			"ACCEPTED_BY": "Angenommen von",
+			"PREPARED_FOR": "Erstellt für",
+			"PREPARED_BY": "Erstellt von"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "Änderungsvorschlag bearbeiten",
@@ -5514,6 +5520,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Nutzungsrechte, Aktivierungen und Lizenzschlüssel",
 		"MARKETPLACE": "Marktplatz",
 		"GLOBAL_SEARCH": "Globale Suche",
+		"BUSINESS_DOCUMENTS": "Geschäftsdokumente",
 		"MULTI-CURRENCY_PRICING": "Preise in mehreren Währungen",
 		"MULTI-REGION_PRICING": "Preise in mehreren Regionen",
 		"MULTI-LOCATION_ALLOCATION": "Zuteilung über mehrere Standorte",
@@ -5677,6 +5684,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Die Such-, Vorschlags- und Facetten-Endpunkte und die Indexdefinitionen, die sie lesen."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Nummernkreise, Belegfluss, Änderungssätze, Wiederholung und Massenläufe für Geschäftsdokumente."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Mehr als eine Währung pro Kanal: Nutzung von Wechselkursen, Währungsüberschreibungen und Devisenumrechnung."

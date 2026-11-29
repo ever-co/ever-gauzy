@@ -2452,6 +2452,8 @@
 		"GOAL_TEMPLATES": "crwdns9576:0crwdne9576:0",
 		"CREATE_NEW_MENU": "crwdns11247:0crwdne11247:0",
 		"CREATE_FROM_PRESET": "crwdns11249:0crwdne11249:0",
+		"SEARCH_PLACEHOLDER": "Search objectives and key results",
+		"NO_MATCHING_OBJECTIVES": "No objectives match your search.",
 		"SELECT_A_PRESET": "Select a Preset",
 		"ADDITIONAL_DETAILS": "Additional Details",
 		"OWNERSHIP": {
@@ -4039,7 +4041,11 @@
 			"STATUS": "crwdns2421:0crwdne2421:0",
 			"JOB_POST_CONTENT": "crwdns2423:0crwdne2423:0",
 			"PROPOSAL_CONTENT": "crwdns2425:0crwdne2425:0",
-			"VIEW_JOB_POST": "crwdns10811:0crwdne10811:0"
+			"VIEW_JOB_POST": "crwdns10811:0crwdne10811:0",
+			"PROJECT_PROPOSAL": "Project Proposal",
+			"ACCEPTED_BY": "Accepted by",
+			"PREPARED_FOR": "Prepared for",
+			"PREPARED_BY": "Prepared by"
 		},
 		"EDIT_PROPOSAL": {
 			"EDIT_PROPOSAL": "crwdns2427:0crwdne2427:0",
@@ -5281,6 +5287,7 @@
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Entitlements, activations and licence keys",
 		"MARKETPLACE": "Marketplace",
 		"GLOBAL_SEARCH": "Global search",
+		"BUSINESS_DOCUMENTS": "Business documents",
 		"MULTI-CURRENCY_PRICING": "Multi-currency pricing",
 		"MULTI-REGION_PRICING": "Multi-region pricing",
 		"MULTI-LOCATION_ALLOCATION": "Multi-location allocation",
@@ -5444,6 +5451,9 @@
 		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "The search, suggest and facet endpoints and the index definitions they read."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Numbering series, document flow, change sets, recurrence and bulk runs for business documents."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "More than one currency on a channel: exchange-rate use, currency overrides and FX conversion."
