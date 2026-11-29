@@ -4,11 +4,16 @@ import '../core/entities/internal';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { DataSource, IsNull, QueryRunner } from 'typeorm';
+import { NotFoundException } from '@nestjs/common';
+import { DataSource, IsNull, QueryRunner, Table } from 'typeorm';
 import { PermissionsEnum } from '@gauzy/contracts';
 import { RequestContext } from '../core/context';
 import { coreEntities } from '../core/entities';
-import { ApiCallLog, SharedEntity, SocialAccount } from '../core/entities/internal';
+import { ApiCallLog, OrganizationVendor, SharedEntity, SocialAccount } from '../core/entities/internal';
+import { ManagedEmployeeService } from '../employee/managed-employee.service';
+import { MikroOrmSharedEntityRepository } from '../shared-entity/repository/mikro-orm-shared-entity.repository';
+import { TypeOrmSharedEntityRepository } from '../shared-entity/repository/type-orm-shared-entity.repository';
+import { hashedLinkToken } from '../shared-entity/shared-entity.links';
 import { SharedEntityService } from '../shared-entity/shared-entity.service';
 import {
 	API_CALL_LOG_CREDENTIAL_TABLE,
@@ -25,6 +30,10 @@ const AUTHOR = '94200000-0000-4000-8000-0000000000b1';
 const MANAGER = '94200000-0000-4000-8000-0000000000b2';
 const MEMBER = '94200000-0000-4000-8000-0000000000b3';
 const LINK = '94200000-0000-4000-8000-0000000000c1';
+const VENDOR_LINK = '94200000-0000-4000-8000-0000000000c2';
+const HASHED_LINK = '94200000-0000-4000-8000-0000000000c3';
+const VENDOR = '94200000-0000-4000-8000-0000000000d1';
+const VENDOR_LEGACY_TOKEN = 'fedcba9876543210fedcba9876543210';
 
 /** A token as every link created before this migration carries it: 32 hex characters, stored in clear. */
 const LEGACY_TOKEN = '0123456789abcdef0123456789abcdef';
@@ -344,7 +353,7 @@ describe('the entities of the three extended tables', () => {
 		});
 	});
 
-	it('reads a link created before by its token with no hash, and a hashed link by its hash only', async () => {
+	it('reads a link created before by its token with no hash', async () => {
 		const repository = dataSource.getRepository(SharedEntity);
 		await dataSource.query(
 			`INSERT INTO "shared_entity" ("id", "tenantId", "entity", "entityId", "token", "shareRules") VALUES (?, ?, 'Invoice', 'invoice-1', ?, '{"fields":[]}')`,
@@ -357,6 +366,47 @@ describe('the entities of the three extended tables', () => {
 		expect(legacy?.tokenHash).toBeNull();
 		expect(legacy?.expiresAt).toBeNull();
 		expect(legacy?.revokedAt).toBeNull();
+	});
+
+	it('opens through the real repository a link created before by its token, and a hashed link by its token only', async () => {
+		const vendorMetadata = dataSource.getMetadata(OrganizationVendor);
+		const queryRunner = dataSource.createQueryRunner();
+		try {
+			await queryRunner.createTable(Table.create(vendorMetadata, dataSource.driver), true);
+		} finally {
+			await queryRunner.release();
+		}
+		await dataSource.query(
+			`INSERT INTO "${vendorMetadata.tableName}" ("id", "tenantId", "organizationId", "name") VALUES (?, ?, ?, 'Acme Supplies')`,
+			[VENDOR, TENANT, ORGANIZATION]
+		);
+		const hashed = hashedLinkToken();
+		const insertVendorLink = (id: string, token: string, tokenHash: string | null, tokenPrefix: string | null) =>
+			dataSource.query(
+				`INSERT INTO "shared_entity" ("id", "tenantId", "organizationId", "entity", "entityId", "token", "tokenHash", "tokenPrefix", "shareRules") VALUES (?, ?, ?, 'OrganizationVendor', ?, ?, ?, ?, '{"fields":["name"]}')`,
+				[id, TENANT, ORGANIZATION, VENDOR, token, tokenHash, tokenPrefix]
+			);
+		await insertVendorLink(VENDOR_LINK, VENDOR_LEGACY_TOKEN, null, null);
+		await insertVendorLink(HASHED_LINK, hashed.token, hashed.tokenHash, hashed.tokenPrefix);
+		const service = new SharedEntityService(
+			dataSource,
+			new TypeOrmSharedEntityRepository(dataSource.getRepository(SharedEntity)),
+			{} as unknown as MikroOrmSharedEntityRepository,
+			{} as unknown as ManagedEmployeeService
+		);
+
+		expect(await service.getSharedEntityByToken(VENDOR_LEGACY_TOKEN)).toEqual({ name: 'Acme Supplies' });
+		expect(await service.getSharedEntityByToken(hashed.token)).toEqual({ name: 'Acme Supplies' });
+		await expect(service.getSharedEntityByToken(hashed.tokenHash)).rejects.toBeInstanceOf(NotFoundException);
+		await expect(service.getSharedEntityByToken(hashed.tokenPrefix)).rejects.toBeInstanceOf(NotFoundException);
+		const counted = await dataSource.query(
+			`SELECT "id", "viewCount" FROM "shared_entity" WHERE "id" IN (?, ?) ORDER BY "id"`,
+			[VENDOR_LINK, HASHED_LINK]
+		);
+		expect(counted).toEqual([
+			{ id: VENDOR_LINK, viewCount: 1 },
+			{ id: HASHED_LINK, viewCount: 1 }
+		]);
 	});
 });
 
