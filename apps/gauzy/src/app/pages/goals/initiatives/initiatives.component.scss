@@ -24,9 +24,18 @@
   opacity: 0.7;
 }
 
+// The table scrolls on its own where its columns do not fit.
+.table-scroll {
+  overflow-x: auto;
+}
+
 .initiatives-table {
   width: 100%;
   border-collapse: collapse;
+
+  .progress-cell {
+    min-width: 9.5rem;
+  }
 
   th,
   td {

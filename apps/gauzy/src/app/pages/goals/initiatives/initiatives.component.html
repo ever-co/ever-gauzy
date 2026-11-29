@@ -15,16 +15,21 @@
 		@if (!loading && initiatives.length === 0) {
 			<div class="empty">{{ 'STRATEGIC_INITIATIVES.EMPTY' | translate }}</div>
 		} @else {
+			<div class="table-scroll">
 			<table class="initiatives-table">
 				<thead>
 					<tr>
 						<th>{{ 'STRATEGIC_INITIATIVES.TITLE' | translate }}</th>
 						<th>{{ 'STRATEGIC_INITIATIVES.STATE' | translate }}</th>
+						<th>{{ 'GOALS_PAGE.PROGRESS' | translate }}</th>
+						<th>{{ 'STRATEGIC_INITIATIVES.GOALS' | translate }}</th>
+						<th>{{ 'STRATEGIC_INITIATIVES.STEWARD' | translate }}</th>
 						<th>{{ 'STRATEGIC_INITIATIVES.VISIBILITY' | translate }}</th>
 						<th>{{ 'STRATEGIC_INITIATIVES.TEAMS' | translate }}</th>
 						<th>{{ 'STRATEGIC_INITIATIVES.PROJECTS' | translate }}</th>
 						<th>{{ 'STRATEGIC_INITIATIVES.CONFIDENCE' | translate }}</th>
 						<th>{{ 'STRATEGIC_INITIATIVES.MOMENTUM' | translate }}</th>
+						<th>{{ 'STRATEGIC_INITIATIVES.LAST_ASSESSED' | translate }}</th>
 						<th class="actions"></th>
 					</tr>
 				</thead>
@@ -41,6 +46,11 @@
 									{{ 'STRATEGIC_INITIATIVES.STATES.' + (initiative.state | uppercase) | translate }}
 								</span>
 							</td>
+							<td class="progress-cell">
+								<ga-goal-progress [value]="goals(initiative).progress"></ga-goal-progress>
+							</td>
+							<td>{{ goals(initiative).count }}</td>
+							<td>{{ stewardName(initiative) }}</td>
 							<td>
 								{{
 									'STRATEGIC_INITIATIVES.VISIBILITY_SCOPES.' +
@@ -66,6 +76,7 @@
 									—
 								}
 							</td>
+							<td>{{ (signals(initiative).lastAssessedAt | date: 'mediumDate') || '—' }}</td>
 							<td class="actions">
 								<ng-template [ngxPermissionsOnly]="[PermissionsEnum.ORG_STRATEGIC_INITIATIVE_UPDATE]">
 									<button
@@ -95,6 +106,7 @@
 					}
 				</tbody>
 			</table>
+			</div>
 		}
 	</nb-card-body>
 </nb-card>

@@ -28,6 +28,7 @@ import {
 	StrategicInitiativesService,
 	ToastrService
 } from '@gauzy/ui-core/core';
+import { GoalProgressComponent } from '../goal-progress/goal-progress.component';
 import { InitiativesComponent } from './initiatives.component';
 import { InitiativeMutationComponent } from './initiative-mutation/initiative-mutation.component';
 import { InitiativeDetailComponent } from './initiative-detail/initiative-detail.component';
@@ -91,7 +92,8 @@ describe('Strategic initiatives pages', () => {
 				NbIconModule,
 				NbInputModule,
 				NbSelectModule,
-				NbSpinnerModule
+				NbSpinnerModule,
+				GoalProgressComponent
 			],
 			providers: [
 				{ provide: Store, useValue: store },
@@ -115,7 +117,17 @@ describe('Strategic initiatives pages', () => {
 					useValue: {
 						getAllGoals: jest
 							.fn()
-							.mockResolvedValue({ items: [{ id: 'g-1', name: 'Ship v1', progress: 40 }] })
+							.mockResolvedValue({
+								items: [
+									{
+										id: 'g-1',
+										name: 'Ship v1',
+										progress: 40,
+										organizationStrategicInitiativeId: INITIATIVE.id
+									},
+									{ id: 'g-2', name: 'Unaligned', progress: 100 }
+								]
+							})
 					}
 				},
 				{ provide: ToastrService, useValue: { success: jest.fn() } },
@@ -154,6 +166,10 @@ describe('Strategic initiatives pages', () => {
 		const text: string = fixture.nativeElement.textContent;
 		expect(text).toContain('Let agents ship');
 		expect(text).toContain('Agents');
+		expect(text).toContain('Ada Steward');
+		// The progress of the goals aligned to it only.
+		expect(text).toContain('40%');
+		expect(fixture.componentInstance.goals(INITIATIVE)).toEqual({ count: 1, progress: 40 });
 		expect(fixture.componentInstance.signals(INITIATIVE)).toMatchObject({ confidenceLevel: 'high' });
 	});
 
