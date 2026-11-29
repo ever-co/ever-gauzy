@@ -68,7 +68,8 @@ async function loadEntities() {
 		...(await import('./item-code-alias/item-code-alias.entity')),
 		...(await import('./item-bundle/item-bundle.entity')),
 		...(await import('./item-bundle-component/item-bundle-component.entity')),
-		...(await import('./item-default/item-default.entity'))
+		...(await import('./item-default/item-default.entity')),
+		...(await import('./item-completeness/item-completeness.entity'))
 	};
 }
 
@@ -347,6 +348,25 @@ describe('the item master entities', () => {
 						}
 					}
 				}
+			],
+			[
+				'ItemCompleteness',
+				entities.ItemCompleteness,
+				{
+					table: 'item_completeness',
+					columns: ['productId', 'channelId', 'languageCode', 'score', 'missing', 'computedAt'],
+					references: { product: 'CASCADE' },
+					unique: {
+						UQ_item_completeness_channel: {
+							columns: ['productId', 'channelId', 'languageCode'],
+							where: `"channelId" IS NOT NULL AND ${LIVE}`
+						},
+						UQ_item_completeness_all_channels: {
+							columns: ['productId', 'languageCode'],
+							where: `"channelId" IS NULL AND ${LIVE}`
+						}
+					}
+				}
 			]
 		];
 	});
@@ -402,6 +422,33 @@ describe('the item master entities', () => {
 		await expect(quantityErrors(0)).resolves.toEqual(['isPositive', 'isPositiveAtScale']);
 		await expect(quantityErrors(0.000001)).resolves.toEqual([]);
 		await expect(quantityErrors(2.5)).resolves.toEqual([]);
+	});
+
+	it('refuses a completeness score outside 0 to 1', async () => {
+		const scoreErrors = async (score: number): Promise<string[]> => {
+			const completeness = Object.assign(new entities.ItemCompleteness(), { score });
+			const errors = await validate(completeness);
+			const scoreError = errors.find((error) => error.property === 'score');
+			return Object.keys(scoreError?.constraints ?? {});
+		};
+
+		await expect(scoreErrors(1.5)).resolves.toEqual(['max']);
+		await expect(scoreErrors(-0.25)).resolves.toEqual(['min']);
+		await expect(scoreErrors(0)).resolves.toEqual([]);
+		await expect(scoreErrors(1)).resolves.toEqual([]);
+	});
+
+	it('keeps the missing fields of a score as JSON text on both ORMs, as the migration creates the column', () => {
+		const typeOrmColumn = getMetadataArgsStorage().columns.find(
+			(column) => column.target === entities.ItemCompleteness && column.propertyName === 'missing'
+		);
+		const mikroOrmProperty = mikroOrmProperties(entities.ItemCompleteness).find(
+			(property) => property.name === 'missing'
+		);
+		const mikroOrmType = mikroOrmProperty?.type as unknown as { getColumnType(): string };
+
+		expect(typeOrmColumn?.options.type).toBe('text');
+		expect(mikroOrmType.getColumnType()).toBe('text');
 	});
 
 	it('registers every entity with the plugin', () => {

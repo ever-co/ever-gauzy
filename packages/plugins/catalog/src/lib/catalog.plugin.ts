@@ -38,6 +38,7 @@ import { ItemCodeAlias } from './item-code-alias/item-code-alias.entity';
 import { ItemBundle } from './item-bundle/item-bundle.entity';
 import { ItemBundleComponent } from './item-bundle-component/item-bundle-component.entity';
 import { ItemDefault } from './item-default/item-default.entity';
+import { ItemCompleteness } from './item-completeness/item-completeness.entity';
 
 /**
  * The catalog plugin.
@@ -85,7 +86,8 @@ import { ItemDefault } from './item-default/item-default.entity';
 		ItemCodeAlias,
 		ItemBundle,
 		ItemBundleComponent,
-		ItemDefault
+		ItemDefault,
+		ItemCompleteness
 	],
 	/**
 	 * The entity subscribers of both ORMs: a customer code's owner key follows its owner on every write.

@@ -52,6 +52,7 @@ const PLUGINS = {
 		'item_bundle',
 		'item_bundle_component',
 		'item_code_alias',
+		'item_completeness',
 		'item_customer_code',
 		'item_default',
 		'item_manufacturer_part',

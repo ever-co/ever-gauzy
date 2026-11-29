@@ -135,3 +135,7 @@ export * from './lib/item-bundle-component/repository/mikro-orm-item-bundle-comp
 export * from './lib/item-default/item-default.entity';
 export * from './lib/item-default/repository/type-orm-item-default.repository';
 export * from './lib/item-default/repository/mikro-orm-item-default.repository';
+
+export * from './lib/item-completeness/item-completeness.entity';
+export * from './lib/item-completeness/repository/type-orm-item-completeness.repository';
+export * from './lib/item-completeness/repository/mikro-orm-item-completeness.repository';
