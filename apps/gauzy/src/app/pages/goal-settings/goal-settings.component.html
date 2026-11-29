@@ -8,7 +8,7 @@
       </h4>
     </div>
   </nb-card-header>
-  <nb-card-body class="p-0">
+  <nb-card-body class="p-0 settings-tabs" [class.with-actions]="selectedTab !== 'general'">
     @if (selectedTab != 'general') {
       <div class="gauzy-button-container">
         <ngx-gauzy-button-action
@@ -154,34 +154,62 @@
 					'GOALS_PAGE.SETTINGS.TIME_FRAME_PAGE_TITLE' | translate
 				}}"
           >
-          <ng-container>
+          @if (selectedTab === 'timeframe') {
             <ng-template
-						[ngTemplateOutlet]="
-							dataLayoutStyle === 'TABLE'
-								? tableLayout
-								: gridLayout
-						"
+              [ngTemplateOutlet]="dataLayoutStyle === 'TABLE' ? tableLayout : gridLayout"
             ></ng-template>
-          </ng-container>
+          }
         </nb-tab>
         <nb-tab
           tabId="kpi"
           tabTitle="{{ 'GOALS_PAGE.SETTINGS.KPI' | translate }}"
           >
-          <ng-container>
+          @if (selectedTab === 'kpi') {
             <ng-template
-						[ngTemplateOutlet]="
-							dataLayoutStyle === 'TABLE'
-								? tableLayout
-								: gridLayout
-						"
+              [ngTemplateOutlet]="dataLayoutStyle === 'TABLE' ? tableLayout : gridLayout"
             ></ng-template>
-          </ng-container>
+          }
+        </nb-tab>
+        <nb-tab
+          [nbSpinner]="loading"
+          nbSpinnerStatus="primary"
+          nbSpinnerSize="large"
+          tabId="template"
+          [tabTitle]="'GOALS_PAGE.GOAL_TEMPLATES' | translate"
+          >
+          @if (selectedTab === 'template') {
+            <ng-template
+              [ngTemplateOutlet]="dataLayoutStyle === 'TABLE' ? tableLayout : gridLayout"
+            ></ng-template>
+          }
+        </nb-tab>
+        <nb-tab
+          [nbSpinner]="loading"
+          nbSpinnerStatus="primary"
+          nbSpinnerSize="large"
+          tabId="kpi-template"
+          [tabTitle]="'GOALS_PAGE.SETTINGS.KPI_TEMPLATES' | translate"
+          >
+          @if (selectedTab === 'kpi-template') {
+            <ng-template
+              [ngTemplateOutlet]="dataLayoutStyle === 'TABLE' ? tableLayout : gridLayout"
+            ></ng-template>
+          }
         </nb-tab>
       </nb-tabset>
     </nb-card-body>
   </nb-card>
   <ng-template #visibleButton>
+    @if (selectedTab === 'template' && canEdit) {
+      <button nbButton status="success" (click)="editTemplate('add')" size="small">
+        <nb-icon class="mr-1" icon="plus-outline"></nb-icon>{{ 'BUTTONS.ADD' | translate }}
+      </button>
+    }
+    @if (selectedTab === 'kpi-template' && canEdit) {
+      <button nbButton status="success" (click)="editKpiTemplate('add')" size="small">
+        <nb-icon class="mr-1" icon="plus-outline"></nb-icon>{{ 'BUTTONS.ADD' | translate }}
+      </button>
+    }
     @if (selectedTab === 'timeframe') {
       <button
         nbButton
@@ -207,7 +235,7 @@
       </ng-template>
       <ng-template #actionButtons let-selectedItem="selectedItem">
         <div class="btn-group actions">
-          <!-- One View for both tabs — the route carries no view permission
+          <!-- One View for every tab — the route carries no view permission
                (feature-gated only), so the button carries none either. -->
           <button
             nbButton
@@ -220,7 +248,7 @@
             <nb-icon icon="eye-outline" pack="eva"></nb-icon>
             {{ 'BUTTONS.VIEW' | translate }}
           </button>
-          @if (selectedTab !== 'kpi') {
+          @if (selectedTab === 'timeframe') {
             <button
               nbButton
               status="basic"
@@ -233,7 +261,7 @@
               {{ 'BUTTONS.EDIT' | translate }}
             </button>
           }
-          @if (selectedTab !== 'kpi') {
+          @if (selectedTab === 'timeframe') {
             <button
               nbButton
               (click)="deleteTimeFrame(selectedItem)"
@@ -256,6 +284,58 @@
               >
               <nb-icon icon="edit-outline"></nb-icon>
               {{ 'BUTTONS.EDIT' | translate }}
+            </button>
+          }
+          @if (selectedTab === 'template' && canEdit) {
+            <button
+              nbButton
+              status="basic"
+              (click)="editTemplate('edit', selectedItem)"
+              class="action primary"
+              [disabled]="!selectedItem && disableButton"
+              size="small"
+              >
+              <nb-icon icon="edit-outline"></nb-icon>
+              {{ 'BUTTONS.EDIT' | translate }}
+            </button>
+          }
+          @if (selectedTab === 'kpi-template' && canEdit) {
+            <button
+              nbButton
+              status="basic"
+              (click)="editKpiTemplate('edit', selectedItem)"
+              class="action primary"
+              [disabled]="!selectedItem && disableButton"
+              size="small"
+              >
+              <nb-icon icon="edit-outline"></nb-icon>
+              {{ 'BUTTONS.EDIT' | translate }}
+            </button>
+          }
+          @if (selectedTab === 'template' && canEdit) {
+            <button
+              nbButton
+              status="basic"
+              (click)="deleteTemplate(selectedItem)"
+              class="action"
+              [disabled]="!selectedItem && disableButton"
+              size="small"
+              [nbTooltip]="'BUTTONS.DELETE' | translate"
+              >
+              <nb-icon status="danger" icon="trash-2-outline"></nb-icon>
+            </button>
+          }
+          @if (selectedTab === 'kpi-template' && canEdit) {
+            <button
+              nbButton
+              status="basic"
+              (click)="deleteKpiTemplate(selectedItem)"
+              class="action"
+              [disabled]="!selectedItem && disableButton"
+              size="small"
+              [nbTooltip]="'BUTTONS.DELETE' | translate"
+              >
+              <nb-icon status="danger" icon="trash-2-outline"></nb-icon>
             </button>
           }
           @if (selectedTab === 'kpi') {

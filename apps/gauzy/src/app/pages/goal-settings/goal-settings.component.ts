@@ -6,7 +6,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { Cell, LocalDataSource } from 'angular2-smart-table';
 import { NbDialogService } from '@nebular/theme';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
-import { GoalSettingsService, Store, ToastrService } from '@gauzy/ui-core/core';
+import { GoalService, GoalSettingsService, GoalTemplatesService, Store, ToastrService } from '@gauzy/ui-core/core';
 import { ComponentEnum, distinctUntilChange } from '@gauzy/ui-core/common';
 import {
 	AlertModalComponent,
@@ -18,14 +18,27 @@ import {
 	ValueWithUnitComponent
 } from '@gauzy/ui-core/shared';
 import { EditKpiComponent } from './edit-kpi/edit-kpi.component';
+import { EditGoalTemplateComponent } from './edit-goal-template/edit-goal-template.component';
+import { EditKpiTemplateComponent } from './edit-kpi-template/edit-kpi-template.component';
 import {
 	ComponentLayoutStyleEnum,
+	GoalLevelEnum,
 	GoalOwnershipEnum,
+	GoalTemplateCategoriesEnum,
+	ID,
 	IGoalGeneralSetting,
-	IOrganization
+	IGoalTemplate,
+	IOrganization,
+	PermissionsEnum
 } from '@gauzy/contracts';
 import { EditTimeFrameComponent } from './edit-time-frame/edit-time-frame.component';
-import { buildKpiViewSections, buildTimeFrameViewSections } from './goal-settings-record-view';
+import {
+	buildGoalTemplateViewSections,
+	buildKpiTemplateViewSections,
+	buildKpiViewSections,
+	buildTimeFrameViewSections,
+	translateKpiEnum
+} from './goal-settings-record-view';
 
 /** The settings an organization that has never saved any starts from. */
 const DEFAULT_GENERAL_SETTINGS = {
@@ -52,6 +65,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	smartTableSettings: object;
 	selectedTimeFrame: any = null;
 	selectedKPI: any = null;
+	selectedTemplate: any = null;
+	selectedKpiTemplate: any = null;
 	selectedTab: string;
 
 	/*
@@ -77,6 +92,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	public loading: boolean;
 	private _goalSettings$: Subject<any> = this.subject$;
 	private _refresh$: Subject<any> = new Subject();
+	/** Numbers each read of a tab, so that an answer arriving after a newer one does not replace it. */
+	private _lastLoad = 0;
 	/** The General tab's saves, one after the other: two at once would create the settings twice. */
 	private _generalSettingsSave: Promise<void> = Promise.resolve();
 	private _pendingGeneralSettingsSaves = 0;
@@ -85,6 +102,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		public readonly translateService: TranslateService,
 		private readonly dialogService: NbDialogService,
 		private readonly goalSettingService: GoalSettingsService,
+		private readonly goalTemplatesService: GoalTemplatesService,
+		private readonly goalService: GoalService,
 		private readonly toastrService: ToastrService,
 		private readonly store: Store,
 		private readonly fb: UntypedFormBuilder
@@ -110,6 +129,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				this.organization = organization;
 				this.selectedOrganizationId = organization.id;
 				if (this.selectedTab) {
+					// The selection and the drawer belong to the organization being left.
+					this.clearItem();
 					this._refresh$.next(true);
 					await this._loadTableData(this.selectedTab);
 				}
@@ -155,9 +176,13 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			)
 			.subscribe(() => {
 				this.closeView();
-				this.selectedKPI = null;
-				this.selectedTimeFrame = null;
+				this._clearSelection();
 			});
+	}
+
+	/** Whether the user may change what these tabs list: every write of their APIs asks for it. */
+	get canEdit(): boolean {
+		return this.store.hasPermission(PermissionsEnum.GOALS_EDIT);
 	}
 
 	/** Saves the General tab as it is now; an organization's first save creates its settings. */
@@ -212,30 +237,45 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		this._loadTableData(e.tabId);
 		this._refresh$.next(true);
 		this.smartTableData.empty();
-		// The drawer's record belongs to the tab being left — close it.
-		this.closeView();
+		// The drawer's record and the selection belong to the tab being left.
+		this.clearItem();
+	}
+
+	private _clearSelection(): void {
 		this.selectedKPI = null;
 		this.selectedTimeFrame = null;
+		this.selectedTemplate = null;
+		this.selectedKpiTemplate = null;
+	}
+
+	/** Reads the current tab again, with nothing selected. */
+	private async _reload(): Promise<void> {
+		this.clearItem();
+		this._refresh$.next(true);
+		this._loadTableSettings(this.selectedTab);
+		await this._loadTableData(this.selectedTab);
 	}
 
 	selectRow({ isSelected, data }) {
 		// Whatever the drawer is showing no longer matches the selection.
 		this.closeView();
-		this.selectedKPI = null;
-		this.selectedTimeFrame = null;
+		this._clearSelection();
 		if (isSelected) {
 			if (this.selectedTab === 'kpi') {
 				this.selectedKPI = data;
 			} else if (this.selectedTab === 'timeframe') {
 				this.selectedTimeFrame = data;
+			} else if (this.selectedTab === 'template') {
+				this.selectedTemplate = data;
+			} else if (this.selectedTab === 'kpi-template') {
+				this.selectedKpiTemplate = data;
 			}
 		}
 		this.disableButton = !isSelected;
 	}
 
 	/**
-	 * Opens the read-only View of the selected KPI or Time Frame in the
-	 * right-side drawer.
+	 * Opens the read-only View of the selected record in the right-side drawer.
 	 *
 	 * @param selectedItem - Row the action was invoked from, when it came from the grid.
 	 */
@@ -262,6 +302,24 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			this.viewSections = buildTimeFrameViewSections();
 			this.viewedRecord = timeFrame;
 			this.viewFullLink = '/pages/goals/settings/time-frame/' + timeFrame.id;
+		} else if (this.selectedTab === 'template') {
+			const template = selectedItem ?? this.selectedTemplate;
+			if (!template) {
+				return;
+			}
+			this.viewHeading = 'GOALS_PAGE.SETTINGS.TEMPLATE';
+			this.viewSections = buildGoalTemplateViewSections(template, (key) => this.getTranslation(key));
+			this.viewedRecord = template;
+			this.viewFullLink = '/pages/goals/settings/template/' + template.id;
+		} else if (this.selectedTab === 'kpi-template') {
+			const kpiTemplate = selectedItem ?? this.selectedKpiTemplate;
+			if (!kpiTemplate) {
+				return;
+			}
+			this.viewHeading = 'GOALS_PAGE.SETTINGS.KPI_TEMPLATE';
+			this.viewSections = buildKpiTemplateViewSections(kpiTemplate, (key) => this.getTranslation(key));
+			this.viewedRecord = kpiTemplate;
+			this.viewFullLink = '/pages/goals/settings/kpi-template/' + kpiTemplate.id;
 		}
 	}
 
@@ -270,6 +328,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	}
 
 	private async _loadTableData(tab) {
+		const load = ++this._lastLoad;
+		const isStale = () => load !== this._lastLoad;
 		this.loading = true;
 		try {
 			if (!this.organization) {
@@ -278,6 +338,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 
 			const { tenantId } = this.store.user;
 			const { id: organizationId } = this.organization;
+			const scope = { organizationId, tenantId };
 			const findObj = {
 				organization: {
 					id: organizationId
@@ -287,26 +348,29 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			const { activePage, itemsPerPage } = this.getPagination();
 			this.smartTableData.setPaging(activePage, itemsPerPage, false);
 
+			let records: any[];
 			if (tab === 'kpi') {
-				await this.goalSettingService.getAllKPI(findObj).then((res) => {
-					this.smartTableData.load(res.items);
-				});
+				records = (await this.goalSettingService.getAllKPI(findObj)).items;
 			} else if (tab === 'timeframe') {
-				await this.goalSettingService.getAllTimeFrames(findObj).then((res) => {
-					if (!!res) {
-						const mappedItems = [];
-						res.items.map((item) => {
-							item = Object.assign({}, item, {
-								status: this.statusMapper(item.status)
-							});
-							mappedItems.push(item);
-						});
-						this.smartTableData.load(mappedItems);
-					}
-				});
+				const { items } = await this.goalSettingService.getAllTimeFrames(findObj);
+				records = items.map((item) => ({ ...item, status: this.statusMapper(item.status) }));
+			} else if (tab === 'template') {
+				const { items } = await this.goalTemplatesService.getAllGoalTemplates(scope);
+				records = items.map((template) => this.templateMapper(template));
+			} else if (tab === 'kpi-template') {
+				records = (await this.goalTemplatesService.getAllGoalKpiTemplates(scope)).items;
 			} else {
-				this.goalGeneralSettings = await this._findGeneralSettings(this.organization);
-				this.generalSettingsForm.patchValue({ ...DEFAULT_GENERAL_SETTINGS, ...this.goalGeneralSettings });
+				const generalSettings = await this._findGeneralSettings(this.organization);
+				if (!isStale()) {
+					this.goalGeneralSettings = generalSettings;
+					this.generalSettingsForm.patchValue({ ...DEFAULT_GENERAL_SETTINGS, ...generalSettings });
+				}
+			}
+			if (isStale()) {
+				return;
+			}
+			if (records) {
+				await this.smartTableData.load(records);
 			}
 			this._loadGridLayoutData();
 			this.setPagination({
@@ -317,7 +381,9 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			console.error('Error while retrieving goal settings', error);
 			this.toastrService.danger(error);
 		} finally {
-			this.loading = false;
+			if (!isStale()) {
+				this.loading = false;
+			}
 		}
 	}
 
@@ -336,10 +402,12 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				display: false
 			}
 		};
-		if (tab === 'kpi') {
+		if (tab === 'kpi' || tab === 'kpi-template') {
 			this.smartTableSettings = {
 				...this.smartTableSettings,
-				noDataMessage: this.getTranslation('SM_TABLE.NO_DATA.KPI'),
+				noDataMessage: this.getTranslation(
+					tab === 'kpi' ? 'SM_TABLE.NO_DATA.KPI' : 'SM_TABLE.NO_DATA.KPI_TEMPLATE'
+				),
 				columns: {
 					name: {
 						title: this.getTranslation('SM_TABLE.NAME'),
@@ -374,6 +442,30 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 							instance.rowData = cell.getRow().getData();
 							instance.value = cell.getValue();
 						}
+					}
+				}
+			};
+		} else if (tab === 'template') {
+			this.smartTableSettings = {
+				...this.smartTableSettings,
+				noDataMessage: this.getTranslation('SM_TABLE.NO_DATA.GOAL_TEMPLATE'),
+				columns: {
+					name: {
+						title: this.getTranslation('SM_TABLE.NAME'),
+						type: 'string',
+						width: '50%'
+					},
+					levelName: {
+						title: this.getTranslation('GOALS_PAGE.FORM.LABELS.LEVEL'),
+						type: 'string'
+					},
+					categoryName: {
+						title: this.getTranslation('SM_TABLE.CATEGORY'),
+						type: 'string'
+					},
+					keyResultsCount: {
+						title: this.getTranslation('GOALS_PAGE.KEY_RESULTS'),
+						type: 'string'
 					}
 				}
 			};
@@ -420,6 +512,133 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				}
 			};
 		}
+	}
+
+	/** Adds a goal template, or edits the selected one with its key results. */
+	async editTemplate(source: 'add' | 'edit', selectedItem?: any): Promise<void> {
+		const goalTemplate = source === 'edit' ? selectedItem ?? this.selectedTemplate : null;
+		if (source === 'edit' && !goalTemplate) {
+			return;
+		}
+		const dialog = this.dialogService.open(EditGoalTemplateComponent, {
+			context: { goalTemplate },
+			closeOnBackdropClick: false
+		});
+		await this._afterDialog(await firstValueFrom(dialog.onClose));
+	}
+
+	/** Adds a KPI template, or edits the selected one. */
+	async editKpiTemplate(source: 'add' | 'edit', selectedItem?: any): Promise<void> {
+		const kpiTemplate = source === 'edit' ? selectedItem ?? this.selectedKpiTemplate : null;
+		if (source === 'edit' && !kpiTemplate) {
+			return;
+		}
+		const dialog = this.dialogService.open(EditKpiTemplateComponent, {
+			context: { kpiTemplate },
+			closeOnBackdropClick: false
+		});
+		await this._afterDialog(await firstValueFrom(dialog.onClose));
+	}
+
+	private async _afterDialog(saved: boolean): Promise<void> {
+		if (saved) {
+			await this._reload();
+		} else {
+			this.clearItem();
+		}
+	}
+
+	/** Deletes the selected goal template, and its key results with it. */
+	async deleteTemplate(selectedItem?: any): Promise<void> {
+		const template = selectedItem ?? this.selectedTemplate;
+		if (
+			!template ||
+			!(await this._confirm(
+				'GOALS_PAGE.SETTINGS.DELETE_TEMPLATE_TITLE',
+				'GOALS_PAGE.SETTINGS.DELETE_TEMPLATE_CONFIRMATION'
+			))
+		) {
+			return;
+		}
+		await this._write(async () => {
+			await this.goalTemplatesService.deleteGoalTemplate(template.id);
+			this.toastrService.success('TOASTR.MESSAGE.GOAL_TEMPLATE_DELETED', { name: template.name });
+			return true;
+		});
+	}
+
+	async deleteKpiTemplate(selectedItem?: any): Promise<void> {
+		const kpiTemplate = selectedItem ?? this.selectedKpiTemplate;
+		if (
+			!kpiTemplate ||
+			!(await this._confirm(
+				'GOALS_PAGE.SETTINGS.DELETE_KPI_TEMPLATE_TITLE',
+				'GOALS_PAGE.SETTINGS.DELETE_KPI_TEMPLATE_CONFIRMATION'
+			))
+		) {
+			return;
+		}
+		await this._write(async () => {
+			if (!(await this._isFree(kpiTemplate))) {
+				return false;
+			}
+			await this.goalTemplatesService.deleteGoalKpiTemplate(kpiTemplate.id);
+			this.toastrService.success('TOASTR.MESSAGE.KPI_TEMPLATE_DELETED', { name: kpiTemplate.name });
+			return true;
+		});
+	}
+
+	/** Runs a write, then reads the tab again; a refused one is reported and leaves the list as it is. */
+	private async _write(write: () => Promise<boolean>): Promise<void> {
+		try {
+			if (await write()) {
+				await this._reload();
+			}
+		} catch (error) {
+			this.toastrService.danger(error);
+		}
+	}
+
+	private async _confirm(title: string, message: string): Promise<boolean> {
+		const dialog = this.dialogService.open(AlertModalComponent, {
+			context: {
+				data: { title: this.getTranslation(title), message: this.getTranslation(message), status: 'danger' }
+			},
+			closeOnBackdropClick: false
+		});
+		return (await firstValueFrom(dialog.onClose)) === 'yes';
+	}
+
+	/**
+	 * Whether no key result measures a KPI or a KPI template: one that does cannot lose it (its screens, and the
+	 * objectives created from its template, read it). Says which when there are any.
+	 */
+	private async _isFree(record: { id?: ID; name: string }): Promise<boolean> {
+		const { id: organizationId, tenantId } = this.organization;
+		let users: string[] = [];
+
+		if (this.selectedTab === 'kpi') {
+			const { items } = await this.goalService.getAllGoals(['keyResults'], { organizationId, tenantId });
+			users = items
+				.filter(({ keyResults }) => keyResults?.some(({ kpiId }) => kpiId === record.id))
+				.map(({ name }) => name);
+		} else if (this.selectedTab === 'kpi-template') {
+			const { items } = await this.goalTemplatesService.getAllKeyResultTemplates(
+				{ organizationId, tenantId, kpiId: record.id },
+				['goal']
+			);
+			// A key result of an archived template comes without its template.
+			users = items.map(({ name, goal }) => goal?.name ?? name);
+		}
+
+		if (users.length === 0) {
+			return true;
+		}
+		this.toastrService.warning('TOASTR.MESSAGE.GOAL_SETTING_IN_USE', {
+			name: record.name,
+			users: [...new Set(users)].join(', ')
+		});
+		return false;
 	}
 
 	async editTimeFrame(source, selectedItem?: any) {
@@ -501,16 +720,12 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		const response = await firstValueFrom(dialog.onClose);
 		if (!!response) {
 			if (response === 'yes') {
-				await this.goalSettingService.deleteTimeFrame(this.selectedTimeFrame.id).then(async (res) => {
-					if (res) {
-						this.toastrService.success('TOASTR.MESSAGE.TIME_FRAME_DELETED', {
-							name: this.selectedTimeFrame.name
-						});
-						this.clearItem();
-						this._refresh$.next(true);
-						this._loadTableSettings('timeframe');
-						await this._loadTableData('timeframe');
-					}
+				await this._write(async () => {
+					await this.goalSettingService.deleteTimeFrame(this.selectedTimeFrame.id);
+					this.toastrService.success('TOASTR.MESSAGE.TIME_FRAME_DELETED', {
+						name: this.selectedTimeFrame.name
+					});
+					return true;
 				});
 			}
 		}
@@ -536,14 +751,13 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		const response = await firstValueFrom(dialog.onClose);
 		if (!!response) {
 			if (response === 'yes') {
-				await this.goalSettingService.deleteKPI(this.selectedKPI.id).then(async (res) => {
-					if (res) {
-						this.toastrService.success('TOASTR.MESSAGE.KPI_DELETED');
-						this.clearItem();
-						this._refresh$.next(true);
-						this._loadTableSettings('kpi');
-						await this._loadTableData('kpi');
+				await this._write(async () => {
+					if (!(await this._isFree(this.selectedKPI))) {
+						return false;
 					}
+					await this.goalSettingService.deleteKPI(this.selectedKPI.id);
+					this.toastrService.success('TOASTR.MESSAGE.KPI_DELETED');
+					return true;
 				});
 			}
 		}
@@ -551,7 +765,10 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 
 	private _applyTranslationOnSmartTable() {
 		this.translateService.onLangChange.pipe(untilDestroyed(this)).subscribe(() => {
-			this._loadTableSettings(null);
+			// The rows carry translated values (levels, categories, statuses), so they are read again too.
+			if (this.selectedTab && this.organization) {
+				this._reload();
+			}
 		});
 	}
 
@@ -583,6 +800,22 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 			isSelected: false,
 			data: null
 		});
+	}
+
+	/** A goal template as its tab lists it: its level and category in words, its key results counted. */
+	private templateMapper(template: IGoalTemplate) {
+		const translate = (key: string) => this.getTranslation(key);
+		return {
+			...template,
+			levelName: translateKpiEnum(template.level, GoalLevelEnum, 'GOALS_PAGE.LEVELS', translate),
+			categoryName: translateKpiEnum(
+				template.category,
+				GoalTemplateCategoriesEnum,
+				'GOALS_PAGE.TEMPLATE_CATEGORIES',
+				translate
+			),
+			keyResultsCount: template.keyResults?.length ?? 0
+		};
 	}
 
 	/**

@@ -227,3 +227,17 @@ $control-column: 14rem;
 :host .pagination-container ::ng-deep ngx-pagination nb-select .select-button {
   min-width: 4rem !important;
 }
+
+// Five tabs and a selected record's actions do not share one line: in several
+// languages the two together are wider than a laptop's screen, and the actions
+// covered the last tabs. They take a row of their own under the strip, over the
+// tab's content, which starts below it.
+:host .settings-tabs.with-actions {
+  .gauzy-button-container {
+    top: 2.75rem;
+  }
+
+  nb-tab.content-active {
+    padding-top: 3.5rem;
+  }
+}
