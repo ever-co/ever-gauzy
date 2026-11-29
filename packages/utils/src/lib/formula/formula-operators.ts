@@ -1,0 +1,323 @@
+import { FORMULA_MAX_SCALE } from './formula.constants';
+import { isInstantInRange } from './calendar';
+import {
+	IDecimal,
+	addDecimals,
+	decimalOf,
+	divideDecimals,
+	multiplyDecimals,
+	negateDecimal,
+	roundDecimal,
+	subtractDecimals
+} from './decimal';
+import { FormulaErrorCode, IFormulaFault, formulaFault, isFormulaFault } from './formula-error';
+import {
+	FormulaComputed,
+	FormulaValue,
+	booleanValue,
+	compareFormulaValues,
+	dateTimeValue,
+	describeFormulaValue,
+	durationValue,
+	fittedDuration,
+	fittedNumber,
+	formulaValueText,
+	textValue
+} from './formula-value';
+
+/**
+ * The operators of the language, on values already computed.
+ *
+ * An empty operand leaves the result of a comparison or a calculation empty: an unknown amount gives an unknown
+ * total, never one computed as if the amount were zero.
+ */
+
+/** A value that is not empty. */
+type PresentValue = NonNullable<FormulaValue>;
+
+/** The arithmetic of one operator: the result, or undefined when it does not combine the two kinds. */
+type Arithmetic = (left: PresentValue, right: PresentValue) => FormulaComputed | undefined;
+
+/** Milliseconds in a second, as a decimal. */
+const MILLISECONDS_PER_SECOND: IDecimal = { units: BigInt(1000), scale: 0 };
+
+/**
+ * @param message A plain sentence saying which kinds do not fit.
+ * @returns The fault.
+ */
+export function formulaTypeMismatch(message: string): IFormulaFault {
+	return formulaFault(FormulaErrorCode.TYPE_MISMATCH, message);
+}
+
+/**
+ * @param value A value.
+ * @param operator The operator or function that needs a condition, named in the fault.
+ * @returns Yes, no or empty, or the fault for a value that is not a condition.
+ */
+export function conditionOf(value: FormulaValue, operator: string): boolean | null | IFormulaFault {
+	if (value === null) {
+		return null;
+	}
+
+	if (value.type !== 'boolean') {
+		return formulaTypeMismatch(`"${operator}" needs a yes-or-no value, not ${describeFormulaValue(value)}.`);
+	}
+
+	return value.value;
+}
+
+/**
+ * @param value A value.
+ * @returns Its opposite; empty for an empty value.
+ */
+export function negateValue(value: FormulaValue): FormulaComputed {
+	if (value === null) {
+		return null;
+	}
+
+	if (value.type === 'number') {
+		return fittedNumber(negateDecimal(value.value));
+	}
+
+	if (value.type === 'duration') {
+		return durationValue(negateDecimal(value.seconds));
+	}
+
+	return formulaTypeMismatch(`"-" needs a number or a duration, not ${describeFormulaValue(value)}.`);
+}
+
+/**
+ * @param operator A comparison operator.
+ * @param order How the left value compares with the right one.
+ * @returns Whether the comparison holds.
+ */
+function comparisonHolds(operator: string, order: -1 | 0 | 1): boolean {
+	switch (operator) {
+		case '=':
+			return order === 0;
+		case '!=':
+			return order !== 0;
+		case '<':
+			return order < 0;
+		case '<=':
+			return order <= 0;
+		case '>':
+			return order > 0;
+		default:
+			return order >= 0;
+	}
+}
+
+/**
+ * @param operator The comparison operator.
+ * @param left Its left value.
+ * @param right Its right value.
+ * @returns Yes or no; empty when a side is empty, as an unknown value compares as unknown.
+ */
+export function compareValues(operator: string, left: FormulaValue, right: FormulaValue): FormulaComputed {
+	if (left === null || right === null) {
+		return null;
+	}
+
+	const order = compareFormulaValues(left, right);
+	const equality = operator === '=' || operator === '!=';
+	const unordered = left.type === 'boolean' && !equality;
+
+	if (order === null || unordered) {
+		return formulaTypeMismatch(
+			`"${operator}" cannot compare ${describeFormulaValue(left)} with ${describeFormulaValue(right)}.`
+		);
+	}
+
+	return booleanValue(comparisonHolds(operator, order));
+}
+
+/**
+ * @param value A value.
+ * @returns True unless it holds several values: a list or a record.
+ */
+function isSingleValue(value: FormulaValue): boolean {
+	if (value === null) {
+		return true;
+	}
+
+	return value.type !== 'list' && value.type !== 'record';
+}
+
+/**
+ * @param left The left value.
+ * @param right The right value.
+ * @returns The two as one text; an empty side adds nothing, so a missing middle name leaves the rest of a name.
+ */
+export function concatenateValues(left: FormulaValue, right: FormulaValue): FormulaComputed {
+	for (const side of [left, right]) {
+		if (!isSingleValue(side)) {
+			return formulaTypeMismatch(`"&" joins single values, not ${describeFormulaValue(side)}.`);
+		}
+	}
+
+	return textValue(`${formulaValueText(left)}${formulaValueText(right)}`);
+}
+
+/**
+ * @param dividend The decimal divided.
+ * @param divisor The decimal dividing it.
+ * @returns The quotient at {@link FORMULA_MAX_SCALE} digits after the point, rounded half away from zero, or the
+ * fault for a zero divisor.
+ */
+export function divideExactly(dividend: IDecimal, divisor: IDecimal): IDecimal | IFormulaFault {
+	const result = divideDecimals(dividend, divisor, FORMULA_MAX_SCALE);
+
+	if (result === null) {
+		return formulaFault(FormulaErrorCode.DIVISION_BY_ZERO, 'The formula divides by zero.');
+	}
+
+	return result;
+}
+
+/**
+ * @param instant An instant.
+ * @param seconds The length of time to move it by, negative to go back.
+ * @returns The instant moved, to the nearest millisecond, or the fault when it leaves the calendar.
+ */
+function shiftInstant(instant: number, seconds: IDecimal): FormulaComputed {
+	const milliseconds = roundDecimal(multiplyDecimals(seconds, MILLISECONDS_PER_SECOND), 0);
+	const shifted = instant + Number(milliseconds.units);
+
+	if (!isInstantInRange(shifted)) {
+		return formulaFault(FormulaErrorCode.INVALID_DATE, 'The result is a date and time outside the calendar.');
+	}
+
+	return dateTimeValue(shifted);
+}
+
+/** `+` on each pair of kinds it combines. */
+const add: Arithmetic = (left, right) => {
+	if (left.type === 'number' && right.type === 'number') {
+		return fittedNumber(addDecimals(left.value, right.value));
+	}
+
+	if (left.type === 'duration' && right.type === 'duration') {
+		return fittedDuration(addDecimals(left.seconds, right.seconds));
+	}
+
+	if (left.type === 'datetime' && right.type === 'duration') {
+		return shiftInstant(left.instant, right.seconds);
+	}
+
+	if (left.type === 'duration' && right.type === 'datetime') {
+		return shiftInstant(right.instant, left.seconds);
+	}
+
+	return undefined;
+};
+
+/** `-` on each pair of kinds it combines. */
+const subtract: Arithmetic = (left, right) => {
+	if (left.type === 'number' && right.type === 'number') {
+		return fittedNumber(subtractDecimals(left.value, right.value));
+	}
+
+	if (left.type === 'duration' && right.type === 'duration') {
+		return fittedDuration(subtractDecimals(left.seconds, right.seconds));
+	}
+
+	if (left.type === 'datetime' && right.type === 'duration') {
+		return shiftInstant(left.instant, negateDecimal(right.seconds));
+	}
+
+	if (left.type === 'datetime' && right.type === 'datetime') {
+		return durationValue(decimalOf(BigInt(left.instant - right.instant), 3));
+	}
+
+	return undefined;
+};
+
+/** `*` on each pair of kinds it combines. */
+const multiply: Arithmetic = (left, right) => {
+	if (left.type === 'number' && right.type === 'number') {
+		return fittedNumber(multiplyDecimals(left.value, right.value));
+	}
+
+	if (left.type === 'duration' && right.type === 'number') {
+		return fittedDuration(multiplyDecimals(left.seconds, right.value));
+	}
+
+	if (left.type === 'number' && right.type === 'duration') {
+		return fittedDuration(multiplyDecimals(left.value, right.seconds));
+	}
+
+	return undefined;
+};
+
+/**
+ * @param dividend The decimal divided.
+ * @param divisor The decimal dividing it.
+ * @param build The value the quotient becomes.
+ * @returns The value, or the fault for a zero divisor or an overflow.
+ */
+function divided(
+	dividend: IDecimal,
+	divisor: IDecimal,
+	build: (decimal: IDecimal) => FormulaComputed
+): FormulaComputed {
+	const result = divideExactly(dividend, divisor);
+
+	if (isFormulaFault(result)) {
+		return result;
+	}
+
+	return build(result);
+}
+
+/** `/` on each pair of kinds it combines. */
+const divide: Arithmetic = (left, right) => {
+	if (left.type === 'number' && right.type === 'number') {
+		return divided(left.value, right.value, fittedNumber);
+	}
+
+	if (left.type === 'duration' && right.type === 'number') {
+		return divided(left.seconds, right.value, fittedDuration);
+	}
+
+	if (left.type === 'duration' && right.type === 'duration') {
+		return divided(left.seconds, right.seconds, fittedNumber);
+	}
+
+	return undefined;
+};
+
+/** The arithmetic of each operator. */
+const ARITHMETIC: ReadonlyMap<string, Arithmetic> = new Map([
+	['+', add],
+	['-', subtract],
+	['*', multiply],
+	['/', divide]
+]);
+
+/**
+ * @param operator The arithmetic operator.
+ * @param left Its left value.
+ * @param right Its right value.
+ * @returns The result; empty when a side is empty.
+ */
+export function calculateValues(operator: string, left: FormulaValue, right: FormulaValue): FormulaComputed {
+	if (left === null || right === null) {
+		return null;
+	}
+
+	const operation = ARITHMETIC.get(operator);
+	let result: FormulaComputed | undefined;
+
+	if (operation !== undefined) {
+		result = operation(left, right);
+	}
+
+	if (result === undefined) {
+		return formulaTypeMismatch(
+			`"${operator}" cannot combine ${describeFormulaValue(left)} with ${describeFormulaValue(right)}.`
+		);
+	}
+
+	return result;
+}

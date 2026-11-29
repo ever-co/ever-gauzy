@@ -1,0 +1,521 @@
+import { FORMULA_DEFAULT_STEP_BUDGET, FORMULA_MAX_LENGTH } from './formula.constants';
+import { FormulaNode } from './formula-ast';
+import { FormulaErrorCode, IFormulaError, formulaFault } from './formula-error';
+import { FormulaFunction } from './formula-function';
+import { FormulaTypes } from './formula-type';
+import {
+	FormulaPlainValue,
+	FormulaValue,
+	booleanValue,
+	formulaValueToPlain,
+	listValue,
+	numberValue
+} from './formula-value';
+import { IFormulaEvaluationOptions, createFormulaStepBudget, evaluateFormula } from './evaluator';
+import { parseFormula } from './parser';
+import { compileFormula } from './type-checker';
+
+const schema = FormulaTypes.record({
+	amount: FormulaTypes.number,
+	discount: FormulaTypes.number,
+	first_name: FormulaTypes.text,
+	middle_name: FormulaTypes.text,
+	done: FormulaTypes.boolean,
+	unknown: FormulaTypes.boolean,
+	due: FormulaTypes.date,
+	started_at: FormulaTypes.datetime,
+	ended_at: FormulaTypes.datetime,
+	tracked: FormulaTypes.duration,
+	tags: FormulaTypes.list(FormulaTypes.text),
+	customer: FormulaTypes.record({
+		name: FormulaTypes.text,
+		region: FormulaTypes.record({ code: FormulaTypes.text })
+	}),
+	lines: FormulaTypes.list(
+		FormulaTypes.record({
+			quantity: FormulaTypes.number,
+			product: FormulaTypes.record({ name: FormulaTypes.text })
+		})
+	)
+});
+
+/** Marie's order, the record most cases run on. */
+const values = {
+	amount: '120.50',
+	discount: 20,
+	first_name: 'Marie',
+	done: true,
+	due: '2026-11-29',
+	started_at: '2026-11-29T09:00:00Z',
+	ended_at: new Date('2026-11-29T10:30:00Z'),
+	tracked: 3600,
+	tags: ['vip', 'north'],
+	customer: { name: 'Acme', region: { code: 'N' } },
+	lines: [
+		{ quantity: '2', product: { name: 'Widget' } },
+		{ quantity: 3, product: { name: 'Gadget' } }
+	]
+};
+
+/** Functions for the call cases. */
+const twice: FormulaFunction = {
+	name: 'twice',
+	minArguments: 1,
+	maxArguments: 1,
+	resultType: () => FormulaTypes.number,
+	evaluate: ([value]) => {
+		if (value === null || value.type !== 'number') {
+			return formulaFault(FormulaErrorCode.TYPE_MISMATCH, 'twice needs a number.');
+		}
+
+		return numberValue({ units: value.value.units * BigInt(2), scale: value.value.scale });
+	}
+};
+const blank: FormulaFunction = {
+	name: 'blank',
+	minArguments: 1,
+	maxArguments: 1,
+	acceptsEmpty: true,
+	resultType: () => FormulaTypes.boolean,
+	evaluate: ([value]) => booleanValue(value === null)
+};
+const pick: FormulaFunction = {
+	name: 'pick',
+	lazy: true,
+	minArguments: 2,
+	maxArguments: 2,
+	resultType: ([value]) => value,
+	evaluate: ([first, second]) => {
+		const value = first();
+
+		if (value !== null) {
+			return value;
+		}
+
+		return second();
+	}
+};
+const refuse: FormulaFunction = {
+	name: 'refuse',
+	minArguments: 0,
+	maxArguments: 0,
+	resultType: () => FormulaTypes.number,
+	evaluate: () => formulaFault(FormulaErrorCode.INVALID_ARGUMENT, 'refuse never computes.')
+};
+const functions = new Map([twice, blank, pick, refuse].map((definition) => [definition.name, definition]));
+
+/**
+ * @param source A formula.
+ * @returns Its tree, checked against the schema; the test fails when it does not compile.
+ */
+function compiled(source: string): FormulaNode {
+	const outcome = compileFormula(source, { schema, functions });
+
+	if (outcome.ok === false) {
+		throw new Error(`Expected a formula, got ${JSON.stringify(outcome.errors)}`);
+	}
+
+	return outcome.value.ast;
+}
+
+/**
+ * @param source A formula expected to compute.
+ * @param record The record's values.
+ * @param options What else the evaluation is given.
+ * @returns The computed value in its plain form.
+ */
+function run(
+	source: string,
+	record: Record<string, unknown> = values,
+	options: Partial<IFormulaEvaluationOptions> = {}
+): FormulaPlainValue {
+	const outcome = evaluateFormula(compiled(source), record, { schema, functions, ...options });
+
+	if (outcome.ok === false) {
+		throw new Error(`Expected a value, got ${JSON.stringify(outcome.errors)}`);
+	}
+
+	return formulaValueToPlain(outcome.value);
+}
+
+/**
+ * @param ast A formula.
+ * @param record The record's values.
+ * @param options What else the evaluation is given.
+ * @returns The error that stopped it.
+ */
+function failureOf(
+	ast: FormulaNode,
+	record: Record<string, unknown> = values,
+	options: Partial<IFormulaEvaluationOptions> = {}
+): IFormulaError {
+	const outcome = evaluateFormula(ast, record, { schema, functions, ...options });
+
+	if (outcome.ok === true) {
+		throw new Error(`Expected an error, got ${JSON.stringify(formulaValueToPlain(outcome.value))}`);
+	}
+
+	return outcome.errors[0];
+}
+
+/**
+ * @param source A formula.
+ * @returns Its tree, unchecked, for the cases the type checker would have refused.
+ */
+function unchecked(source: string): FormulaNode {
+	const outcome = parseFormula(source);
+
+	if (outcome.ok === false) {
+		throw new Error(`Expected a formula, got ${JSON.stringify(outcome.errors)}`);
+	}
+
+	return outcome.value;
+}
+
+describe('evaluateFormula', () => {
+	describe('literals and exact decimals', () => {
+		it('computes each literal', () => {
+			expect(run('12.50')).toBe('12.5');
+			expect(run('10%')).toBe('0.1');
+			expect(run('12.5%')).toBe('0.125');
+			expect(run('"North"')).toBe('North');
+			expect(run('true')).toBe(true);
+			expect(run('null')).toBeNull();
+		});
+
+		it('adds tenths exactly and divides at eighteen digits, half away from zero', () => {
+			expect(run('0.1 + 0.2')).toBe('0.3');
+			expect(run('0.1 + 0.2 = 0.3')).toBe(true);
+			expect(run('1 / 3')).toBe('0.333333333333333333');
+			expect(run('2 / 3')).toBe('0.666666666666666667');
+			expect(run('-2 / 3')).toBe('-0.666666666666666667');
+			expect(run('10 / 4')).toBe('2.5');
+			expect(run('amount * 1.1')).toBe('132.55');
+			expect(run('0.000000001 * 0.0000000015')).toBe('0.000000000000000002');
+		});
+
+		it('stops at a division by zero, at the division', () => {
+			expect(failureOf(compiled('amount / (discount - 20)'))).toEqual({
+				code: FormulaErrorCode.DIVISION_BY_ZERO,
+				message: 'The formula divides by zero.',
+				position: { start: 0, end: 23 }
+			});
+		});
+
+		it('stops at a result with more digits than a formula carries', () => {
+			expect(failureOf(compiled(`${'9'.repeat(30)} * 10`))).toMatchObject({
+				code: FormulaErrorCode.NUMBER_OVERFLOW,
+				message: 'A result has at most 30 digits before the decimal point.',
+				position: { start: 0, end: 35 }
+			});
+		});
+	});
+
+	describe('prefix operators', () => {
+		it('negates a number and a duration, and leaves an empty value empty', () => {
+			expect(run('-amount')).toBe('-120.5');
+			expect(run('-tracked')).toBe('-3600');
+			expect(run('-discount', { discount: null })).toBeNull();
+		});
+
+		it('negates a condition, and leaves an unknown one unknown', () => {
+			expect(run('not done')).toBe(false);
+			expect(run('not unknown')).toBeNull();
+		});
+	});
+
+	describe('and, or', () => {
+		it('follows three-valued logic, so an empty side never makes a condition true by accident', () => {
+			const cases: Array<[string, boolean | null]> = [
+				['done and done', true],
+				['done and unknown', null],
+				['not done and unknown', false],
+				['unknown and not done', false],
+				['unknown or done', true],
+				['unknown or not done', null],
+				['not done or not done', false],
+				['unknown and unknown', null]
+			];
+
+			for (const [source, expected] of cases) {
+				expect([source, run(source)]).toEqual([source, expected]);
+			}
+		});
+
+		it('does not compute the right side when the left one decides', () => {
+			expect(run('not done and amount / 0 = 1')).toBe(false);
+			expect(run('done or amount / 0 = 1')).toBe(true);
+			expect(failureOf(compiled('done and amount / 0 = 1')).code).toBe(FormulaErrorCode.DIVISION_BY_ZERO);
+		});
+	});
+
+	describe('comparisons', () => {
+		it('compares numbers by value, whatever their scale', () => {
+			expect(run('amount = 120.5')).toBe(true);
+			expect(run('amount != 120.500')).toBe(false);
+			expect(run('amount > 120.49')).toBe(true);
+			expect(run('amount >= 120.5')).toBe(true);
+			expect(run('amount < 120.5')).toBe(false);
+			expect(run('amount <= 120.5')).toBe(true);
+		});
+
+		it('compares texts exactly, dates, instants, durations and yes-or-no values', () => {
+			expect(run('first_name = "Marie"')).toBe(true);
+			expect(run('first_name = "marie"')).toBe(false);
+			expect(run('customer.name < "B"')).toBe(true);
+			expect(run('due = due')).toBe(true);
+			expect(run('started_at < ended_at')).toBe(true);
+			expect(run('tracked > tracked / 2')).toBe(true);
+			expect(run('done = true')).toBe(true);
+		});
+
+		it('leaves a comparison with an empty value empty', () => {
+			expect(run('amount > 5', { amount: null })).toBeNull();
+			expect(run('first_name = null')).toBeNull();
+		});
+	});
+
+	describe('&', () => {
+		it('joins single values as text, an empty one adding nothing', () => {
+			expect(run('first_name & " " & middle_name & "/" & amount')).toBe('Marie /120.5');
+			expect(run('due & " " & started_at & " " & tracked & " " & done')).toBe(
+				'2026-11-29 2026-11-29T09:00:00.000Z 3600 true'
+			);
+		});
+	});
+
+	describe('arithmetic on durations and instants', () => {
+		it('computes each combination it accepts', () => {
+			expect(run('started_at + tracked')).toBe('2026-11-29T10:00:00.000Z');
+			expect(run('tracked + started_at')).toBe('2026-11-29T10:00:00.000Z');
+			expect(run('ended_at - tracked')).toBe('2026-11-29T09:30:00.000Z');
+			expect(run('ended_at - started_at')).toBe('5400');
+			expect(run('tracked + tracked')).toBe('7200');
+			expect(run('tracked - tracked / 4')).toBe('2700');
+			expect(run('tracked * 1.5')).toBe('5400');
+			expect(run('2 * tracked')).toBe('7200');
+			expect(run('tracked / tracked')).toBe('1');
+			expect(run('started_at + tracked / 7')).toBe('2026-11-29T09:08:34.286Z');
+		});
+
+		it('stops at an instant outside the calendar', () => {
+			expect(failureOf(compiled('started_at + tracked * 100000000000'))).toMatchObject({
+				code: FormulaErrorCode.INVALID_DATE
+			});
+		});
+
+		it('leaves arithmetic with an empty value empty', () => {
+			expect(run('amount + 1', {})).toBeNull();
+			expect(run('null * amount')).toBeNull();
+		});
+	});
+
+	describe('paths', () => {
+		it('reads a field, a field two references away and a field across the rows of a list', () => {
+			expect(run('customer.region.code')).toBe('N');
+			expect(run('lines.quantity')).toEqual(['2', '3']);
+			expect(run('lines.product.name')).toEqual(['Widget', 'Gadget']);
+			expect(run('tags')).toEqual(['vip', 'north']);
+		});
+
+		it('reads a field the record does not hold as empty, at any depth', () => {
+			expect(run('customer.name', {})).toBeNull();
+			expect(run('customer.region.code', { customer: null })).toBeNull();
+			expect(run('lines.quantity', {})).toBeNull();
+			expect(run('lines.quantity', { lines: [{ quantity: 1 }, {}, null] })).toEqual(['1', null, null]);
+		});
+
+		it('never reads the prototype of a record', () => {
+			expect(run('amount', Object.create({ amount: 5 }))).toBeNull();
+			expect(run('customer.name', { customer: Object.create({ name: 'Acme' }) })).toBeNull();
+		});
+
+		it('reads each stored form of a value', () => {
+			expect(run('amount', { amount: BigInt(7) })).toBe('7');
+			expect(run('amount', { amount: ' 7.250 ' })).toBe('7.25');
+			expect(run('done', { done: 1 })).toBe(true);
+			expect(run('done', { done: '0' })).toBe(false);
+			expect(run('done', { done: 'TRUE' })).toBe(true);
+			expect(run('due', { due: new Date('2026-11-29T23:00:00Z') })).toBe('2026-11-29');
+			expect(run('started_at', { started_at: Date.UTC(2026, 10, 29) })).toBe('2026-11-29T00:00:00.000Z');
+			expect(run('started_at', { started_at: '2026-11-29T09:00:00+02:00' })).toBe('2026-11-29T07:00:00.000Z');
+			expect(run('tracked', { tracked: '90.5' })).toBe('90.5');
+			expect(run('customer', { customer: { name: 'Acme' } })).toEqual({ name: 'Acme' });
+		});
+
+		it('stops at a stored value of another kind, naming the field', () => {
+			const refusals: Array<[string, Record<string, unknown>, string, string]> = [
+				['amount', { amount: 'twelve' }, 'amount', 'a number'],
+				['first_name', { first_name: 12 }, 'first_name', 'a text'],
+				['done', { done: 'yes' }, 'done', 'a yes-or-no value'],
+				['due', { due: '2026-02-30' }, 'due', 'a date'],
+				['started_at', { started_at: '2026-11-29T09:00:00' }, 'started_at', 'a date and time'],
+				['started_at', { started_at: new Date(Number.NaN) }, 'started_at', 'a date and time'],
+				['tags', { tags: 'vip' }, 'tags', 'a list of text'],
+				['tags', { tags: ['vip', 3] }, 'tags', 'a text'],
+				['customer', { customer: [] }, 'customer', 'a record'],
+				['customer.name', { customer: ['Acme'] }, 'customer', 'a record'],
+				['customer.region.code', { customer: { region: 'N' } }, 'customer.region', 'a record'],
+				['lines.quantity', { lines: { quantity: 1 } }, 'lines', 'a list of record'],
+				['lines.quantity', { lines: [{ quantity: 1 }, 5] }, 'lines', 'a list of record']
+			];
+
+			for (const [source, record, path, kind] of refusals) {
+				expect(failureOf(compiled(source), record)).toEqual({
+					code: FormulaErrorCode.INVALID_FIELD_VALUE,
+					message: `The field "${path}" does not hold ${kind}.`,
+					position: { start: 0, end: source.length },
+					path
+				});
+			}
+		});
+	});
+
+	describe('calls', () => {
+		it('computes the arguments of an eager function before calling it', () => {
+			expect(run('twice(amount)')).toBe('241');
+		});
+
+		it('leaves the result empty for an empty argument, unless the function reads empty values', () => {
+			const evaluate = jest.spyOn(twice, 'evaluate');
+
+			try {
+				expect(run('twice(discount)', { discount: null })).toBeNull();
+				expect(evaluate).not.toHaveBeenCalled();
+			} finally {
+				evaluate.mockRestore();
+			}
+
+			expect(run('blank(discount)', { discount: null })).toBe(true);
+		});
+
+		it('computes only the arguments a lazy function asks for', () => {
+			expect(run('pick(amount, amount / 0)')).toBe('120.5');
+			expect(run('pick(discount, amount)', { amount: 1 })).toBe('1');
+		});
+
+		it('places a fault a function returns at its call, and an argument fault at the argument', () => {
+			expect(failureOf(compiled('1 + refuse()'))).toEqual({
+				code: FormulaErrorCode.INVALID_ARGUMENT,
+				message: 'refuse never computes.',
+				position: { start: 4, end: 12 }
+			});
+			expect(failureOf(compiled('pick(discount, 1 / 0)'), { discount: null })).toMatchObject({
+				code: FormulaErrorCode.DIVISION_BY_ZERO,
+				position: { start: 15, end: 20 }
+			});
+		});
+
+		it('refuses an unknown function or a wrong count even when the formula was not checked', () => {
+			expect(failureOf(unchecked('thrice(1)'))).toMatchObject({ code: FormulaErrorCode.UNKNOWN_FUNCTION });
+			expect(failureOf(unchecked('twice(1, 2)'))).toMatchObject({
+				code: FormulaErrorCode.ARGUMENT_COUNT,
+				message: 'twice takes 1 values; here it is given 2.'
+			});
+			expect(failureOf(unchecked('twice(1)'), values, { functions: new Map() }).code).toBe(
+				FormulaErrorCode.UNKNOWN_FUNCTION
+			);
+		});
+	});
+
+	describe('a formula that was not checked', () => {
+		it('stops at a kind an operator cannot use rather than guessing', () => {
+			const refusals: Array<[string, string]> = [
+				['"a" + 1', '"+" cannot combine a text with a number.'],
+				['-"a"', '"-" needs a number or a duration, not a text.'],
+				['not 1', '"not" needs a yes-or-no value, not a number.'],
+				['1 and done', '"and" needs a yes-or-no value, not a number.'],
+				['"a" = 1', '"=" cannot compare a text with a number.'],
+				['done < true', '"<" cannot compare a yes-or-no value with a yes-or-no value.'],
+				['tags & "a"', '"&" joins single values, not a list.']
+			];
+
+			for (const [source, message] of refusals) {
+				expect(failureOf(unchecked(source))).toMatchObject({ code: FormulaErrorCode.TYPE_MISMATCH, message });
+			}
+		});
+
+		it('refuses a field the schema does not hold', () => {
+			expect(failureOf(unchecked('customer.area.code'))).toMatchObject({
+				code: FormulaErrorCode.UNKNOWN_FIELD,
+				message: 'The field "customer.area" does not exist.'
+			});
+			expect(failureOf(unchecked('amount.value')).code).toBe(FormulaErrorCode.UNKNOWN_FIELD);
+		});
+
+		it('refuses a tree deeper than any formula the parser accepts', () => {
+			let deep: FormulaNode = { kind: 'number', digits: '1', percent: false, position: { start: 0, end: 1 } };
+
+			for (let level = 0; level < FORMULA_MAX_LENGTH; level += 1) {
+				deep = { kind: 'unary', operator: '-', operand: deep, position: { start: 0, end: 1 } };
+			}
+
+			expect(failureOf(deep, values, { budget: createFormulaStepBudget(FORMULA_MAX_LENGTH * 2) }).code).toBe(
+				FormulaErrorCode.FORMULA_TOO_DEEP
+			);
+		});
+	});
+
+	describe('the step budget', () => {
+		it('takes a step per node and stops once the budget is spent', () => {
+			const ast = compiled('amount + discount + amount');
+
+			expect(failureOf(ast, values, { budget: createFormulaStepBudget(4) })).toEqual({
+				code: FormulaErrorCode.STEP_BUDGET_EXCEEDED,
+				message: 'The formula needs more than 4 steps to compute and was stopped.',
+				position: { start: 20, end: 26 }
+			});
+			expect(evaluateFormula(ast, values, { schema, budget: createFormulaStepBudget(5) }).ok).toBe(true);
+		});
+
+		it('takes a step per row of a list', () => {
+			const tags = Array.from({ length: 50 }, (_, index) => `tag-${index}`);
+
+			expect(failureOf(compiled('tags'), { tags }, { budget: createFormulaStepBudget(50) }).code).toBe(
+				FormulaErrorCode.STEP_BUDGET_EXCEEDED
+			);
+			expect(run('tags', { tags }, { budget: createFormulaStepBudget(51) })).toHaveLength(50);
+			expect(
+				failureOf(
+					compiled('lines.quantity'),
+					{ lines: tags.map(() => ({ quantity: 1 })) },
+					{ budget: createFormulaStepBudget(50) }
+				).code
+			).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
+		});
+
+		it('allows ten thousand steps by default, so a list of ten thousand rows is too many', () => {
+			const tags = Array.from({ length: FORMULA_DEFAULT_STEP_BUDGET }, () => 'x');
+
+			expect(failureOf(compiled('tags'), { tags }).code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
+			expect(run('tags', { tags: tags.slice(1) })).toHaveLength(FORMULA_DEFAULT_STEP_BUDGET - 1);
+		});
+
+		it('bounds several evaluations together when they share a budget', () => {
+			const budget = createFormulaStepBudget(5);
+			const ast = compiled('amount + discount');
+
+			expect(evaluateFormula(ast, values, { schema, budget }).ok).toBe(true);
+			expect(failureOf(ast, values, { budget }).code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
+			expect(budget.used).toBeGreaterThan(5);
+		});
+	});
+
+	it('refuses a today that is not a date', () => {
+		expect(failureOf(compiled('amount'), values, { today: '29/11/2026' })).toEqual({
+			code: FormulaErrorCode.INVALID_ARGUMENT,
+			message: 'Today must be given as a date written YYYY-MM-DD.',
+			position: { start: 0, end: 0 }
+		});
+	});
+
+	it('returns typed values a caller can turn into plain ones', () => {
+		const outcome = evaluateFormula(compiled('lines.quantity'), values, { schema });
+		const expected: FormulaValue = listValue(
+			[numberValue({ units: BigInt(2), scale: 0 }), numberValue({ units: BigInt(3), scale: 0 })],
+			FormulaTypes.number
+		);
+
+		expect(outcome.ok && outcome.value).toEqual(expected);
+	});
+});

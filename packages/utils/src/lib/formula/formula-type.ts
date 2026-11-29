@@ -74,15 +74,23 @@ const KIND_NAMES: Readonly<Record<FormulaType['kind'], string>> = {
 };
 
 /**
+ * @param kind The kind of a type or a value.
+ * @returns How a message names it: "a number", "a list".
+ */
+export function describeFormulaKind(kind: FormulaType['kind']): string {
+	return KIND_NAMES[kind];
+}
+
+/**
  * @param type A type.
- * @returns How a message names it: "a number", "a list of a date".
+ * @returns How a message names it: "a number", "a list of date".
  */
 export function describeFormulaType(type: FormulaType): string {
 	if (type.kind === 'list') {
 		return `a list of ${describeFormulaType(type.element).replace(/^an? /, '')}`;
 	}
 
-	return KIND_NAMES[type.kind];
+	return describeFormulaKind(type.kind);
 }
 
 /**

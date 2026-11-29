@@ -8,7 +8,7 @@ import {
 	IFormulaUnaryNode
 } from './formula-ast';
 import { FormulaErrorCode, FormulaOutcome, IFormulaError, IFormulaPosition, formulaSuccess } from './formula-error';
-import { FormulaFunctionSignatures, IFormulaFunctionSignature, isFormulaArgumentMismatch } from './formula-function';
+import { FormulaFunctionSignatures, formulaArityMismatch, isFormulaArgumentMismatch } from './formula-function';
 import {
 	FormulaScalarKind,
 	FormulaType,
@@ -425,22 +425,6 @@ function checkBinary(node: IFormulaBinaryNode, state: ICheckerState): CheckedTyp
 }
 
 /**
- * @param signature The function.
- * @returns How many arguments it takes, said plainly.
- */
-function describeArity(signature: IFormulaFunctionSignature): string {
-	if (signature.minArguments === signature.maxArguments) {
-		return `${signature.minArguments}`;
-	}
-
-	if (signature.maxArguments === Number.POSITIVE_INFINITY) {
-		return `at least ${signature.minArguments}`;
-	}
-
-	return `${signature.minArguments} to ${signature.maxArguments}`;
-}
-
-/**
  * @param node The call.
  * @param state The checker.
  * @returns The type of its result.
@@ -453,16 +437,10 @@ function checkCall(node: IFormulaCallNode, state: ICheckerState): CheckedType {
 		return report(state, FormulaErrorCode.UNKNOWN_FUNCTION, `There is no function "${node.name}".`, node.position);
 	}
 
-	const tooFew = node.args.length < signature.minArguments;
-	const tooMany = node.args.length > signature.maxArguments;
+	const arityMismatch = formulaArityMismatch(signature, node.args.length);
 
-	if (tooFew || tooMany) {
-		return report(
-			state,
-			FormulaErrorCode.ARGUMENT_COUNT,
-			`${node.name} takes ${describeArity(signature)} values; here it is given ${node.args.length}.`,
-			node.position
-		);
+	if (arityMismatch !== null) {
+		return report(state, FormulaErrorCode.ARGUMENT_COUNT, arityMismatch, node.position);
 	}
 
 	const known = argumentTypes.filter((type): type is FormulaType => type !== null);

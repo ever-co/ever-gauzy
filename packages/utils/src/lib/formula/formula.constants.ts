@@ -15,6 +15,9 @@ export const FORMULA_MAX_INTEGER_DIGITS = 30;
 /** The most digits a number may carry after its decimal point; a result with more is rounded half away from zero. */
 export const FORMULA_MAX_SCALE = 18;
 
+/** The steps one evaluation may take unless its caller gives it a budget: every node, and every row a list holds. */
+export const FORMULA_DEFAULT_STEP_BUDGET = 10_000;
+
 /** The words a field or code cannot be named, in any letter case. */
 export const FORMULA_KEYWORDS: readonly string[] = ['and', 'or', 'not', 'true', 'false', 'null'];
 

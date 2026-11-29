@@ -1,4 +1,6 @@
+import { IFormulaFault } from './formula-error';
 import { FormulaType } from './formula-type';
+import { FormulaValue } from './formula-value';
 
 /**
  * Why the arguments of a call do not fit its function.
@@ -30,6 +32,98 @@ export interface IFormulaFunctionSignature {
 
 /** Functions by name. */
 export type FormulaFunctionSignatures = ReadonlyMap<string, IFormulaFunctionSignature>;
+
+/**
+ * What a function may use besides its arguments.
+ */
+export interface IFormulaCallContext {
+	/** Today, as days since 1970-01-01. */
+	readonly today: number;
+
+	/**
+	 * Takes steps from the evaluation's budget. A function that walks a list spends one step per row, so a list
+	 * cannot make a formula run longer than its budget.
+	 *
+	 * @param steps The steps to take.
+	 * @returns The fault once the budget is spent, otherwise null.
+	 */
+	spend(steps: number): IFormulaFault | null;
+}
+
+/**
+ * A function whose arguments are computed before it is called.
+ */
+export interface IFormulaEagerFunction extends IFormulaFunctionSignature {
+	lazy?: false;
+
+	/**
+	 * True when the function reads empty arguments itself. Otherwise an empty argument makes the result empty and the
+	 * function is not called: an empty value leaves a calculation empty rather than counting as zero.
+	 */
+	acceptsEmpty?: boolean;
+
+	/**
+	 * @param values The computed arguments, of the types the signature accepted.
+	 * @param context Today and the step budget.
+	 * @returns The result, or why it cannot be computed.
+	 */
+	evaluate(values: readonly FormulaValue[], context: IFormulaCallContext): FormulaValue | IFormulaFault;
+}
+
+/** One argument of a lazy function, computed when the function asks for it. */
+export type FormulaArgument = () => FormulaValue | IFormulaFault;
+
+/**
+ * A function that decides which of its arguments to compute, as `if` computes only the branch it takes.
+ */
+export interface IFormulaLazyFunction extends IFormulaFunctionSignature {
+	lazy: true;
+
+	/**
+	 * @param args The arguments, each computed when called. A fault an argument returns is returned as it is.
+	 * @param context Today and the step budget.
+	 * @returns The result, or why it cannot be computed.
+	 */
+	evaluate(args: readonly FormulaArgument[], context: IFormulaCallContext): FormulaValue | IFormulaFault;
+}
+
+/** A function of the catalogue. */
+export type FormulaFunction = IFormulaEagerFunction | IFormulaLazyFunction;
+
+/** The functions a formula may call, by lower-case name. */
+export type FormulaFunctions = ReadonlyMap<string, FormulaFunction>;
+
+/**
+ * @param signature A function.
+ * @returns How many arguments it takes, said plainly: "2", "at least 2", "1 to 2".
+ */
+export function describeFormulaArity(signature: IFormulaFunctionSignature): string {
+	if (signature.minArguments === signature.maxArguments) {
+		return `${signature.minArguments}`;
+	}
+
+	if (signature.maxArguments === Number.POSITIVE_INFINITY) {
+		return `at least ${signature.minArguments}`;
+	}
+
+	return `${signature.minArguments} to ${signature.maxArguments}`;
+}
+
+/**
+ * @param signature A function.
+ * @param count The number of arguments of a call.
+ * @returns The sentence refusing the call, or null when the function takes that many.
+ */
+export function formulaArityMismatch(signature: IFormulaFunctionSignature, count: number): string | null {
+	const tooFew = count < signature.minArguments;
+	const tooMany = count > signature.maxArguments;
+
+	if (tooFew || tooMany) {
+		return `${signature.name} takes ${describeFormulaArity(signature)} values; here it is given ${count}.`;
+	}
+
+	return null;
+}
 
 /**
  * @param result What a signature returned.

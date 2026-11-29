@@ -38,18 +38,36 @@ export enum FormulaErrorCode {
 	/** A call with fewer or more values than its function takes. */
 	ARGUMENT_COUNT = 'ARGUMENT_COUNT',
 	/** A value of a kind its operator or function cannot use. */
-	TYPE_MISMATCH = 'TYPE_MISMATCH'
+	TYPE_MISMATCH = 'TYPE_MISMATCH',
+	/** A division by zero; the result is left empty by the caller. */
+	DIVISION_BY_ZERO = 'DIVISION_BY_ZERO',
+	/** A result with more digits before its decimal point than a formula carries. */
+	NUMBER_OVERFLOW = 'NUMBER_OVERFLOW',
+	/** A field whose value is not of the field's type. */
+	INVALID_FIELD_VALUE = 'INVALID_FIELD_VALUE',
+	/** A date that is not a day of the calendar, or falls outside the years 1 to 9999. */
+	INVALID_DATE = 'INVALID_DATE',
+	/** A value a function cannot use, such as a step of zero. */
+	INVALID_ARGUMENT = 'INVALID_ARGUMENT',
+	/** The formula took more steps than its budget allows and was stopped. */
+	STEP_BUDGET_EXCEEDED = 'STEP_BUDGET_EXCEEDED'
+}
+
+/**
+ * Why a value could not be computed, before it is placed in the formula: what a function returns, and what the
+ * evaluator turns into an {@link IFormulaError} at the call.
+ */
+export interface IFormulaFault {
+	code: FormulaErrorCode;
+
+	/** A plain sentence saying what is wrong. */
+	message: string;
 }
 
 /**
  * One reason a formula was refused or could not be computed.
  */
-export interface IFormulaError {
-	code: FormulaErrorCode;
-
-	/** A plain sentence saying what is wrong. */
-	message: string;
-
+export interface IFormulaError extends IFormulaFault {
 	/** The part of the formula the error is about. */
 	position: IFormulaPosition;
 
@@ -99,4 +117,25 @@ export function formulaFailure(error: IFormulaError): IFormulaFailure {
  */
 export function formulaError(code: FormulaErrorCode, message: string, position: IFormulaPosition): IFormulaError {
 	return { code, message, position };
+}
+
+/**
+ * @param code Why the value could not be computed.
+ * @param message A plain sentence saying what is wrong.
+ * @returns The fault.
+ */
+export function formulaFault(code: FormulaErrorCode, message: string): IFormulaFault {
+	return { code, message };
+}
+
+/**
+ * @param value A computed value, or the fault that took its place.
+ * @returns True for the fault. No value of the language carries a `code`.
+ */
+export function isFormulaFault(value: unknown): value is IFormulaFault {
+	if (value === null || typeof value !== 'object') {
+		return false;
+	}
+
+	return Object.prototype.hasOwnProperty.call(value, 'code');
 }

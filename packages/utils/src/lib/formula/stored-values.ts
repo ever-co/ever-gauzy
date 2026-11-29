@@ -1,0 +1,384 @@
+import { dayNumberOfInstant, isInstantInRange, parseIsoDate, parseIsoDateTime } from './calendar';
+import { parseDecimal } from './decimal';
+import { FormulaErrorCode, IFormulaFault, formulaFault, isFormulaFault } from './formula-error';
+import { IFormulaCallContext } from './formula-function';
+import { FormulaType, FormulaTypes, IFormulaRecordType, describeFormulaType, formulaFieldType } from './formula-type';
+import {
+	FormulaComputed,
+	FormulaValue,
+	booleanValue,
+	dateTimeValue,
+	dateValue,
+	fittedDuration,
+	fittedNumber,
+	listValue,
+	readStoredBoolean,
+	textValue
+} from './formula-value';
+
+/**
+ * Reading a record's values the way the schema types them.
+ *
+ * The values come from a database, a form or an API body, so each is read strictly: a value of another kind than
+ * its field's is a fault naming the field, never a guess. Only own properties are read, so a path cannot reach
+ * anything through the prototype of a value.
+ */
+
+/** Takes steps from the evaluation's budget. */
+type SpendSteps = IFormulaCallContext['spend'];
+
+/** What reading a path gave: the value, or the fault and the part of the path it is about. */
+export type StoredPathOutcome = { ok: true; value: FormulaValue } | { ok: false; fault: IFormulaFault; path: string };
+
+/** One step along a path: the type reached, and what the record holds there. */
+interface IPathStep {
+	type: FormulaType;
+	raw: unknown;
+}
+
+/**
+ * @param container A record's values, or anything else.
+ * @param key A field key.
+ * @returns The value of the field, or undefined when the container is not an object or has no such field of its own.
+ * The prototype is never read: a path is authored and the values are live.
+ */
+function ownValue(container: unknown, key: string): unknown {
+	if (container === null || typeof container !== 'object') {
+		return undefined;
+	}
+
+	if (!Object.prototype.hasOwnProperty.call(container, key)) {
+		return undefined;
+	}
+
+	return (container as Record<string, unknown>)[key];
+}
+
+/**
+ * @param path The field path.
+ * @param type The type the schema gives it.
+ * @returns The fault for a stored value of another kind.
+ */
+function invalidFieldValue(path: string, type: FormulaType): IFormulaFault {
+	return formulaFault(
+		FormulaErrorCode.INVALID_FIELD_VALUE,
+		`The field "${path}" does not hold ${describeFormulaType(type)}.`
+	);
+}
+
+/**
+ * @param raw A stored value.
+ * @returns True for an object holding fields.
+ */
+function isRecordObject(raw: unknown): raw is Readonly<Record<string, unknown>> {
+	if (raw === null || typeof raw !== 'object') {
+		return false;
+	}
+
+	return !Array.isArray(raw);
+}
+
+/**
+ * @param raw A stored value.
+ * @returns True for nothing, or for an object holding fields.
+ */
+function isEmptyOrRecord(raw: unknown): boolean {
+	if (raw === null || raw === undefined) {
+		return true;
+	}
+
+	return isRecordObject(raw);
+}
+
+/**
+ * @param raw A stored date: `YYYY-MM-DD`, or a `Date`, read in UTC.
+ * @returns Its day number, or null.
+ */
+function storedDay(raw: unknown): number | null {
+	if (raw instanceof Date) {
+		const instant = raw.getTime();
+
+		if (Number.isNaN(instant)) {
+			return null;
+		}
+
+		return dayNumberOfInstant(instant);
+	}
+
+	if (typeof raw === 'string') {
+		return parseIsoDate(raw);
+	}
+
+	return null;
+}
+
+/**
+ * @param raw A stored date and time: a `Date`, an ISO 8601 text with its offset, or milliseconds since 1970.
+ * @returns Its instant, or null.
+ */
+function storedInstant(raw: unknown): number | null {
+	if (raw instanceof Date) {
+		const instant = raw.getTime();
+
+		if (Number.isNaN(instant)) {
+			return null;
+		}
+
+		return instant;
+	}
+
+	if (typeof raw === 'string') {
+		return parseIsoDateTime(raw);
+	}
+
+	if (typeof raw === 'number' && isInstantInRange(raw)) {
+		return raw;
+	}
+
+	return null;
+}
+
+/**
+ * @param read What a reader made of a stored value, null when it could not read it.
+ * @param build The value it becomes.
+ * @param path The field path, for the fault.
+ * @param type The type the schema gives the field.
+ * @returns The value, or the fault for a value of another kind.
+ */
+function storedFromReader<T>(
+	read: T | null,
+	build: (value: T) => FormulaValue,
+	path: string,
+	type: FormulaType
+): FormulaComputed {
+	if (read === null) {
+		return invalidFieldValue(path, type);
+	}
+
+	return build(read);
+}
+
+/**
+ * @param raw A stored number, or a duration in seconds.
+ * @param type The number or duration type.
+ * @param path The field path, for the fault.
+ * @returns The value, or the fault for a value that is not an exact decimal.
+ */
+function storedDecimal(raw: unknown, type: FormulaType, path: string): FormulaComputed {
+	const decimal = parseDecimal(raw);
+
+	if (decimal === null) {
+		return invalidFieldValue(path, type);
+	}
+
+	if (type.kind === 'duration') {
+		return fittedDuration(decimal);
+	}
+
+	return fittedNumber(decimal);
+}
+
+/**
+ * @param raw A stored list.
+ * @param element The type of each value.
+ * @param path The field path, for the fault.
+ * @param spend Takes steps from the budget, one per value.
+ * @returns The list value, or the fault for a value of another kind or a spent budget.
+ */
+function storedList(raw: unknown, element: FormulaType, path: string, spend: SpendSteps): FormulaComputed {
+	if (!Array.isArray(raw)) {
+		return invalidFieldValue(path, FormulaTypes.list(element));
+	}
+
+	const spent = spend(raw.length);
+
+	if (spent !== null) {
+		return spent;
+	}
+
+	const items: FormulaValue[] = [];
+
+	for (const item of raw) {
+		const value = storedValue(item, element, path, spend);
+
+		if (isFormulaFault(value)) {
+			return value;
+		}
+
+		items.push(value);
+	}
+
+	return listValue(items, element);
+}
+
+/**
+ * @param raw A value as the record holds it.
+ * @param type The type the schema gives the field.
+ * @param path The field path, for the fault.
+ * @param spend Takes steps from the budget.
+ * @returns The value; empty for a field with nothing in it.
+ */
+function storedValue(raw: unknown, type: FormulaType, path: string, spend: SpendSteps): FormulaComputed {
+	if (raw === null || raw === undefined) {
+		return null;
+	}
+
+	switch (type.kind) {
+		case 'number':
+		case 'duration':
+			return storedDecimal(raw, type, path);
+		case 'text':
+			if (typeof raw !== 'string') {
+				return invalidFieldValue(path, type);
+			}
+
+			return textValue(raw);
+		case 'boolean':
+			return storedFromReader(readStoredBoolean(raw), booleanValue, path, type);
+		case 'date':
+			return storedFromReader(storedDay(raw), dateValue, path, type);
+		case 'datetime':
+			return storedFromReader(storedInstant(raw), dateTimeValue, path, type);
+		case 'list':
+			return storedList(raw, type.element, path, spend);
+		case 'record':
+			if (!isRecordObject(raw)) {
+				return invalidFieldValue(path, type);
+			}
+
+			return { type: 'record', fields: raw };
+		default:
+			return null;
+	}
+}
+
+/**
+ * @param rowsType The type of the rows: a list of records.
+ * @param fieldType The type of the field on each row.
+ * @param rows What the record holds for the rows.
+ * @param segment The field read on each row.
+ * @param holder The path to the rows, for the fault.
+ * @param spend Takes steps from the budget, one per row.
+ * @returns The field of every row, or the fault for rows that are not a list of records or a spent budget.
+ */
+function stepAcrossRows(
+	rowsType: FormulaType,
+	fieldType: FormulaType,
+	rows: unknown,
+	segment: string,
+	holder: string,
+	spend: SpendSteps
+): IPathStep | IFormulaFault {
+	const listType = FormulaTypes.list(fieldType);
+
+	if (rows === null || rows === undefined) {
+		return { type: listType, raw: rows };
+	}
+
+	if (!Array.isArray(rows)) {
+		return invalidFieldValue(holder, rowsType);
+	}
+
+	const spent = spend(rows.length);
+
+	if (spent !== null) {
+		return spent;
+	}
+
+	if (!rows.every(isEmptyOrRecord)) {
+		return invalidFieldValue(holder, rowsType);
+	}
+
+	return { type: listType, raw: rows.map((row) => ownValue(row, segment)) };
+}
+
+/**
+ * @param type The type reached so far.
+ * @param raw What the record holds there.
+ * @param segment The next segment.
+ * @param holder The path to the field holding the next segment, for the fault.
+ * @param spend Takes steps from the budget.
+ * @returns The next step, null when the schema has no such field, or the fault when the record holds something else
+ * than a record, or rows, there.
+ */
+function stepAlongPath(
+	type: FormulaType,
+	raw: unknown,
+	segment: string,
+	holder: string,
+	spend: SpendSteps
+): IPathStep | IFormulaFault | null {
+	if (type.kind === 'record') {
+		const fieldType = formulaFieldType(type, segment);
+
+		if (fieldType === null) {
+			return null;
+		}
+
+		if (!isEmptyOrRecord(raw)) {
+			return invalidFieldValue(holder, type);
+		}
+
+		return { type: fieldType, raw: ownValue(raw, segment) };
+	}
+
+	if (type.kind !== 'list' || type.element.kind !== 'record') {
+		return null;
+	}
+
+	const fieldType = formulaFieldType(type.element, segment);
+
+	if (fieldType === null) {
+		return null;
+	}
+
+	return stepAcrossRows(type, fieldType, raw, segment, holder, spend);
+}
+
+/**
+ * Reads a path from a record's values: fields, referenced records, and a field across the rows of a list.
+ *
+ * @param segments The path.
+ * @param schema The record's type.
+ * @param values The record's values.
+ * @param spend Takes steps from the budget, one per row or value of a list.
+ * @returns The value the path holds, empty when the record holds nothing there, or the fault and the part of the path
+ * it is about.
+ */
+export function readStoredPath(
+	segments: readonly string[],
+	schema: IFormulaRecordType,
+	values: Readonly<Record<string, unknown>>,
+	spend: SpendSteps
+): StoredPathOutcome {
+	let type: FormulaType = schema;
+	let raw: unknown = values;
+
+	for (let index = 0; index < segments.length; index += 1) {
+		const holder = segments.slice(0, index).join('.');
+		const walked = segments.slice(0, index + 1).join('.');
+		const step = stepAlongPath(type, raw, segments[index], holder, spend);
+
+		if (step === null) {
+			const fault = formulaFault(FormulaErrorCode.UNKNOWN_FIELD, `The field "${walked}" does not exist.`);
+
+			return { ok: false, fault, path: walked };
+		}
+
+		if (isFormulaFault(step)) {
+			return { ok: false, fault: step, path: holder };
+		}
+
+		type = step.type;
+		raw = step.raw;
+	}
+
+	const path = segments.join('.');
+	const value = storedValue(raw, type, path, spend);
+
+	if (isFormulaFault(value)) {
+		return { ok: false, fault: value, path };
+	}
+
+	return { ok: true, value };
+}
