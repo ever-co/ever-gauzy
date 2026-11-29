@@ -164,7 +164,7 @@ export class ProductPriceService extends TenantAwareCrudService<ProductPrice> {
 		options: { ignoreTierOf?: Set<string> } = {}
 	): Promise<ProductPrice> {
 		const prepared = this.prepare(entity);
-		await this.assertAuthoringAllowed(entity);
+		await this.assertAuthoringAllowed(entity, prepared.organizationId as ID);
 		await this.assertListsAreLive(prepared);
 		await this.assertTierIsFree(prepared, options.ignoreTierOf);
 		this.assertMarginFloor(prepared);
@@ -200,7 +200,7 @@ export class ProductPriceService extends TenantAwareCrudService<ProductPrice> {
 		assertOrganizationUnchanged(entity, existing.organizationId, this.scope.organizationId, 'A price');
 
 		const prepared = this.prepare(this.mergeWithStored(existing, entity));
-		await this.assertAuthoringAllowed(entity);
+		await this.assertAuthoringAllowed(entity, existing.organizationId ?? this.scope.organizationId);
 
 		// Only a list the caller names is checked: a row of a list deleted since stays editable — it no
 		// longer resolves anyway — and can be moved to a live list.
@@ -294,15 +294,20 @@ export class ProductPriceService extends TenantAwareCrudService<ProductPrice> {
 
 	/**
 	 * @param written The price as the caller stated it.
+	 * @param organizationId The organization that owns the price, whose currency and codes are read.
 	 * @throws BadRequestException naming `FEATURE_PRICE_TIERS` or `FEATURE_MULTI_CURRENCY` when the price states a
 	 * quantity bound or another currency than the organization's and that code is off.
 	 */
-	private async assertAuthoringAllowed(written: DeepPartial<ProductPrice>): Promise<void> {
+	private async assertAuthoringAllowed(written: DeepPartial<ProductPrice>, organizationId: ID): Promise<void> {
 		if (!this.authoringGate) {
 			return;
 		}
-		await this.authoringGate.assertTiersAllowed(written);
-		await this.authoringGate.assertCurrencyAllowed(written, this.typeOrmProductPriceRepository.manager);
+		await this.authoringGate.assertTiersAllowed(written, organizationId);
+		await this.authoringGate.assertCurrencyAllowed(
+			written,
+			organizationId,
+			this.typeOrmProductPriceRepository.manager
+		);
 	}
 
 	/**
@@ -416,7 +421,7 @@ export class ProductPriceService extends TenantAwareCrudService<ProductPrice> {
 				const payload = this.toPricePayload(item, existing);
 
 				prepared.push(this.prepare(existing ? this.mergeWithStored(existing, payload) : payload));
-				await this.assertAuthoringAllowed(payload);
+				await this.assertAuthoringAllowed(payload, existing?.organizationId ?? this.scope.organizationId);
 			} catch (error) {
 				throw new BadRequestException(
 					`PRICE_BULK_INVALID: row ${index} of the batch cannot be written — ${this.messageOf(error)}`

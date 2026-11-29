@@ -14,7 +14,7 @@ import { TypeOrmFeatureOrganizationRepository } from './repository/type-orm-feat
 import { MikroOrmFeatureOrganizationRepository } from './repository/mikro-orm-feature-organization.repository';
 
 /** The tenant and organization an answer is being resolved for. Either may be absent. */
-interface IFeatureToggleScope {
+export interface IFeatureToggleScope {
 	tenantId: ID | null;
 	organizationId: ID | null;
 }
@@ -85,8 +85,23 @@ export class FeatureService extends CrudService<Feature> {
 	 * @returns Whether the code is enabled for the caller's scope.
 	 */
 	public async isFeatureEnabled(flag: FeatureEnum): Promise<boolean> {
+		return await this.isFeatureEnabledFor(flag, this.featureToggleScope());
+	}
+
+	/**
+	 * Checks if the specified feature flag is enabled for a tenant and organization the caller names.
+	 *
+	 * The same resolution as {@link isFeatureEnabled}, for a write that acts on a record of another organization
+	 * than the one selected on the request: a tenant administrator editing a sibling organization's row is answered
+	 * from that organization's toggles.
+	 *
+	 * @param flag The feature code to resolve.
+	 * @param scope The tenant and organization to resolve it for.
+	 * @returns Whether the code is enabled for that scope.
+	 */
+	public async isFeatureEnabledFor(flag: FeatureEnum, scope: IFeatureToggleScope): Promise<boolean> {
 		try {
-			const { tenantId, organizationId } = this.featureToggleScope();
+			const { tenantId, organizationId } = scope;
 
 			// Nothing to scope the stored toggles by, so none of them can answer: the code's default —
 			// configured, or the catalogue's — is the only answer that is the same for every scope.

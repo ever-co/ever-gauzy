@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { EntityManager, FindOptionsWhere } from 'typeorm';
+import { FeatureEnum, ID } from '@gauzy/contracts';
 import { FeatureService, Organization, RequestContext } from '@gauzy/core';
 import { PricingFeatures } from './pricing.features';
 
@@ -18,6 +19,10 @@ export interface IPricingAuthoring {
  * or a list that states another currency than the organization's needs `FEATURE_MULTI_CURRENCY`. A write that
  * leaves those members out is not checked, so a status or amount change of a row that already exists goes
  * through. Reads and price resolution read neither code: a cart, an order or a subscription prices as before.
+ *
+ * Both codes, and the currency a write is compared with, are the organization's that owns the row. A tenant
+ * administrator reaches every organization of the tenant, so the row written can belong to another organization
+ * than the one selected on the request.
  */
 @Injectable()
 export class PricingAuthoringGate {
@@ -25,13 +30,14 @@ export class PricingAuthoringGate {
 
 	/**
 	 * @param written The price as the caller stated it.
+	 * @param organizationId The organization that owns the price.
 	 * @throws BadRequestException `PRICE_TIERS_DISABLED` when it states a quantity bound while the code is off.
 	 */
-	async assertTiersAllowed(written: IPricingAuthoring): Promise<void> {
+	async assertTiersAllowed(written: IPricingAuthoring, organizationId: ID): Promise<void> {
 		if (!statesQuantityBound(written)) {
 			return;
 		}
-		if (await this.featureService.isFeatureEnabled(PricingFeatures.PRICE_TIERS)) {
+		if (await this.isEnabledFor(PricingFeatures.PRICE_TIERS, organizationId)) {
 			return;
 		}
 		throw new BadRequestException(
@@ -42,21 +48,22 @@ export class PricingAuthoringGate {
 
 	/**
 	 * @param written The price or list as the caller stated it.
-	 * @param manager The manager the caller's own tables are read through, to read the organization's currency.
+	 * @param organizationId The organization that owns the price or list.
+	 * @param manager The manager the caller's own tables are read through, to read that organization's currency.
 	 * @throws BadRequestException `PRICE_CURRENCY_DISABLED` when it states another currency than the
 	 * organization's while the code is off.
 	 */
-	async assertCurrencyAllowed(written: IPricingAuthoring, manager: EntityManager): Promise<void> {
+	async assertCurrencyAllowed(written: IPricingAuthoring, organizationId: ID, manager: EntityManager): Promise<void> {
 		const currency = upperCased(written.currency);
 		if (!currency) {
 			return;
 		}
-		const organizationCurrency = await this.organizationCurrency(manager);
+		const organizationCurrency = await this.organizationCurrency(manager, organizationId);
 		const isForeign = Boolean(organizationCurrency) && currency !== organizationCurrency;
 		if (!isForeign) {
 			return;
 		}
-		if (await this.featureService.isFeatureEnabled(PricingFeatures.MULTI_CURRENCY)) {
+		if (await this.isEnabledFor(PricingFeatures.MULTI_CURRENCY, organizationId)) {
 			return;
 		}
 		throw new BadRequestException(
@@ -65,9 +72,16 @@ export class PricingAuthoringGate {
 		);
 	}
 
-	private async organizationCurrency(manager: EntityManager): Promise<string> {
+	private async isEnabledFor(flag: FeatureEnum, organizationId: ID): Promise<boolean> {
+		return await this.featureService.isFeatureEnabledFor(flag, {
+			tenantId: RequestContext.currentTenantId(),
+			organizationId
+		});
+	}
+
+	private async organizationCurrency(manager: EntityManager, organizationId: ID): Promise<string> {
 		const where: FindOptionsWhere<Organization> = {
-			id: RequestContext.currentOrganizationId(),
+			id: organizationId,
 			tenantId: RequestContext.currentTenantId()
 		};
 		const organization = await manager.findOne(Organization, { where });

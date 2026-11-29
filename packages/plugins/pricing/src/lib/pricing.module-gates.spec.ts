@@ -259,30 +259,87 @@ describe('the pricing routes of existing tenants once the gate applies', () => {
 });
 
 const VARIANT = '00000000-0000-4000-8000-00000000a021';
+/** A sibling organization of Acme's tenant that sells in euros. */
+const EURO_ORGANIZATION = '00000000-0000-4000-8000-00000000a012';
+const EURO_LIST = '00000000-0000-4000-8000-00000000a031';
+const EURO_PRICE = '00000000-0000-4000-8000-00000000a041';
+const CURRENCY_OF: Record<string, string> = { [ACME_ORGANIZATION]: 'USD', [EURO_ORGANIZATION]: 'EUR' };
 
-/** Repository doubles holding no row: an organization that sells in dollars, and every write recorded. */
+/** The rows stored before a case: a list and a price of the euro organization. */
+const STORED_ROWS = [
+	{
+		id: EURO_LIST,
+		tenantId: ACME,
+		organizationId: EURO_ORGANIZATION,
+		name: 'Retail EU',
+		code: 'RETAIL-EU',
+		currency: 'EUR'
+	},
+	{
+		id: EURO_PRICE,
+		tenantId: ACME,
+		organizationId: EURO_ORGANIZATION,
+		variantId: VARIANT,
+		currency: 'EUR',
+		amount: '11.000000',
+		computeMode: 'AMOUNT',
+		status: 'ACTIVE'
+	}
+];
+
+/** The id an update names, whether it is passed alone or inside a criteria object. */
+function updatedId(criteria: unknown): unknown {
+	if (criteria && typeof criteria === 'object') {
+		return (criteria as { id?: unknown }).id;
+	}
+	return criteria;
+}
+
+/** Repository doubles holding the stored rows and the two organizations, with every write recorded. */
 function repositoryOver(written: unknown[]) {
+	const byId = async (options?: { where?: { id?: string } }) =>
+		STORED_ROWS.find((row) => row.id === options?.where?.id) ?? null;
 	return {
 		find: async () => [],
-		findOne: async () => null,
+		findOne: byId,
 		findOneBy: async () => null,
 		create: (partial: object) => ({ ...partial }),
 		save: async (entity: object) => {
 			written.push(entity);
 			return entity;
 		},
-		update: async () => ({ affected: 1 }),
+		update: async (criteria: unknown, changes: object) => {
+			written.push({ id: updatedId(criteria), ...changes });
+			return { affected: 1 };
+		},
 		manager: {
-			findOne: async (entity: unknown) =>
-				entity === Organization ? { id: ACME_ORGANIZATION, currency: 'USD' } : null
+			findOne: async (entity: unknown, options: { where: { id: string } }) => {
+				if (entity !== Organization) {
+					return null;
+				}
+				return { id: options.where.id, currency: CURRENCY_OF[options.where.id] };
+			}
 		}
 	};
 }
 
 /** The two price services with the authoring gate the module injects, over a feature service enabling the codes. */
 function servicesEnabling(...codes: FeatureEnum[]) {
+	return servicesEnablingPerOrganization({ [ACME_ORGANIZATION]: codes, [EURO_ORGANIZATION]: codes });
+}
+
+/** The same, with the codes each organization switched on. */
+function servicesEnablingPerOrganization(enabled: Record<string, FeatureEnum[]>) {
 	const written: unknown[] = [];
-	const featureService = { isFeatureEnabled: jest.fn(async (flag: FeatureEnum) => codes.includes(flag)) };
+	const featureService = {
+		// The request's own scope, as the platform's service answers it.
+		isFeatureEnabled: jest.fn(async (flag: FeatureEnum) =>
+			(enabled[String(RequestContext.currentOrganizationId())] ?? []).includes(flag)
+		),
+		isFeatureEnabledFor: jest.fn(async (flag: FeatureEnum, scope: { organizationId: string | null }) =>
+			(enabled[String(scope.organizationId)] ?? []).includes(flag)
+		)
+	};
 	const gate = new PricingAuthoringGate(featureService as unknown as FeatureService);
 	const repository = repositoryOver(written);
 	const prices = new ProductPriceService(
@@ -349,7 +406,7 @@ describe('the tier and currency checks of the price services', () => {
 		await prices.createOne({ ...price, currency: 'usd' });
 
 		expect(written).toHaveLength(1);
-		expect(featureService.isFeatureEnabled).not.toHaveBeenCalled();
+		expect(featureService.isFeatureEnabledFor).not.toHaveBeenCalled();
 	});
 
 	it('refuses a whole atomic batch before writing anything when one row is a tier and the code is off', async () => {
@@ -399,14 +456,71 @@ describe('the tier and currency checks of the price services', () => {
 
 describe('PricingAuthoringGate', () => {
 	it('reads no code and no organization for a write that states neither a band nor a currency', async () => {
-		const featureService = { isFeatureEnabled: jest.fn(async () => false) };
+		const featureService = { isFeatureEnabledFor: jest.fn(async () => false) };
 		const manager = { findOne: jest.fn(async () => null) };
 		const gate = new PricingAuthoringGate(featureService as unknown as FeatureService);
 
-		await gate.assertTiersAllowed({ minQuantity: null, maxQuantity: undefined });
-		await gate.assertCurrencyAllowed({}, manager as never);
+		await gate.assertTiersAllowed({ minQuantity: null, maxQuantity: undefined }, ACME_ORGANIZATION);
+		await gate.assertCurrencyAllowed({}, ACME_ORGANIZATION, manager as never);
 
-		expect(featureService.isFeatureEnabled).not.toHaveBeenCalled();
+		expect(featureService.isFeatureEnabledFor).not.toHaveBeenCalled();
 		expect(manager.findOne).not.toHaveBeenCalled();
+	});
+});
+
+describe('a tenant administrator writing a list or a price of a sibling organization', () => {
+	beforeEach(() => {
+		jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(ACME);
+		jest.spyOn(RequestContext, 'currentOrganizationId').mockReturnValue(ACME_ORGANIZATION);
+		jest.spyOn(RequestContext, 'hasRoles').mockReturnValue(true);
+	});
+
+	afterEach(() => jest.restoreAllMocks());
+
+	it('compares the currency of a list with the organization that owns it, not the one selected on the request', async () => {
+		const { lists, written } = servicesEnabling();
+
+		const refused = await writeOutcome(() => lists.updateOne(EURO_LIST, { currency: 'USD' }));
+		await lists.updateOne(EURO_LIST, { currency: 'EUR' });
+
+		expect(refused).toBeInstanceOf(BadRequestException);
+		expect((refused as Error).message).toContain('FEATURE_MULTI_CURRENCY');
+		expect(written).toEqual([expect.objectContaining({ id: EURO_LIST, currency: 'EUR' })]);
+	});
+
+	it('reads FEATURE_MULTI_CURRENCY of the organization that owns the list', async () => {
+		const onForTheOwner = servicesEnablingPerOrganization({
+			[EURO_ORGANIZATION]: [PricingFeatures.MULTI_CURRENCY]
+		});
+		const onForTheCaller = servicesEnablingPerOrganization({
+			[ACME_ORGANIZATION]: [PricingFeatures.MULTI_CURRENCY]
+		});
+
+		await onForTheOwner.lists.updateOne(EURO_LIST, { currency: 'USD' });
+		const refused = await writeOutcome(() => onForTheCaller.lists.updateOne(EURO_LIST, { currency: 'USD' }));
+
+		expect(onForTheOwner.written).toHaveLength(1);
+		expect((refused as Error).message).toContain('FEATURE_MULTI_CURRENCY');
+	});
+
+	it('compares the currency of a price with the organization that owns it', async () => {
+		const { prices, written } = servicesEnabling();
+
+		const refused = await writeOutcome(() => prices.updateOne(EURO_PRICE, { currency: 'USD' }));
+		await prices.updateOne(EURO_PRICE, { currency: 'EUR' });
+
+		expect((refused as Error).message).toContain('FEATURE_MULTI_CURRENCY');
+		expect(written).toEqual([expect.objectContaining({ id: EURO_PRICE, currency: 'EUR' })]);
+	});
+
+	it('reads FEATURE_PRICE_TIERS of the organization that owns the price', async () => {
+		const onForTheOwner = servicesEnablingPerOrganization({ [EURO_ORGANIZATION]: [PricingFeatures.PRICE_TIERS] });
+		const onForTheCaller = servicesEnablingPerOrganization({ [ACME_ORGANIZATION]: [PricingFeatures.PRICE_TIERS] });
+
+		await onForTheOwner.prices.updateOne(EURO_PRICE, { minQuantity: '5' });
+		const refused = await writeOutcome(() => onForTheCaller.prices.updateOne(EURO_PRICE, { minQuantity: '5' }));
+
+		expect(onForTheOwner.written).toHaveLength(1);
+		expect((refused as Error).message).toContain('FEATURE_PRICE_TIERS');
 	});
 });

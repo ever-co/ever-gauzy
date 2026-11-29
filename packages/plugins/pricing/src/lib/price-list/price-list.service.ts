@@ -78,7 +78,7 @@ export class PriceListService extends TenantAwareCrudService<PriceList> {
 	 */
 	public async createOne(entity: DeepPartial<PriceList>): Promise<PriceList> {
 		const prepared = this.prepare(entity);
-		await this.assertCurrencyAllowed(entity);
+		await this.assertCurrencyAllowed(entity, prepared.organizationId as ID);
 
 		return await super.create(prepared);
 	}
@@ -116,7 +116,7 @@ export class PriceListService extends TenantAwareCrudService<PriceList> {
 		// A list stays in the organization it was created in. `prepare` stamps the caller's organization,
 		// which on an update would move a list of another organization of the tenant into the caller's.
 		assertOrganizationUnchanged(entity, existing.organizationId, this.scope.organizationId, 'A price list');
-		await this.assertCurrencyAllowed(entity);
+		await this.assertCurrencyAllowed(entity, existing.organizationId ?? this.scope.organizationId);
 
 		// Publishing through an update is the same decision as `activate`, and is refused for the same
 		// reason when the window it would publish has already closed.
@@ -210,14 +210,19 @@ export class PriceListService extends TenantAwareCrudService<PriceList> {
 
 	/**
 	 * @param written The list as the caller stated it.
+	 * @param organizationId The organization that owns the list, whose currency and code are read.
 	 * @throws BadRequestException naming `FEATURE_MULTI_CURRENCY` when the list states another currency than the
 	 * organization's and that code is off.
 	 */
-	private async assertCurrencyAllowed(written: DeepPartial<PriceList>): Promise<void> {
+	private async assertCurrencyAllowed(written: DeepPartial<PriceList>, organizationId: ID): Promise<void> {
 		if (!this.authoringGate) {
 			return;
 		}
-		await this.authoringGate.assertCurrencyAllowed(written, this.typeOrmPriceListRepository.manager);
+		await this.authoringGate.assertCurrencyAllowed(
+			written,
+			organizationId,
+			this.typeOrmPriceListRepository.manager
+		);
 	}
 
 	/**
