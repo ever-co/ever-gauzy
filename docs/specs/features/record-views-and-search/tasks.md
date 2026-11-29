@@ -83,6 +83,8 @@
   identical core symbol, the core seam loads with no docs plugin, and the registry resolves a pinned and an unpinned
   store; the docs plugin's knowledge specs (`markdown-chunker.spec.ts`, `vector-store.registry.spec.ts`, the queue and
   retrieval specs) pass unchanged against the re-exports.
+  Seam lifted in PR #12244 (5a8db9fbc2); the chunker and token counter stay open
+  until core lists `js-tiktoken`.
 - [ ] **T52**. Record links in core (FR-72): a core migration (record target columns and keys of `resource_link`,
   `hasColumn` guards, `url` nullable) and `ResourceLinkService.link` / `unlink` / `linksOf` in both directions with the
   viewer's read scope, safe from any feature that writes record links; the existing resource link routes and panels keep

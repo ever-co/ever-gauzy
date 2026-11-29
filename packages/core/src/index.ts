@@ -87,6 +87,29 @@ export type {
 	ICheckConstraintDefinition,
 	TCheckConstraintOutcome
 } from './lib/database/check-constraint.helper';
+// The probes and idempotent DDL a plugin's hand-written migrations need on all three dialects.
+export {
+	addColumnIfMissing,
+	addForeignKeyIfMissing,
+	createIndexIfMissing,
+	dropTableIfExists,
+	hasColumn,
+	hasConstraint,
+	hasIndex,
+	lockMigrations,
+	migrationDialect,
+	quoteIdentifierFor,
+	sqliteTenantOrganizationForeignKeys,
+	tenantOrganizationBaseColumns,
+	tenantOrganizationBaseIndexes,
+	tenantOrganizationForeignKeys
+} from './lib/database/migration-helpers';
+export type {
+	MigrationColumnType,
+	MigrationDialect,
+	MigrationForeignKeySpec,
+	MigrationIndexSpec
+} from './lib/database/migration-helpers';
 export * from './lib/event-bus';
 export * from './lib/logger';
 export { EVER_REDIS_CLIENT, RedisModule } from './lib/redis';
@@ -148,6 +171,12 @@ export { RolePermissionModule, RolePermissionService } from './lib/role-permissi
 // through the module that provides the service and the service itself.
 export { RequestApprovalModule } from './lib/request-approval/request-approval.module';
 export { RequestApprovalService } from './lib/request-approval/request-approval.service';
+// A package that files request approvals of its own type registers what a decision does to its record here.
+export { registerRequestApprovalSettler } from './lib/request-approval/request-approval-settler.registry';
+export type {
+	IRequestApprovalSettlerTransaction,
+	RequestApprovalSettler
+} from './lib/request-approval/request-approval-settler.registry';
 // The finance document is public API for the same reason: a package whose record is billed — an order
 // invoiced, an order quoted — issues the platform's own `invoice` row (and, for a quote, the estimate and the
 // estimate e-mail that rides it) rather than a parallel accounting table, and it can only do that through the
@@ -295,6 +324,22 @@ export { CommandHandlers } from './lib/time-tracking/timer/commands/handlers';
 export { QueryHandlers } from './lib/time-tracking/timer/queries/handlers';
 export { TimerModule } from './lib/time-tracking/timer/timer.module';
 export { TimerService } from './lib/time-tracking/timer/timer.service';
+// The time-tracking events an outbox consumer subscribes to: the time entry facts, and the timesheet status event.
+export {
+	TIME_LOG_AGGREGATE_TYPE,
+	TIME_LOG_CREATED,
+	TIME_LOG_DELETED,
+	TIME_LOG_STARTED,
+	TIME_LOG_STOPPED,
+	TIME_LOG_UPDATED
+} from './lib/time-tracking/time-log/time-log-facts.service';
+export {
+	TIMESHEET_AGGREGATE_TYPE,
+	TIMESHEET_STATUS_CHANGED,
+	TimesheetStatusTransition
+} from './lib/time-tracking/time-tracking-events';
+// The optional ports a feature binds to refuse a time entry, task or timesheet status write before it is written.
+export * from './lib/time-tracking/time-tracking.ports';
 // The reminders of a timer left running. The worker application fires their schedule, so it imports the schedule's
 // module by name (the API consumes it), behind the switch both processes read.
 export {
@@ -432,6 +477,12 @@ export {
  */
 export * from './lib/api';
 /**
+ * The record type registry: the one list of the kinds of record that fields, views, comments and links hang on.
+ * Exported because a plugin registers its own types there (`registerRecordTypes`) and a package that serves tenant
+ * types binds `RECORD_TYPE_SOURCE`.
+ */
+export * from './lib/record-type';
+/**
  * The kernel capabilities every domain builds on: exact money arithmetic, the generic rule engine,
  * the money-adjustment and tax ledgers, document numbering, the retry-safe request store, the
  * transactional outbox, the durable-operation runtime, outbound delivery, and platform search.
@@ -460,7 +511,13 @@ export * from './lib/rule';
 export * from './lib/adjustment';
 export * from './lib/tax-line';
 export * from './lib/sequence';
+export * from './lib/recurrence';
 export * from './lib/search';
+/**
+ * The knowledge-embedding seam lifted from the documents plugin, which still re-exports it from its old paths, so a
+ * second consumer embeds through the same pipeline instead of binding to that plugin.
+ */
+export * from './lib/knowledge-embedding';
 export * from './lib/event-outbox';
 /**
  * The subscription surface a package streams its events through.
@@ -541,6 +598,10 @@ export { TermsAcceptanceService } from './lib/terms-acceptance/terms-acceptance.
 // which reads the same counters outside any request (instance-wide, never per tenant).
 export { StatsModule } from './lib/stats/stats.module';
 export { StatsService } from './lib/stats/stats.service';
+// The usage meter behind `USAGE_METER`: plugins inject the token, a process with its own module graph imports
+// the module.
+export { UsageMeterModule } from './lib/stats/usage-meter.module';
+export { UsageMeterService } from './lib/stats/usage-meter.service';
 // The email transport seam (plan 04 §5.5, G-P4-5): a provider plugin (Resend, Postmark, ...) registers a resolver
 // that supplies an API transport per tenant / organization, and the Inbox sends its replies and forwards through
 // `EmailSendService.sendMessage`. With no resolver registered every send takes the SMTP chain as before. Exported at
@@ -571,3 +632,10 @@ export { EmailRetryInlineModule } from './lib/email-send/email-retry-inline';
 export { EmailRetryService } from './lib/email-send/email-retry.service';
 export type { IEmailRetrySweepReport } from './lib/email-send/email-retry.service';
 export { isEmailRetryEnabled } from './lib/email-send/email-retry.policy';
+// The task templates shared by project templates and by employee onboarding and separation. The module declares no
+// route; the features that own a kind of template expose their own.
+export * from './lib/task-template';
+
+// The shared defence of public forms, for the plugins whose public routes take submissions from visitors who are
+// not signed in (`PUBLIC_FORM_DEFENCE`). Nothing uses it unless a route asks it to.
+export * from './lib/public-form-defence';
