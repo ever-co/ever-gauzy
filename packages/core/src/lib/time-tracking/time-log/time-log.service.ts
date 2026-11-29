@@ -2606,10 +2606,19 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 				organizationId
 			});
 
-			// A feature that rules on time entries may refuse this one, before any overlapped entry is cut
+			// The entry as it is written, with the billable state it is written with
+			const written = { ...entry, organizationId, tags: tagsToLink(tags) };
+			if (projectBillable !== undefined) {
+				written.isBillable = projectBillable;
+			}
+			// A break is never billable
+			if (addsBreak) {
+				written.isBillable = false;
+			}
+
+			// A feature that rules on time entries may refuse it as it is written, before any overlapped entry is cut
 			const isTrackerUpload = request.uploadedByTracker === true;
-			const guardedEntry = { ...guardedFieldsOf(entry), organizationId, tenantId };
-			await this.assertCreateAllowed({ entry: guardedEntry, uploadedByTracker: isTrackerUpload });
+			await this.assertCreateAllowed({ entry: { ...written, tenantId }, uploadedByTracker: isTrackerUpload });
 
 			// Check for conflicts with existing time logs
 			const conflicts = await this.commandBus.execute(
@@ -2663,14 +2672,6 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 			// Create the new time log entry. The handler reads it back through this service, whose employee
 			// filter would not find a log written for a member the caller manages. Time added by a person is
 			// recorded in the entry's history; the time a tracker uploads is not, as the time its timer records.
-			const written = { ...entry, organizationId, tags: tagsToLink(tags) };
-			if (projectBillable !== undefined) {
-				written.isBillable = projectBillable;
-			}
-			// A break is never billable
-			if (addsBreak) {
-				written.isBillable = false;
-			}
 			let history: TimeLogHistoryOptions | undefined;
 			if (!isTrackerUpload) {
 				history = { reason: request.reason ?? null };
@@ -2739,6 +2740,8 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 			const editsBreak = isBreak(timeLog);
 			if (editsBreak) {
 				assertBreaksAllowedIn(employee.organization);
+				// A break is never billable, whatever the edit says: written so, and judged so by a write guard
+				request.isBillable = false;
 			}
 
 			// The update keeps the log's timesheet and time slots, while the conflict cleanup below deletes
@@ -2813,7 +2816,6 @@ export class TimeLogService extends TenantAwareCrudService<TimeLog> {
 			// A break never cuts the entries it would overlap, and work never moves over a recorded break
 			if (editsBreak) {
 				assertBreakOverlapsNothing(conflicts);
-				request.isBillable = false;
 			} else {
 				assertWorkOverlapsNoBreak(conflicts);
 			}

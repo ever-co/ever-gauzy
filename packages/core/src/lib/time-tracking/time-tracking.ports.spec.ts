@@ -135,7 +135,9 @@ describe('time-tracking write guards', () => {
 							createQueryBuilder: () => deleteQuery,
 							manager: {
 								getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }),
-								transaction: tagLinksTransaction
+								transaction: tagLinksTransaction,
+								// The project of an entry billable as its project is set: Acme's, which is billable
+								findOne: jest.fn().mockResolvedValue({ id: 'project-acme', billable: true })
 							}
 						};
 					}
@@ -190,6 +192,49 @@ describe('time-tracking write guards', () => {
 
 			const commands = store.execute.mock.calls.map(([command]) => command);
 			expect(commands.some((command) => command instanceof TimeLogCreateCommand)).toBe(true);
+		});
+
+		/** Lets the employee's organization record breaks. */
+		const allowBreaks = () =>
+			(service.typeOrmEmployeeRepository.findOne as jest.Mock).mockResolvedValue({
+				id: SPAN_EMPLOYEE_ID,
+				organizationId: SPAN_ORGANIZATION_ID,
+				organization: {
+					id: SPAN_ORGANIZATION_ID,
+					futureDateAllowed: true,
+					allowManualTime: true,
+					allowBreaks: true
+				}
+			});
+
+		it('asks about time billable as its project is set with the billable state it is written with', async () => {
+			guard.beforeCreate.mockResolvedValue(LOCKED);
+			const entry = { ...manualTime('10:00', '11:00'), projectId: 'project-acme', isBillable: false };
+
+			expectLockedRefusal(await refusalOf(service.addManualTime({ ...entry, billableFromProject: true })));
+
+			expect(guard.beforeCreate.mock.calls[0][0].entry.isBillable).toBe(true);
+		});
+
+		it('asks about a break added by hand as the break it is written as, never billable', async () => {
+			allowBreaks();
+			guard.beforeCreate.mockResolvedValue(LOCKED);
+			const entry = { ...manualTime('10:00', '11:00'), logType: TimeLogType.BREAK, isBillable: true };
+
+			expectLockedRefusal(await refusalOf(service.addManualTime(entry)));
+
+			expect(guard.beforeCreate.mock.calls[0][0].entry.isBillable).toBe(false);
+		});
+
+		it('asks about an edit of a break as the break it is written as, never billable', async () => {
+			allowBreaks();
+			store.addTimeLog('edited', '09:00', '10:00', { logType: TimeLogType.BREAK });
+			guard.beforeUpdate.mockResolvedValue(LOCKED);
+			const edit = { ...manualTime('10:00', '11:00'), logType: TimeLogType.BREAK, isBillable: true };
+
+			expectLockedRefusal(await refusalOf(service.updateManualTime('edited', edit)));
+
+			expect(guard.beforeUpdate.mock.calls[0][0].changes.isBillable).toBe(false);
 		});
 
 		it('refuses an edit before anything is cut or written', async () => {
