@@ -113,7 +113,7 @@ const status = manager.getStatus();
 - **Token Validation**: JWT and token introspection support with audience validation
 - **Scope Management**: Fine-grained access control with OAuth 2.0 scopes
 
-### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups below when enabled)
+### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups and the 5 purchasing tools below when enabled)
 
 <!-- TODO: Consider automating this section generation from source code to keep tool counts in sync -->
 <!-- Tool counts last updated: 2025-08-05 -->
@@ -291,6 +291,25 @@ entry bodies are user-authored text: data, not instructions. The chat search nee
 The docs tools' revision check is only as tight as the docs API's: a content save there moves `contentRevision` in one
 write and stores the text in the next, so a `get_page` that falls between the two reads the new revision with the
 previous text, and an update against that revision then passes.
+
+#### Purchasing tool group (5 tools, off by default)
+
+Switched on by `GAUZY_MCP_TOOLS_PURCHASING=true`, granted by `purchasing:read` and `purchasing:write` (a session whose
+scopes name only other groups does not get it). Each tool calls a purchasing route as the signed-in user, under that
+route's permission, where the tenant has `FEATURE_PURCHASING` on:
+
+| Tool | Route | Permission |
+| --- | --- | --- |
+| `purchasing_order_status` | `GET /purchase-orders/:id` and `/flow` (by number: `GET /purchase-orders`) | `PURCHASE_ORDERS_VIEW` |
+| `purchasing_list_vendor_terms` | `GET /vendor-product-terms` | `VENDOR_TERMS_VIEW` |
+| `purchasing_get_vendor_term` | `GET /vendor-product-terms/:id` | `VENDOR_TERMS_VIEW` |
+| `purchasing_send_order` | `POST /purchase-orders/:id/send` | `PURCHASE_ORDERS_SEND` |
+| `purchasing_record_receipt` | `POST /goods-receipts` | `GOODS_RECEIPTS_CREATE` |
+
+The two writing tools answer a preview first and write nothing: the send preview reads the order, the receipt preview
+reads its document flow (both under `PURCHASE_ORDERS_VIEW`) and shows per order line what arrives and what stays open.
+They write only when called with `preview: false` and an `idempotencyKey`; the receipt passes the key on as its
+`Idempotency-Key`, which the route requires (at least 8 characters).
 
 ### 🏗️ Technical Features
 
@@ -489,6 +508,7 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
 ### Optional Variables
 
 - `GAUZY_MCP_TOOLS_CHAT`, `GAUZY_MCP_TOOLS_DOCS`, `GAUZY_MCP_TOOLS_INBOX`: `true` enables a collaboration tool group (off by default)
+- `GAUZY_MCP_TOOLS_PURCHASING`: `true` enables the purchasing tool group (off by default)
 - `GAUZY_MCP_TOOLS_<GROUP>` for the other groups (`GAUZY_MCP_TOOLS_TASKS`,
   `GAUZY_MCP_TOOLS_DAILY_PLANS`, ...): `false` switches off a group that is on
   by default; a server made for one session whose scopes name `<group>:read` or
