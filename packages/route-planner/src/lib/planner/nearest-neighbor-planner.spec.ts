@@ -418,4 +418,52 @@ describe('NearestNeighborPlanner', () => {
 			)
 		).rejects.toThrow(RangeError);
 	});
+
+	it('refuses a negative service time instead of planning a route that leaves a stop before reaching it', async () => {
+		const travelTimes = new StraightLineTravelTimeProvider();
+		const matrix = jest.spyOn(travelTimes, 'matrix');
+
+		await expect(
+			planner.plan(request([van()], [stop('acme-store', east1, { serviceSeconds: -600 })]), { travelTimes })
+		).rejects.toThrow('Stop acme-store: serviceSeconds cannot be negative (got -600).');
+		expect(matrix).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['a fractional service time', [van()], [stop('a', east1, { serviceSeconds: 1.5 })]],
+		['a service time that is not finite', [van()], [stop('a', east1, { serviceSeconds: Number.NaN })]],
+		[
+			'a fractional window time',
+			[van()],
+			[stop('a', east1, { timeWindows: [{ opensAt: T0, closesAt: T0 + 0.5 }] })]
+		],
+		['a departure that is not finite', [van({ departsAt: Number.POSITIVE_INFINITY })], [stop('a', east1)]],
+		['a fractional return limit', [van({ returnBy: T0 + 0.5 })], [stop('a', east1)]]
+	])('refuses %s', async (_case: string, routes: TripRoute[], stops: TripStop[]) => {
+		await expect(planner.plan(request(routes, stops), context())).rejects.toThrow(RangeError);
+	});
+
+	it('accepts no service time and an empty return limit', async () => {
+		const plan = await planner.plan(
+			request([van({ returnBy: null })], [stop('a', east1, { serviceSeconds: 0 })]),
+			context()
+		);
+
+		expect(stopOrder(plan)).toEqual(['a']);
+	});
+
+	it.each([
+		[{ distanceMeters: 1_112, travelSeconds: -5 }, 'travelSeconds cannot be negative (got -5).'],
+		[{ distanceMeters: 1_112, travelSeconds: 112.5 }, 'travelSeconds must be a whole number (got 112.5).'],
+		[{ distanceMeters: -1, travelSeconds: 112 }, 'distanceMeters cannot be negative (got -1).']
+	])('refuses travel from a provider that is not whole and positive: %o', async (estimate, message: string) => {
+		const travelTimes = {
+			key: 'acme-roads',
+			matrix: async (points: readonly GeoPoint[]) => points.map(() => points.map(() => estimate))
+		};
+
+		await expect(planner.plan(request([van()], [stop('a', east1)]), { travelTimes })).rejects.toThrow(
+			`Travel-time provider acme-roads: matrix[0][0].${message}`
+		);
+	});
 });

@@ -18,7 +18,10 @@ import {
 } from '../trip.types';
 import {
 	addLoad,
+	assertRouteTimes,
+	assertServiceSeconds,
 	assertTimeWindows,
+	assertWholeAmount,
 	earliestServiceStart,
 	loadAmount,
 	overCapacity,
@@ -109,7 +112,11 @@ function assertRequest(request: TripPlanRequest): void {
 	const stopIds = request.stops.map((stop) => stop.id);
 	assertUniqueIds(routeIds, 'route');
 	assertUniqueIds(stopIds, 'stop');
+	for (const route of request.routes) {
+		assertRouteTimes(route);
+	}
 	for (const stop of request.stops) {
+		assertServiceSeconds(stop);
 		assertTimeWindows(stop);
 	}
 }
@@ -191,7 +198,20 @@ async function travelMatrix(
 	if (placeable === 0) {
 		return [];
 	}
-	return context.travelTimes.matrix(layout.points, { averageSpeedKmh: request.averageSpeedKmh });
+	const matrix = await context.travelTimes.matrix(layout.points, { averageSpeedKmh: request.averageSpeedKmh });
+	assertTravelMatrix(matrix, context.travelTimes.key);
+	return matrix;
+}
+
+/** A provider plugin's answer is held to whole seconds and meters, none negative: a leg never arrives before it leaves. */
+function assertTravelMatrix(matrix: TravelMatrix, providerKey: string): void {
+	for (const [from, row] of matrix.entries()) {
+		for (const [to, estimate] of row.entries()) {
+			const label = `Travel-time provider ${providerKey}: matrix[${from}][${to}]`;
+			assertWholeAmount(estimate.travelSeconds, `${label}.travelSeconds`);
+			assertWholeAmount(estimate.distanceMeters, `${label}.distanceMeters`);
+		}
+	}
 }
 
 function lockedOn(route: TripRoute, locked: LockedStop[]): LockedStop[] {

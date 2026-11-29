@@ -1,4 +1,4 @@
-import { CapacityLoad, EpochSeconds, TimeWindow, TripStop } from '../trip.types';
+import { CapacityLoad, EpochSeconds, TimeWindow, TripRoute, TripStop } from '../trip.types';
 
 /** A capacity dimension over its limit, and by how much. */
 export interface CapacityExcess {
@@ -87,11 +87,55 @@ export function serviceSecondsOf(stop: TripStop): number {
 	return stop.serviceSeconds ?? 0;
 }
 
-/** Refuses a window that closes before it opens: it could never be met, and no lateness could be measured from it. */
+/**
+ * Refuses a window whose times are not whole seconds, or that closes before it opens: it could never be met, and no
+ * lateness could be measured from it.
+ */
 export function assertTimeWindows(stop: TripStop): void {
-	for (const window of stop.timeWindows ?? []) {
+	const windows = stop.timeWindows ?? [];
+	for (const [index, window] of windows.entries()) {
+		assertWholeNumber(window.opensAt, `Stop ${stop.id}: timeWindows[${index}].opensAt`);
+		assertWholeNumber(window.closesAt, `Stop ${stop.id}: timeWindows[${index}].closesAt`);
 		if (window.closesAt < window.opensAt) {
 			throw new RangeError(`Stop ${stop.id} has a time window that closes before it opens.`);
 		}
+	}
+}
+
+/** Refuses a service time that is negative or not whole seconds: a route would leave the stop before reaching it. */
+export function assertServiceSeconds(stop: TripStop): void {
+	// Plans travel as JSON, where an absent value can arrive as null.
+	const serviceSeconds: number | null | undefined = stop.serviceSeconds;
+	const absent = serviceSeconds === undefined || serviceSeconds === null;
+	if (absent) {
+		return;
+	}
+	assertWholeAmount(serviceSeconds, `Stop ${stop.id}: serviceSeconds`);
+}
+
+/** Refuses a departure or a return limit that is not whole seconds. */
+export function assertRouteTimes(route: TripRoute): void {
+	assertWholeNumber(route.departsAt, `Route ${route.id}: departsAt`);
+	const returnBy = route.returnBy;
+	const unlimited = returnBy === undefined || returnBy === null;
+	if (unlimited) {
+		return;
+	}
+	assertWholeNumber(returnBy, `Route ${route.id}: returnBy`);
+}
+
+/** Refuses a value that is not a whole number: times and durations are whole seconds, distances whole meters. */
+export function assertWholeNumber(value: number, label: string): void {
+	if (Number.isSafeInteger(value)) {
+		return;
+	}
+	throw new RangeError(`${label} must be a whole number (got ${value}).`);
+}
+
+/** Refuses an amount, such as a duration or a distance, that is negative or not whole. */
+export function assertWholeAmount(value: number, label: string): void {
+	assertWholeNumber(value, label);
+	if (value < 0) {
+		throw new RangeError(`${label} cannot be negative (got ${value}).`);
 	}
 }

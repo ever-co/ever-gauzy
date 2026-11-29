@@ -1,6 +1,10 @@
 import {
 	addLoad,
+	assertRouteTimes,
+	assertServiceSeconds,
 	assertTimeWindows,
+	assertWholeAmount,
+	assertWholeNumber,
 	earliestServiceStart,
 	loadAmount,
 	overCapacity,
@@ -11,6 +15,7 @@ import {
 const T0 = 1_800_000_000;
 const morning = { opensAt: T0, closesAt: T0 + 3_600 };
 const afternoon = { opensAt: T0 + 14_400, closesAt: T0 + 18_000 };
+const depot = { latitude: 0, longitude: 0 };
 
 describe('earliestServiceStart', () => {
 	it('starts on arrival when the stop has no window', () => {
@@ -99,5 +104,65 @@ describe('serviceSecondsOf and assertTimeWindows', () => {
 		expect(() =>
 			assertTimeWindows({ id: 'acme-store', timeWindows: [{ opensAt: T0 + 60, closesAt: T0 }] })
 		).toThrow('Stop acme-store has a time window that closes before it opens.');
+	});
+
+	it('refuses window times that are not whole seconds', () => {
+		expect(() =>
+			assertTimeWindows({ id: 'acme-store', timeWindows: [morning, { opensAt: T0 + 0.5, closesAt: T0 + 60 }] })
+		).toThrow('Stop acme-store: timeWindows[1].opensAt must be a whole number (got 1800000000.5).');
+		expect(() =>
+			assertTimeWindows({ id: 'acme-store', timeWindows: [{ opensAt: T0, closesAt: Number.NaN }] })
+		).toThrow('Stop acme-store: timeWindows[0].closesAt must be a whole number (got NaN).');
+	});
+});
+
+describe('assertWholeNumber and assertWholeAmount', () => {
+	it.each([0, -60, T0])('accepts %p as a whole number', (value: number) => {
+		expect(() => assertWholeNumber(value, 'departsAt')).not.toThrow();
+	});
+
+	it.each([1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])('refuses %p as a whole number', (value: number) => {
+		expect(() => assertWholeNumber(value, 'departsAt')).toThrow(RangeError);
+	});
+
+	it('refuses a negative amount, and accepts zero', () => {
+		expect(() => assertWholeAmount(0, 'serviceSeconds')).not.toThrow();
+		expect(() => assertWholeAmount(-600, 'serviceSeconds')).toThrow(
+			'serviceSeconds cannot be negative (got -600).'
+		);
+	});
+});
+
+describe('assertServiceSeconds', () => {
+	it('accepts a stop without service time, or with a whole number of seconds', () => {
+		expect(() => assertServiceSeconds({ id: 'acme-store' })).not.toThrow();
+		expect(() => assertServiceSeconds({ id: 'acme-store', serviceSeconds: 0 })).not.toThrow();
+		expect(() => assertServiceSeconds({ id: 'acme-store', serviceSeconds: 900 })).not.toThrow();
+	});
+
+	it.each([
+		[-600, 'Stop acme-store: serviceSeconds cannot be negative (got -600).'],
+		[1.5, 'Stop acme-store: serviceSeconds must be a whole number (got 1.5).'],
+		[Number.NaN, 'Stop acme-store: serviceSeconds must be a whole number (got NaN).'],
+		[Number.POSITIVE_INFINITY, 'Stop acme-store: serviceSeconds must be a whole number (got Infinity).']
+	])('refuses a service time of %p seconds', (serviceSeconds: number, message: string) => {
+		expect(() => assertServiceSeconds({ id: 'acme-store', serviceSeconds })).toThrow(message);
+	});
+});
+
+describe('assertRouteTimes', () => {
+	it('accepts whole seconds, and a route without a return limit', () => {
+		expect(() => assertRouteTimes({ id: 'van-1', start: depot, departsAt: T0 })).not.toThrow();
+		expect(() => assertRouteTimes({ id: 'van-1', start: depot, departsAt: T0, returnBy: null })).not.toThrow();
+		expect(() => assertRouteTimes({ id: 'van-1', start: depot, departsAt: T0, returnBy: T0 + 60 })).not.toThrow();
+	});
+
+	it('refuses a departure or a return limit that is not whole seconds', () => {
+		expect(() => assertRouteTimes({ id: 'van-1', start: depot, departsAt: Number.NaN })).toThrow(
+			'Route van-1: departsAt must be a whole number (got NaN).'
+		);
+		expect(() => assertRouteTimes({ id: 'van-1', start: depot, departsAt: T0, returnBy: T0 + 0.5 })).toThrow(
+			'Route van-1: returnBy must be a whole number (got 1800000000.5).'
+		);
 	});
 });
