@@ -65,6 +65,12 @@ export const OPT_IN_TOOL_GROUPS: ReadonlyArray<McpToolGroup & { key: OptInToolGr
 	OPT_IN_TOOL_GROUP_KEYS.map((key) => Object.freeze({ key, enabledByDefault: false }))
 );
 
+/** The groups an added group is granted among: the scopes of a session that names any of them decide. */
+export const GROUPS_GRANTED_WITH_OPT_IN: readonly McpToolGroup[] = Object.freeze([
+	...EXISTING_TOOL_GROUPS,
+	...OPT_IN_TOOL_GROUPS
+]);
+
 /** The switch of a group: `daily-plans` is `GAUZY_MCP_TOOLS_DAILY_PLANS`. */
 export function toolGroupSwitch(key: string): string {
 	const upper = key.toUpperCase();

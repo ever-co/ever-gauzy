@@ -33,6 +33,7 @@ import { collaborationScopesOf } from './collaboration/scopes';
 import {
 	EXISTING_TOOL_GROUPS,
 	ExistingToolGroupKey,
+	GROUPS_GRANTED_WITH_OPT_IN,
 	McpToolGroup,
 	OPT_IN_TOOL_GROUPS,
 	OptInToolGroupKey,
@@ -78,9 +79,6 @@ const REGISTER_EXISTING_GROUP: Readonly<Record<ExistingToolGroupKey, RegisterGro
 const REGISTER_OPT_IN_GROUP: Readonly<Record<OptInToolGroupKey, RegisterGroup>> = {
 	purchasing: registerPurchasingTools
 };
-
-/** The groups an added group is granted among: the scopes of a session that names any of them decide. */
-const GROUPS_GRANTED_WITH_OPT_IN: readonly McpToolGroup[] = [...EXISTING_TOOL_GROUPS, ...OPT_IN_TOOL_GROUPS];
 
 /**
  * The scopes the groups are granted under: a server made for one session registers under that session's scopes, the
