@@ -2,15 +2,20 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { JobsOptions } from 'bullmq';
 import { SCHEDULER_MODULE_OPTIONS } from '../constants/scheduler.constants';
 import { DiscoveredScheduledJob } from '../interfaces/discovered-scheduled-job.interface';
+import { SchedulerJobGate } from '../interfaces/scheduler-job-gate.interface';
 import {
 	SchedulerRunHandle,
 	SchedulerRunRecorder,
+	SchedulerRunSkipCause,
 	SchedulerRunStatus,
 	SchedulerRunTrigger
 } from '../interfaces/scheduler-run-recorder.interface';
 import { ResolvedSchedulerModuleOptions } from '../interfaces/scheduler-module-options.interface';
-import { SchedulerRunOptions } from '../interfaces/scheduler-run-options.interface';
+import { SchedulerRunOptions, SchedulerRunStartTrigger } from '../interfaces/scheduler-run-options.interface';
 import { SchedulerQueueService } from './scheduler-queue.service';
+
+/** The reason a paused job's skipped tick is recorded with, as operators read it in the ledger. */
+const PAUSED_REASON = 'paused';
 
 /** What opening an attempt answered. */
 type BeginRunResult =
@@ -40,6 +45,9 @@ export class SchedulerJobRunnerService {
 	/** The attached ledger, or null when this process records nothing. */
 	private runRecorder: SchedulerRunRecorder | null = null;
 
+	/** The attached job control, or null when nothing can pause a job in this process. */
+	private jobGate: SchedulerJobGate | null = null;
+
 	constructor(
 		@Inject(SCHEDULER_MODULE_OPTIONS)
 		private readonly moduleOptions: ResolvedSchedulerModuleOptions,
@@ -64,6 +72,23 @@ export class SchedulerJobRunnerService {
 		return this.runRecorder !== null;
 	}
 
+	/**
+	 * Attaches the control asked before each run whether the job is paused, or detaches it with `null`.
+	 *
+	 * Set at boot by the process that keeps operators' job controls, for the same reason as the recorder: the
+	 * scheduler depends on no package that stores them.
+	 *
+	 * @param gate The gate, or null to let every job run.
+	 */
+	setJobGate(gate: SchedulerJobGate | null): void {
+		this.jobGate = gate;
+	}
+
+	/** Whether this process currently asks a gate before each run. */
+	hasJobGate(): boolean {
+		return this.jobGate !== null;
+	}
+
 	isRunning(jobId: string): boolean {
 		return this.runningJobs.has(jobId);
 	}
@@ -79,11 +104,29 @@ export class SchedulerJobRunnerService {
 			return;
 		}
 
+		// Asked before the overlap check, so a tick fired while a paused job's last run is still in flight is
+		// recorded as paused rather than as an overlap. Without a gate nothing is awaited here, so the overlap
+		// check sees the tick exactly when it always did.
+		const gate = this.jobGate;
+		if (gate !== null) {
+			const paused = await this.isPaused(gate, job, run);
+			if (paused) {
+				this.logger.debug(`Skipping "${job.id}" because it is paused.`);
+				await this.recordSkip(job, 'PAUSED', PAUSED_REASON, run);
+				return;
+			}
+		}
+
 		if (job.options.preventOverlap && this.runningJobs.has(job.id)) {
 			this.logger.warn(`Skipping "${job.id}" because the previous run is still in progress.`);
 			// A skip is a fact and not an absence: the tick was due, it could not start, and an
 			// operator reading the ledger has to be able to tell that from a pass that never fired.
-			await this.recordSkip(job, 'the previous run of this job is still in progress in this process', run);
+			await this.recordSkip(
+				job,
+				'OVERLAP',
+				'the previous run of this job is still in progress in this process',
+				run
+			);
 			return;
 		}
 
@@ -99,6 +142,40 @@ export class SchedulerJobRunnerService {
 			throw error;
 		} finally {
 			this.runningJobs.delete(job.id);
+		}
+	}
+
+	/**
+	 * Asks the gate whether the job is paused.
+	 *
+	 * A gate that throws, rejects or answers nothing usable is logged and read as "not paused", the rule the
+	 * ledger follows too: a control store that cannot be read must not stop every pass of the process.
+	 *
+	 * @param gate The attached gate.
+	 * @param job The job about to run.
+	 * @param run What the caller stated about the run.
+	 * @returns True only when the gate answered that the job is paused.
+	 */
+	private async isPaused(
+		gate: SchedulerJobGate,
+		job: DiscoveredScheduledJob,
+		run: SchedulerRunOptions
+	): Promise<boolean> {
+		try {
+			const decision = await gate.beforeRun({
+				jobId: job.id,
+				trigger: startTriggerOf(run),
+				...requesterOf(run)
+			});
+
+			return decision.paused === true;
+		} catch (error) {
+			this.logger.error(
+				`Job gate could not answer for "${job.id}"; the job runs as if no gate were attached.`,
+				describeError(error)
+			);
+
+			return false;
 		}
 	}
 
@@ -126,7 +203,7 @@ export class SchedulerJobRunnerService {
 				// Another live run of this job holds it — another replica, or a row an interrupted
 				// process left behind that the ledger has not reclaimed yet. The tick is over, and it
 				// is over as a recorded skip rather than as a failure.
-				await this.recordSkip(job, `another live run of "${job.id}" holds it`, run, attempt);
+				await this.recordSkip(job, 'OVERLAP', `another live run of "${job.id}" holds it`, run, attempt);
 				return;
 			}
 
@@ -281,12 +358,14 @@ export class SchedulerJobRunnerService {
 	 * Records a tick that could not start.
 	 *
 	 * @param job The job whose tick was refused.
+	 * @param cause Which kind of refusal it was.
 	 * @param reason Why it was refused.
 	 * @param run What the caller stated about the refused run.
 	 * @param attempt Which attempt was refused.
 	 */
 	private async recordSkip(
 		job: DiscoveredScheduledJob,
+		cause: SchedulerRunSkipCause,
 		reason: string,
 		run: SchedulerRunOptions,
 		attempt = 1
@@ -303,6 +382,7 @@ export class SchedulerJobRunnerService {
 				attemptCount: attempt,
 				reason,
 				observedAt: new Date(),
+				cause,
 				...requesterOf(run)
 			});
 		} catch (error) {
@@ -319,7 +399,7 @@ export class SchedulerJobRunnerService {
 			return 'RETRY';
 		}
 
-		return run.trigger ?? 'SCHEDULED';
+		return startTriggerOf(run);
 	}
 
 	/** This instance, as far as the process can name itself. */
@@ -350,6 +430,11 @@ export function queuedScheduleJobOptions(job: DiscoveredScheduledJob): JobsOptio
 		...ownOptions,
 		deduplication: ownOptions.deduplication ?? { id: job.id }
 	};
+}
+
+/** What caused a run: what the caller stated, or a tick of the job's own schedule when it stated nothing. */
+function startTriggerOf(run: SchedulerRunOptions): SchedulerRunStartTrigger {
+	return run.trigger ?? 'SCHEDULED';
 }
 
 /** Who asked for a run, as record fields: none for a run nobody asked for, so a tick keeps its former fields. */

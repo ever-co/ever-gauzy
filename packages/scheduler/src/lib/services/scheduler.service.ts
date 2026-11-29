@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { SchedulerJobDescriptor, SchedulerJobScheduleType } from '../interfaces/scheduler-job-descriptor.interface';
 import { SchedulerQueueJobInput } from '../interfaces/scheduler-queue-job.interface';
+import { SchedulerJobGate } from '../interfaces/scheduler-job-gate.interface';
 import { SchedulerRunOptions } from '../interfaces/scheduler-run-options.interface';
 import { SchedulerRunRecorder } from '../interfaces/scheduler-run-recorder.interface';
 import { SchedulerJobRegistryService } from './scheduler-job-registry.service';
@@ -33,6 +34,24 @@ export class SchedulerService {
 	/** Whether this process currently records its runs. */
 	hasRunRecorder(): boolean {
 		return this.jobRunner.hasRunRecorder();
+	}
+
+	/**
+	 * Attaches the job control asked before every run whether the job is paused, or detaches it with `null`.
+	 *
+	 * The host process that keeps operators' pauses hands its gate in at boot, as it does a recorder. A process
+	 * that never calls this runs every job exactly as before, and a gate that fails is logged and ignored for
+	 * that run.
+	 *
+	 * @param gate The gate, or null to let every job run.
+	 */
+	attachJobGate(gate: SchedulerJobGate | null): void {
+		this.jobRunner.setJobGate(gate);
+	}
+
+	/** Whether this process currently asks a gate before each run. */
+	hasJobGate(): boolean {
+		return this.jobRunner.hasJobGate();
 	}
 
 	listJobs(): SchedulerJobDescriptor[] {
