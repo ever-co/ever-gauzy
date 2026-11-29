@@ -10,6 +10,7 @@ import { CollectionVariant } from './collection-variant/collection-variant.entit
 import { CreateCatalogTables1791000000100 } from './database/migrations/1791000000100-CreateCatalogTables';
 import { ScopeCollectionOrgSlugToMerchandising1791000000627 } from './database/migrations/1791000000627-ScopeCollectionOrgSlugToMerchandising';
 import { CreateItemMasterTables1791000022110 } from './database/migrations/1791000022110-CreateItemMasterTables';
+import { ExtendProductRelation1791000022120 } from './database/migrations/1791000022120-ExtendProductRelation';
 import { resolvers } from './graphql/resolvers';
 import { schemaExtensions } from './graphql/schema-extensions';
 import { ProductChannel } from './product-channel/product-channel.entity';
@@ -87,7 +88,8 @@ import { ItemDefault } from './item-default/item-default.entity';
 	migrations: [
 		CreateCatalogTables1791000000100,
 		ScopeCollectionOrgSlugToMerchandising1791000000627,
-		CreateItemMasterTables1791000022110
+		CreateItemMasterTables1791000022110,
+		ExtendProductRelation1791000022120
 	],
 	/**
 	 * The permissions this plugin contributes to the platform role model.

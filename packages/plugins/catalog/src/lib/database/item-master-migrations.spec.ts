@@ -11,6 +11,7 @@ jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/
 import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
 import { CreateCatalogTables1791000000100 } from './migrations/1791000000100-CreateCatalogTables';
 import { CreateItemMasterTables1791000022110 } from './migrations/1791000022110-CreateItemMasterTables';
+import { ExtendProductRelation1791000022120 } from './migrations/1791000022120-ExtendProductRelation';
 
 const TENANT = 'aa000000-0000-4000-8000-000000000001';
 const ACME = 'bb000000-0000-4000-8000-000000000001';
@@ -288,6 +289,35 @@ describe('the item master migrations (SQLite)', () => {
 			for (const table of ITEM_MASTER_TABLES) {
 				await expect(dataSource.createQueryRunner().hasTable(table)).resolves.toBe(false);
 			}
+		});
+	});
+
+	describe('ExtendProductRelation1791000022120', () => {
+		it('adds a one-way flag and an empty ratio to the existing relations, and runs again without change', async () => {
+			await dataSource.query(
+				`INSERT INTO "product_relation" ("id", "tenantId", "organizationId", "productId", "relatedProductId") VALUES (?, ?, ?, ?, ?)`,
+				[nextId('ff'), TENANT, ACME, PRODUCT, OTHER_PRODUCT]
+			);
+
+			await run('up', new ExtendProductRelation1791000022120());
+			const before = await schema();
+			await run('up', new ExtendProductRelation1791000022120());
+
+			await expect(schema()).resolves.toEqual(before);
+			await expect(
+				dataSource.query(`SELECT "type", "position", "isBidirectional", "ratio" FROM "product_relation"`)
+			).resolves.toEqual([{ type: 'RELATED', position: 0, isBidirectional: 0, ratio: null }]);
+		});
+
+		it('keeps its columns on SQLite when it is reverted', async () => {
+			await run('up', new ExtendProductRelation1791000022120());
+			const queryRunner = dataSource.createQueryRunner();
+
+			await run('down', new ExtendProductRelation1791000022120());
+
+			await expect(queryRunner.hasColumn('product_relation', 'isBidirectional')).resolves.toBe(true);
+			await expect(queryRunner.hasColumn('product_relation', 'ratio')).resolves.toBe(true);
+			await queryRunner.release();
 		});
 	});
 });
