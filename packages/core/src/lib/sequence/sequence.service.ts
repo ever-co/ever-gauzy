@@ -967,6 +967,24 @@ export class SequenceService extends CrudService<Sequence> {
 			...(organizationId ? { organizationId } : {})
 		});
 
+		return this.reachableSeriesOrFail(series, id, organizationId);
+	}
+
+	/**
+	 * The series a lookup by id found, when the caller may reach it.
+	 *
+	 * @param series What the lookup found.
+	 * @param id The series id the caller asked for.
+	 * @param organizationId The organization of the request.
+	 * @returns The series.
+	 * @throws NotFoundException when the lookup found none, or one outside the caller's organization boundary: both
+	 * get the same answer, so a caller is never told that another organization holds the identifier it asked about.
+	 */
+	private reachableSeriesOrFail(
+		series: Sequence | null | undefined,
+		id: ID,
+		organizationId: ID | undefined
+	): Sequence {
 		if (!series || !this.isInCallerOrganizationBoundary(series, organizationId)) {
 			throw new NotFoundException(
 				`${ApiErrorCode.RESOURCE_NOT_FOUND}: no numbering series '${String(id)}' exists in this organization.`
