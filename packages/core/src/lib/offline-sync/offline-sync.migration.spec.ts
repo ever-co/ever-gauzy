@@ -212,7 +212,7 @@ describe('offline sync tables migration on PostgreSQL and MySQL', () => {
 			'utf8mb4_nopad_bin'
 		],
 		['an older server', [], 'utf8mb4_bin']
-	])('compares client operation ids byte for byte on %s', async (_server, collations, collation) => {
+	])('compares client operation ids and device ids byte for byte on %s', async (_server, collations, collation) => {
 		const { queries, queryRunner } = runner('mysql', false, collations);
 
 		await new AddOfflineSyncTables1791000085920().up(queryRunner);
@@ -222,6 +222,9 @@ describe('offline sync tables migration on PostgreSQL and MySQL', () => {
 		);
 		expect(operationTable).toContain(
 			`\`clientOperationId\` varchar(64) CHARACTER SET utf8mb4 COLLATE ${collation} NOT NULL`
+		);
+		expect(operationTable).toContain(
+			`\`deviceId\` varchar(64) CHARACTER SET utf8mb4 COLLATE ${collation} NOT NULL`
 		);
 	});
 

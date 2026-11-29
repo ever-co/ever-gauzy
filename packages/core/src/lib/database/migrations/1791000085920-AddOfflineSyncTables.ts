@@ -74,9 +74,10 @@ const BYTE_EXACT_COLLATIONS = ['utf8mb4_nopad_bin', 'utf8mb4_0900_bin'] as const
 
 /**
  * MySQL's default collations ignore letter case and trailing spaces, so two client operation ids that differ only there
- * would be one operation of the tenant. PostgreSQL and SQLite compare text byte for byte already.
+ * would be one operation of the tenant, and two device ids one device queue. PostgreSQL and SQLite compare text byte
+ * for byte already, as the service compares device ids.
  */
-async function clientOperationIdType(queryRunner: QueryRunner, dialect: MigrationDialect): Promise<string> {
+async function byteExactIdType(queryRunner: QueryRunner, dialect: MigrationDialect): Promise<string> {
 	if (dialect !== 'mysql') {
 		return `${varchar(dialect, 64)} NOT NULL`;
 	}
@@ -89,14 +90,14 @@ async function clientOperationIdType(queryRunner: QueryRunner, dialect: Migratio
 	return `varchar(64) CHARACTER SET utf8mb4 COLLATE ${collation} NOT NULL`;
 }
 
-function operationColumns(dialect: MigrationDialect, clientOperationId: string): string {
+function operationColumns(dialect: MigrationDialect, byteExactId: string): string {
 	const nullable = NULLABLE[dialect];
 	return [
-		column(dialect, 'clientOperationId', clientOperationId),
+		column(dialect, 'clientOperationId', byteExactId),
 		column(dialect, 'kind', `${varchar(dialect, 48)} NOT NULL`),
 		column(dialect, 'ownerType', `${varchar(dialect, 32)} NOT NULL`),
 		column(dialect, 'ownerId', `${UUID[dialect]} NOT NULL`),
-		column(dialect, 'deviceId', `${varchar(dialect, 64)} NOT NULL`),
+		column(dialect, 'deviceId', byteExactId),
 		column(dialect, 'sequence', `${INTEGER[dialect]} NOT NULL`),
 		column(dialect, 'payload', `${JSON_DOCUMENT[dialect]} NOT NULL`),
 		column(dialect, 'capturedAt', `${TIMESTAMP[dialect]} NOT NULL`),
@@ -181,9 +182,9 @@ export class AddOfflineSyncTables1791000085920 implements MigrationInterface {
 	public async up(queryRunner: QueryRunner): Promise<void> {
 		await lockMigrations(queryRunner, LOCK_KEY);
 		const dialect = migrationDialect(queryRunner);
-		const clientOperationId = await clientOperationIdType(queryRunner, dialect);
+		const byteExactId = await byteExactIdType(queryRunner, dialect);
 
-		await createTableIfMissing(queryRunner, OPERATION_TABLE, operationColumns(dialect, clientOperationId), [
+		await createTableIfMissing(queryRunner, OPERATION_TABLE, operationColumns(dialect, byteExactId), [
 			sqliteTenantOrganizationForeignKeys(OPERATION_TABLE)
 		]);
 		await createIndexes(queryRunner, OPERATION_TABLE, OPERATION_INDEXES);
