@@ -81,6 +81,7 @@ import { PurchasingPlugin } from '@gauzy/plugin-purchasing';
 import { EntitlementPlugin } from '@gauzy/plugin-entitlement';
 import { MarketplacePlugin } from '@gauzy/plugin-marketplace';
 import { SearchPlugin } from '@gauzy/plugin-search';
+import { AdminConsolePlugin } from '@gauzy/plugin-admin-console';
 
 import { SentryTracing as SentryPlugin } from './sentry';
 import { PosthogAnalytics as PosthogPlugin } from './posthog';
@@ -321,6 +322,10 @@ export const plugins = [
 	EntitlementPlugin,
 	MarketplacePlugin,
 	SearchPlugin,
+
+	// Administration console (operator and tenant administrator pages). Loaded on every installation; its routes
+	// answer only tenants whose FEATURE_ADMIN_CONSOLE toggle is on, which is off by default.
+	AdminConsolePlugin,
 
 	// Not a plugin: this installation's composition point, and the one entry here that carries no
 	// plugin metadata. It declares no table, migration or route — it is what binds the capabilities

@@ -28,7 +28,8 @@ const STUBBED = Array.from(PLUGINS_SOURCE.matchAll(/from '((?:@gauzy\/plugin-|\.
 		name !== '@gauzy/plugin-email-provider-postmark' &&
 		name !== '@gauzy/plugin-email-provider-mailgun' &&
 		name !== '@gauzy/plugin-email-provider-sendgrid' &&
-		name !== '@gauzy/plugin-email-provider-ses'
+		name !== '@gauzy/plugin-email-provider-ses' &&
+		name !== '@gauzy/plugin-admin-console'
 );
 
 class AuthZitadelPlugin {}
@@ -53,6 +54,7 @@ class EmailProviderPostmarkPlugin {}
 class InboxEmailPlugin {}
 class InboxDeliveryPlugin {}
 class EmailProviderResendPlugin {}
+class AdminConsolePlugin {}
 
 /** A stand-in plugin class; `init()` mimics the configurable plugins. */
 function stubPluginClass() {
@@ -167,6 +169,7 @@ function loadPlugins(env: Record<string, string | undefined>, before?: () => voi
 				EmailProviderSesPlugin,
 				isSesEnabled: jest.requireActual('../../../packages/plugins/email-provider-ses/src/lib/ses-enabled').isSesEnabled
 			}));
+			jest.doMock('@gauzy/plugin-admin-console', () => ({ AdminConsolePlugin }));
 			// eslint-disable-next-line @typescript-eslint/no-var-requires
 			plugins = require('./plugins').plugins;
 		});
@@ -451,6 +454,21 @@ describe('API plugin list: task automations', () => {
 			const plugins = loadPlugins({ GAUZY_TASK_AUTOMATIONS_ENABLED: value });
 			expect(plugins.includes(TaskAutomationsPlugin)).toBe(loaded);
 			expect(warn.mock.calls.filter(([message]) => String(message).includes('GAUZY_TASK_AUTOMATIONS_ENABLED'))).toHaveLength(lines);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+});
+
+describe('API plugin list: administration console', () => {
+	it.each([
+		['with every switch unset', {}],
+		['with optional plugins switched on', { GAUZY_INBOX_ENABLED: 'true', GAUZY_CHAT_ENABLED: 'true', EVER_STATS_ENABLED: 'false' }]
+	])('is loaded once %s, with no switch of its own', (_name, env) => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		try {
+			const plugins = loadPlugins(env);
+			expect(plugins.filter((plugin) => plugin === AdminConsolePlugin)).toHaveLength(1);
 		} finally {
 			warn.mockRestore();
 		}
