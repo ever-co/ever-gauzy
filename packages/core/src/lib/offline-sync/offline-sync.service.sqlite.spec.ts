@@ -17,6 +17,7 @@ import {
 	IOfflineOperationInput,
 	IOfflineOperationKind,
 	IOfflineSyncBatchResult,
+	IdempotencyOutcome,
 	OfflineExceptionStatus,
 	OfflineOperationOutcome
 } from '@gauzy/contracts';
@@ -77,6 +78,38 @@ function typeNameOf(type: unknown): string {
 	return String(type).toLowerCase();
 }
 
+/** Where a held attempt waits: `reach` says it waits, `released` lets it go on. */
+interface IHold {
+	reach: () => void;
+	released: Promise<void>;
+}
+
+/** How a test holds an attempt: `reached` settles once the attempt waits, `release` lets it go on. */
+interface IHoldHandle {
+	reached: Promise<void>;
+	release: () => void;
+}
+
+function newHold(): { hold: IHold; handle: IHoldHandle } {
+	let reach: () => void = () => undefined;
+	let release: () => void = () => undefined;
+	const reached = new Promise<void>((resolve) => {
+		reach = resolve;
+	});
+	const released = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	return { hold: { reach, released }, handle: { reached, release } };
+}
+
+async function waitOn(hold: IHold | null | undefined): Promise<void> {
+	if (!hold) {
+		return;
+	}
+	hold.reach();
+	await hold.released;
+}
+
 /** A value for a NOT NULL column without a default that a row leaves out. */
 function placeholder(type: unknown): unknown {
 	const name = typeNameOf(type);
@@ -106,7 +139,8 @@ describe('OfflineSyncService on SQLite', () => {
 	let resolveAttempts: string[];
 	let resolutions: string[];
 	let failNextResolution: Error | null;
-	let heldApply: { reach: () => void; released: Promise<void> } | null;
+	let heldApply: IHold | null;
+	let heldResolutions: IHold[];
 	let decisions: Map<ID, IOfflineOperationDecision>;
 	let tallies: number;
 	let sequence = 0;
@@ -154,6 +188,7 @@ describe('OfflineSyncService on SQLite', () => {
 		},
 		resolve: async ({ exception, resolution }) => {
 			resolveAttempts.push(`${exception.id}:${resolution}`);
+			await waitOn(heldResolutions.shift());
 			if (failNextResolution) {
 				const failure = failNextResolution;
 				failNextResolution = null;
@@ -252,27 +287,63 @@ describe('OfflineSyncService on SQLite', () => {
 		dataSource.query(`SELECT "clientOperationId", "outcome" FROM "offline_operation" ORDER BY "sequence"`);
 
 	/** Holds the next pick or tally once it starts, until `release` is called; `reached` settles when it waits. */
-	function holdNextApply(): { reached: Promise<void>; release: () => void } {
-		let reach: () => void = () => undefined;
-		let release: () => void = () => undefined;
-		const reached = new Promise<void>((resolve) => {
-			reach = resolve;
-		});
-		const released = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		heldApply = { reach, released };
-		return { reached, release };
+	function holdNextApply(): IHoldHandle {
+		const { hold, handle } = newHold();
+		heldApply = hold;
+		return handle;
 	}
 
 	async function waitWhileHeld(): Promise<void> {
 		const hold = heldApply;
 		heldApply = null;
-		if (!hold) {
-			return;
-		}
-		hold.reach();
-		await hold.released;
+		await waitOn(hold);
+	}
+
+	/** Holds the next resolution once its kind is handed the choice, until `release` is called. */
+	function holdNextResolution(): IHoldHandle {
+		const { hold, handle } = newHold();
+		heldResolutions.push(hold);
+		return handle;
+	}
+
+	/** Holds the next write that records a choice, until `release` is called. */
+	function holdNextChoice(): IHoldHandle {
+		const { hold, handle } = newHold();
+		const update = OfflineExceptionService.prototype.update;
+		let hasHeld = false;
+		jest.spyOn(OfflineExceptionService.prototype, 'update').mockImplementation(async function (
+			this: OfflineExceptionService,
+			...args: Parameters<OfflineExceptionService['update']>
+		) {
+			const [, patch] = args;
+			const recordsChoice = typeof (patch as { resolution?: unknown }).resolution === 'string';
+			if (recordsChoice && !hasHeld) {
+				hasHeld = true;
+				await waitOn(hold);
+			}
+			return update.apply(this, args);
+		});
+		return handle;
+	}
+
+	/** Makes the next retry key claimed look claimed long ago, as when the attempt holding it stalls past its lease. */
+	function stallNextClaim(): void {
+		const claim = IdempotencyService.prototype.claim;
+		let hasStalled = false;
+		jest.spyOn(IdempotencyService.prototype, 'claim').mockImplementation(async function (
+			this: IdempotencyService,
+			...args: Parameters<IdempotencyService['claim']>
+		) {
+			const claimed = await claim.apply(this, args);
+			const isClaimed = claimed.outcome === IdempotencyOutcome.CLAIMED;
+			if (isClaimed && !hasStalled) {
+				hasStalled = true;
+				const longAgo = new Date(Date.now() - 3 * IdempotencyService.DEFAULT_STALE_LOCK_MS);
+				claimed.record.lockedAt = longAgo;
+				await dataSource.getRepository(IdempotencyKey).update(claimed.record.id, { lockedAt: longAgo });
+			}
+			return claimed;
+		});
 	}
 
 	/** Lets the lease of every retry key still held go stale, as when the upload holding it was interrupted. */
@@ -371,6 +442,7 @@ describe('OfflineSyncService on SQLite', () => {
 		resolutions = [];
 		failNextResolution = null;
 		heldApply = null;
+		heldResolutions = [];
 		decisions = new Map();
 		tallies = 0;
 
@@ -1350,6 +1422,35 @@ describe('OfflineSyncService on SQLite', () => {
 				.getRepository(OfflineOperation)
 				.findOneByOrFail({ clientOperationId: tallied.clientOperationId });
 			expect(stored.result).toEqual(takeover.results[0]);
+		}),
+		TIMEOUT
+	);
+
+	it(
+		'leaves the resolution key of an attempt that took over a stalled one alone when the stalled one fails',
+		inRequest(async () => {
+			const batch = await sync([operation('floor.pick', { binId: 'BIN-B2', quantity: 1 })]);
+			const emptied = batch.results[0].exceptionId;
+			actAs(SAM, [SUPERVISE]);
+			stallNextClaim();
+			const stalledChoice = holdNextChoice();
+			const takeoverResolution = holdNextResolution();
+
+			const stalledAttempt = service.resolveException(emptied, { resolution: 'SHORT_PICK' });
+			await stalledChoice.reached;
+			const takeoverAttempt = service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' });
+			await takeoverResolution.reached;
+			stalledChoice.release();
+
+			await expect(stalledAttempt).rejects.toThrow('being resolved with PICK_ELSEWHERE');
+			await expect(service.resolveException(emptied, { resolution: 'PICK_ELSEWHERE' })).rejects.toMatchObject({
+				code: ApiErrorCode.IDEMPOTENCY_IN_PROGRESS
+			});
+			takeoverResolution.release();
+			const resolved = await takeoverAttempt;
+
+			expect(resolved.resolution).toBe('PICK_ELSEWHERE');
+			expect(resolveAttempts).toEqual([`${emptied}:PICK_ELSEWHERE`]);
 		}),
 		TIMEOUT
 	);

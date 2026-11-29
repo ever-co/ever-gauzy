@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
-import { FindOptionsWhere, In } from 'typeorm';
+import { FindOptionsWhere, In, LessThan, UpdateResult } from 'typeorm';
 import {
 	ID,
 	IIdempotencyClaim,
@@ -20,6 +20,7 @@ import {
 	IOfflineSyncBatchResult,
 	IPagination,
 	IdempotencyOutcome,
+	IdempotencyStatus,
 	OFFLINE_EXCEPTIONS_MAX_PAGE_SIZE,
 	OFFLINE_EXCEPTIONS_PAGE_SIZE,
 	OFFLINE_EXCEPTION_CODE_MAX_LENGTH,
@@ -83,6 +84,15 @@ function operationHash(operation: Pick<IOfflineOperationInput, 'kind' | 'ownerId
  */
 function retryKeyOf(clientOperationId: string): string {
 	return createHash('sha256').update(clientOperationId).digest('hex');
+}
+
+/**
+ * The earliest lease a takeover of this key can stamp. A takeover comes the stale window after the lease it takes
+ * over; half that window keeps the attempt's own lease below it on a store that keeps whole seconds.
+ */
+function leaseTakenOverFrom(key: IIdempotencyKey): Date {
+	const stampedAt = new Date(key.lockedAt ?? Date.now()).getTime();
+	return new Date(stampedAt + IdempotencyService.DEFAULT_STALE_LOCK_MS / 2);
 }
 
 function resolveHash(exceptionId: ID): string {
@@ -792,14 +802,37 @@ export class OfflineSyncService {
 		}
 	}
 
-	/** Settles a key as failed and releases it, so the next attempt under it is a first attempt. */
+	/**
+	 * Settles a key as failed and releases it, so the next attempt under it is a first attempt. A key another attempt
+	 * took over is that attempt's, and is left to it.
+	 */
 	private async discardKeyQuietly(key: IIdempotencyKey): Promise<void> {
 		try {
-			await this.idempotencyService.fail(key.id);
-			await this.idempotencyService.release(key.id);
+			const isStillHeld = await this.failIfStillHeld(key);
+			if (isStillHeld) {
+				await this.idempotencyService.release(key.id);
+			}
 		} catch (error) {
 			this.logger.warn(`An offline sync retry key could not be released: ${errorMessageOf(error)}`);
 		}
+	}
+
+	/**
+	 * Settles a key as failed while it still carries the lease this attempt holds; a key failed already stays failed.
+	 * An attempt that takes a stale lease over keeps the key's row and stamps a lease of its own, so the lease decides.
+	 *
+	 * @returns False when another attempt holds the key now, or the key is settled with an answer or gone.
+	 */
+	private async failIfStillHeld(key: IIdempotencyKey): Promise<boolean> {
+		const written = await this.idempotencyService.update(
+			{
+				id: key.id,
+				status: In([IdempotencyStatus.IN_PROGRESS, IdempotencyStatus.FAILED]),
+				lockedAt: LessThan(leaseTakenOverFrom(key))
+			},
+			{ status: IdempotencyStatus.FAILED }
+		);
+		return (written as UpdateResult).affected !== 0;
 	}
 
 	private resolvableKinds(): string[] {
