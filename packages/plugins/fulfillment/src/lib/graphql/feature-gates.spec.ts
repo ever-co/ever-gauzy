@@ -1,8 +1,8 @@
 /**
  * `FEATURE_FULFILLMENT` on every fulfilment route and root field, read by the platform's own `FeatureFlagGuard`.
  *
- * Every route handler of the five controllers, the CRUD routes they inherit included, and every query and
- * mutation of the three resolvers goes through the guard under each state of the codes it reads. Only the feature
+ * Every route handler of the five controllers, the CRUD routes they inherit included, and every query, mutation and
+ * subscription of the four resolvers goes through the guard under each state of the codes it reads. Only the feature
  * resolution and the cache are doubled. Which tenants have the code on after the release is the data step's half,
  * pinned on SQLite in `../database/fulfillment-migrations.spec.ts`.
  *
@@ -31,9 +31,7 @@ import { ShippingProfileVariantController } from '../shipping-profile-variant/sh
 import { ShippingOptionService } from '../shipping-option/shipping-option.service';
 import { ReturnShipmentService } from '../return-shipment/return-shipment.service';
 import { WarehouseFulfillmentService } from '../warehouse-fulfillment/warehouse-fulfillment.service';
-import { FulfillmentResolver } from './fulfillment.resolver';
-import { ShippingOptionResolver } from './shipping-option.resolver';
-import { ShippingProfileVariantResolver } from './shipping-profile-variant.resolver';
+import { fulfillmentResolvers } from '.';
 
 type Outcome = 'served' | 'refused';
 
@@ -45,7 +43,7 @@ const CONTROLLERS: Array<Type<unknown>> = [
 	ShippingProfileVariantController
 ];
 
-const RESOLVERS: Array<Type<unknown>> = [FulfillmentResolver, ShippingOptionResolver, ShippingProfileVariantResolver];
+const RESOLVERS: Array<Type<unknown>> = fulfillmentResolvers;
 
 const ROOT_TYPES = new Set(['Query', 'Mutation', 'Subscription']);
 
