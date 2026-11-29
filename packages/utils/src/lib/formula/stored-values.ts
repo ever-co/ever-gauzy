@@ -324,7 +324,7 @@ function storedValue(raw: unknown, type: FormulaType, path: string, spend: Spend
  * @param fieldType The type of the field on each row.
  * @param rows What the record holds for the rows.
  * @param segment The field read on each row.
- * @param holder The path to the rows, for the fault.
+ * @param holder Names the path to the rows, for the fault; called only to build one.
  * @param spend Takes steps from the budget, one per row.
  * @returns The field of every row, or the fault for rows that are not a list of records or a spent budget.
  */
@@ -333,7 +333,7 @@ function stepAcrossRows(
 	fieldType: FormulaType,
 	rows: unknown,
 	segment: string,
-	holder: string,
+	holder: () => string,
 	spend: SpendSteps
 ): IPathStep | IFormulaFault {
 	const listType = FormulaTypes.list(fieldType);
@@ -343,7 +343,7 @@ function stepAcrossRows(
 	}
 
 	if (!Array.isArray(rows)) {
-		return invalidFieldValue(holder, rowsType);
+		return invalidFieldValue(holder(), rowsType);
 	}
 
 	const length = rows.length;
@@ -359,7 +359,7 @@ function stepAcrossRows(
 		const row = ownSlot(rows, index);
 
 		if (!isEmptyOrRecord(row)) {
-			return invalidFieldValue(holder, rowsType);
+			return invalidFieldValue(holder(), rowsType);
 		}
 
 		fields.push(ownValue(row, segment));
@@ -372,7 +372,7 @@ function stepAcrossRows(
  * @param type The type reached so far.
  * @param raw What the record holds there.
  * @param segment The next segment.
- * @param holder The path to the field holding the next segment, for the fault.
+ * @param holder Names the path to the field holding the next segment, for the fault; called only to build one.
  * @param spend Takes steps from the budget.
  * @returns The next step, null when the schema has no such field, or the fault when the record holds something else
  * than a record, or rows, there.
@@ -381,7 +381,7 @@ function stepAlongPath(
 	type: FormulaType,
 	raw: unknown,
 	segment: string,
-	holder: string,
+	holder: () => string,
 	spend: SpendSteps
 ): IPathStep | IFormulaFault | null {
 	if (type.kind === 'record') {
@@ -392,7 +392,7 @@ function stepAlongPath(
 		}
 
 		if (!isEmptyOrRecord(raw)) {
-			return invalidFieldValue(holder, type);
+			return invalidFieldValue(holder(), type);
 		}
 
 		return { type: fieldType, raw: ownValue(raw, segment) };
@@ -409,6 +409,15 @@ function stepAlongPath(
 	}
 
 	return stepAcrossRows(type, fieldType, raw, segment, holder, spend);
+}
+
+/**
+ * @param segments A path.
+ * @param count How many of its segments to keep.
+ * @returns The path up to there, as a fault names it: `customer.region`.
+ */
+function pathOf(segments: readonly string[], count: number): string {
+	return segments.slice(0, count).join('.');
 }
 
 /**
@@ -431,25 +440,25 @@ export function readStoredPath(
 	let raw: unknown = values;
 
 	for (let index = 0; index < segments.length; index += 1) {
-		const holder = segments.slice(0, index).join('.');
-		const walked = segments.slice(0, index + 1).join('.');
+		const holder = (): string => pathOf(segments, index);
 		const step = stepAlongPath(type, raw, segments[index], holder, spend);
 
 		if (step === null) {
+			const walked = pathOf(segments, index + 1);
 			const fault = formulaFault(FormulaErrorCode.UNKNOWN_FIELD, `The field "${walked}" does not exist.`);
 
 			return { ok: false, fault, path: walked };
 		}
 
 		if (isFormulaFault(step)) {
-			return { ok: false, fault: step, path: holder };
+			return { ok: false, fault: step, path: holder() };
 		}
 
 		type = step.type;
 		raw = step.raw;
 	}
 
-	const path = segments.join('.');
+	const path = pathOf(segments, segments.length);
 	const value = storedValue(raw, type, path, spend);
 
 	if (isFormulaFault(value)) {

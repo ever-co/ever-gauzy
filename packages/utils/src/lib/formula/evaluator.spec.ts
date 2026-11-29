@@ -21,6 +21,7 @@ import {
 } from './formula-value';
 import { IFormulaEvaluationOptions, createFormulaStepBudget, evaluateFormula } from './evaluator';
 import { parseFormula } from './parser';
+import { readStoredPath } from './stored-values';
 import { compileFormula } from './type-checker';
 
 const schema = FormulaTypes.record({
@@ -615,6 +616,28 @@ describe('evaluateFormula', () => {
 				path: 'started_at'
 			});
 			expect(run('due', { due: new Date(Date.UTC(9999, 11, 31, 12)) })).toBe('9999-12-31');
+		});
+
+		it('names the part of a path a fault is about only when it reports the fault', () => {
+			const join = jest.spyOn(Array.prototype, 'join');
+			let read: ReturnType<typeof readStoredPath>;
+			let joins: number;
+
+			try {
+				read = readStoredPath(['customer', 'region', 'code'], schema, values, () => null);
+				joins = join.mock.calls.length;
+			} finally {
+				join.mockRestore();
+			}
+
+			// One name for the whole path, which a fault about the value it holds would carry; none for each step.
+			expect(joins).toBe(1);
+			expect(read).toEqual({ ok: true, value: textValue('N') });
+			expect(failureOf(compiled('customer.region.code'), { customer: { region: 'N' } })).toMatchObject({
+				message: 'The field "customer.region" does not hold a record.',
+				path: 'customer.region'
+			});
+			expect(failureOf(unchecked('customer.area.code'))).toMatchObject({ path: 'customer.area' });
 		});
 
 		it('refuses a value stored in a field typed as the literal null, and reads nothing there as empty', () => {
