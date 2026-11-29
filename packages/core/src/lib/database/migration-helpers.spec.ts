@@ -15,7 +15,9 @@ import {
 	quoteIdentifierFor,
 	sqliteTenantOrganizationForeignKeys,
 	tenantOrganizationBaseColumns,
-	tenantOrganizationBaseIndexes
+	tenantOrganizationBaseIndexes,
+	withMysqlNamedLock,
+	MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS
 } from './migration-helpers';
 
 /** A runner for a dialect this machine has no server for: it records each statement and answers every probe "absent". */
@@ -95,6 +97,75 @@ describe('migration helpers', () => {
 		it('doubles a delimiter that is part of the name', () => {
 			expect(quoteIdentifierFor('postgres', 'order"archive')).toBe('"order""archive"');
 			expect(quoteIdentifierFor('mysql', 'order`archive')).toBe('`order``archive`');
+		});
+	});
+
+	describe('withMysqlNamedLock', () => {
+		/** A MySQL runner that answers GET_LOCK with `acquired` and records every statement with its parameters. */
+		function mysqlRunner(acquired: number): { queryRunner: QueryRunner; statements: unknown[][] } {
+			const statements: unknown[][] = [];
+			const queryRunner = {
+				connection: { options: { type: 'mysql' } },
+				query: async (sql: string, parameters?: unknown[]) => {
+					statements.push([sql, parameters]);
+					if (sql.startsWith('SELECT GET_LOCK')) {
+						return [{ acquired }];
+					}
+					return [];
+				}
+			} as unknown as QueryRunner;
+			return { queryRunner, statements };
+		}
+
+		it('runs the work between GET_LOCK and RELEASE_LOCK on MySQL, and answers what it answers', async () => {
+			const { queryRunner, statements } = mysqlRunner(1);
+
+			const answer = await withMysqlNamedLock(queryRunner, 'gauzy-acme:migrations', async () => {
+				await queryRunner.query('INSERT INTO `acme` (`id`) VALUES (?)', ['a']);
+				return 'written';
+			});
+
+			expect(answer).toBe('written');
+			expect(statements).toEqual([
+				[
+					'SELECT GET_LOCK(?, ?) AS `acquired`',
+					['gauzy-acme:migrations', MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS]
+				],
+				['INSERT INTO `acme` (`id`) VALUES (?)', ['a']],
+				['SELECT RELEASE_LOCK(?)', ['gauzy-acme:migrations']]
+			]);
+		});
+
+		it('releases the lock when the work fails, and keeps the work error', async () => {
+			const { queryRunner, statements } = mysqlRunner(1);
+			const failure = new Error('duplicate entry');
+
+			await expect(
+				withMysqlNamedLock(queryRunner, 'gauzy-acme:migrations', async () => {
+					throw failure;
+				})
+			).rejects.toBe(failure);
+			expect(statements[statements.length - 1]).toEqual(['SELECT RELEASE_LOCK(?)', ['gauzy-acme:migrations']]);
+		});
+
+		it('refuses to run the work when another process keeps the lock past the timeout', async () => {
+			const { queryRunner, statements } = mysqlRunner(0);
+			const work = jest.fn(async () => 'written');
+
+			await expect(withMysqlNamedLock(queryRunner, 'gauzy-acme:migrations', work)).rejects.toThrow(
+				/gauzy-acme:migrations/
+			);
+			expect(work).not.toHaveBeenCalled();
+			expect(statements).toHaveLength(1);
+		});
+
+		it.each(['postgres', 'better-sqlite3'])('runs the work at once on %s, with no lock statement', async (type) => {
+			const { queryRunner, statements } = recordingRunner(type);
+
+			expect(await withMysqlNamedLock(queryRunner, 'gauzy-acme:migrations', async () => 'written')).toBe(
+				'written'
+			);
+			expect(statements).toEqual([]);
 		});
 	});
 
