@@ -224,6 +224,9 @@ async function measure(): Promise<IMeasurement> {
 				{ employee: MARIE }
 			);
 			await manager.softRemove(entities.Employee, marie);
+			await manager.recover(entities.Employee, marie);
+			// A write by criteria names no record, and tells of nothing.
+			await manager.update(entities.Employee, { id: MARIE }, { isActive: true });
 			measurement.typeOrm = await storedEvents();
 
 			database.subscribers.splice(database.subscribers.indexOf(typeOrmSubscriber), 1);
@@ -326,8 +329,15 @@ async function measure(): Promise<IMeasurement> {
 				// Read back as a service reads it: removed from a context that holds her time entry, MikroORM would
 				// also clear the entry's employee.
 				em.clear();
-				em.remove(await em.findOneOrFail(entities.Employee, { id: mikroMarie.id }));
+				const removedMarie = await em.findOneOrFail(entities.Employee, { id: mikroMarie.id });
+				em.remove(removedMarie);
 				await em.flush();
+				// Restored as the platform's soft recovery restores a record: `deletedAt` cleared, and flushed.
+				em.assign(removedMarie, { deletedAt: null });
+				em.persist(removedMarie);
+				await em.flush();
+				// A write by criteria runs no hook, and tells of nothing.
+				await em.nativeUpdate(entities.Employee, { id: MARIE }, { isActive: true });
 				measurement.mikroOrm = await storedEvents();
 
 				// The append of Marie's creation writes its row, then a statement fails at the database; Paul is created
@@ -412,7 +422,8 @@ describe('Record-change events, the same through both ORMs, on one database', ()
 			`expense.updated ${EXPENSE}`,
 			`expense.updated ${EXPENSE}`,
 			`candidate.created ${CANDIDATE}`,
-			`employee.deleted ${MARIE}`
+			`employee.deleted ${MARIE}`,
+			`employee.updated ${MARIE}`
 		]);
 	});
 
@@ -429,6 +440,20 @@ describe('Record-change events, the same through both ORMs, on one database', ()
 			expect(stored).toEqual([OTHER_PROJECT, null]);
 			expect(updates.map((event) => event.payload.projectId)).toEqual(stored);
 			expect(updates.map((event) => event.payload.changedFields)).toEqual([['projectId'], ['projectId']]);
+		}
+	);
+
+	it.each(['typeOrm', 'mikroOrm'] as const)(
+		'tells of a deleted employee restored through %s as an update of deletedAt, after her deletion',
+		(orm) => {
+			const employeeEvents = measured[orm].filter((event) => event.aggregateType === 'employee');
+			const [deletion, restoration] = employeeEvents.slice(-2);
+
+			expect(deletion.eventName).toBe('employee.deleted');
+			expect(deletion.payload.changedFields).toEqual([]);
+			expect(restoration.eventName).toBe('employee.updated');
+			expect(restoration.payload.changedFields).toEqual(['deletedAt']);
+			expect(employeeEvents.map((event) => event.sequence)).toEqual([1, 2, 3, 4]);
 		}
 	);
 
