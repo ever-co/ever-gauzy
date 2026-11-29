@@ -91,8 +91,39 @@ export class ColumnDecimalStringTransformerPipe implements ValueTransformer {
 		}
 		const text = String(value);
 		if (text.includes('e')) {
-			return value.toFixed(this.scale);
+			return expandExponent(text);
 		}
 		return text;
 	}
+}
+
+/**
+ * The plain decimal text of a number JavaScript prints with an exponent (`1.5e-12`, `1e+21`): its digits with the
+ * point moved, so nothing is rounded and a value with more digits than the column holds is refused, as its plain
+ * text is.
+ */
+function expandExponent(text: string): string {
+	const [mantissa, exponent] = text.split('e');
+	const sign = signOf(mantissa);
+	const [integerPart, fractionPart = ''] = mantissa.replace(/^[+-]/, '').split('.');
+	const point = integerPart.length + Number(exponent);
+	return `${sign}${placePoint(`${integerPart}${fractionPart}`, point)}`;
+}
+
+function signOf(mantissa: string): string {
+	if (mantissa.startsWith('-')) {
+		return '-';
+	}
+	return '';
+}
+
+/** Writes `digits` with the decimal point `point` digits from their left, padding with zeros either side. */
+function placePoint(digits: string, point: number): string {
+	if (point <= 0) {
+		return `0.${'0'.repeat(-point)}${digits}`;
+	}
+	if (point >= digits.length) {
+		return `${digits}${'0'.repeat(point - digits.length)}`;
+	}
+	return `${digits.slice(0, point)}.${digits.slice(point)}`;
 }

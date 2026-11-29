@@ -72,6 +72,15 @@ describe('ColumnDecimalStringTransformerPipe', () => {
 		expect(pipe.from('1000000000000')).toBeNull();
 	});
 
+	it('expands a number printed with an exponent digit for digit, and refuses one the column cannot hold', () => {
+		expect(pipe.to(1e-12)).toBe('0.000000000001');
+		expect(pipe.to(-2.5e-8)).toBe('-0.000000025');
+		expect(pipe.from(1e-7)).toBe('0.0000001');
+		expect(() => pipe.to(1.5e-12)).toThrow(BadRequestException);
+		expect(() => pipe.to(1e-13)).toThrow(BadRequestException);
+		expect(() => pipe.to(1e21)).toThrow(BadRequestException);
+	});
+
 	it('takes the limits of the column it serves', () => {
 		const money = new ColumnDecimalStringTransformerPipe(20, 6);
 
