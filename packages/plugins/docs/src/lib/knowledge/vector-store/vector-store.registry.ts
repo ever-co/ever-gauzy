@@ -1,5 +1,5 @@
 import { getDocsConfig } from '../../docs.config';
-import { DocumentVectorStoreRegistry } from '../knowledge-embedding';
+import { DocumentVectorStoreRegistry } from '@gauzy/core';
 
 // The plugin's `GAUZY_DOCS_VECTOR_STORE`, read on every resolution as before the pin became an option.
 DocumentVectorStoreRegistry.configure({ pinnedStoreId: () => getDocsConfig().vectorStore });

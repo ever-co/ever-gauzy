@@ -2,7 +2,14 @@ import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { Logger, Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { EventBusModule, FeatureModule, RolePermissionModule, TenantSettingModule } from '@gauzy/core';
+import {
+	EMBEDDING_MODEL_SOURCE,
+	EMBEDDING_SERVICE_OPTIONS,
+	EventBusModule,
+	FeatureModule,
+	RolePermissionModule,
+	TenantSettingModule
+} from '@gauzy/core';
 import { SchedulerModule } from '@gauzy/scheduler';
 import { DocumentActivityLogSubscriber } from './activity/document-activity-log.subscriber';
 import { ChatCaptureSubscriber } from './capture/chat-capture.subscriber';
@@ -29,7 +36,6 @@ import { DOCS_EMBEDDING_SERVICE_OPTIONS } from './knowledge/embedding/docs-embed
 import { EmbeddingService } from './knowledge/embedding/embedding.service';
 import { ExtractionProviders } from './knowledge/extraction';
 import { DocumentIndexService } from './knowledge/indexing/document-index.service';
-import { EMBEDDING_MODEL_SOURCE, EMBEDDING_SERVICE_OPTIONS } from './knowledge/knowledge-embedding';
 import { DOCS_PROCESSING_QUEUE } from './knowledge/queue/constants';
 import { DocsPipelineService } from './knowledge/queue/docs-pipeline.service';
 import { DOCS_PIPELINE_RUNNER } from './knowledge/queue/docs-pipeline.types';

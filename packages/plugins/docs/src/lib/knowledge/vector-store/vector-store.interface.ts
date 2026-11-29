@@ -8,4 +8,4 @@ export type {
 	IVectorStoreQuery,
 	IVectorStoreQueryFilters,
 	IVectorStoreScope
-} from '../knowledge-embedding';
+} from '@gauzy/core';

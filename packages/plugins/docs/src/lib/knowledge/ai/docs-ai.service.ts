@@ -2,9 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type { EmbeddingModel, LanguageModel } from 'ai';
 import { ID } from '@gauzy/contracts';
-import { EventBus } from '@gauzy/core';
+import { EventBus, IEmbeddingModelSource } from '@gauzy/core';
 import { getDocsConfig } from '../../docs.config';
-import type { IEmbeddingModelSource } from '../knowledge-embedding';
 import { DocsAiUsageEvent } from './docs-ai-usage.event';
 
 /**
