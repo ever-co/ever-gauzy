@@ -3,6 +3,7 @@ import { ModuleRef } from '@nestjs/core';
 import { ID, IRecordType, IRecordTypeSource, RecordTypeOriginEnum } from '@gauzy/contracts';
 import type { PluginSettingContribution } from '@gauzy/plugin';
 import { CORE_RECORD_TYPES } from './core-record-types';
+import type { IRecordListSource } from './record-list-source';
 
 /**
  * The one list of record types: the kinds of record that fields, views, comments, links and reports hang on.
@@ -30,6 +31,9 @@ export const RECORD_TYPE_SETTING_PREFIX = 'recordType.';
 
 /** The record types declared in code: core first, then each loaded plugin's in registration order. */
 const declaredRecordTypes = new Map<string, IRecordType>();
+
+/** The list sources of the record types declared in code, by type key. */
+const declaredListSources = new Map<string, IRecordListSource>();
 
 /** Whether a value can be the key of a record type declared in code. */
 function isRecordTypeKey(key: unknown): key is string {
@@ -63,6 +67,33 @@ function declareRecordType(recordType: IRecordType): void {
 CORE_RECORD_TYPES.forEach(declareRecordType);
 
 /**
+ * Adds the list source of a record type declared in code.
+ *
+ * @throws Error when the type is not declared or names no query schema, when the source states no read scope (a list
+ *   without one would answer every record of the type to every reader), or when the type already has one.
+ */
+function declareListSource(source: IRecordListSource): void {
+	const recordType = declaredRecordTypes.get(source.recordType);
+	if (!recordType) {
+		throw new Error(`Record type "${source.recordType}" is not declared, so it cannot have a list source`);
+	}
+	if (typeof source.readScope !== 'function') {
+		throw new Error(
+			`The list source of "${source.recordType}" states no read scope: without one, its list would show every record to every reader.`
+		);
+	}
+	if (!recordType.querySchema) {
+		throw new Error(
+			`Record type "${source.recordType}" names no query schema, so a list of it could not be filtered or sorted`
+		);
+	}
+	if (declaredListSources.has(source.recordType)) {
+		throw new Error(`Record type "${source.recordType}" has two list sources`);
+	}
+	declaredListSources.set(source.recordType, source);
+}
+
+/**
  * Registers the record types a loaded plugin owns. A plugin calls it once, from its plugin class.
  *
  * @param declarations The plugin's types.
@@ -71,6 +102,20 @@ CORE_RECORD_TYPES.forEach(declareRecordType);
 export function registerRecordTypes(declarations: readonly RecordTypeDeclaration[]): void {
 	for (const declaration of declarations) {
 		declareRecordType({ ...declaration, origin: RecordTypeOriginEnum.PLUGIN });
+	}
+}
+
+/**
+ * Registers the list sources of record types a loaded plugin owns. A plugin calls it once, from its plugin class,
+ * after it registered the types.
+ *
+ * @param sources The list sources.
+ * @throws Error when a type is not declared or names no query schema, when a source states no read scope, or when a
+ *   type already has one.
+ */
+export function registerRecordListSources(sources: readonly IRecordListSource[]): void {
+	for (const source of sources) {
+		declareListSource(source);
 	}
 }
 
@@ -167,6 +212,16 @@ export class RecordTypeRegistry {
 		}
 		const resolved = await source.resolve(tenantId, key);
 		return resolved ?? undefined;
+	}
+
+	/**
+	 * The list source of a record type declared in code.
+	 *
+	 * @param key The record type key.
+	 * @returns The source, or `undefined` when the type has no shared list.
+	 */
+	listSource(key: string): IRecordListSource | undefined {
+		return declaredListSources.get(key);
 	}
 
 	/** The setting declaration of every record type declared in code. */
