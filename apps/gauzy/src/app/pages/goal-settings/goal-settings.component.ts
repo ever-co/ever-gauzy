@@ -626,7 +626,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		}
 		const dialog = this.dialogService.open(EditGoalTemplateComponent, {
 			context: { goalTemplate },
-			closeOnBackdropClick: false
+			closeOnBackdropClick: false,
+			closeOnEsc: false
 		});
 		await this._afterDialog(await firstValueFrom(dialog.onClose));
 	}
@@ -639,7 +640,8 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		}
 		const dialog = this.dialogService.open(EditKpiTemplateComponent, {
 			context: { kpiTemplate },
-			closeOnBackdropClick: false
+			closeOnBackdropClick: false,
+			closeOnEsc: false
 		});
 		await this._afterDialog(await firstValueFrom(dialog.onClose));
 	}
@@ -887,7 +889,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 				await this._write(async () => {
 					await this.goalSettingService.deleteTimeFrame(timeFrame.id);
 					this.toastrService.success('TOASTR.MESSAGE.TIME_FRAME_DELETED', {
-													name: timeFrame.name
+						name: timeFrame.name
 					});
 					return true;
 				});

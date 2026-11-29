@@ -179,6 +179,19 @@ describe('EditGoalTemplateComponent', () => {
 		expect(component.saving()).toBe(false);
 	});
 
+	it('is not dismissed while saving, and closes once saved', async () => {
+		const { component, service, dialogRef } = await build();
+		component.form.patchValue({ name: 'Faster app', category: 'Sales' });
+		service.createGoalTemplate.mockImplementationOnce(async () => {
+			component.close();
+			return { id: 'template-1' };
+		});
+
+		await component.save();
+
+		expect(dialogRef.close.mock.calls).toEqual([[true]]);
+	});
+
 	it('asks for values only where they are shown', async () => {
 		const { component } = await build();
 		component.form.patchValue({ name: 'Faster app', category: 'Sales' });

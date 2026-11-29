@@ -6,13 +6,20 @@
 					| translate
 			}}
 		</div>
-		<button type="button" class="cancel" [attr.aria-label]="'BUTTONS.CLOSE' | translate" (click)="close(false)">
+		<button
+			type="button"
+			class="cancel"
+			[disabled]="saving()"
+			[attr.aria-label]="'BUTTONS.CLOSE' | translate"
+			(click)="close()"
+		>
 			<i class="fas fa-times" aria-hidden="true"></i>
 		</button>
 	</nb-card-header>
 	<nb-card-body>
 		<div class="kpi-layout">
-			<form class="kpi-form" [formGroup]="form" (ngSubmit)="save()">
+			<!-- Inert while it is saved: a change made then would not be. -->
+			<form class="kpi-form" [formGroup]="form" [attr.inert]="saving() ? '' : null" (ngSubmit)="save()">
 				<div
 					class="field span-6"
 					(mouseenter)="helper.set('name')"
@@ -136,7 +143,7 @@
 		</div>
 	</nb-card-body>
 	<nb-card-footer class="footer">
-		<button type="button" nbButton ghost status="basic" size="small" (click)="close(false)">
+		<button type="button" nbButton ghost status="basic" size="small" [disabled]="saving()" (click)="close()">
 			{{ 'BUTTONS.CANCEL' | translate }}
 		</button>
 		<button

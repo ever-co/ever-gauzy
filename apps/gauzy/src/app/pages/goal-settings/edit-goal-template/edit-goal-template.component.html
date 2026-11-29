@@ -3,7 +3,13 @@
 		<div class="title">
 			{{ (goalTemplate ? 'GOALS_PAGE.SETTINGS.EDIT_TEMPLATE' : 'GOALS_PAGE.SETTINGS.ADD_TEMPLATE') | translate }}
 		</div>
-		<button type="button" class="cancel" [attr.aria-label]="'BUTTONS.CLOSE' | translate" (click)="close()">
+		<button
+			type="button"
+			class="cancel"
+			[disabled]="saving()"
+			[attr.aria-label]="'BUTTONS.CLOSE' | translate"
+			(click)="close()"
+		>
 			<i class="fas fa-times" aria-hidden="true"></i>
 		</button>
 	</nb-card-header>
@@ -168,7 +174,7 @@
 		</form>
 	</nb-card-body>
 	<nb-card-footer class="footer">
-		<button type="button" nbButton ghost status="basic" size="small" (click)="close()">
+		<button type="button" nbButton ghost status="basic" size="small" [disabled]="saving()" (click)="close()">
 			{{ 'BUTTONS.CANCEL' | translate }}
 		</button>
 		<button

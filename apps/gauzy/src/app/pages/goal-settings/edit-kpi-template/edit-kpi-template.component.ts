@@ -26,6 +26,8 @@ import { defaultUnit, finishedUnitValidator, wholeNumberValidators } from '../go
 	// The KPI dialog's own sheet: the two dialogs are the same form.
 	styleUrls: ['../edit-kpi/edit-kpi.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	// The dialog's own Escape would close it whatever it is doing; it is opened without.
+	host: { '(document:keyup.escape)': 'close()' },
 	standalone: false
 })
 export class EditKpiTemplateComponent implements OnInit, OnDestroy {
@@ -98,7 +100,7 @@ export class EditKpiTemplateComponent implements OnInit, OnDestroy {
 				await this.goalTemplatesService.createGoalKpiTemplate(input);
 				this.toastrService.success('TOASTR.MESSAGE.KPI_TEMPLATE_CREATED', { name: input.name });
 			}
-			this.close(true);
+			this.dialogRef.close(true);
 		} catch (error) {
 			this.toastrService.danger(error);
 		} finally {
@@ -106,9 +108,12 @@ export class EditKpiTemplateComponent implements OnInit, OnDestroy {
 		}
 	}
 
-	/** @param saved Whether the list has to be read again. */
-	close(saved: boolean): void {
-		this.dialogRef.close(saved);
+	/** Dismisses the dialog, but not while it saves: the list would not be read again once that is done. */
+	close(): void {
+		if (this.saving()) {
+			return;
+		}
+		this.dialogRef.close(false);
 	}
 
 	ngOnDestroy(): void {

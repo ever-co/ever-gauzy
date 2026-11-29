@@ -32,6 +32,8 @@ import { buildKeyResultTemplate, hasValues, inCreationOrder } from '../goal-temp
 	// The KPI dialog's frame and controls, and the key result rows on top of them.
 	styleUrls: ['../edit-kpi/edit-kpi.component.scss', './edit-goal-template.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	// The dialog's own Escape would close it whatever it is doing; it is opened without.
+	host: { '(document:keyup.escape)': 'close()' },
 	standalone: false
 })
 export class EditGoalTemplateComponent implements OnInit, OnDestroy {
@@ -176,7 +178,7 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 				this.goalTemplate ? 'TOASTR.MESSAGE.GOAL_TEMPLATE_UPDATED' : 'TOASTR.MESSAGE.GOAL_TEMPLATE_CREATED',
 				{ name }
 			);
-			this.close();
+			this.dialogRef.close(this.changed);
 		} catch (error) {
 			this.toastrService.danger(error);
 		} finally {
@@ -184,7 +186,11 @@ export class EditGoalTemplateComponent implements OnInit, OnDestroy {
 		}
 	}
 
+	/** Dismisses the dialog, but not while it saves: the list would not be read again once that is done. */
 	close(): void {
+		if (this.saving()) {
+			return;
+		}
 		this.dialogRef.close(this.changed);
 	}
 
