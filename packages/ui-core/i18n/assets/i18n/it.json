@@ -5495,6 +5495,7 @@
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Abbonamenti e fatturazione ricorrente",
 		"PURCHASING": "Acquisti",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Diritti di utilizzo, attivazioni e chiavi di licenza",
+		"REPORT_BUILDER": "Generatore di report",
 		"MARKETPLACE": "Marketplace",
 		"GLOBAL_SEARCH": "Ricerca globale",
 		"MULTI-CURRENCY_PRICING": "Prezzi multivaluta",
@@ -5654,6 +5655,9 @@
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Diritti di utilizzo, le loro attivazioni e le chiavi emesse per essi."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "Definizioni di report su qualsiasi set di dati, schede di report nelle dashboard, pianificazioni ed esportazioni."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Venditori, offerte, commissioni, pagamenti e liquidazioni."

@@ -5258,6 +5258,7 @@
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Subscriptions and recurring billing",
 		"PURCHASING": "Purchasing",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Entitlements, activations and licence keys",
+		"REPORT_BUILDER": "Report builder",
 		"MARKETPLACE": "Marketplace",
 		"GLOBAL_SEARCH": "Global search",
 		"MULTI-CURRENCY_PRICING": "Multi-currency pricing",
@@ -5417,6 +5418,9 @@
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Entitlements, their activations and the keys issued against them."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "Report definitions over any dataset, report cards on dashboards, schedules and exports."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Sellers, offerings, commission, payouts and settlements."

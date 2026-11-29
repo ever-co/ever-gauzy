@@ -5493,6 +5493,7 @@
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "الاشتراكات والفوترة المتكررة",
 		"PURCHASING": "المشتريات",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "الاستحقاقات والتفعيلات ومفاتيح الترخيص",
+		"REPORT_BUILDER": "منشئ التقارير",
 		"MARKETPLACE": "السوق الإلكتروني",
 		"GLOBAL_SEARCH": "البحث الشامل",
 		"MULTI-CURRENCY_PRICING": "التسعير متعدد العملات",
@@ -5652,6 +5653,9 @@
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "الاستحقاقات وتفعيلاتها والمفاتيح الصادرة لها."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "تعريفات تقارير على أي مجموعة بيانات، وبطاقات تقارير على لوحات المعلومات، وجداول زمنية وتصدير."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "البائعون والعروض والعمولات والمدفوعات والتسويات."

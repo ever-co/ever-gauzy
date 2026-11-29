@@ -5513,6 +5513,7 @@
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "מינויים וחיוב חוזר",
 		"PURCHASING": "רכש",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "זכאויות, הפעלות ומפתחות רישיון",
+		"REPORT_BUILDER": "בונה דוחות",
 		"MARKETPLACE": "מרקטפלייס",
 		"GLOBAL_SEARCH": "חיפוש גלובלי",
 		"MULTI-CURRENCY_PRICING": "תמחור בריבוי מטבעות",
@@ -5672,6 +5673,9 @@
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "זכאויות, ההפעלות שלהן והמפתחות שהונפקו עבורן."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "הגדרות דוחות על כל מערך נתונים, כרטיסי דוחות בלוחות מחוונים, תזמונים וייצוא."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "מוכרים, הצעות, עמלות, תשלומים והתחשבנויות."
