@@ -297,14 +297,16 @@ previous text, and an update against that revision then passes.
 Switched on by `GAUZY_MCP_TOOLS_TAX=true`, granted by `tax:read` (a session whose scopes name only the groups of today
 does not get it). `tax_determine` takes the party's assigned regime and whether it states a tax registration number, a tax
 category, a destination, the side of the document and, optionally, an amount with its currency. It answers the
-selected regime, the rates that apply in order and, for an amount, the net, tax and gross of one line. It stores
-nothing and calls these routes as the signed-in user, where the tenant has `FEATURE_TAX` on:
+selected regime and, for an amount, the net, tax and gross of one line with the rates that calculation applied under
+that regime. Without an amount it lists the general rates of the category (`ratesAreGeneral`), with a note when a
+regime was selected: the rate route applies no regime, so it lists none of a regime's own rates. It stores nothing
+and calls these routes as the signed-in user, where the tenant has `FEATURE_TAX` on:
 
 | Step | Route | Permission |
 | --- | --- | --- |
 | Regime | `POST /tax-regimes/resolve` | `TAX_REGIMES_VIEW` |
-| Rates | `POST /tax-rates/resolve` | `TAX_RATES_VIEW` |
-| Tax of the amount | `POST /tax-rates/calculate` | `TAX_RATES_VIEW` |
+| Tax of the amount and the rates applied | `POST /tax-rates/calculate` | `TAX_RATES_VIEW` |
+| General rates, without an amount | `POST /tax-rates/resolve` | `TAX_RATES_VIEW` |
 
 The tax is determined at the current time: these routes refuse a date sent as JSON today, so the tool takes none.
 

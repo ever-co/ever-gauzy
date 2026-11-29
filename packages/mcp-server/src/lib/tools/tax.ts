@@ -86,14 +86,38 @@ function calculationRequestOf(args: TaxDetermineArgs, amount: string, currency: 
 	return { ...regimeRequestOf(args), ...documentTermsOf(args), currency, lines: [line] };
 }
 
-/** Posts to a tax route; a failure names the route and the reason the API gave. */
-async function postToTaxRoute<T>(path: string, body: object): Promise<T> {
+/** One tax line of a calculated line: one per part of each rate applied, in the order the rates were applied. */
+interface CalculatedTaxLine {
+	taxRateId?: string;
+	code?: string;
+	name?: string;
+	rate?: string;
+	isCompound?: boolean;
+	isInclusive?: boolean;
+	metadata?: { matchLevel?: string };
+}
+
+/** What the tool reads of a calculation: the tax lines of its one line. */
+interface CalculationAnswer {
+	lines?: Array<{ taxLines?: CalculatedTaxLine[] }>;
+}
+
+/**
+ * `/tax-rates/resolve` resolves the category's general rates only: it selects no regime, so a rate that belongs to a
+ * regime is never among them. The calculation applies the selected regime's rates.
+ */
+const GENERAL_RATES_NOTE =
+	'These are the general rates of the category: the rate route applies no regime. Give an amount and its ' +
+	'currency for the rates applied under the selected regime.';
+
+/** Posts to a tax route; a failure names the route, the reason the API gave and, when one is given, a hint. */
+async function postToTaxRoute<T>(path: string, body: object, hint?: string): Promise<T> {
 	try {
 		return await apiClient.post<T>(path, body);
 	} catch (error) {
-		throw new Error(`Could not determine the tax at POST ${path}: ${sanitizeErrorMessage(error)}`, {
-			cause: error
-		});
+		const reason = `Could not determine the tax at POST ${path}: ${sanitizeErrorMessage(error)}`;
+		const message = [reason, hint].filter(Boolean).join(' ');
+		throw new Error(message, { cause: error });
 	}
 }
 
@@ -104,6 +128,37 @@ function regimeOf(answer: unknown): unknown {
 		return answer;
 	}
 	return null;
+}
+
+/** The identity of the rate a tax line came from: the parts of one rate share it. */
+function rateKeyOf(line: CalculatedTaxLine, index: number): string {
+	return line.taxRateId ?? `line-${index}`;
+}
+
+/** A rate the calculation applied, read off its first tax line (whose name is the rate's, or its first part's label). */
+function appliedRateOf(line: CalculatedTaxLine) {
+	return {
+		taxRateId: line.taxRateId ?? null,
+		code: line.code ?? null,
+		name: line.name ?? null,
+		rate: line.rate ?? null,
+		isCompound: line.isCompound ?? false,
+		isInclusive: line.isInclusive ?? false,
+		matchLevel: line.metadata?.matchLevel ?? null
+	};
+}
+
+/** The rates the calculation applied under the selected regime, once each, in the order they were applied. */
+function appliedRatesOf(calculation: CalculationAnswer) {
+	const taxLines = calculation.lines?.[0]?.taxLines ?? [];
+	const firstLines = new Map<string, CalculatedTaxLine>();
+	taxLines.forEach((line, index) => {
+		const key = rateKeyOf(line, index);
+		if (!firstLines.has(key)) {
+			firstLines.set(key, line);
+		}
+	});
+	return [...firstLines.values()].map(appliedRateOf);
 }
 
 /**
@@ -120,20 +175,36 @@ function calculationAskedBy(args: TaxDetermineArgs): CalculationRequest | null {
 	return calculationRequestOf(args, args.amount, args.currency);
 }
 
-async function calculationOf(request: CalculationRequest | null): Promise<unknown> {
-	if (!request) {
-		return null;
-	}
-	return postToTaxRoute(CALCULATE_PATH, request);
+/** For an amount: the tax of one line, and the rates that calculation applied under the selected regime. */
+async function determineWithAmount(regime: unknown, request: CalculationRequest) {
+	const calculation = await postToTaxRoute<CalculationAnswer>(CALCULATE_PATH, request);
+	return { regime, rates: appliedRatesOf(calculation), ratesAreGeneral: false, calculation };
 }
 
-/** The regime, the rates and, for an amount, the tax of one line, each as its route answers it. */
+/** Without an amount: the general rates of the category, said so when a regime was selected. */
+async function determineWithoutAmount(regime: unknown, args: TaxDetermineArgs) {
+	const regimeSelected = regime !== null;
+	let hint: string | undefined;
+	if (regimeSelected) {
+		hint = GENERAL_RATES_NOTE;
+	}
+	const rates = await postToTaxRoute(RESOLVE_RATES_PATH, ratesRequestOf(args), hint);
+	const answer = { regime, rates, ratesAreGeneral: true, calculation: null };
+	if (!regimeSelected) {
+		return answer;
+	}
+	return { ...answer, note: GENERAL_RATES_NOTE };
+}
+
+/** The regime and the rates and, for an amount, the tax of one line, each read from a tax route. */
 async function determineTax(args: TaxDetermineArgs) {
 	const calculationRequest = calculationAskedBy(args);
 	const regimeAnswer = await postToTaxRoute(RESOLVE_REGIME_PATH, regimeRequestOf(args));
-	const rates = await postToTaxRoute(RESOLVE_RATES_PATH, ratesRequestOf(args));
-	const calculation = await calculationOf(calculationRequest);
-	return { regime: regimeOf(regimeAnswer), rates, calculation };
+	const regime = regimeOf(regimeAnswer);
+	if (calculationRequest) {
+		return determineWithAmount(regime, calculationRequest);
+	}
+	return determineWithoutAmount(regime, args);
 }
 
 function optionalExactDecimal(description: string) {
@@ -146,11 +217,13 @@ function registerTaxDetermineTool(server: McpServer): void {
 		name: 'tax_determine',
 		description:
 			'Determines the tax of a sale or a purchase from the configured categories, rates and regimes: the regime ' +
-			'selected for the party and the destination, the rates that apply in the order they are applied, and, ' +
-			'when an amount is given, the net, tax and gross of one line with one tax line per rate. Stores nothing. ' +
-			'Reads POST /tax-regimes/resolve under TAX_REGIMES_VIEW, POST /tax-rates/resolve and, with an amount, ' +
-			'POST /tax-rates/calculate under TAX_RATES_VIEW, where FEATURE_TAX is on. Determination happens at the ' +
-			'current time, in the organization of the signed-in user.',
+			'selected for the party and the destination, and the rates in the order they are applied. With an amount, ' +
+			'the net, tax and gross of one line with one tax line per rate part, and the rates applied under the ' +
+			'selected regime; without one, the general rates of the category (ratesAreGeneral, with a note when a ' +
+			'regime was selected, whose own rates they do not include). Stores nothing. Reads POST ' +
+			'/tax-regimes/resolve under TAX_REGIMES_VIEW, then POST /tax-rates/calculate with an amount or POST ' +
+			'/tax-rates/resolve without one, under TAX_RATES_VIEW, where FEATURE_TAX is on. Determination happens at ' +
+			'the current time, in the organization of the signed-in user.',
 		schema: {
 			taxCategoryId: z
 				.string()
