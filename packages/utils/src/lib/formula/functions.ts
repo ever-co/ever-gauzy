@@ -92,6 +92,10 @@ const ORDERED_KINDS: Kinds = ['number', 'text', 'date', 'datetime', 'duration'];
 /** The kinds a list may total. */
 const TOTAL_KINDS: Kinds = ['number', 'duration'];
 
+/** What `min` and `max` of one value and the totals need, as their messages name it. */
+const ORDERED_LIST = 'a list of numbers, texts, dates, dates and times or durations';
+const TOTAL_LIST = 'a list of numbers or durations';
+
 /** How the arguments are named in a message, by index. */
 const ORDINALS: readonly string[] = ['first', 'second', 'third', 'fourth'];
 
@@ -123,10 +127,51 @@ function ordinal(index: number): string {
  * @returns The mismatch.
  */
 function argumentMismatch(name: string, index: number, needed: string, given: FormulaType): IFormulaArgumentMismatch {
-	return {
-		argument: index,
-		message: `${name} needs ${needed} as its ${ordinal(index)} value, not ${describeFormulaType(given)}.`
-	};
+	return { argument: index, message: argumentMessage(name, index, needed, describeFormulaType(given)) };
+}
+
+/**
+ * @param name The function.
+ * @param index The argument at fault.
+ * @param needed What the function needs there.
+ * @param given How the type or the value it was given is named.
+ * @returns The sentence the type checker and the evaluator both give for it.
+ */
+function argumentMessage(name: string, index: number, needed: string, given: string): string {
+	return `${name} needs ${needed} as its ${ordinal(index)} value, not ${given}.`;
+}
+
+/**
+ * The evaluator runs a formula the type checker never saw as well, so a function reads the kind of each value it is
+ * given rather than trusting its signature.
+ *
+ * @param name The function.
+ * @param index The argument.
+ * @param needed What the function needs there.
+ * @param value The value it was given.
+ * @returns The fault for a value of another kind.
+ */
+function valueMismatch(name: string, index: number, needed: string, value: FormulaValue): IFormulaFault {
+	return formulaTypeMismatch(argumentMessage(name, index, needed, describeFormulaValue(value)));
+}
+
+/**
+ * @param definition A function whose arguments are of fixed kinds.
+ * @param values The values it was given.
+ * @returns The fault for the first value of a kind its parameter does not accept, or null.
+ */
+function misfitValue(definition: IPlainFunction, values: readonly FormulaValue[]): IFormulaFault | null {
+	for (let index = 0; index < values.length; index += 1) {
+		const value = values[index];
+		const kinds = definition.parameters[index];
+		const accepted = value === null || kinds.includes(value.type);
+
+		if (!accepted) {
+			return valueMismatch(definition.name, index, describeKinds(kinds), value);
+		}
+	}
+
+	return null;
 }
 
 /**
@@ -155,7 +200,15 @@ function plainFunction(definition: IPlainFunction): IFormulaEagerFunction {
 
 			return definition.result;
 		},
-		evaluate: (values, context) => definition.evaluate(values as readonly NonNullable<FormulaValue>[], context)
+		evaluate: (values, context) => {
+			const misfit = misfitValue(definition, values);
+
+			if (misfit !== null) {
+				return misfit;
+			}
+
+			return definition.evaluate(values as readonly NonNullable<FormulaValue>[], context);
+		}
 	};
 }
 
@@ -212,15 +265,29 @@ function dayOf(value: FormulaValue): number {
 }
 
 /**
- * @param value A computed list.
- * @returns The list.
+ * @param name The function.
+ * @param value The value given as its list.
+ * @param needed What the function needs, for the fault.
+ * @param elementKinds The kinds the list's values may have, or null for any.
+ * @returns The list, or the fault for a value that is not a list of those kinds.
  */
-function listOf(value: FormulaValue): IFormulaListValue {
-	if (value !== null && value.type === 'list') {
-		return value;
+function listArgument(
+	name: string,
+	value: FormulaValue,
+	needed: string,
+	elementKinds: Kinds | null
+): IFormulaListValue | IFormulaFault {
+	if (value === null || value.type !== 'list') {
+		return valueMismatch(name, 0, needed, value);
 	}
 
-	return { type: 'list', element: FormulaTypes.null, items: [] };
+	const elementAccepted = elementKinds === null || isFormulaKind(value.element, ...elementKinds, 'null');
+
+	if (!elementAccepted) {
+		return valueMismatch(name, 0, needed, value);
+	}
+
+	return value;
 }
 
 /**
@@ -298,6 +365,27 @@ function extreme(values: readonly NonNullable<FormulaValue>[], wanted: -1 | 1): 
 
 /**
  * @param name `min` or `max`.
+ * @param values Two or more values, not empty.
+ * @param wanted -1 for the least, 1 for the greatest.
+ * @returns The extreme value, or the fault for values of different kinds or of a kind without an order.
+ */
+function extremeOfValues(name: string, values: readonly NonNullable<FormulaValue>[], wanted: -1 | 1): FormulaComputed {
+	const kind = values[0].type;
+
+	for (let index = 0; index < values.length; index += 1) {
+		const sameKind = values[index].type === kind;
+		const ordered = ORDERED_KINDS.includes(values[index].type);
+
+		if (!sameKind || !ordered) {
+			return valueMismatch(name, index, describeKinds([kind]), values[index]);
+		}
+	}
+
+	return extreme(values, wanted);
+}
+
+/**
+ * @param name `min` or `max`.
  * @param wanted -1 for the least, 1 for the greatest.
  * @returns The function: of one list, or of two or more values of one kind.
  */
@@ -309,10 +397,16 @@ function extremeFunction(name: string, wanted: -1 | 1): IFormulaEagerFunction {
 		resultType: (argumentTypes) => extremeType(name, argumentTypes),
 		evaluate: (values, context) => {
 			if (values.length > 1) {
-				return extreme(values as NonNullable<FormulaValue>[], wanted);
+				return extremeOfValues(name, values as NonNullable<FormulaValue>[], wanted);
 			}
 
-			const items = presentItems(listOf(values[0]), context);
+			const list = listArgument(name, values[0], ORDERED_LIST, ORDERED_KINDS);
+
+			if (isFormulaFault(list)) {
+				return list;
+			}
+
+			const items = presentItems(list, context);
 
 			if (isFormulaFault(items)) {
 				return items;
@@ -334,7 +428,7 @@ function extremeType(name: string, argumentTypes: readonly FormulaType[]): Formu
 		const orderedList = list.kind === 'list' && isFormulaKind(list.element, ...ORDERED_KINDS);
 
 		if (!orderedList) {
-			return argumentMismatch(name, 0, 'a list of numbers, texts, dates or durations', list);
+			return argumentMismatch(name, 0, ORDERED_LIST, list);
 		}
 
 		return list.element;
@@ -577,13 +671,18 @@ function totalFunction(
 			const totalList = list.kind === 'list' && isFormulaKind(list.element, ...TOTAL_KINDS);
 
 			if (!totalList) {
-				return argumentMismatch(name, 0, 'a list of numbers or durations', list);
+				return argumentMismatch(name, 0, TOTAL_LIST, list);
 			}
 
 			return list.element;
 		},
 		evaluate: ([value], context) => {
-			const list = listOf(value);
+			const list = listArgument(name, value, TOTAL_LIST, TOTAL_KINDS);
+
+			if (isFormulaFault(list)) {
+				return list;
+			}
+
 			const items = presentItems(list, context);
 
 			if (isFormulaFault(items)) {
@@ -701,11 +800,19 @@ const ABS: FormulaFunction = plainFunction({
 /**
  * @param list A list.
  * @param part The value looked for.
- * @returns Whether the list holds the value, or the fault for a value that is not a single one, which nothing equals.
+ * @param context The call context, whose budget pays one step per value of the list.
+ * @returns Whether the list holds the value, or the fault for a list of records or lists, a value that is not a single
+ * one, which nothing equals, or a spent budget.
  */
-function listContains(list: IFormulaListValue, part: FormulaValue): FormulaComputed {
+function listContains(list: IFormulaListValue, part: FormulaValue, context: IFormulaCallContext): FormulaComputed {
 	if (part === null) {
 		return null;
+	}
+
+	if (!isFormulaKind(list.element, ...FORMULA_SCALAR_KINDS, 'null')) {
+		const listType = describeFormulaType(FormulaTypes.list(list.element));
+
+		return formulaTypeMismatch(`contains looks for a single value in a list, so it cannot search ${listType}.`);
 	}
 
 	const several = part.type === 'list' || part.type === 'record';
@@ -714,7 +821,30 @@ function listContains(list: IFormulaListValue, part: FormulaValue): FormulaCompu
 		return formulaTypeMismatch(`contains looks for a single value in a list, not ${describeFormulaValue(part)}.`);
 	}
 
+	const spent = context.spend(list.items.length);
+
+	if (spent !== null) {
+		return spent;
+	}
+
 	return booleanValue(list.items.some((item) => compareFormulaValues(item, part) === 0));
+}
+
+/**
+ * @param container The text looked in.
+ * @param part The text looked for.
+ * @returns Whether the text holds the part as it is, or the fault for a value that is not a text.
+ */
+function textContains(container: FormulaValue, part: FormulaValue): FormulaComputed {
+	if (container === null || container.type !== 'text') {
+		return valueMismatch('contains', 0, 'a text or a list', container);
+	}
+
+	if (part === null || part.type !== 'text') {
+		return valueMismatch('contains', 1, 'a text', part);
+	}
+
+	return booleanValue(container.value.includes(part.value));
 }
 
 /** `contains(text, part)`, and `contains(list, value)` for a list holding the value. */
@@ -751,12 +881,12 @@ const CONTAINS: FormulaFunction = {
 
 		return FormulaTypes.boolean;
 	},
-	evaluate: ([container, part]) => {
+	evaluate: ([container, part], context) => {
 		if (container !== null && container.type === 'list') {
-			return listContains(container, part);
+			return listContains(container, part, context);
 		}
 
-		return booleanValue(textOf(container).includes(textOf(part)));
+		return textContains(container, part);
 	}
 };
 
@@ -837,7 +967,13 @@ const COUNT: FormulaFunction = {
 		return FormulaTypes.number;
 	},
 	evaluate: ([value], context) => {
-		const items = presentItems(listOf(value), context);
+		const list = listArgument('count', value, 'a list', null);
+
+		if (isFormulaFault(list)) {
+			return list;
+		}
+
+		const items = presentItems(list, context);
 
 		if (isFormulaFault(items)) {
 			return items;

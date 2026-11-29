@@ -237,7 +237,7 @@ describe('formula functions', () => {
 		it('refuse values of two kinds, a single value that is not a list, and a list without an order', () => {
 			expect(refusalOf('min(1, "a")').code).toBe(FormulaErrorCode.TYPE_MISMATCH);
 			expect(refusalOf('max(amount)').message).toBe(
-				'max needs a list of numbers, texts, dates or durations as its first value, not a number.'
+				'max needs a list of numbers, texts, dates, dates and times or durations as its first value, not a number.'
 			);
 			expect(refusalOf('max(done, done)').code).toBe(FormulaErrorCode.TYPE_MISMATCH);
 		});
@@ -294,18 +294,18 @@ describe('formula functions', () => {
 		});
 
 		it('contains stops at a record or a list it is asked to find, when the formula was not checked', () => {
-			const parsed = parseFormula('contains(matrix, row)');
+			const parsed = parseFormula('contains(numbers, row)');
 
 			if (parsed.ok === false) {
 				throw new Error(JSON.stringify(parsed.errors));
 			}
 
-			const outcome = evaluateFormula(parsed.value, { matrix: [[1]], row: [1] }, { schema, today });
+			const outcome = evaluateFormula(parsed.value, { numbers: [1], row: [1] }, { schema, today });
 
 			expect(outcome.ok === false && outcome.errors[0]).toEqual({
 				code: FormulaErrorCode.TYPE_MISMATCH,
 				message: 'contains looks for a single value in a list, not a list.',
-				position: { start: 0, end: 21 }
+				position: { start: 0, end: 22 }
 			});
 		});
 
@@ -410,6 +410,17 @@ describe('formula functions', () => {
 			expect(run('average(numbers)', { numbers: [null] })).toBeNull();
 		});
 
+		it('contains takes a step per value it searches', () => {
+			const tags = Array.from({ length: 30 }, (_, index) => `tag-${index}`);
+			const ast = astOf('contains(tags, "missing")');
+
+			expect(evaluateFormula(ast, { tags }, { schema, budget: createFormulaStepBudget(63) }).ok).toBe(true);
+
+			const spent = evaluateFormula(ast, { tags }, { schema, budget: createFormulaStepBudget(62) });
+
+			expect(spent.ok === false && spent.errors[0].code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
+		});
+
 		it('takes a step per value from the budget', () => {
 			const tags = Array.from({ length: 30 }, (_, index) => `tag-${index}`);
 			const ast = astOf('count(tags)');
@@ -419,6 +430,76 @@ describe('formula functions', () => {
 			const spent = evaluateFormula(ast, { tags }, { schema, budget: createFormulaStepBudget(61) });
 
 			expect(spent.ok === false && spent.errors[0].code).toBe(FormulaErrorCode.STEP_BUDGET_EXCEEDED);
+		});
+	});
+
+	describe('a formula the type checker never saw', () => {
+		/**
+		 * @param source A formula, parsed and not checked.
+		 * @param record The record's values.
+		 * @returns The error that stopped it, or its plain value.
+		 */
+		function uncheckedRun(
+			source: string,
+			record: Record<string, unknown> = values
+		): IFormulaError | FormulaPlainValue {
+			const parsed = parseFormula(source);
+
+			if (parsed.ok === false) {
+				throw new Error(JSON.stringify(parsed.errors));
+			}
+
+			const outcome = evaluateFormula(parsed.value, record, { schema, today });
+
+			if (outcome.ok === false) {
+				return outcome.errors[0];
+			}
+
+			return formulaValueToPlain(outcome.value);
+		}
+
+		it('reads the kind of each value a built-in function is given', () => {
+			expect(uncheckedRun('len(123)')).toEqual({
+				code: FormulaErrorCode.TYPE_MISMATCH,
+				message: 'len needs a text as its first value, not a number.',
+				position: { start: 0, end: 8 }
+			});
+			expect(uncheckedRun('len("123")')).toBe('3');
+			expect(uncheckedRun('len(null)')).toBeNull();
+			expect(uncheckedRun('round("2.5")')).toMatchObject({
+				message: 'round needs a number as its first value, not a text.'
+			});
+		});
+
+		it('refuses a list function given something else than its list', () => {
+			expect(uncheckedRun('sum(5)')).toMatchObject({
+				code: FormulaErrorCode.TYPE_MISMATCH,
+				message: 'sum needs a list of numbers or durations as its first value, not a number.'
+			});
+			expect(uncheckedRun('average(tags)')).toMatchObject({ code: FormulaErrorCode.TYPE_MISMATCH });
+			expect(uncheckedRun('count(5)')).toMatchObject({
+				message: 'count needs a list as its first value, not a number.'
+			});
+			expect(uncheckedRun('max(tags)')).toBe('vip');
+			expect(uncheckedRun('max(customer)')).toMatchObject({ code: FormulaErrorCode.TYPE_MISMATCH });
+			expect(uncheckedRun('min(1, "a")')).toMatchObject({
+				message: 'min needs a number as its second value, not a text.'
+			});
+		});
+
+		it('refuses contains over a list of lists or a value that is not a text, and still searches an empty list', () => {
+			expect(uncheckedRun('contains(matrix, 1)', { matrix: [[1]] })).toEqual({
+				code: FormulaErrorCode.TYPE_MISMATCH,
+				message: 'contains looks for a single value in a list, so it cannot search a list of list of number.',
+				position: { start: 0, end: 19 }
+			});
+			expect(uncheckedRun('contains(row, 1)', { row: [] })).toBe(false);
+			expect(uncheckedRun('contains(1, "a")')).toMatchObject({
+				message: 'contains needs a text or a list as its first value, not a number.'
+			});
+			expect(uncheckedRun('contains("a", 1)')).toMatchObject({
+				message: 'contains needs a text as its second value, not a number.'
+			});
 		});
 	});
 
