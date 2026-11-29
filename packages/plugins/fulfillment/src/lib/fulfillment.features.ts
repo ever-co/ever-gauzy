@@ -12,19 +12,18 @@ export const FEATURE_FULFILLMENT = 'FEATURE_FULFILLMENT' as unknown as FeatureEn
 /**
  * The feature flags this plugin declares.
  *
- * The module flag defaults **off**: fulfilment implies either a carrier adapter or at least a shipping
- * price list, and a tenant that only invoices digitised orders should not be pushed through a shipping
- * configuration it does not have.
+ * The module flag defaults **on**: every fulfilment route answered before the routes read the code, so
+ * a tenant, existing or new, keeps them until an administrator switches the code off.
  */
 export const FULFILLMENT_FEATURE_CONTRIBUTIONS: PluginFeatureContribution[] = [
 	{
 		code: 'FEATURE_FULFILLMENT',
 		name: 'Fulfillment',
 		description:
-			'Shipping profiles and options, fulfilments and labels. Disabled by default: enabling it is meaningful once a carrier or a shipping price list exists.',
+			'Shipping profiles and options, fulfilments and labels. Enabled by default: every tenant keeps the fulfilment routes it had before they read this code.',
 		icon: 'cube-outline',
 		link: '/pages/sales/fulfillments',
-		defaultEnabled: false
+		defaultEnabled: true
 	}
 ];
 

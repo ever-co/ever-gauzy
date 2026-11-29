@@ -19,9 +19,8 @@ export { EnableFulfillmentForActiveTenants1791000021150 } from './migrations/179
  * carries, on a database that reached the create tick before that contract existed. All three carry
  * all three dialects and a `down()` that is a true inverse.
  *
- * The last file is a data step: it switches `FEATURE_FULFILLMENT` on for the tenants that hold fulfilment
- * data before the fulfilment routes read the code, and its `down()` changes nothing, for the reason the
- * file states.
+ * The last file is a data step: it switches `FEATURE_FULFILLMENT` on for every tenant before the
+ * fulfilment routes read the code, and its `down()` changes nothing, for the reason the file states.
  *
  * The array lives here rather than beside the migration classes so that every file in the `migrations/`
  * directory is a migration and nothing else.

@@ -25,21 +25,20 @@ interface IFulfillmentToggleStatements {
 	tenantsWithDataWithoutToggle: string;
 	liveTenantsWithoutToggle: string;
 	insertEnabledToggle: string;
-	insertDisabledToggle: string;
 }
 
 /**
- * Switches `FEATURE_FULFILLMENT` on for every tenant that holds fulfilments, shipping options or shipping profiles,
- * before the fulfilment routes start reading it.
+ * Switches `FEATURE_FULFILLMENT` on for every tenant before the fulfilment routes start reading it, so no existing
+ * tenant loses a route it answers today.
  *
- * Until now no fulfilment route read the code, so a tenant whose toggle was off or missing kept every route. For a
- * tenant with that data, every live toggle of the code, tenant-wide and per organization, is switched on, and a
- * tenant-wide enabled toggle is written when it has none. Soft-deleted rows count, because the recover routes bring
- * them back.
+ * Until now no fulfilment route read the code, so a tenant whose toggle was off or missing kept every route. Every
+ * live toggle of the code, tenant-wide and per organization, is switched on, whether the tenant holds fulfilment
+ * data or not.
  *
- * A tenant without fulfilment data keeps its toggles as they are. A live one with no tenant-wide toggle gets a
- * disabled one: the guard reads a missing row as off, the catalogue default of this code, while Settings > Features
- * shows a code with no row as on, so without the row an administrator would see the feature on and get a `404`.
+ * A tenant that holds fulfilments, shipping options or shipping profiles gets an enabled tenant-wide toggle when it
+ * has none; soft-deleted rows count, because the recover routes bring them back. Every other live tenant without a
+ * tenant-wide toggle gets an enabled one too: the guard reads a missing row as off, so without it that tenant would
+ * lose the routes, while Settings > Features would show the feature on.
  *
  * Running it again changes nothing: every toggle it would switch is on and every row it would write exists.
  */
@@ -70,10 +69,9 @@ export class EnableFulfillmentForActiveTenants1791000021150 implements Migration
 	/**
 	 * Down Migration
 	 *
-	 * Changes nothing. A toggle switched on here cannot be told apart from one an administrator switched on, and
-	 * switching it off again would refuse the fulfilment routes to a tenant that holds fulfilment data. A disabled
-	 * toggle written here holds what the guard read before it, and removing it would make the settings page show the
-	 * feature on again.
+	 * Changes nothing. A toggle switched on or written here cannot be told apart from one an administrator switched
+	 * on or a new tenant was given, and switching it off or removing it would refuse the fulfilment routes to a
+	 * tenant that answers them today.
 	 */
 	public async down(): Promise<void> {
 		console.log(chalk.yellow(this.name + ' reverting changes!'));
@@ -150,11 +148,11 @@ async function enableFulfillmentFeature(queryRunner: QueryRunner, dialect: Migra
 			statements.insertEnabledToggle,
 			feature.id
 		);
-		// Every tenant with fulfilment data now has a live tenant-wide toggle, so a live tenant still without one holds none.
+		// Every tenant with fulfilment data now has a live tenant-wide toggle; every other live tenant gets one too.
 		await addTenantToggles(
 			queryRunner,
 			statements.liveTenantsWithoutToggle,
-			statements.insertDisabledToggle,
+			statements.insertEnabledToggle,
 			feature.id
 		);
 	}
@@ -192,19 +190,17 @@ function fulfillmentToggleStatements(dialect: MigrationDialect): IFulfillmentTog
 		`VALUES (${parameter(1)}, ${parameter(2)}, ${parameter(3)},`;
 
 	return {
-		findFeature: `SELECT ${q('id')} FROM ${q('feature')} WHERE ${q('code')} = ${parameter(1)}`,
+		findFeature: `SELECT ${q('id')} FROM ${q('feature')} WHERE ${q('code')} = ${parameter(1)} AND ${q('deletedAt')} IS NULL`,
 		enableStoredToggles:
 			`UPDATE ${q('feature_organization')} SET ${q('isEnabled')} = TRUE, ${q('updatedAt')} = CURRENT_TIMESTAMP ` +
-			`WHERE ${q('featureId')} = ${parameter(1)} AND ${q('isEnabled')} = FALSE AND ${q('deletedAt')} IS NULL ` +
-			`AND ${q('tenantId')} IN (${tenantsWithData})`,
+			`WHERE ${q('featureId')} = ${parameter(1)} AND ${q('isEnabled')} = FALSE AND ${q('deletedAt')} IS NULL`,
 		tenantsWithDataWithoutToggle:
 			`SELECT ${tenantId} FROM ${q('tenant')} ` +
 			`WHERE ${tenantId} IN (${tenantsWithData}) AND NOT EXISTS (${liveTenantWideToggle})`,
 		liveTenantsWithoutToggle:
 			`SELECT ${tenantId} FROM ${q('tenant')} ` +
 			`WHERE ${q('tenant')}.${q('deletedAt')} IS NULL AND NOT EXISTS (${liveTenantWideToggle})`,
-		insertEnabledToggle: `${insertToggle} TRUE)`,
-		insertDisabledToggle: `${insertToggle} FALSE)`
+		insertEnabledToggle: `${insertToggle} TRUE)`
 	};
 }
 

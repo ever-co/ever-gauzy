@@ -161,8 +161,8 @@ describe('AddFulfillmentVersionColumn1791000000610 — what it issues', () => {
  *
  * Run on a real SQLite database (better-sqlite3) holding one tenant per case, and read through a recording runner
  * for what PostgreSQL and MySQL are sent. A code resolves the way the platform's feature resolution reads it: the
- * organization's live toggle, then the tenant-wide live toggle, and off when neither exists, the catalogue default
- * of this code. The guard's answer for an off code, a `404`, is pinned in `../graphql/feature-gates.spec.ts`.
+ * organization's live toggle, then the tenant-wide live toggle, and off when neither exists. The guard's answer for
+ * an off code, a `404`, is pinned in `../graphql/feature-gates.spec.ts`.
  */
 describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 	const FULFILLMENT = 'feature-fulfillment';
@@ -211,7 +211,9 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 	function installation(): BetterSqlite3.Database {
 		const database = new Database(':memory:');
 		database.exec(`CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL, "deletedAt" datetime)`);
-		database.exec(`CREATE TABLE "feature" ("id" varchar PRIMARY KEY NOT NULL, "code" varchar NOT NULL)`);
+		database.exec(
+			`CREATE TABLE "feature" ("id" varchar PRIMARY KEY NOT NULL, "code" varchar NOT NULL, "deletedAt" datetime)`
+		);
 		database.exec(
 			`CREATE TABLE "feature_organization" ("id" varchar PRIMARY KEY NOT NULL, "createdAt" datetime NOT NULL DEFAULT (datetime('now')), "updatedAt" datetime NOT NULL DEFAULT (datetime('now')), "tenantId" varchar, "organizationId" varchar, "isEnabled" boolean NOT NULL DEFAULT (1), "featureId" varchar NOT NULL, "deletedAt" datetime)`
 		);
@@ -307,28 +309,41 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 		expect(resolvesOn(CEDAR, 'organization-cedar-shop')).toBe(true);
 	});
 
-	it('leaves a tenant without fulfilment data refused, whether it stored the code off or has no toggle', async () => {
-		await new EnableFulfillmentForActiveTenants1791000021150().up(sqliteRunner());
-
+	it('keeps the routes of a tenant without fulfilment data too, whether it stored the code off or has no toggle', async () => {
 		expect(resolvesOn(DUNE, null)).toBe(false);
-		expect(togglesOf(DUNE)).toEqual([{ id: 'dune-tenant-wide', isEnabled: 0, deletedAt: null }]);
 		expect(resolvesOn(ELM, null)).toBe(false);
 		expect(resolvesOn(GALE, GALE_SHOP)).toBe(false);
+
+		await new EnableFulfillmentForActiveTenants1791000021150().up(sqliteRunner());
+
+		expect(resolvesOn(DUNE, null)).toBe(true);
+		expect(resolvesOn(ELM, null)).toBe(true);
+		expect(resolvesOn(GALE, GALE_SHOP)).toBe(true);
+		expect(resolvesOn(GALE, null)).toBe(true);
 	});
 
-	it('gives a live tenant without fulfilment data and without a tenant-wide toggle a disabled one', async () => {
-		// Settings > Features shows a code with no toggle row as on, while the guard reads it as off.
+	it('switches on the stored disabled toggle of a tenant without fulfilment data', async () => {
+		// Until now no route read the code, so Dune answered every fulfilment route despite its stored toggle.
+		await new EnableFulfillmentForActiveTenants1791000021150().up(sqliteRunner());
+
+		expect(togglesOf(DUNE)).toEqual([{ id: 'dune-tenant-wide', isEnabled: 1, deletedAt: null }]);
+		const switched = db
+			.prepare(`SELECT "isEnabled", "updatedAt" FROM "feature_organization" WHERE "id" = 'gale-shop'`)
+			.get() as { isEnabled: number; updatedAt: string };
+		expect(switched.isEnabled).toBe(1);
+		expect(switched.updatedAt).not.toBe('2026-01-01 00:00:00');
+	});
+
+	it('gives a live tenant without fulfilment data and without a tenant-wide toggle an enabled one', async () => {
+		// The guard reads a code with no toggle row as off, while Settings > Features shows it as on.
 		await new EnableFulfillmentForActiveTenants1791000021150().up(sqliteRunner());
 
 		const [written] = togglesOf(ELM);
-		expect(togglesOf(ELM)).toEqual([expect.objectContaining({ isEnabled: 0, deletedAt: null })]);
+		expect(togglesOf(ELM)).toEqual([expect.objectContaining({ isEnabled: 1, deletedAt: null })]);
 		expect(written.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-		expect(tenantWideToggleOf(ELM)).toEqual({ isEnabled: 0 });
-		expect(tenantWideToggleOf(GALE)).toEqual({ isEnabled: 0 });
-		expect(
-			db.prepare(`SELECT "isEnabled", "updatedAt" FROM "feature_organization" WHERE "id" = 'gale-shop'`).get()
-		).toEqual({ isEnabled: 0, updatedAt: '2026-01-01 00:00:00' });
-		expect(togglesOf(DUNE)).toEqual([{ id: 'dune-tenant-wide', isEnabled: 0, deletedAt: null }]);
+		expect(tenantWideToggleOf(ELM)).toEqual({ isEnabled: 1 });
+		expect(tenantWideToggleOf(GALE)).toEqual({ isEnabled: 1 });
+		expect(togglesOf(DUNE)).toEqual([{ id: 'dune-tenant-wide', isEnabled: 1, deletedAt: null }]);
 		expect(togglesOf(FERN)).toEqual([]);
 	});
 
@@ -431,19 +446,23 @@ describe('EnableFulfillmentForActiveTenants1791000021150', () => {
 			[],
 			[ELM, FULFILLMENT]
 		]);
-		expect(postgres[2].sql).toContain(
+		expect(postgres[1].sql).toContain('WHERE "code" = $1 AND "deletedAt" IS NULL');
+		// Every live stored toggle of the code is switched on, the tenant holding fulfilment data or not.
+		expect(postgres[2].sql).toMatch(/"deletedAt" IS NULL$/);
+		expect(postgres[2].sql).not.toContain('UNION');
+		expect(postgres[3].sql).toContain(
 			'SELECT "tenantId" FROM "fulfillment" UNION SELECT "tenantId" FROM "shipping_option" UNION SELECT "tenantId" FROM "shipping_profile"'
 		);
 		expect(postgres[4].sql).toContain('VALUES ($1, $2, $3, TRUE)');
 		expect(postgres[5].sql).toContain('WHERE "tenant"."deletedAt" IS NULL AND NOT EXISTS');
-		expect(postgres[6].sql).toContain('VALUES ($1, $2, $3, FALSE)');
+		expect(postgres[6].sql).toContain('VALUES ($1, $2, $3, TRUE)');
 
 		const mysql = await sent(DatabaseTypeEnum.mysql);
 		expect(mysql).toHaveLength(8);
 		expect(mysql[0]).toEqual(MYSQL_LOCK);
 		expect(mysql[2].sql).toContain('UPDATE `feature_organization` SET `isEnabled` = TRUE');
 		expect(mysql[4].sql).toContain('VALUES (?, ?, ?, TRUE)');
-		expect(mysql[6].sql).toContain('VALUES (?, ?, ?, FALSE)');
+		expect(mysql[6].sql).toContain('VALUES (?, ?, ?, TRUE)');
 		expect(mysql[7]).toEqual(MYSQL_UNLOCK);
 	});
 

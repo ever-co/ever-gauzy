@@ -70,8 +70,10 @@ export interface IFeatureCatalogueEntry {
 /**
  * The module flags: one per capability area.
  *
- * The default-on eight are the ones whose capability is additive to an installation that already
- * holds the underlying tables — an enabled module with no data changes nothing observable. The
+ * The default-on nine are the ones whose capability is additive to an installation that already
+ * holds the underlying tables — an enabled module with no data changes nothing observable. Fulfillment
+ * joined them when its routes started reading the code, so a new tenant gets the routes an existing
+ * one keeps. The
  * default-off ones are enabled by an explicit business decision (see the appendix's rationale
  * column), so they get a catalogue row and no enabled toggle.
  */
@@ -173,9 +175,9 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		description: 'Shipping profiles and options, fulfillments, labels and the packing and manifest flow.',
 		image: null,
 		link: 'pages/sales/fulfillments',
-		status: 'info',
+		status: 'success',
 		icon: 'cube-outline',
-		defaultEnabled: false
+		defaultEnabled: true
 	},
 	{
 		name: 'Returns, claims and exchanges',
