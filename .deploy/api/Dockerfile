@@ -121,6 +121,7 @@ COPY --chown=node:node packages/plugins/integration-asana/package.json ./package
 COPY --chown=node:node packages/plugins/integration-trello/package.json ./packages/plugins/integration-trello/
 COPY --chown=node:node packages/plugins/realtime/package.json ./packages/plugins/realtime/
 COPY --chown=node:node packages/plugins/task-automations/package.json ./packages/plugins/task-automations/
+COPY --chown=node:node packages/plugins/report-builder/package.json ./packages/plugins/report-builder/
 COPY --chown=node:node packages/plugins/integration-hub/package.json ./packages/plugins/integration-hub/
 COPY --chown=node:node packages/plugins/changelog/package.json ./packages/plugins/changelog/
 COPY --chown=node:node packages/plugins/chat/package.json ./packages/plugins/chat/
@@ -295,6 +296,7 @@ COPY --chown=node:node packages/plugins/integration-asana/package.json ./package
 COPY --chown=node:node packages/plugins/integration-trello/package.json ./packages/plugins/integration-trello/
 COPY --chown=node:node packages/plugins/realtime/package.json ./packages/plugins/realtime/
 COPY --chown=node:node packages/plugins/task-automations/package.json ./packages/plugins/task-automations/
+COPY --chown=node:node packages/plugins/report-builder/package.json ./packages/plugins/report-builder/
 COPY --chown=node:node packages/plugins/integration-hub/package.json ./packages/plugins/integration-hub/
 COPY --chown=node:node packages/plugins/changelog/package.json ./packages/plugins/changelog/
 COPY --chown=node:node packages/plugins/chat/package.json ./packages/plugins/chat/
@@ -518,6 +520,7 @@ RUN --mount=type=bind,from=prod-dependencies,source=/srv/gauzy/node_modules,targ
     cp -r /mnt/packages/plugins/changelog/node_modules ./node_modules/@gauzy/plugin-changelog/ && \
     if [ -d /mnt/packages/plugins/chat/node_modules ]; then cp -r /mnt/packages/plugins/chat/node_modules ./node_modules/@gauzy/plugin-chat/; fi && \
     if [ -d /mnt/packages/plugins/task-automations/node_modules ]; then cp -r /mnt/packages/plugins/task-automations/node_modules ./node_modules/@gauzy/plugin-task-automations/; fi && \
+    if [ -d /mnt/packages/plugins/report-builder/node_modules ]; then cp -r /mnt/packages/plugins/report-builder/node_modules ./node_modules/@gauzy/plugin-report-builder/; fi && \
     cp -r /mnt/packages/plugins/integration-activepieces/node_modules ./node_modules/@gauzy/plugin-integration-activepieces/ && \
     cp -r /mnt/packages/plugins/integration-ai/node_modules ./node_modules/@gauzy/plugin-integration-ai/ && \
     cp -r /mnt/packages/plugins/integration-github/node_modules ./node_modules/@gauzy/plugin-integration-github/ && \

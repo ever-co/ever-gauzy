@@ -271,6 +271,16 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		defaultEnabled: false
 	},
 	{
+		name: 'Report builder',
+		code: 'FEATURE_REPORT_BUILDER',
+		description: 'Report definitions over any dataset, report cards on dashboards, schedules and exports.',
+		image: null,
+		link: 'pages/reports/library',
+		status: 'info',
+		icon: 'bar-chart-2-outline',
+		defaultEnabled: false
+	},
+	{
 		name: 'Business documents',
 		code: 'FEATURE_BUSINESS_DOCUMENTS',
 		description: 'Numbering series, document flow, change sets, recurrence and bulk runs for business documents.',
@@ -492,7 +502,7 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 	}
 ];
 
-/** The 40 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 41 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */

@@ -5530,6 +5530,7 @@
 		"PURCHASING": "Inkoop",
 		"ADMINISTRATION_CONSOLE": "Beheerconsole",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Gebruiksrechten, activeringen en licentiesleutels",
+		"REPORT_BUILDER": "Rapportbouwer",
 		"MARKETPLACE": "Marktplaats",
 		"INTEGRATION_HUB": "Integratiehub",
 		"GLOBAL_SEARCH": "Globaal zoeken",
@@ -5700,6 +5701,9 @@
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Gebruiksrechten, hun activeringen en de sleutels die ervoor zijn uitgegeven."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "Rapportdefinities over elke dataset, rapportkaarten op dashboards, planningen en exports."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Verkopers, aanbiedingen, commissies, uitbetalingen en afrekeningen."

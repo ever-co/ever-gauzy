@@ -5548,6 +5548,7 @@
 		"PURCHASING": "רכש",
 		"ADMINISTRATION_CONSOLE": "מסוף ניהול",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "זכאויות, הפעלות ומפתחות רישיון",
+		"REPORT_BUILDER": "בונה דוחות",
 		"MARKETPLACE": "מרקטפלייס",
 		"INTEGRATION_HUB": "מרכז אינטגרציות",
 		"GLOBAL_SEARCH": "חיפוש גלובלי",
@@ -5718,6 +5719,9 @@
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "זכאויות, ההפעלות שלהן והמפתחות שהונפקו עבורן."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "הגדרות דוחות על כל מערך נתונים, כרטיסי דוחות בלוחות מחוונים, תזמונים וייצוא."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "מוכרים, הצעות, עמלות, תשלומים והתחשבנויות."

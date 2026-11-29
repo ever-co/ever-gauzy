@@ -5531,6 +5531,7 @@
 		"PURCHASING": "Achats",
 		"ADMINISTRATION_CONSOLE": "Console d'administration",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Droits d'utilisation, activations et clés de licence",
+		"REPORT_BUILDER": "Générateur de rapports",
 		"MARKETPLACE": "Place de marché",
 		"INTEGRATION_HUB": "Hub d'intégrations",
 		"GLOBAL_SEARCH": "Recherche globale",
@@ -5701,6 +5702,9 @@
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Droits d'utilisation, leurs activations et les clés émises pour eux."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "Définitions de rapports sur n'importe quel jeu de données, cartes de rapports sur les tableaux de bord, planifications et exports."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Vendeurs, offres, commissions, versements et règlements."

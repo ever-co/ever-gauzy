@@ -50,6 +50,7 @@ import { isRealtimeEnabled, RealtimePlugin } from '@gauzy/plugin-realtime';
 
 import { ChatPlugin, isChatEnabled } from '@gauzy/plugin-chat';
 import { isTaskAutomationsEnabled, TaskAutomationsPlugin } from '@gauzy/plugin-task-automations';
+import { reportBuilderPlugins } from '@gauzy/plugin-report-builder';
 import { IntegrationHubPlugin, isIntegrationHubEnabled } from '@gauzy/plugin-integration-hub';
 import { EmailProviderPostmarkPlugin, isPostmarkEnabled } from '@gauzy/plugin-email-provider-postmark';
 import { EmailProviderResendPlugin, isResendEnabled } from '@gauzy/plugin-email-provider-resend';
@@ -179,6 +180,13 @@ export const plugins = [
 	// runs the rules (it hosts the task services they write through); the worker only fires the due-date schedule.
 	// Any other value keeps it off and is logged once.
 	...(isTaskAutomationsEnabled(process.env, (message) => console.warn(message)) ? [TaskAutomationsPlugin] : []),
+
+	// Report builder (report definitions over registered datasets, report cards on dashboards, schedules and exports),
+	// not usable yet: this release ships its tables, feature row and permissions only. Off unless
+	// GAUZY_REPORT_BUILDER_ENABLED=true; when off it is not loaded at all, and any other value is logged once. An
+	// installation that never turned it on has none of its tables and role grants; turning it off again stops its
+	// routes only, and its tables and role grants stay until its migrations are reverted by hand.
+	...reportBuilderPlugins(process.env, (message) => console.warn(message)),
 
 	// Integration hub (event and API catalogues, webhook screens, inbound endpoints, connected accounts, shared sync
 	// records, the call log, storage targets and API limits). Off unless GAUZY_INTEGRATION_HUB_ENABLED=true; when off it

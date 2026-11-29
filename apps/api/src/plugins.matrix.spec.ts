@@ -24,6 +24,7 @@ const STUBBED = Array.from(PLUGINS_SOURCE.matchAll(/from '((?:@gauzy\/plugin-|\.
 		name !== '@gauzy/plugin-realtime' &&
 		name !== '@gauzy/plugin-chat' &&
 		name !== '@gauzy/plugin-task-automations' &&
+		name !== '@gauzy/plugin-report-builder' &&
 		name !== '@gauzy/plugin-integration-hub' &&
 		name !== '@gauzy/plugin-email-provider-resend' &&
 		name !== '@gauzy/plugin-email-provider-postmark' &&
@@ -51,6 +52,7 @@ class InboxPlugin {}
 class RealtimePlugin {}
 class ChatPlugin {}
 class TaskAutomationsPlugin {}
+class ReportBuilderPlugin {}
 class IntegrationHubPlugin {}
 class EmailProviderSesPlugin {}
 class EmailProviderSendGridPlugin {}
@@ -151,6 +153,11 @@ function loadPlugins(env: Record<string, string | undefined>, before?: () => voi
 				isTaskAutomationsEnabled: jest.requireActual('../../../packages/plugins/task-automations/src/lib/task-automations-enabled')
 					.isTaskAutomationsEnabled
 			}));
+			// The package's own list builder runs, over a stand-in of its plugin class.
+			jest.doMock('../../../packages/plugins/report-builder/src/lib/report-builder.plugin', () => ({ ReportBuilderPlugin }));
+			jest.doMock('@gauzy/plugin-report-builder', () =>
+				jest.requireActual('../../../packages/plugins/report-builder/src/lib/report-builder-plugins')
+			);
 			jest.doMock('@gauzy/plugin-integration-hub', () => ({
 				IntegrationHubPlugin,
 				isIntegrationHubEnabled: jest.requireActual('../../../packages/plugins/integration-hub/src/lib/integration-hub-enabled')
@@ -470,6 +477,39 @@ describe('API plugin list: task automations', () => {
 			const plugins = loadPlugins({ GAUZY_TASK_AUTOMATIONS_ENABLED: value });
 			expect(plugins.includes(TaskAutomationsPlugin)).toBe(loaded);
 			expect(warn.mock.calls.filter(([message]) => String(message).includes('GAUZY_TASK_AUTOMATIONS_ENABLED'))).toHaveLength(lines);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+});
+
+describe('API plugin list: report builder', () => {
+	it.each([
+		['unset (the default)', undefined, false, 0],
+		['empty', '', false, 0],
+		['false', 'false', false, 0],
+		['true', 'true', true, 0],
+		['TRUE', 'TRUE', false, 1],
+		['1', '1', false, 1],
+		['yes', 'yes', false, 1]
+	])('GAUZY_REPORT_BUILDER_ENABLED %s: loaded %s, %i log line(s)', (_name, value, loaded, lines) => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		try {
+			const plugins = loadPlugins({ GAUZY_REPORT_BUILDER_ENABLED: value });
+			expect(plugins.includes(ReportBuilderPlugin)).toBe(loaded);
+			expect(warn.mock.calls.filter(([message]) => String(message).includes('GAUZY_REPORT_BUILDER_ENABLED'))).toHaveLength(lines);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it('leaves the rest of the list as it is', () => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		try {
+			const off = loadPlugins({ GAUZY_REPORT_BUILDER_ENABLED: undefined });
+			const on = loadPlugins({ GAUZY_REPORT_BUILDER_ENABLED: 'true' });
+			expect(on.filter((plugin) => plugin !== ReportBuilderPlugin)).toHaveLength(off.length);
+			expect(on).toHaveLength(off.length + 1);
 		} finally {
 			warn.mockRestore();
 		}
