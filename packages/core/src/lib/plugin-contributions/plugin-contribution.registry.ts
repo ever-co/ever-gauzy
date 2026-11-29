@@ -233,13 +233,6 @@ export class PluginSettingRegistry implements OnModuleInit {
 	}
 
 	/**
-	 * Decodes a stored value according to its declaration.
-	 *
-	 * @param key The setting key.
-	 * @param raw The value as stored, or `undefined` when nothing is stored.
-	 * @returns The decoded value, falling back to the declared default.
-	 */
-	/**
 	 * Whether a stored value decodes to a value of its own; `decode` answers the declared default when it does not
 	 * (nothing stored, or JSON that does not parse).
 	 */
@@ -258,6 +251,13 @@ export class PluginSettingRegistry implements OnModuleInit {
 		}
 	}
 
+	/**
+	 * Decodes a stored value according to its declaration.
+	 *
+	 * @param key The setting key.
+	 * @param raw The value as stored, or `undefined` when nothing is stored.
+	 * @returns The decoded value, falling back to the declared default.
+	 */
 	decode(key: string, raw: string | undefined | null): unknown {
 		const declaration = this.contributions.get(key);
 		const fallback = declaration?.default;
