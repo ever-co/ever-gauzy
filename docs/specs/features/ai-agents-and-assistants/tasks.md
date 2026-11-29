@@ -79,7 +79,8 @@
   not offered to agents. (Script and cases: PR #12233; still open: the two
   `static-checks.yml` steps, which this server may not add; no OpenAPI document
   is committed, so the check reads the controllers unless `--openapi` is given)
-- [x] **T51**. Group switches generalized from `mcp/tools/collaboration/scopes.ts` to every group
+- [x] **T51**. Group switches generalized from
+  `mcp/tools/collaboration/scopes.ts` to every group
   (`GAUZY_MCP_TOOLS_<GROUP>`, existing groups on as today), scopes `<group>:read|write`, applied at tool registration.
   Files: `mcp/tools/tool-groups.ts`, `mcp/tools/collaboration/scopes.ts`, `mcp/tools/register-all-tools.ts`. Test:
   `mcp/tools/tool-groups.spec.ts`: existing sessions keep every tool; collaboration groups still
