@@ -136,6 +136,28 @@ class TaxEngineDatabase {
 		await this.run(new AddTaxEngineColumns1791000078110(), direction);
 	}
 
+	/** Runs the migration up, with `write` changing the database right after the first backfill statement. */
+	async runTaxEngineColumnsUpWith(write: () => Promise<void>): Promise<void> {
+		const queryRunner = this.dataSource.createQueryRunner();
+		const query = queryRunner.query.bind(queryRunner);
+		let hasWritten = false;
+		jest.spyOn(queryRunner, 'query').mockImplementation(async (sql, parameters) => {
+			const result = await query(sql, parameters);
+			const isBackfill = sql.startsWith('UPDATE "tax_rate"');
+			const writesNow = isBackfill && !hasWritten;
+			if (writesNow) {
+				hasWritten = true;
+				await write();
+			}
+			return result;
+		});
+		try {
+			await new AddTaxEngineColumns1791000078110().up(queryRunner);
+		} finally {
+			await queryRunner.release();
+		}
+	}
+
 	async query(sql: string, parameters: unknown[] = []): Promise<Row[]> {
 		return await this.dataSource.query(sql, parameters);
 	}
@@ -295,6 +317,16 @@ describe('AddTaxEngineColumns1791000078110 on SQLite', () => {
 			'rate-compound-fixed': 'PER_UNIT',
 			'rate-retired': 'RUNNING_TOTAL'
 		});
+	});
+
+	it('gives a rate the running API changes during the backfill the basis of one of its two states', async () => {
+		await database.runTaxEngineColumnsUpWith(async () => {
+			await database.query(
+				`UPDATE "tax_rate" SET "amountType" = 'FIXED', "isCompound" = 1 WHERE "id" = 'rate-net'`
+			);
+		});
+
+		expect(['NET', 'PER_UNIT']).toContain((await calculationBases(database))['rate-net']);
 	});
 
 	it('writes no other column of an existing row, its update time included', async () => {
@@ -467,8 +499,7 @@ describe('AddTaxEngineColumns1791000078110 on PostgreSQL', () => {
 		expect(taxRate).toContain(`ADD COLUMN "calculationBasis" character varying(24) NOT NULL DEFAULT 'NET'`);
 		expect(taxLine).toContain(`ADD COLUMN "exchangeRate" numeric(20,10)`);
 		expect(updates.map((update) => update.parameters)).toEqual([
-			['PER_UNIT', 'NET', 'FIXED'],
-			['RUNNING_TOTAL', 'NET']
+			['FIXED', 'PER_UNIT', 'RUNNING_TOTAL', 'NET', 'FIXED']
 		]);
 	});
 });
@@ -545,10 +576,8 @@ describe('AddTaxEngineColumns1791000078110 on MySQL', () => {
 		await new AddTaxEngineColumns1791000078110().up(queryRunner);
 
 		const updates = sqlOf(statements).filter((sql) => sql.startsWith('UPDATE'));
-		expect(updates).toHaveLength(2);
-		for (const update of updates) {
-			expect(update).toContain('`updatedAt` = `updatedAt`');
-		}
+		expect(updates).toHaveLength(1);
+		expect(updates[0]).toContain('`updatedAt` = `updatedAt`');
 	});
 
 	it('takes the lock before the first probe and releases it after the backfill', async () => {

@@ -420,33 +420,21 @@ async function ownerTypeLength(queryRunner: QueryRunner, dialect: MigrationDiale
  * declares; its `isCompound` stays as it is. Every row is written, soft-deleted ones too, since the recover routes
  * restore them; only rows still at the default are, so a second run changes nothing.
  *
+ * One statement reads both columns of each row, so a rate the running API changes meanwhile gets the basis of one
+ * of its two states, never one taken from each.
+ *
  * MySQL refreshes `updatedAt` on every row an `UPDATE` changes unless the statement assigns it, so the statement
  * assigns it its own value: the backfill writes only the new column.
  */
 async function backfillCalculationBasis(queryRunner: QueryRunner, dialect: MigrationDialect): Promise<void> {
 	const c = quoter(dialect);
-	await setCalculationBasisWhere(
-		queryRunner,
-		dialect,
-		'PER_UNIT',
-		`${c('amountType')} = ${placeholder(dialect, 3)}`,
-		['FIXED']
-	);
-	await setCalculationBasisWhere(queryRunner, dialect, 'RUNNING_TOTAL', `${c('isCompound')} = TRUE`, []);
-}
-
-async function setCalculationBasisWhere(
-	queryRunner: QueryRunner,
-	dialect: MigrationDialect,
-	basis: string,
-	condition: string,
-	conditionParameters: string[]
-): Promise<void> {
-	const c = quoter(dialect);
+	const p = (index: number) => placeholder(dialect, index);
+	const fixedFirstBasis = `CASE WHEN ${c('amountType')} = ${p(1)} THEN ${p(2)} ELSE ${p(3)} END`;
+	const isFixedOrCompound = `(${c('amountType')} = ${p(5)} OR ${c('isCompound')} = TRUE)`;
 	await queryRunner.query(
-		`UPDATE ${c('tax_rate')} SET ${c('calculationBasis')} = ${placeholder(dialect, 1)}, ${c('updatedAt')} = ${c('updatedAt')}
-		 WHERE ${c('calculationBasis')} = ${placeholder(dialect, 2)} AND ${condition}`,
-		[basis, 'NET', ...conditionParameters]
+		`UPDATE ${c('tax_rate')} SET ${c('calculationBasis')} = ${fixedFirstBasis}, ${c('updatedAt')} = ${c('updatedAt')}
+		 WHERE ${c('calculationBasis')} = ${p(4)} AND ${isFixedOrCompound}`,
+		['FIXED', 'PER_UNIT', 'RUNNING_TOTAL', 'NET', 'FIXED']
 	);
 }
 
