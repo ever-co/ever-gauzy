@@ -14,6 +14,7 @@ import { CreateTaxTables1791000000140 } from './migrations/1791000000140-CreateT
 import { CreateTaxRatePartTable1791000000145 } from './migrations/1791000000145-CreateTaxRatePartTable';
 import { CreateTaxRegimeTables1791000000146 } from './migrations/1791000000146-CreateTaxRegimeTables';
 import { AddTaxEngineColumns1791000078110 } from './migrations/1791000078110-AddTaxEngineColumns';
+import { parameterMismatch } from './testing/bound-parameters';
 
 type Row = Record<string, unknown>;
 
@@ -371,15 +372,6 @@ describe('the SQLite fixture of these specs', () => {
 	});
 });
 
-/** How many parameters a statement binds: distinct `$n` on PostgreSQL, each `?` on MySQL. */
-const placeholderCount = (type: string, sql: string): number => {
-	const code = sql.replace(/'(?:[^']|'')*'/g, "''");
-	if (type === 'postgres') {
-		return new Set(code.match(/\$\d+/g) ?? []).size;
-	}
-	return (code.match(/\?/g) ?? []).length;
-};
-
 /** What the recording runner below is told to answer besides recording. */
 interface IRecordingOptions {
 	/** The declared length of `tax_line.ownerType`, 16 as the kernel created it unless stated; null for none. */
@@ -409,9 +401,9 @@ const recordingRunner = (type: string, options: IRecordingOptions = {}) => {
 		connection: { options: { type } },
 		query: async (sql: string, parameters: unknown[] = []) => {
 			statements.push({ sql, parameters });
-			const placeholders = placeholderCount(type, sql);
-			if (placeholders !== parameters.length) {
-				throw new Error(`${placeholders} placeholders for ${parameters.length} parameters in: ${sql}`);
+			const mismatch = parameterMismatch(type, sql, parameters);
+			if (mismatch !== null) {
+				throw new Error(`${mismatch} in: ${sql}`);
 			}
 			const failingStatement = options.failingStatement;
 			const fails = failingStatement !== undefined && sql.startsWith(failingStatement);

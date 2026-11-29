@@ -6,6 +6,7 @@ jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/
 
 import { QueryRunner } from 'typeorm';
 import { EnableTaxFeatureForTenantsWithTaxData1791000078100 } from './migrations/1791000078100-EnableTaxFeatureForTenantsWithTaxData';
+import { parameterMismatch } from './testing/bound-parameters';
 import {
 	ITaxFeatureToggleRow,
 	TAX_FEATURE_ID,
@@ -153,15 +154,6 @@ describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 on SQLite', () => {
 	});
 });
 
-/** How many parameters a statement binds: distinct `$n` on PostgreSQL, each `?` on MySQL. */
-const placeholderCount = (type: string, sql: string): number => {
-	const code = sql.replace(/'(?:[^']|'')*'/g, "''");
-	if (type === 'postgres') {
-		return new Set(code.match(/\$\d+/g) ?? []).size;
-	}
-	return (code.match(/\?/g) ?? []).length;
-};
-
 /** What the recording runner below is told to do besides recording. */
 interface IRecordingOptions {
 	/** The `acquired` value the MySQL named lock answers with. */
@@ -180,9 +172,9 @@ const recordingRunner = (type: string, options: IRecordingOptions = {}) => {
 		connection: { options: { type } },
 		query: async (sql: string, parameters: unknown[] = []) => {
 			statements.push({ sql, parameters });
-			const placeholders = placeholderCount(type, sql);
-			if (placeholders !== parameters.length) {
-				throw new Error(`${placeholders} placeholders for ${parameters.length} parameters in: ${sql}`);
+			const mismatch = parameterMismatch(type, sql, parameters);
+			if (mismatch !== null) {
+				throw new Error(`${mismatch} in: ${sql}`);
 			}
 			const failingStatement = options.failingStatement;
 			const fails = failingStatement !== undefined && sql.startsWith(failingStatement);
