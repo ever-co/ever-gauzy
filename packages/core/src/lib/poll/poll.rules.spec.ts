@@ -92,6 +92,18 @@ describe('poll rules', () => {
 			);
 			expect(pollCreationProblemOf({ ...valid, closesAt: FRIDAY_FIVE_PM }, NOW)).toBeNull();
 		});
+
+		it('refuses a closing time that is not a valid date, as a caller of the poll module may send', () => {
+			expect(pollCreationProblemOf({ ...valid, closesAt: new Date('next Friday') }, NOW)).toBe(
+				'The closing time is not a valid date.'
+			);
+		});
+
+		it('refuses a maximum that is not a whole number of answers', () => {
+			expect(pollCreationProblemOf({ ...valid, multiple: true, maxChoices: 1.5 }, NOW)).toBe(
+				'The maximum is a whole number of answers.'
+			);
+		});
 	});
 
 	describe('ballotProblemOf', () => {

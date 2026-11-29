@@ -59,7 +59,19 @@ export function pollCreationProblemOf(input: IPollCreationRules, now: Date): str
 	if (maximumProblem) {
 		return maximumProblem;
 	}
-	if (input.closesAt && new Date(input.closesAt).getTime() <= now.getTime()) {
+	return closingTimeProblemOf(input.closesAt, now);
+}
+
+/** A closing time that is not a real instant (an invalid date from a caller of `CORE_POLLS`) is refused too. */
+function closingTimeProblemOf(closesAt: Date | null | undefined, now: Date): string | null {
+	if (!closesAt) {
+		return null;
+	}
+	const closingTime = new Date(closesAt).getTime();
+	if (!Number.isFinite(closingTime)) {
+		return 'The closing time is not a valid date.';
+	}
+	if (closingTime <= now.getTime()) {
 		return 'The closing time must be in the future.';
 	}
 	return null;
@@ -94,6 +106,9 @@ function maxChoicesProblemOf(
 	}
 	if (!multiple) {
 		return 'Only a poll of several answers takes a maximum.';
+	}
+	if (!Number.isInteger(maxChoices)) {
+		return 'The maximum is a whole number of answers.';
 	}
 	const belowOne = maxChoices < 1;
 	const aboveOptions = maxChoices > optionCount;
