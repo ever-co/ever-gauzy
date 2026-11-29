@@ -25,6 +25,7 @@ import {
 	IAuthorizationStateContributor,
 	IdentityProviderKind,
 	IdentityProviderStatus,
+	IFieldAccessDecision,
 	IFieldAccessPolicy,
 	ImpersonationMode,
 	IOneTimeCodeService,
@@ -152,6 +153,14 @@ const PLAN_PERMISSIONS = [
 /** A query builder of no ORM in particular: the filter port names none. */
 interface IRecordingQueryBuilder {
 	conditions: string[];
+}
+
+/** The part a decision's mask keeps, read the way a projection reads it: none when no mask applies. */
+function maskKeptBy(decision: IFieldAccessDecision): string | null | undefined {
+	if (decision.mode === FieldAccessMode.MASKED) {
+		return decision.maskKeep;
+	}
+	return undefined;
 }
 
 /** The second factors a decision asks for, read the way a sign-in path reads it. */
@@ -282,13 +291,29 @@ describe('advanced access contracts', () => {
 		expect(explanation.decisions[0].reasons[0].source).toBe('RULE_MISSING');
 	});
 
-	it('types a field policy that answers one mode per field asked', async () => {
-		const policy: IFieldAccessPolicy = {
-			decide: async (_recordType, fieldPaths) =>
-				Object.fromEntries(fieldPaths.map((path) => [path, FieldAccessMode.MASKED]))
+	it('types a field policy that answers one decision per field asked, a mask always with the part it keeps', async () => {
+		const rules: Record<string, IFieldAccessDecision> = {
+			iban: { mode: FieldAccessMode.MASKED, maskKeep: 'last4' },
+			salary: { mode: FieldAccessMode.MASKED, maskKeep: null },
+			notes: { mode: FieldAccessMode.HIDDEN },
+			name: { mode: FieldAccessMode.EDITABLE }
 		};
+		const policy: IFieldAccessPolicy = {
+			decide: async (_recordType, fieldPaths) => Object.fromEntries(fieldPaths.map((path) => [path, rules[path]]))
+		};
+		// @ts-expect-error a masked field names the part its mask keeps, null for the whole value
+		const maskOfNothing: IFieldAccessDecision = { mode: FieldAccessMode.MASKED };
+		// @ts-expect-error only a masked field carries a mask
+		const hiddenWithMask: IFieldAccessDecision = { mode: FieldAccessMode.HIDDEN, maskKeep: 'last4' };
 
-		expect(await policy.decide('employee', ['iban'], MARIE_VIEWER)).toEqual({ iban: 'MASKED' });
+		const decisions = await policy.decide('employee', ['iban', 'salary', 'notes', 'name'], MARIE_VIEWER);
+
+		expect(maskKeptBy(decisions['iban'])).toBe('last4');
+		expect(maskKeptBy(decisions['salary'])).toBeNull();
+		expect(maskKeptBy(decisions['notes'])).toBeUndefined();
+		expect(decisions['name']).toEqual({ mode: 'EDITABLE' });
+		expect(maskOfNothing.mode).toBe('MASKED');
+		expect(hiddenWithMask.mode).toBe('HIDDEN');
 	});
 
 	it('types the three answers of a sign-in policy, a refusal always with its reason', async () => {

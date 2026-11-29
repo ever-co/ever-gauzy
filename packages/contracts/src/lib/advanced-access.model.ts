@@ -930,6 +930,21 @@ export interface IRecordAccessFilter<TQueryBuilder = unknown> {
 	explain(recordType: string, recordId: ID | null, viewer: IViewer): Promise<IAccessExplanation>;
 }
 
+/** A field shown, hidden or made read-only as it is: no mask applies. */
+export interface IFieldAccessPlainDecision {
+	mode: FieldAccessMode.HIDDEN | FieldAccessMode.READ_ONLY | FieldAccessMode.EDITABLE;
+	maskKeep?: never;
+}
+
+/** A masked field and the part of its value the mask keeps, such as `last4`; `null` masks the whole value. */
+export interface IFieldAccessMaskedDecision {
+	mode: FieldAccessMode.MASKED;
+	maskKeep: string | null;
+}
+
+/** What a field rule decides for one field: a masked field always says which mask applies. */
+export type IFieldAccessDecision = IFieldAccessPlainDecision | IFieldAccessMaskedDecision;
+
 /** Field rules, consulted after the properties a permission already hides. */
 export interface IFieldAccessPolicy {
 	decide(
@@ -937,7 +952,7 @@ export interface IFieldAccessPolicy {
 		fieldPaths: string[],
 		viewer: IViewer,
 		record?: object
-	): Promise<Record<string, FieldAccessMode>>;
+	): Promise<Record<string, IFieldAccessDecision>>;
 }
 
 /** A sign-in attempt, before or after its primary method. */
