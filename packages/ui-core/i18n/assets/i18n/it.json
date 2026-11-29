@@ -5494,6 +5494,7 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Resi, reclami e cambi merce",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Abbonamenti e fatturazione ricorrente",
 		"PURCHASING": "Acquisti",
+		"ADMINISTRATION_CONSOLE": "Console di amministrazione",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Diritti di utilizzo, attivazioni e chiavi di licenza",
 		"MARKETPLACE": "Marketplace",
 		"GLOBAL_SEARCH": "Ricerca globale",
@@ -5651,6 +5652,9 @@
 		},
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Ordini di acquisto, condizioni dei fornitori e ricevimenti merce."
+		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Configurazione, onboarding, traduzioni e backup per gli inquilini, e processi, errori e stato del sistema per l'operatore."
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Diritti di utilizzo, le loro attivazioni e le chiavi emesse per essi."

@@ -5490,6 +5490,7 @@
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Retouren, Reklamationen und Umtausch",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Abonnements und wiederkehrende Abrechnung",
 		"PURCHASING": "Einkauf",
+		"ADMINISTRATION_CONSOLE": "Verwaltungskonsole",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Nutzungsrechte, Aktivierungen und Lizenzschlüssel",
 		"MARKETPLACE": "Marktplatz",
 		"GLOBAL_SEARCH": "Globale Suche",
@@ -5647,6 +5648,9 @@
 		},
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Einkaufsbestellungen, Lieferantenkonditionen und Wareneingänge."
+		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Einrichtung, Onboarding, Übersetzungen und Sicherungen für Mieter sowie Aufträge, Fehler und Systemzustand für den Betreiber."
 		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Nutzungsrechte, ihre Aktivierungen und die dafür ausgegebenen Schlüssel."
