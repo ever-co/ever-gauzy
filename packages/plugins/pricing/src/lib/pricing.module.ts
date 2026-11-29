@@ -15,6 +15,7 @@ import { ProductPrice } from './product-price/product-price.entity';
 import { ProductPriceController } from './product-price/product-price.controller';
 import { ProductPriceService } from './product-price/product-price.service';
 import { RecurringPriceService } from './recurring-price/recurring-price.service';
+import { PricingAuthoringGate } from './pricing-authoring-gate';
 import { resolvers } from './graphql/resolvers';
 import { MikroOrmExchangeRateRepository } from './exchange-rate/repository/mikro-orm-exchange-rate.repository';
 import { TypeOrmExchangeRateRepository } from './exchange-rate/repository/type-orm-exchange-rate.repository';
@@ -55,6 +56,7 @@ import { TypeOrmProductPriceRepository } from './product-price/repository/type-o
 		PricePreferenceService,
 		ExchangeRateService,
 		RecurringPriceService,
+		PricingAuthoringGate,
 		TypeOrmPriceListRepository,
 		MikroOrmPriceListRepository,
 		TypeOrmProductPriceRepository,

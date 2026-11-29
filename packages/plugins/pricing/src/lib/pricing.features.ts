@@ -12,13 +12,17 @@ function feature(code: string): FeatureEnum {
 }
 
 /**
- * The codes the pricing routes read.
+ * The codes the pricing routes and price services read.
  *
- * `PRICING` is stated on every pricing controller and resolver. Carts, orders and subscriptions price
- * through the services in process, so it never changes what they are charged.
+ * `PRICING` is stated on every pricing controller and resolver. `PRICE_TIERS` and `MULTI_CURRENCY` are
+ * checked by the price services when a price or a list is written with a quantity bound or in another
+ * currency than the organization's. Carts, orders and subscriptions price through the services in
+ * process, so none of the three changes what they are charged.
  */
 export const PricingFeatures = {
-	PRICING: feature('FEATURE_PRICING')
+	PRICING: feature('FEATURE_PRICING'),
+	PRICE_TIERS: feature('FEATURE_PRICE_TIERS'),
+	MULTI_CURRENCY: feature('FEATURE_MULTI_CURRENCY')
 } as const;
 
 /**

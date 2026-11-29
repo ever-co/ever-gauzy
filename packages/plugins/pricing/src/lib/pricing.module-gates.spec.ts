@@ -1,4 +1,4 @@
-import { ExecutionContext, NotFoundException, Type } from '@nestjs/common';
+import { BadRequestException, ExecutionContext, NotFoundException, Type } from '@nestjs/common';
 import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { featureFlagsOf } from '@gauzy/common';
@@ -8,6 +8,7 @@ import {
 	FEATURE_GRAPHQL,
 	FeatureFlagGuard,
 	FeatureService,
+	Organization,
 	PermissionGuard,
 	RequestContext,
 	TenantPermissionGuard
@@ -21,12 +22,17 @@ import { PriceListResolver } from './graphql/resolvers/price-list.resolver';
 import { PricePreferenceResolver } from './graphql/resolvers/price-preference.resolver';
 import { ProductPriceResolver } from './graphql/resolvers/product-price.resolver';
 import { PriceListController } from './price-list/price-list.controller';
+import { PriceListService } from './price-list/price-list.service';
 import { PricePreferenceController } from './price-preference/price-preference.controller';
 import { ProductPriceController } from './product-price/product-price.controller';
+import { ProductPriceService } from './product-price/product-price.service';
+import { PricingAuthoringGate } from './pricing-authoring-gate';
 import { PricingFeatures } from './pricing.features';
 
 /**
- * `FEATURE_PRICING` gates every pricing route and root field, and a tenant that holds pricing data keeps them.
+ * `FEATURE_PRICING` gates every pricing route and root field, and a tenant that holds pricing data keeps them;
+ * `FEATURE_PRICE_TIERS` and `FEATURE_MULTI_CURRENCY` are read by the price services when a price or a list is
+ * written with a quantity bound or in another currency than the organization's.
  *
  * The guard, the decorator and the feature resolution are the platform's own; only the cache and the tables the
  * resolution reads are doubled.
@@ -249,5 +255,158 @@ describe('the pricing routes of existing tenants once the gate applies', () => {
 		);
 
 		expect(await priceListsAnswerFor(BIRCH, null)).toBe(true);
+	});
+});
+
+const VARIANT = '00000000-0000-4000-8000-00000000a021';
+
+/** Repository doubles holding no row: an organization that sells in dollars, and every write recorded. */
+function repositoryOver(written: unknown[]) {
+	return {
+		find: async () => [],
+		findOne: async () => null,
+		findOneBy: async () => null,
+		create: (partial: object) => ({ ...partial }),
+		save: async (entity: object) => {
+			written.push(entity);
+			return entity;
+		},
+		update: async () => ({ affected: 1 }),
+		manager: {
+			findOne: async (entity: unknown) =>
+				entity === Organization ? { id: ACME_ORGANIZATION, currency: 'USD' } : null
+		}
+	};
+}
+
+/** The two price services with the authoring gate the module injects, over a feature service enabling the codes. */
+function servicesEnabling(...codes: FeatureEnum[]) {
+	const written: unknown[] = [];
+	const featureService = { isFeatureEnabled: jest.fn(async (flag: FeatureEnum) => codes.includes(flag)) };
+	const gate = new PricingAuthoringGate(featureService as unknown as FeatureService);
+	const repository = repositoryOver(written);
+	const prices = new ProductPriceService(
+		repository as never,
+		{} as never,
+		{ resolveTaxInclusivity: async () => null } as never,
+		{} as never,
+		gate
+	);
+	const lists = new PriceListService(repository as never, {} as never, prices, gate);
+	return { prices, lists, written, featureService };
+}
+
+/** What a write did: the row it stored, or the refusal. */
+async function writeOutcome(write: () => Promise<unknown>): Promise<unknown> {
+	try {
+		return await write();
+	} catch (error) {
+		return error;
+	}
+}
+
+describe('the tier and currency checks of the price services', () => {
+	const price = { variantId: VARIANT, currency: 'USD', amount: '12.000000' };
+
+	beforeEach(() => {
+		jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(ACME);
+		jest.spyOn(RequestContext, 'currentOrganizationId').mockReturnValue(ACME_ORGANIZATION);
+	});
+
+	afterEach(() => jest.restoreAllMocks());
+
+	it('refuses a price with a quantity bound with a 400 naming FEATURE_PRICE_TIERS while it is off', async () => {
+		const { prices, written } = servicesEnabling();
+
+		const refused = await writeOutcome(() => prices.createOne({ ...price, minQuantity: '10' }));
+
+		expect(refused).toBeInstanceOf(BadRequestException);
+		expect((refused as Error).message).toContain('FEATURE_PRICE_TIERS');
+		expect(written).toEqual([]);
+	});
+
+	it('writes the tier once FEATURE_PRICE_TIERS is on', async () => {
+		const { prices, written } = servicesEnabling(PricingFeatures.PRICE_TIERS);
+
+		await prices.createOne({ ...price, minQuantity: '10', maxQuantity: '49' });
+
+		expect(written).toHaveLength(1);
+	});
+
+	it('refuses a price in another currency than the organization with a 400 naming FEATURE_MULTI_CURRENCY', async () => {
+		const { prices, written } = servicesEnabling(PricingFeatures.PRICE_TIERS);
+
+		const refused = await writeOutcome(() => prices.createOne({ ...price, currency: 'EUR' }));
+
+		expect(refused).toBeInstanceOf(BadRequestException);
+		expect((refused as Error).message).toContain('FEATURE_MULTI_CURRENCY');
+		expect(written).toEqual([]);
+	});
+
+	it('writes a price in the organization currency, whatever its case, with both codes off', async () => {
+		const { prices, written, featureService } = servicesEnabling();
+
+		await prices.createOne({ ...price, currency: 'usd' });
+
+		expect(written).toHaveLength(1);
+		expect(featureService.isFeatureEnabled).not.toHaveBeenCalled();
+	});
+
+	it('refuses a whole atomic batch before writing anything when one row is a tier and the code is off', async () => {
+		const { prices, written } = servicesEnabling();
+
+		const refused = await writeOutcome(() =>
+			prices.bulkUpsert({ atomic: true, items: [price, { ...price, minQuantity: '10' }] as never })
+		);
+
+		expect((refused as Error).message).toMatch(/PRICE_BULK_INVALID: row 1 .*FEATURE_PRICE_TIERS/);
+		expect(written).toEqual([]);
+	});
+
+	it('reports a refused tier row of a plain batch and still writes the others', async () => {
+		const { prices, written } = servicesEnabling();
+
+		const result = await prices.bulkUpsert({ items: [price, { ...price, maxQuantity: '9' }] as never });
+
+		expect(result.succeeded).toHaveLength(1);
+		expect(result.failed).toEqual([
+			expect.objectContaining({ index: 1, message: expect.stringContaining('FEATURE_PRICE_TIERS') })
+		]);
+		expect(written).toHaveLength(1);
+	});
+
+	it('refuses a list in another currency with a 400 naming FEATURE_MULTI_CURRENCY, and writes one without a currency', async () => {
+		const { lists, written } = servicesEnabling();
+
+		const refused = await writeOutcome(() =>
+			lists.createOne({ name: 'Wholesale EU', code: 'WHOLESALE-EU', currency: 'EUR' })
+		);
+		await lists.createOne({ name: 'Wholesale', code: 'WHOLESALE' });
+
+		expect(refused).toBeInstanceOf(BadRequestException);
+		expect((refused as Error).message).toContain('FEATURE_MULTI_CURRENCY');
+		expect(written).toEqual([expect.objectContaining({ code: 'WHOLESALE' })]);
+	});
+
+	it('writes the foreign-currency list once FEATURE_MULTI_CURRENCY is on', async () => {
+		const { lists, written } = servicesEnabling(PricingFeatures.MULTI_CURRENCY);
+
+		await lists.createOne({ name: 'Wholesale EU', code: 'WHOLESALE-EU', currency: 'EUR' });
+
+		expect(written).toHaveLength(1);
+	});
+});
+
+describe('PricingAuthoringGate', () => {
+	it('reads no code and no organization for a write that states neither a band nor a currency', async () => {
+		const featureService = { isFeatureEnabled: jest.fn(async () => false) };
+		const manager = { findOne: jest.fn(async () => null) };
+		const gate = new PricingAuthoringGate(featureService as unknown as FeatureService);
+
+		await gate.assertTiersAllowed({ minQuantity: null, maxQuantity: undefined });
+		await gate.assertCurrencyAllowed({}, manager as never);
+
+		expect(featureService.isFeatureEnabled).not.toHaveBeenCalled();
+		expect(manager.findOne).not.toHaveBeenCalled();
 	});
 });
