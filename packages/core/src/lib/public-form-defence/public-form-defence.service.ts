@@ -403,7 +403,13 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 		return { outcome: PublicFormDefenceOutcome.CHALLENGE, challenge };
 	}
 
-	/** Spends a solved challenge; `false` when it was spent before, so one answer lets one submission through. */
+	/**
+	 * Spends a solved challenge, so one answer lets one submission through; `false` when it was spent before.
+	 *
+	 * Unlike an allowance, the use is never recorded in this process alone while Redis is configured: an answer
+	 * known to one replica only would be accepted again by the others, and by all of them once Redis is back.
+	 * When Redis cannot record it, the answer is refused and the visitor gets a new challenge.
+	 */
 	private async spend(
 		answer: IPublicFormChallengeAnswer | null | undefined,
 		context: IPublicFormChallengeContext
@@ -412,10 +418,18 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 			return false;
 		}
 
-		const onePerLifetime: IPublicFormRateLimit = { limit: 1, windowMs: context.lifetimeMs };
-		const hit = await this.count(onePerLifetime, ['challenge', context.formKey, answer.token]);
+		const key = counterKey(['challenge', context.formKey, answer.token]);
+		const store = this.sharedAllowances ?? this.localAllowances;
 
-		return !hit.blocked;
+		try {
+			const allowance = await store.take(key, 1, context.lifetimeMs);
+
+			return allowance.granted;
+		} catch (error) {
+			this.logger.warn(`Could not record a solved challenge, asking a new one: ${messageOf(error)}`);
+
+			return false;
+		}
 	}
 
 	private challengeContext(

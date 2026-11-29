@@ -1,5 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { createClient } from 'redis';
 import {
 	IPublicFormChallenge,
 	IPublicFormChallengeAnswer,
@@ -22,6 +23,8 @@ import { leadingZeroBits, proofOfWorkDigest } from './public-form-proof-of-work'
 const FORM = 'careers:acme:designer';
 const MARIE = '203.0.113.7';
 const START = Date.UTC(2026, 10, 2, 9, 0, 0);
+
+type RedisClient = ReturnType<typeof createClient>;
 
 /** A clock the test moves by hand. */
 class ControlledClock implements IPublicFormDefenceClock {
@@ -100,6 +103,7 @@ describe('PublicFormDefenceService', () => {
 
 	afterEach(() => {
 		defence.onApplicationShutdown();
+		jest.restoreAllMocks();
 	});
 
 	it('accepts an honest submission', async () => {
@@ -345,6 +349,33 @@ describe('PublicFormDefenceService', () => {
 			await expect(
 				submitAfterFiveSeconds({ challengeAnswer: { token: 'issued', solution: 'right' } }, policy)
 			).resolves.toEqual(ACCEPT);
+		});
+
+		it('asks a new challenge instead of accepting an answer the configured Redis cannot record', async () => {
+			const redisThatFails = {
+				isReady: true,
+				multi: () => {
+					throw new Error('Connection lost');
+				}
+			};
+
+			const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+			jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+			defence.onApplicationShutdown();
+			defence = new PublicFormDefenceService(redisThatFails as unknown as RedisClient, null, clock);
+
+			await useFreeSubmission();
+
+			const answer = solve(await askedChallenge());
+			const retry = await submitAfterFiveSeconds({ challengeAnswer: answer }, policy);
+
+			expect(retry).toEqual({
+				outcome: PublicFormDefenceOutcome.CHALLENGE,
+				challenge: { kind: PUBLIC_FORM_PROOF_OF_WORK, token: expect.any(String), difficultyBits: 8 }
+			});
+			expect((retry as { challenge: IPublicFormChallenge }).challenge.token).not.toBe(answer.token);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('Could not record a solved challenge'));
 		});
 	});
 
