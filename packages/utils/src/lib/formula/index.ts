@@ -1,5 +1,6 @@
 export * from './formula.constants';
 export * from './calendar';
+export * from './condition-evaluator';
 export * from './decimal';
 export * from './evaluator';
 export * from './formula-ast';

@@ -1,0 +1,217 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { PatternRejection } from '../pattern-safety';
+import {
+	ConditionTrace,
+	IConditionRow,
+	conditionSetMatches,
+	evaluateConditionSet,
+	evaluateFormulaCondition,
+	matchesCondition
+} from './condition-evaluator';
+import { FormulaErrorCode } from './formula-error';
+import { FormulaTypes } from './formula-type';
+import { compileFormula } from './type-checker';
+import { FormulaNode } from './formula-ast';
+
+/**
+ * @param overrides What the row changes from an `EQ` text row on `x`.
+ * @returns The row.
+ */
+function row(overrides: Partial<IConditionRow> = {}): IConditionRow {
+	return { attribute: 'x', operator: 'EQ', value: 'y', valueType: 'STRING', ...overrides };
+}
+
+/** @returns An empty trace. */
+function emptyTrace(): ConditionTrace {
+	return { unresolvedAttributes: [], coercionFailures: [] };
+}
+
+describe('matchesCondition', () => {
+	it('orders numbers exactly, at both ends of each operator', () => {
+		const at = (operator: string, value: unknown) =>
+			matchesCondition(row({ attribute: 'total', operator, value, valueType: 'DECIMAL' }), { total: '10.50' });
+
+		expect([at('GT', '10.5'), at('GTE', '10.5'), at('LT', '10.5'), at('LTE', '10.5')]).toEqual([
+			false,
+			true,
+			false,
+			true
+		]);
+		expect([at('GT', 10.49), at('LT', '10.51')]).toEqual([true, true]);
+	});
+
+	it('compares dates as instants, with BETWEEN inclusive', () => {
+		const placed = row({
+			attribute: 'placed_at',
+			operator: 'BETWEEN',
+			value: ['2026-11-01', '2026-11-30T23:59:59Z'],
+			valueType: 'DATE'
+		});
+
+		expect(matchesCondition(placed, { placed_at: new Date('2026-11-01T00:00:00Z') })).toBe(true);
+		expect(matchesCondition(placed, { placed_at: Date.UTC(2026, 11, 1) })).toBe(false);
+		expect(matchesCondition(placed, { placed_at: 'not a date' })).toBe(false);
+	});
+
+	it('reads enum values whatever their letter case, and texts trimmed but in their case', () => {
+		expect(
+			matchesCondition(row({ attribute: 'country', operator: 'IN', value: ['ca', 'us'], valueType: 'ENUM' }), {
+				country: ' US '
+			})
+		).toBe(true);
+		expect(matchesCondition(row({ attribute: 'name', value: 'Acme' }), { name: ' Acme ' })).toBe(true);
+		expect(matchesCondition(row({ attribute: 'name', value: 'acme' }), { name: 'Acme' })).toBe(false);
+	});
+
+	it('reads a row without a value type as text, and an unknown value type as text too', () => {
+		expect(matchesCondition({ attribute: 'code', operator: 'EQ', value: 7 }, { code: '7' })).toBe(true);
+		expect(matchesCondition(row({ attribute: 'code', value: 7, valueType: 'LATER' }), { code: '7' })).toBe(true);
+	});
+
+	it('finds a decimal operand as its text in a text attribute, as the rule evaluator does', () => {
+		expect(
+			matchesCondition(row({ attribute: 'note', operator: 'CONTAINS', value: '5.0', valueType: 'DECIMAL' }), {
+				note: 'order 5 units'
+			})
+		).toBe(true);
+	});
+
+	it('refuses an operand list where a single operand is expected', () => {
+		const trace = emptyTrace();
+
+		expect(
+			matchesCondition(row({ attribute: 'n', operator: 'GT', value: [1], valueType: 'NUMBER' }), { n: 2 }, trace)
+		).toBe(false);
+		expect(matchesCondition(row({ attribute: 'n', operator: 'CONTAINS', value: ['a'] }), { n: 'a' }, trace)).toBe(
+			false
+		);
+		expect(trace.coercionFailures).toEqual(['n', 'n']);
+	});
+
+	it('tests ENDS_WITH as written and refuses a value that is not a text', () => {
+		expect(
+			matchesCondition(row({ attribute: 'email', operator: 'ENDS_WITH', value: '@example.com' }), {
+				email: 'marie@example.com'
+			})
+		).toBe(true);
+		expect(
+			matchesCondition(row({ attribute: 'email', operator: 'ENDS_WITH', value: '@EXAMPLE.COM' }), {
+				email: 'marie@example.com'
+			})
+		).toBe(false);
+		expect(matchesCondition(row({ attribute: 'email', operator: 'STARTS_WITH', value: 1 }), { email: '1a' })).toBe(
+			false
+		);
+	});
+
+	it('tells who asks about a refused pattern once, with the reason, and never runs it', () => {
+		const told = jest.fn();
+		const runs = jest.spyOn(RegExp.prototype, 'test');
+
+		try {
+			const hostile = row({ attribute: 'sku', operator: 'MATCHES', value: '(c|c)+x' });
+
+			expect(matchesCondition(hostile, { sku: 'ccx' }, undefined, { onRefusedPattern: told })).toBe(false);
+			expect(matchesCondition(hostile, { sku: 'cx' }, undefined, { onRefusedPattern: told })).toBe(false);
+			expect(told).toHaveBeenCalledTimes(1);
+			expect(told.mock.calls[0][0]).toBe('(c|c)+x');
+			expect(told.mock.calls[0][1]).toMatchObject({
+				safe: false,
+				reason: PatternRejection.AMBIGUOUS_ALTERNATION
+			});
+			expect(runs.mock.contexts.map((context) => (context as RegExp).source)).not.toContain('^(?:(c|c)+x)$');
+		} finally {
+			runs.mockRestore();
+		}
+	});
+});
+
+describe('evaluateConditionSet', () => {
+	it('counts a group index that is not a number as group 0', () => {
+		const rows = [
+			row({ id: 'a', attribute: 'a', value: 'yes', groupIndex: '1' as unknown as number }),
+			row({ id: 'b', attribute: 'b', value: 'yes' })
+		];
+
+		expect(evaluateConditionSet(rows, { a: 'yes', b: 'no' }).matched).toBe(false);
+	});
+
+	it('evaluates deactivated rows only when asked', () => {
+		const inactive = [row({ attribute: 'code', value: 'A', isActive: false })];
+
+		expect(conditionSetMatches(inactive, { code: 'B' })).toBe(true);
+		expect(conditionSetMatches(inactive, { code: 'B' }, { includeInactive: true })).toBe(false);
+	});
+});
+
+describe('evaluateFormulaCondition', () => {
+	const schema = FormulaTypes.record({ discount: FormulaTypes.number, reason: FormulaTypes.text });
+
+	/**
+	 * @param source A formula.
+	 * @returns Its tree.
+	 */
+	function ast(source: string): FormulaNode {
+		const compiled = compileFormula(source, { schema });
+
+		if (compiled.ok === false) {
+			throw new Error(JSON.stringify(compiled.errors));
+		}
+
+		return compiled.value.ast;
+	}
+
+	it('matches only when the formula is true', () => {
+		const required = ast('discount > 10% and is_blank(reason)');
+
+		expect(evaluateFormulaCondition(required, { discount: '0.12' }, { schema })).toEqual({ matched: true });
+		expect(evaluateFormulaCondition(required, { discount: '0.12', reason: 'Loyal customer' }, { schema })).toEqual({
+			matched: false
+		});
+	});
+
+	it('does not match an empty result, so an empty field never satisfies a condition by accident', () => {
+		expect(evaluateFormulaCondition(ast('not (discount > 0.1)'), {}, { schema })).toEqual({ matched: false });
+	});
+
+	it('does not match a formula that stops, and says why', () => {
+		const outcome = evaluateFormulaCondition(ast('1 / discount > 1'), { discount: 0 }, { schema });
+
+		expect(outcome.matched).toBe(false);
+		expect(outcome.error).toMatchObject({ code: FormulaErrorCode.DIVISION_BY_ZERO });
+	});
+
+	it('does not match a formula that is not yes or no', () => {
+		expect(evaluateFormulaCondition(ast('discount'), { discount: 1 }, { schema })).toEqual({
+			matched: false,
+			error: {
+				code: FormulaErrorCode.TYPE_MISMATCH,
+				message: 'A condition must be a yes-or-no value, not a number.',
+				position: { start: 0, end: 8 }
+			}
+		});
+	});
+});
+
+describe('the formula module', () => {
+	it('imports nothing a browser lacks: only its own files and the shared pattern screen', () => {
+		const sources = readdirSync(__dirname).filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'));
+		const allowed = /^(\.\/[\w.-]+|\.\.\/pattern-safety|\.\.\/pattern-screen)$/;
+
+		for (const file of sources) {
+			const text = readFileSync(join(__dirname, file), 'utf8');
+			const specifiers = [...text.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
+
+			expect([file, specifiers.filter((specifier) => !allowed.test(specifier))]).toEqual([file, []]);
+			expect([file, /\brequire\(|\bprocess\.|\bBuffer\b/.test(text)]).toEqual([file, false]);
+		}
+
+		for (const shared of ['pattern-safety.ts', 'pattern-screen.ts']) {
+			const text = readFileSync(join(__dirname, '..', shared), 'utf8');
+			const specifiers = [...text.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
+
+			expect([shared, specifiers.filter((specifier) => !specifier.startsWith('./'))]).toEqual([shared, []]);
+		}
+	});
+});
