@@ -43,6 +43,9 @@ const FIELD_AGGREGATES: readonly unknown[] = [
 	ReportAggregate.MAXIMUM
 ];
 
+/** A character PostgreSQL cannot store in a text column, so no key column holds one. */
+const NUL = '\u0000';
+
 /** The operand members of a filter condition; a condition sets exactly one of them. */
 const OPERAND_MEMBERS = ['value', 'prompt', 'reference', 'relative'] as const;
 
@@ -766,7 +769,12 @@ class ReportDocumentChecker {
 		if (!this.checkRequiredString(path, key)) {
 			return false;
 		}
-		if (characterCount(String(key)) > REPORT_BUILDER_LIMITS.keyLength) {
+		const text = String(key);
+		if (text.includes(NUL)) {
+			this.report(path, ReportDocumentProblemCode.INVALID_TYPE);
+			return false;
+		}
+		if (characterCount(text) > REPORT_BUILDER_LIMITS.keyLength) {
 			this.report(path, ReportDocumentProblemCode.OUT_OF_RANGE);
 			return false;
 		}

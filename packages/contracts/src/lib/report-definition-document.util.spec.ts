@@ -132,6 +132,13 @@ describe('validateReportDefinitionDocument', () => {
 		expect(problemsOf(withMembers({ datasetKey: letter.repeat(97) }))).toEqual(['datasetKey OUT_OF_RANGE']);
 	});
 
+	it('refuses a key holding a NUL character, which a key column cannot store', () => {
+		const measures = [{ key: 'value\u0000sum', aggregate: ReportAggregate.SUM, field: 'value' }];
+
+		expect(problemsOf(withMembers({ datasetKey: 'sales.\u0000deals' }))).toEqual(['datasetKey INVALID_TYPE']);
+		expect(problemsOf(withMembers({ measures }))).toEqual(['measures.0.key INVALID_TYPE']);
+	});
+
 	it('refuses two columns, prompts, measures or formulas with one key', () => {
 		const document = withMembers({
 			prompts: [
