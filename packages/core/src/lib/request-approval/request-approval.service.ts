@@ -70,6 +70,7 @@ import {
 	RequestApprovalVerdict
 } from './request-approval-decision';
 import { CoreRequestApprovalRouter, notifyRequestApprovalSettledOutside } from './request-approval.router';
+import { moveLinkedDocument, requestOrganizationScope } from './linked-document.settlement';
 import type { MultiOrmEntityManager } from '../core/entities/subscribers/entity-event-subscriber.types';
 
 /** The two kinds of document a request approval moves when it is decided. */
@@ -1068,6 +1069,94 @@ export class RequestApprovalService extends TenantAwareCrudService<RequestApprov
 		}
 		const answered = routed.request ?? requestApproval;
 		return answered as RequestApproval;
+	}
+
+	/**
+	 * Settles a request approval its workflow decided: the engine behind the request-approval router calls it when the
+	 * instance that governs the request completes.
+	 *
+	 * It runs the settlement of a settling answer (the time-off request or equipment sharing the request is about moves
+	 * exactly as it does on an answer) in a system context: the workflow authorized the decision, so nobody is held to
+	 * the document's own approve/refuse gate, and the document moves when it is in the request's own organization
+	 * rather than inside a caller's organization boundary. The request is read again under its row lock, the document
+	 * moved and the request's status written on one transaction, in the current tenant.
+	 *
+	 * A request that already carries the decision is answered as it is and nothing moves again, so a completion
+	 * delivered twice settles once.
+	 *
+	 * @param id The request.
+	 * @param status The decision.
+	 * @param decidedByUserId The user whose decision completed the workflow.
+	 * @param manager The open transaction to settle on (the router's, when an answer completes the workflow), of the
+	 * ORM the installation runs; omitted, the settlement runs in a transaction of its own.
+	 * @returns The request, as settled.
+	 * @throws NotFoundException when the request is not in the current tenant, or the document is not in the
+	 * request's organization.
+	 * @throws ConflictException when the request was decided the other way, or its leave was decided otherwise.
+	 */
+	async settleByWorkflow(
+		id: ID,
+		status: RequestApprovalVerdict,
+		decidedByUserId: ID | null,
+		manager?: MultiOrmEntityManager
+	): Promise<RequestApproval> {
+		const tenantId = RequestContext.currentTenantId();
+		const settle = (transaction: IRequestApprovalAnswerTransaction) =>
+			this.settleWorkflowDecision(transaction, id, tenantId, status);
+
+		if (manager) {
+			return await settle(this.answerTransactionOn(manager));
+		}
+		return await this.answerTransaction(settle);
+	}
+
+	/**
+	 * The body of {@link settleByWorkflow}, on its transaction.
+	 *
+	 * @param transaction The settlement's transaction.
+	 * @param id The request.
+	 * @param tenantId The current tenant.
+	 * @param status The decision.
+	 */
+	private async settleWorkflowDecision(
+		transaction: IRequestApprovalAnswerTransaction,
+		id: ID,
+		tenantId: ID | null,
+		status: RequestApprovalVerdict
+	): Promise<RequestApproval> {
+		const requestApproval = await transaction.lockRequest(id, tenantId);
+		if (!requestApproval) {
+			throw new NotFoundException('Request Approval not found');
+		}
+		if (requestApproval.status === status) {
+			return requestApproval;
+		}
+		if (isDecidedRequestApprovalStatus(requestApproval.status)) {
+			throw new ConflictException('Request Approval is Conflict');
+		}
+
+		// The document first, so its own refusal (404, 409) is raised before the request is written.
+		await moveLinkedDocument(requestApproval, status, transaction, requestOrganizationScope(requestApproval));
+		await transaction.writeRequestStatus(requestApproval.id, tenantId, status);
+
+		requestApproval.status = status;
+		return requestApproval;
+	}
+
+	/**
+	 * The answer's statements on a transaction the caller holds open, on the ORM the installation runs (the arms of
+	 * {@link answerTransaction}).
+	 *
+	 * @param manager The open transaction.
+	 */
+	protected answerTransactionOn(manager: MultiOrmEntityManager): IRequestApprovalAnswerTransaction {
+		// SQLite has no row locks (TypeORM refuses `setLock` there); its transactions are serialized instead.
+		const rowLock = isPostgres() || isMySQL();
+
+		if (this.ormType === MultiORMEnum.MikroORM) {
+			return this.mikroOrmAnswerTransaction(manager as MikroOrmEntityManager, rowLock);
+		}
+		return this.typeOrmAnswerTransaction(manager as EntityManager, rowLock);
 	}
 
 	/**

@@ -159,6 +159,11 @@ export class StoreRequestApprovalService extends RequestApprovalService {
 		return result;
 	}
 
+	/** The statements on a transaction the caller holds open: its writes commit when the caller's transaction does. */
+	protected answerTransactionOn(manager: MultiOrmEntityManager): IRequestApprovalAnswerTransaction {
+		return this.statementsOn(fakeManagerOf(manager));
+	}
+
 	/** The answer's statements, each write held on the transaction's manager until it commits. */
 	statementsOn(manager: FakeTransactionManager): IRequestApprovalAnswerTransaction {
 		const store = this.store;

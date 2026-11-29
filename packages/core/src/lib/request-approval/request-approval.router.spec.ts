@@ -1,8 +1,14 @@
 // Must stay first: loads the entity graph before the service and the handler pull an entity.
 import '../core/entities/internal';
 
-import { ConflictException, ForbiddenException } from '@nestjs/common';
-import { IRequestApprovalRouteResult, RequestApprovalStatusTypesEnum, StatusTypesEnum } from '@gauzy/contracts';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+	ApprovalPolicyTypesStringEnum,
+	IRequestApprovalRouteResult,
+	RequestApprovalStatusTypesEnum,
+	StatusTypesEnum
+} from '@gauzy/contracts';
+import { RequestContext } from '../core/context';
 import { CrudService } from '../core/crud/crud.service';
 import { RequestApproval } from '../core/entities/internal';
 import type { MultiOrmEntityManager } from '../core/entities/subscribers/entity-event-subscriber.types';
@@ -21,6 +27,7 @@ import {
 	FakeTransactionManager,
 	MARIE,
 	ORGANIZATION,
+	OTHER_ORGANIZATION,
 	TENANT,
 	Row,
 	answerHarness,
@@ -379,5 +386,123 @@ describe('a request approval decided outside its answer, and the request-approva
 				`request:approval-1:${REFUSED}`
 			]);
 		});
+	});
+});
+
+describe('RequestApprovalService.settleByWorkflow (the router completes a governed request)', () => {
+	beforeEach(() => {
+		jest.spyOn(CrudService.prototype, 'ormType', 'get').mockReturnValue(MultiORMEnum.TypeORM);
+		// The last approver of the workflow: no tenant administrator, no time-off route role.
+		asUser(MARIE);
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	it('moves the leave and writes the request on one transaction, holding no caller to the leave gate', async () => {
+		const { store, service } = answerHarness(timeOffApprovalRow());
+
+		const settled = await service.settleByWorkflow('approval-1', APPROVED, MARIE.id);
+
+		expect(settled).toMatchObject({ id: 'approval-1', status: APPROVED });
+		expect(store.managers).toHaveLength(1);
+		expect(store.commits).toEqual([
+			`time-off:time-off-1:${StatusTypesEnum.APPROVED}`,
+			`request:approval-1:${APPROVED}`
+		]);
+	});
+
+	it('moves an equipment sharing the way an answer moves it', async () => {
+		const { store, service } = answerHarness(
+			timeOffApprovalRow({ requestType: ApprovalPolicyTypesStringEnum.EQUIPMENT_SHARING, requestId: 'sharing-1' })
+		);
+
+		await service.settleByWorkflow('approval-1', REFUSED, MARIE.id);
+
+		expect(store.commits).toEqual([`equipment-sharing:sharing-1:${REFUSED}`, `request:approval-1:${REFUSED}`]);
+	});
+
+	it('settles a request about no document by writing its status alone', async () => {
+		const { store, service } = answerHarness(
+			timeOffApprovalRow({ requestType: ApprovalPolicyTypesStringEnum.BUSINESS_TRIP, requestId: null })
+		);
+
+		await service.settleByWorkflow('approval-1', APPROVED, MARIE.id);
+
+		expect(store.commits).toEqual([`request:approval-1:${APPROVED}`]);
+	});
+
+	it('runs on the transaction it is handed, opening none of its own', async () => {
+		const { store, service } = answerHarness(timeOffApprovalRow());
+		const open = new FakeTransactionManager();
+
+		await service.settleByWorkflow('approval-1', APPROVED, MARIE.id, open.asManager());
+
+		expect(store.managers).toEqual([]);
+		expect(open.pending).toEqual([
+			`time-off:time-off-1:${StatusTypesEnum.APPROVED}`,
+			`request:approval-1:${APPROVED}`
+		]);
+	});
+
+	it('settles once: a request that already carries the decision moves nothing again', async () => {
+		const { store, service } = answerHarness(timeOffApprovalRow({ status: APPROVED }));
+
+		const settled = await service.settleByWorkflow('approval-1', APPROVED, MARIE.id);
+
+		expect(settled.status).toBe(APPROVED);
+		expect(store.commits).toEqual([]);
+	});
+
+	it('refuses a request decided the other way (409), and writes nothing', async () => {
+		const { store, service } = answerHarness(timeOffApprovalRow({ status: REFUSED }));
+
+		await expect(service.settleByWorkflow('approval-1', APPROVED, MARIE.id)).rejects.toBeInstanceOf(
+			ConflictException
+		);
+		expect(store.commits).toEqual([]);
+	});
+
+	it('refuses (409) a leave its own route decided otherwise, and writes nothing', async () => {
+		const { store, service } = answerHarness(timeOffApprovalRow());
+		store.documents['time-off']['status'] = StatusTypesEnum.DENIED;
+
+		await expect(service.settleByWorkflow('approval-1', APPROVED, MARIE.id)).rejects.toBeInstanceOf(
+			ConflictException
+		);
+		expect(store.commits).toEqual([]);
+	});
+
+	it("does not move a document outside the request's organization (404), and writes nothing", async () => {
+		const { store, service } = answerHarness(timeOffApprovalRow());
+		store.documents['time-off']['organizationId'] = OTHER_ORGANIZATION;
+
+		await expect(service.settleByWorkflow('approval-1', APPROVED, MARIE.id)).rejects.toBeInstanceOf(
+			NotFoundException
+		);
+		expect(store.commits).toEqual([]);
+	});
+
+	it("moves the tenant's document when the request names no organization", async () => {
+		const { store, service } = answerHarness(timeOffApprovalRow({ organizationId: null }));
+		store.documents['time-off']['organizationId'] = OTHER_ORGANIZATION;
+
+		await service.settleByWorkflow('approval-1', APPROVED, MARIE.id);
+
+		expect(store.commits).toEqual([
+			`time-off:time-off-1:${StatusTypesEnum.APPROVED}`,
+			`request:approval-1:${APPROVED}`
+		]);
+	});
+
+	it('finds no request of another tenant, or without a tenant (404)', async () => {
+		const { store, service } = answerHarness(timeOffApprovalRow({ tenantId: 'tenant-b' }));
+
+		await expect(service.settleByWorkflow('approval-1', APPROVED, MARIE.id)).rejects.toBeInstanceOf(
+			NotFoundException
+		);
+		jest.spyOn(RequestContext, 'currentUser').mockReturnValue(null);
+		await expect(service.settleByWorkflow('approval-1', APPROVED, MARIE.id)).rejects.toBeInstanceOf(
+			NotFoundException
+		);
+		expect(store.commits).toEqual([]);
 	});
 });

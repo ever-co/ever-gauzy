@@ -4,7 +4,7 @@ import { RequestApproval } from '../../request-approval.entity';
 import { IRequestApprovalSettlement, RequestApprovalService } from '../../request-approval.service';
 import { RequestApprovalVerdict } from '../../request-approval-decision';
 import { assertMayDecideLinkedDocument } from '../../linked-document-decision.gate';
-import { moveLinkedDocument } from '../../linked-document.settlement';
+import { callerDocumentScope, moveLinkedDocument } from '../../linked-document.settlement';
 
 /**
  * Answers a request approval: `PUT /request-approval/approval/:id`, `PUT /request-approval/refuse/:id`, and the
@@ -43,16 +43,20 @@ export class RequestApprovalStatusHandler implements ICommandHandler<RequestAppr
 	 * Moves the document a settling decision is about, on the answer's transaction.
 	 *
 	 * The caller must pass the document's own approve/refuse gate; the document then moves as
-	 * {@link moveLinkedDocument} moves it.
+	 * {@link moveLinkedDocument} moves it, inside the caller's organization boundary.
 	 *
 	 * @param settlement The request as the locked read found it, what the answer did, and the transaction.
 	 * @throws ForbiddenException when the caller does not pass the document's gate.
 	 * @throws NotFoundException when the document is not in the caller's scope.
 	 * @throws ConflictException when a time-off request was decided otherwise.
 	 */
-	private async settleLinkedDocument(settlement: IRequestApprovalSettlement): Promise<void> {
-		assertMayDecideLinkedDocument(settlement.requestApproval.requestType);
+	private async settleLinkedDocument({
+		requestApproval,
+		outcome,
+		transaction
+	}: IRequestApprovalSettlement): Promise<void> {
+		assertMayDecideLinkedDocument(requestApproval.requestType);
 
-		await moveLinkedDocument(settlement);
+		await moveLinkedDocument(requestApproval, outcome.status, transaction, callerDocumentScope);
 	}
 }

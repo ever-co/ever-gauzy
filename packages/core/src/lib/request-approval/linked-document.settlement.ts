@@ -2,64 +2,106 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
 	ApprovalPolicyTypesStringEnum,
 	ID,
+	IRequestApproval,
 	StatusTypesEnum,
 	StatusTypesMapRequestApprovalEnum
 } from '@gauzy/contracts';
 import { RequestContext } from '../core/context';
-import { isWithinOrganizationBoundary } from '../core/crud/organization-boundary';
+import { IOrganizationBoundary, isWithinOrganizationBoundary } from '../core/crud/organization-boundary';
 import type {
 	IRequestApprovalAnswerTransaction,
 	IRequestApprovalLinkedDocument,
-	IRequestApprovalSettlement,
 	RequestApprovalLinkedDocumentKind
 } from './request-approval.service';
 
+/** Whether a document of the organization named is the decision's to move. */
+export type LinkedDocumentScope = (organizationId: ID | null | undefined) => boolean;
+
 /**
- * Moves the document a settling decision is about, on the answer's transaction.
+ * The scope of a caller's answer: the caller's organization boundary, as the document's own service reads it (every
+ * organization of the tenant for a tenant administrator).
+ */
+export const callerDocumentScope: LinkedDocumentScope = (organizationId) =>
+	isWithinOrganizationBoundary(organizationId);
+
+/**
+ * The scope of a decision no caller makes (a completed workflow): the request's own organization, or every organization
+ * of the tenant when the request names none.
  *
- * The document is read on the transaction, in the scope its own service reads it in — the caller's tenant, withdrawn
- * rows left out, and the caller's organization unless they are a tenant administrator — and is not found otherwise.
+ * @param requestApproval The request.
+ */
+export function requestOrganizationScope(requestApproval: IRequestApproval): LinkedDocumentScope {
+	const boundary = requestOrganizationBoundary(requestApproval);
+	return (organizationId) => isWithinOrganizationBoundary(organizationId, boundary);
+}
+
+/** The request's organization as a boundary, or none when the request names no organization. */
+function requestOrganizationBoundary(requestApproval: IRequestApproval): IOrganizationBoundary | null {
+	if (!requestApproval.organizationId) {
+		return null;
+	}
+	return { organizationId: requestApproval.organizationId };
+}
+
+/**
+ * Moves the document a settling decision is about, on the decision's transaction.
  *
- * @param settlement The request as the locked read found it, what the answer did, and the transaction.
- * @throws NotFoundException when the document is not in the caller's scope.
+ * The document is read on the transaction, in the caller's tenant, withdrawn rows left out, and inside the
+ * decision's scope ({@link callerDocumentScope} for an answer: the scope the document's own service reads it in), and
+ * is not found otherwise.
+ *
+ * @param requestApproval The request, as the decision's locked read found it.
+ * @param status The decision: `APPROVED` or `REFUSED`.
+ * @param transaction The decision's transaction.
+ * @param isInScope The decision's scope.
+ * @throws NotFoundException when the document is not in the decision's scope.
  * @throws ConflictException when a time-off request was decided otherwise.
  */
-export async function moveLinkedDocument({
-	requestApproval,
-	outcome,
-	transaction
-}: IRequestApprovalSettlement): Promise<void> {
+export async function moveLinkedDocument(
+	requestApproval: IRequestApproval,
+	status: number,
+	transaction: IRequestApprovalAnswerTransaction,
+	isInScope: LinkedDocumentScope
+): Promise<void> {
 	const tenantId = RequestContext.currentTenantId() ?? requestApproval.tenantId;
 
 	if (requestApproval.requestType === ApprovalPolicyTypesStringEnum.TIME_OFF) {
-		const timeOffStatus = StatusTypesMapRequestApprovalEnum[outcome.status] as StatusTypesEnum;
-		const timeOff = await readLinkedDocument(transaction, 'time-off', requestApproval.requestId, tenantId);
+		const timeOffStatus = StatusTypesMapRequestApprovalEnum[status] as StatusTypesEnum;
+		const timeOff = await readLinkedDocument(
+			transaction,
+			'time-off',
+			requestApproval.requestId,
+			tenantId,
+			isInScope
+		);
 		await moveTimeOff(transaction, timeOff.id, tenantId, timeOffStatus);
 	} else if (requestApproval.requestType === ApprovalPolicyTypesStringEnum.EQUIPMENT_SHARING) {
-		const sharing = await readLinkedDocument(transaction, 'equipment-sharing', requestApproval.requestId, tenantId);
-		await transaction.moveEquipmentSharing(sharing.id, tenantId, outcome.status);
+		const sharingId = requestApproval.requestId;
+		const sharing = await readLinkedDocument(transaction, 'equipment-sharing', sharingId, tenantId, isInScope);
+		await transaction.moveEquipmentSharing(sharing.id, tenantId, status);
 	}
 }
 
 /**
- * Reads the document a request is about, in the scope its own service reads it in.
+ * Reads the document a request is about, inside the decision's scope.
  *
  * It is read under a row lock, held until the answer commits: the organization checked is the one the row holds
  * now, and stays so through the write that moves it. A plain read on MySQL (REPEATABLE READ) answers from the
  * transaction's snapshot, taken at the slots' read, so a document an administrator moved to another organization
  * since then still read as the former one, and the write (by id and tenant) then moved it in the new one.
  *
- * @throws NotFoundException when it is not there, or outside the caller's organization boundary.
+ * @throws NotFoundException when it is not there, or outside the decision's scope.
  */
 async function readLinkedDocument(
 	transaction: IRequestApprovalAnswerTransaction,
 	kind: RequestApprovalLinkedDocumentKind,
 	id: ID,
-	tenantId: ID
+	tenantId: ID,
+	isInScope: LinkedDocumentScope
 ): Promise<IRequestApprovalLinkedDocument> {
 	const document = id && tenantId ? await transaction.readLinkedDocument(kind, id, tenantId, true) : null;
 
-	if (!document || !isWithinOrganizationBoundary(document.organizationId)) {
+	if (!document || !isInScope(document.organizationId)) {
 		throw new NotFoundException(`The ${kind} this request approval is about was not found.`);
 	}
 
