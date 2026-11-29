@@ -75,14 +75,197 @@ function caseTitles(source: string): string[] {
 	return [...source.matchAll(/(?:\bit|\]\))\(\s*'((?:[^'\\]|\\.)*)'/g)].map((match) => match[1]);
 }
 
+/** The quotes a text opens with in a spec file. */
+const QUOTES: readonly string[] = ["'", '"', '`'];
+
+/** The brackets that nest the rows of a table. */
+const OPENING: readonly string[] = ['[', '{', '('];
+const CLOSING: readonly string[] = [']', '}', ')'];
+
+/**
+ * @param source The source of a spec file.
+ * @param start The index of the quote that opens a text.
+ * @returns The index after the quote that closes it.
+ */
+function textEnd(source: string, start: number): number {
+	const quote = source[start];
+	let index = start + 1;
+
+	while (index < source.length && source[index] !== quote) {
+		if (source[index] === '\\') {
+			index += 1;
+		}
+
+		index += 1;
+	}
+
+	return index + 1;
+}
+
+/**
+ * @param source The source of a spec file.
+ * @param start The index of a slash.
+ * @returns The index after the comment the slash opens, or the start when it opens none.
+ */
+function commentEnd(source: string, start: number): number {
+	const next = source[start + 1];
+	let closing = '';
+
+	if (next === '/') {
+		closing = '\n';
+	}
+
+	if (next === '*') {
+		closing = '*/';
+	}
+
+	if (source[start] !== '/' || closing.length === 0) {
+		return start;
+	}
+
+	const closed = source.indexOf(closing, start + 2);
+
+	if (closed === -1) {
+		return source.length;
+	}
+
+	return closed + closing.length;
+}
+
+/**
+ * @param source The source of a spec file.
+ * @param open The index of the `[` that opens an `it.each` table.
+ * @returns Each row of the table, written without the white space and comments outside its texts, so that a row
+ * reads the same however it is wrapped, and the index after the table.
+ */
+function tableRows(source: string, open: number): { rows: string[]; end: number } {
+	const rows: string[] = [];
+	let row = '';
+	let depth = 0;
+	let index = open;
+
+	while (index < source.length) {
+		const character = source[index];
+
+		if (QUOTES.includes(character)) {
+			const end = textEnd(source, index);
+
+			row += source.slice(index, end);
+			index = end;
+			continue;
+		}
+
+		const afterComment = commentEnd(source, index);
+
+		if (afterComment > index) {
+			index = afterComment;
+			continue;
+		}
+
+		index += 1;
+
+		if (/\s/.test(character)) {
+			continue;
+		}
+
+		if (OPENING.includes(character)) {
+			depth += 1;
+		}
+
+		if (CLOSING.includes(character)) {
+			depth -= 1;
+			row = row.replace(/,$/, '');
+		}
+
+		if (depth === 0) {
+			rows.push(row);
+
+			return { rows: rows.filter((written) => written.length > 0), end: index };
+		}
+
+		const opensTable = depth === 1 && OPENING.includes(character);
+		const betweenRows = depth === 1 && character === ',';
+
+		if (betweenRows) {
+			rows.push(row);
+			row = '';
+		}
+
+		if (!opensTable && !betweenRows) {
+			row += character;
+		}
+	}
+
+	return { rows: [], end: index };
+}
+
+/**
+ * @param source The source of a spec file.
+ * @returns Every case its `it.each` tables declare: the title of the table, then the row the case runs.
+ */
+function tableCases(source: string): string[] {
+	const cases: string[] = [];
+
+	for (const match of source.matchAll(/\bit\.each\(\s*\[/g)) {
+		const open = (match.index ?? 0) + match[0].length - 1;
+		const table = tableRows(source, open);
+		const title = /^\s*\)\(\s*'((?:[^'\\]|\\.)*)'/.exec(source.slice(table.end));
+
+		if (title === null) {
+			continue;
+		}
+
+		for (const row of table.rows) {
+			cases.push(`${title[1]} ${row}`);
+		}
+	}
+
+	return cases;
+}
+
+/**
+ * @param ruleSource The source of the rule evaluator's suite.
+ * @param replaySource The source of the suite that replays it.
+ * @returns The cases of the rule evaluator's suite, each row of a table counting as a case, that the other suite
+ * does not replay.
+ */
+function unreplayedCases(ruleSource: string, replaySource: string): string[] {
+	const replayed = new Set([...caseTitles(replaySource), ...tableCases(replaySource)]);
+	const ruleCases = [...caseTitles(ruleSource), ...tableCases(ruleSource)];
+
+	return ruleCases.filter((title) => !replayed.has(REPLAYED_AS.get(title) ?? title));
+}
+
 describe('the condition evaluator, against the rule evaluator', () => {
 	it('replays every case of the rule evaluator suite, so a case added there fails here until it is replayed', () => {
-		const ruleCases = caseTitles(readFileSync(RULE_EVALUATOR_SUITE, 'utf8'));
-		const replayed = new Set(caseTitles(readFileSync(__filename, 'utf8')));
-		const missing = ruleCases.filter((title) => !replayed.has(REPLAYED_AS.get(title) ?? title));
+		const ruleSource = readFileSync(RULE_EVALUATOR_SUITE, 'utf8');
 
-		expect(ruleCases.length).toBeGreaterThan(30);
-		expect(missing).toEqual([]);
+		expect(caseTitles(ruleSource).length).toBeGreaterThan(30);
+		expect(tableCases(ruleSource).length).toBeGreaterThanOrEqual(3);
+		expect(unreplayedCases(ruleSource, readFileSync(__filename, 'utf8'))).toEqual([]);
+	});
+
+	it('counts each row of a table as a case, however its rows are wrapped', () => {
+		const ruleSource = [
+			'it.each([',
+			"\t['a modifier group', '(?-i:c|c)+', 'MODIFIER'], // the first shape",
+			"\t['a new shape', 'a])(b', 'NEW']",
+			"])('refuses %s, as the write path does: %s', () => undefined);"
+		].join('\n');
+		const replaySource = [
+			'it.each([',
+			'\t[',
+			"\t\t'a modifier group',",
+			"\t\t'(?-i:c|c)+',",
+			"\t\t'MODIFIER'",
+			'\t]',
+			"])('refuses %s, as the write path does: %s', () => undefined);"
+		].join('\n');
+
+		expect(unreplayedCases(ruleSource, replaySource)).toEqual([
+			"refuses %s, as the write path does: %s ['a new shape','a])(b','NEW']"
+		]);
+		expect(unreplayedCases(replaySource, ruleSource)).toEqual([]);
 	});
 
 	it('knows every operator and value type of the rule contracts, and no other', () => {
