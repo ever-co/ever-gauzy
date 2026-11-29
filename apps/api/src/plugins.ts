@@ -70,6 +70,7 @@ import { PricingPlugin } from '@gauzy/plugin-pricing';
 import { TaxPlugin } from '@gauzy/plugin-tax';
 import { InventoryPlugin } from '@gauzy/plugin-inventory';
 import { WarehousePlugin } from '@gauzy/plugin-warehouse';
+import { InventoryValuationPlugin } from '@gauzy/plugin-inventory-valuation';
 import { CartPlugin } from '@gauzy/plugin-cart';
 import { OrderPlugin } from '@gauzy/plugin-order';
 import { PaymentPlugin } from '@gauzy/plugin-payment';
@@ -299,7 +300,7 @@ export const plugins = [
 	//
 	// The order below is the dependency order for a full installation:
 	//   catalog, pricing, tax        — the sellable thing, what it costs, what it is taxed
-	//   inventory, warehouse         — the stock ledger, then the inside of the building
+	//   inventory, warehouse, value  — the stock ledger, the inside of the building, what it is worth
 	//   cart, order, payment         — the cart, the order it becomes, the money that settles it
 	//   promotion, fulfillment       — what discounts an order, how it reaches the buyer
 	//   returns, subscription        — post-purchase flows, and the recurring ones
@@ -310,6 +311,10 @@ export const plugins = [
 	TaxPlugin,
 	InventoryPlugin,
 	WarehousePlugin,
+	// Stock valuation (a value layer on every movement of the stock ledger). Loaded everywhere and switched per
+	// tenant: with FEATURE_INVENTORY_VALUATION off it writes no layer, and inventory accepts and refuses exactly
+	// what it does without it.
+	InventoryValuationPlugin,
 	CartPlugin,
 	OrderPlugin,
 	PaymentPlugin,

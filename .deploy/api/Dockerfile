@@ -149,6 +149,7 @@ COPY --chown=node:node packages/plugins/catalog/package.json ./packages/plugins/
 COPY --chown=node:node packages/plugins/pricing/package.json ./packages/plugins/pricing/
 COPY --chown=node:node packages/plugins/tax/package.json ./packages/plugins/tax/
 COPY --chown=node:node packages/plugins/inventory/package.json ./packages/plugins/inventory/
+COPY --chown=node:node packages/plugins/inventory-valuation/package.json ./packages/plugins/inventory-valuation/
 COPY --chown=node:node packages/plugins/warehouse/package.json ./packages/plugins/warehouse/
 COPY --chown=node:node packages/plugins/cart/package.json ./packages/plugins/cart/
 COPY --chown=node:node packages/plugins/order/package.json ./packages/plugins/order/
@@ -318,6 +319,7 @@ COPY --chown=node:node packages/plugins/catalog/package.json ./packages/plugins/
 COPY --chown=node:node packages/plugins/pricing/package.json ./packages/plugins/pricing/
 COPY --chown=node:node packages/plugins/tax/package.json ./packages/plugins/tax/
 COPY --chown=node:node packages/plugins/inventory/package.json ./packages/plugins/inventory/
+COPY --chown=node:node packages/plugins/inventory-valuation/package.json ./packages/plugins/inventory-valuation/
 COPY --chown=node:node packages/plugins/warehouse/package.json ./packages/plugins/warehouse/
 COPY --chown=node:node packages/plugins/cart/package.json ./packages/plugins/cart/
 COPY --chown=node:node packages/plugins/order/package.json ./packages/plugins/order/
@@ -568,6 +570,7 @@ RUN --mount=type=bind,from=prod-dependencies,source=/srv/gauzy/node_modules,targ
     cp -r /mnt/packages/plugins/pricing/node_modules ./node_modules/@gauzy/plugin-pricing/ && \
     cp -r /mnt/packages/plugins/tax/node_modules ./node_modules/@gauzy/plugin-tax/ && \
     cp -r /mnt/packages/plugins/inventory/node_modules ./node_modules/@gauzy/plugin-inventory/ && \
+    if [ -d /mnt/packages/plugins/inventory-valuation/node_modules ]; then cp -r /mnt/packages/plugins/inventory-valuation/node_modules ./node_modules/@gauzy/plugin-inventory-valuation/; fi && \
     cp -r /mnt/packages/plugins/warehouse/node_modules ./node_modules/@gauzy/plugin-warehouse/ && \
     cp -r /mnt/packages/plugins/cart/node_modules ./node_modules/@gauzy/plugin-cart/ && \
     cp -r /mnt/packages/plugins/order/node_modules ./node_modules/@gauzy/plugin-order/ && \
