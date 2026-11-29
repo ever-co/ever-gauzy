@@ -246,7 +246,10 @@ export function fittedDuration(seconds: IDecimal): IFormulaDurationValue | IForm
  * @returns The fault for a text an operation would make longer than {@link FORMULA_MAX_TEXT_LENGTH}.
  */
 export function formulaTextTooLong(): IFormulaFault {
-	return formulaFault(FormulaErrorCode.TEXT_TOO_LONG, `A text has at most ${FORMULA_MAX_TEXT_LENGTH} characters.`);
+	return formulaFault(
+		FormulaErrorCode.TEXT_TOO_LONG,
+		`A text holds at most ${FORMULA_MAX_TEXT_LENGTH} UTF-16 code units.`
+	);
 }
 
 /**

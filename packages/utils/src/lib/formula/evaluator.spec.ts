@@ -326,7 +326,7 @@ describe('evaluateFormula', () => {
 
 			expect(huge.ok === false && huge.errors[0]).toEqual({
 				code: FormulaErrorCode.TEXT_TOO_LONG,
-				message: 'The field "n" holds more than 65536 characters.',
+				message: 'The field "n" holds more than 65536 UTF-16 code units.',
 				position: { start: 4, end: 5 },
 				path: 'n'
 			});
@@ -336,7 +336,7 @@ describe('evaluateFormula', () => {
 
 			expect(full.ok === false && full.errors[0]).toEqual({
 				code: FormulaErrorCode.TEXT_TOO_LONG,
-				message: 'A text has at most 65536 characters.',
+				message: 'A text holds at most 65536 UTF-16 code units.',
 				position: { start: 4, end: 7 }
 			});
 
@@ -346,7 +346,7 @@ describe('evaluateFormula', () => {
 
 			expect(short.ok === false && short.errors[0]).toEqual({
 				code: FormulaErrorCode.TEXT_TOO_LONG,
-				message: 'A text has at most 65536 characters.',
+				message: 'A text holds at most 65536 UTF-16 code units.',
 				position: { start: 4, end: 135 }
 			});
 			// 400 nodes on the way down, 66 reads, and 2 + 3 + … + 65 steps for the characters of the joins built.
@@ -367,7 +367,7 @@ describe('evaluateFormula', () => {
 
 			expect(over.ok === false && over.errors[0]).toEqual({
 				code: FormulaErrorCode.TEXT_TOO_LONG,
-				message: 'A text has at most 65536 characters.',
+				message: 'A text holds at most 65536 UTF-16 code units.',
 				position: { start: 0, end: 8 }
 			});
 		});
@@ -378,7 +378,7 @@ describe('evaluateFormula', () => {
 
 			expect(field.ok === false && field.errors[0]).toEqual({
 				code: FormulaErrorCode.TEXT_TOO_LONG,
-				message: 'The field "n" holds more than 65536 characters.',
+				message: 'The field "n" holds more than 65536 UTF-16 code units.',
 				position: { start: 0, end: 1 },
 				path: 'n'
 			});
@@ -387,7 +387,7 @@ describe('evaluateFormula', () => {
 
 			expect(list.ok === false && list.errors[0]).toEqual({
 				code: FormulaErrorCode.TEXT_TOO_LONG,
-				message: 'The field "notes" holds more than 65536 characters.',
+				message: 'The field "notes" holds more than 65536 UTF-16 code units.',
 				position: { start: 0, end: 5 },
 				path: 'notes'
 			});
@@ -731,7 +731,7 @@ describe('evaluateFormula', () => {
 				[
 					textValue('x'.repeat(FORMULA_MAX_TEXT_LENGTH + 1)),
 					FormulaErrorCode.TEXT_TOO_LONG,
-					'A text has at most 65536 characters.'
+					'A text holds at most 65536 UTF-16 code units.'
 				],
 				[
 					{ type: 'money', value: 1 } as unknown as FormulaValue,

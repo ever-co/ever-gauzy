@@ -238,7 +238,7 @@ function storedText(raw: unknown, type: FormulaType, path: string): FormulaCompu
 	if (raw.length > FORMULA_MAX_TEXT_LENGTH) {
 		return formulaFault(
 			FormulaErrorCode.TEXT_TOO_LONG,
-			`The field "${path}" holds more than ${FORMULA_MAX_TEXT_LENGTH} characters.`
+			`The field "${path}" holds more than ${FORMULA_MAX_TEXT_LENGTH} UTF-16 code units.`
 		);
 	}
 

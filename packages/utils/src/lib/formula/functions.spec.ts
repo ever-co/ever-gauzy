@@ -344,7 +344,7 @@ describe('formula functions', () => {
 		it('upper and lower stop at a change of case that makes the text longer than the limit', () => {
 			expect(failureOf('upper(title)', { title: 'ß'.repeat(40_000) })).toEqual({
 				code: FormulaErrorCode.TEXT_TOO_LONG,
-				message: 'A text has at most 65536 characters.',
+				message: 'A text holds at most 65536 UTF-16 code units.',
 				position: { start: 0, end: 12 }
 			});
 			expect(failureOf('lower(title)', { title: 'İ'.repeat(40_000) }).code).toBe(FormulaErrorCode.TEXT_TOO_LONG);
