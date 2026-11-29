@@ -14,6 +14,8 @@ import { CreateTaxTables1791000000140 } from './migrations/1791000000140-CreateT
 import { CreateTaxRatePartTable1791000000145 } from './migrations/1791000000145-CreateTaxRatePartTable';
 import { CreateTaxRegimeTables1791000000146 } from './migrations/1791000000146-CreateTaxRegimeTables';
 import { AddTaxEngineColumns1791000078110 } from './migrations/1791000078110-AddTaxEngineColumns';
+import { calculationBasisOf } from '../tax-rate/calculation-basis';
+import { TaxAmountType } from '../tax.types';
 import { taxMysqlMigrationLockName } from './migration-support';
 import { parameterMismatch } from './testing/bound-parameters';
 
@@ -317,6 +319,18 @@ describe('AddTaxEngineColumns1791000078110 on SQLite', () => {
 			'rate-compound-fixed': 'PER_UNIT',
 			'rate-retired': 'RUNNING_TOTAL'
 		});
+	});
+
+	it('fills each rate with the basis the service writes for its columns', async () => {
+		await database.runTaxEngineColumns('up');
+
+		const bases = await calculationBases(database);
+		for (const rate of RATES) {
+			expect([rate.id, bases[rate.id]]).toEqual([
+				rate.id,
+				calculationBasisOf(rate.amountType as TaxAmountType, rate.isCompound === 1)
+			]);
+		}
 	});
 
 	it('gives a rate the running API changes during the backfill the basis of one of its two states', async () => {

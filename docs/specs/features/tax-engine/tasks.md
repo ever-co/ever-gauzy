@@ -62,9 +62,16 @@
   PostgreSQL or MySQL server covers it yet.
   T7 and T8 done in PR #12264 (7c13f84ae3). The migration also widens
   tax_line.ownerType from 16 to 24 so PURCHASE_ORDER_LINE fits. Regime pack
-  columns are sourcePackKey, sourcePackVersion and isLocallyModified. Keeping
-  calculationBasis in step with isCompound and amountType on later writes is not
-  owned by a task yet (T14 or T22).
+  columns are sourcePackKey, sourcePackVersion and isLocallyModified.
+  TaxRateService keeps calculationBasis in step with isCompound and amountType
+  on every create and on every update that writes either of them, by the
+  backfill's rule (`calculationBasisOf`). Nothing reads calculationBasis yet.
+  **Precondition for T14:** before any reader of calculationBasis ships, a
+  migration re-derives it from isCompound and amountType for every tax_rate row,
+  soft-deleted ones too, not only the rows still at `NET`: a row written before
+  the service kept it in step, or written outside the service, can hold a basis
+  its flags no longer state (a compound rate created after the backfill got
+  `NET`; a backfilled compound rate made non-compound kept `RUNNING_TOTAL`).
 - [ ] **T9**. Entities and repositories `tax/tax-document` (tax state only; totals stay in `business_document_totals`),
   `tax/tax-item-override` (target, action, dates; conditions as `rule` rows), `tax/tax-charge-rule`; migration
   `CreateTaxDocumentTables`. Files: `tax/tax-document/tax-document.entity.ts`,
@@ -98,7 +105,7 @@
 - [ ] **T14**. Calculator (pure): `tax/calculator/` — bases (net, running total, prior tax, per unit, lump sum),
   ordering and cycle check, distribution with remainder. Files: `tax/calculator/calculation-bases.ts`,
   `tax/calculator/rate-ordering.ts`, `tax/calculator/distribution.ts`. Test: unit specs and property tests (parts sum
-  to the whole).
+  to the whole). Precondition: the re-derivation of `calculationBasis` the T8 note states.
 - [ ] **T15**. Calculator: prices including tax (net = entered price less rounded tax; per document, each rate's tax
   the rounded sum of its lines' unrounded taxes from each line's full chain, distributed by largest remainder with the
   rates of a document distributed together so no line's taxes exceed its price, spec FR-35), rounding modes, rounded

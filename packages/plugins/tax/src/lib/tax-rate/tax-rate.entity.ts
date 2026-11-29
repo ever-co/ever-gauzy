@@ -263,7 +263,10 @@ export class TaxRate extends TaxPackBaseEntity {
 	 * What the rate is applied to: `NET`, the line's net after its discounts (the default); `RUNNING_TOTAL`, the net
 	 * and every earlier tax of the line; `PRIOR_TAX`, only the earlier taxes `basisRateCodes` names; `PER_UNIT`, a
 	 * fixed amount per unit of `perUnitMeasure`; `LUMP_SUM`, one amount per document spread by `distributionKey`.
-	 * `isCompound` and `amountType` keep stating the same in their own terms.
+	 * Nothing reads it yet: the calculator still reads `isCompound` and `amountType`. The service writes it from
+	 * those two whenever a rate is created or either of them is written (`calculationBasisOf`), but a row written
+	 * any other way, or before that rule, may disagree with them, so it is re-derived for every row before anything
+	 * reads it (tax engine T14).
 	 */
 	@ApiProperty({ type: () => String, default: 'NET' })
 	@IsString()
