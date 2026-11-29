@@ -56,6 +56,7 @@ import {
 } from './advanced-access.model';
 import {
 	IPersonalDataHandler,
+	IPrivacyRecordRef,
 	IPrivacyRequest,
 	IRetentionSource,
 	ISubjectRef,
@@ -69,7 +70,13 @@ import {
 	RetentionSourceCategory,
 	SubjectKind
 } from './privacy.model';
-import { IRecordType, RecordTypeOriginEnum, RecordTypeRightEnum, RecordTypeScopeEnum } from './record-type.model';
+import {
+	IRecordRef,
+	IRecordType,
+	RecordTypeOriginEnum,
+	RecordTypeRightEnum,
+	RecordTypeScopeEnum
+} from './record-type.model';
 import { IUser } from './user.model';
 
 const ACME = '3a6c9e20-0000-4000-8000-000000000001';
@@ -438,6 +445,13 @@ describe('advanced access contracts', () => {
 		expect(results).toEqual([{ ref: refs[0], action: 'PSEUDONYMIZE', reason: 'Confirmed invoices' }]);
 		expect(kept.defaultKeepFor).toBe('KEEP');
 		expect(Object.values(PrivacyAction)).toContain('ANONYMIZE');
+	});
+
+	it('hands a record a handler found to anything that takes the platform record reference', () => {
+		const found: IPrivacyRecordRef = { recordType: 'contact', recordId: 'contact-1', organizationId: 'org-1' };
+		const platformRef: IRecordRef = found;
+
+		expect(platformRef).toEqual({ recordType: 'contact', recordId: 'contact-1', organizationId: 'org-1' });
 	});
 
 	it('finds a subject by an id, an email or both, never by neither', () => {

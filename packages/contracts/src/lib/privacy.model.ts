@@ -1,4 +1,5 @@
 import { IBasePerTenantAndOrganizationEntityModel, ID } from './base-entity.model';
+import { IRecordRef } from './record-type.model';
 
 /**
  * Personal data and retention: data copy and erasure requests, the platform's one retention model, legal holds and
@@ -190,10 +191,11 @@ export interface ISubjectRefByEmail extends ISubjectRefBase {
 /** The person a request is about, found by an id, an email or both, never by neither. */
 export type ISubjectRef = ISubjectRefById | ISubjectRefByEmail;
 
-/** One record a handler found for a subject. */
-export interface IRecordRef {
-	recordType: string;
-	recordId: ID;
+/**
+ * One record a handler found for a subject: the platform's record reference (`IRecordRef` of the record type
+ * registry) with the organization the record belongs to, where it belongs to one.
+ */
+export interface IPrivacyRecordRef extends IRecordRef {
 	organizationId?: ID | null;
 }
 
@@ -205,7 +207,7 @@ export interface IPackageWriter {
 
 /** What an erasure did, or would do, to one record. */
 export interface IErasureResult {
-	ref: IRecordRef;
+	ref: IPrivacyRecordRef;
 	action: ErasureAction;
 	/** Why the record is kept, for `KEEP` and `PSEUDONYMIZE`. */
 	reason?: string;
@@ -214,7 +216,7 @@ export interface IErasureResult {
 /** What a handler keeps by law, and until when. */
 export interface IPersonalDataRetention {
 	keepReason: string;
-	until(ref: IRecordRef): Promise<Date | null>;
+	until(ref: IPrivacyRecordRef): Promise<Date | null>;
 }
 
 /**
@@ -225,9 +227,9 @@ export interface IPersonalDataHandler<TManager = unknown> {
 	key: string;
 	subjectKinds: SubjectKind[];
 	recordType: string;
-	find(subject: ISubjectRef): Promise<IRecordRef[]>;
+	find(subject: ISubjectRef): Promise<IPrivacyRecordRef[]>;
 	export(subject: ISubjectRef, writer: IPackageWriter): Promise<void>;
-	erase(subject: ISubjectRef, refs: IRecordRef[], manager: TManager): Promise<IErasureResult[]>;
+	erase(subject: ISubjectRef, refs: IPrivacyRecordRef[], manager: TManager): Promise<IErasureResult[]>;
 	retention?: IPersonalDataRetention;
 }
 
@@ -243,7 +245,7 @@ export interface IRetentionContext {
 	before: Date;
 	dryRun: boolean;
 	/** Whether a legal hold keeps a record. */
-	isHeld(ref: IRecordRef): Promise<boolean>;
+	isHeld(ref: IPrivacyRecordRef): Promise<boolean>;
 }
 
 export interface IRetentionResult {
