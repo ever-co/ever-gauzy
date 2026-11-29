@@ -75,17 +75,17 @@
   `ib/database/migrations/1791000032210-CreateNotificationDigestTables.ts`,
   `ib/database/migrations/1791000032220-AddBundlingColumnsToInboxDelivery.ts`. Test: migration specs on SQLite; existing
   delivery specs green.
-- [ ] **T58**. Core token and secret helpers, one for the platform: `hashed-token.ts` (random token, SHA-256 at rest,
+- [x] **T58**. Core token and secret helpers, one for the platform: `hashed-token.ts` (random token, SHA-256 at rest,
   equal-time compare) and `secret-box.ts` (sealed secrets) in `packages/core/src/lib/core/util/`, lifted from the chat
-  plugin (`packages/plugins/chat/src/lib/webhooks/chat-webhook-token.ts`, `chat-webhook-secret-box.ts`, which re-export them), with
-  `saved-report/saved-report-token.ts` and the Inbox `ib/email/secrets/inbox-secret-box.ts` re-exporting them too, and
+  plugin (`packages/plugins/chat/src/lib/webhooks/chat-webhook-token.ts`, `chat-webhook-secret-box.ts`, which delegate to them), with
+  `saved-report/saved-report-token.ts` and the Inbox `ib/email/secrets/inbox-secret-box.ts` delegating to them too, and
   `verifyWebhookSignature` (`webhook/webhook-signature.ts`) exported beside them; no dependency on this plugin or its
   flag. Files: `packages/core/src/lib/core/util/hashed-token.ts`, `packages/core/src/lib/core/util/secret-box.ts`,
   `packages/core/src/lib/webhook/webhook-signature.ts`, `packages/plugins/chat/src/lib/webhooks/chat-webhook-token.ts`,
   `packages/plugins/chat/src/lib/webhooks/chat-webhook-secret-box.ts`,
   `packages/core/src/lib/saved-report/saved-report-token.ts`,
   `packages/plugins/inbox/src/lib/email/secrets/inbox-secret-box.ts`. Test: `packages/core/src/lib/core/util/hashed-token.spec.ts`
-  and `secret-box.spec.ts`; the chat webhook, saved-report and Inbox suites pass unchanged on the re-exports.
+  and `secret-box.spec.ts`; the chat webhook, saved-report and Inbox suites pass on the delegating files with no assertion changed. (PR #12226, 8757a1526e; changed 2026-11-29: the old files delegate, so each keeps its own parameters and errors, and the `@gauzy/core` stand-ins of eight chat and Inbox specs load the real helper files)
 - [x] **T59**. Core notification contract: `NOTIFICATION_DISPATCHER` token and `registerNotificationCategories` in
   `packages/core/src/lib/employee-notification/` (`notification-dispatcher.ts`, `notification-category.registry.ts`)
   with the core fallback to `EmployeeNotificationService`, and the

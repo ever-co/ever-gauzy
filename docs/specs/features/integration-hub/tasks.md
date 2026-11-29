@@ -66,7 +66,7 @@
       `integration-hub.settings.ts`. Test: permission reload inserts missing grants only; feature starts disabled;
       settings read through the settings store; delivery retention and tenant API limits are empty and the two switches
       off by default; `stopOnOwnerDeactivation` is on for a new tenant and off for an existing one.
-- [ ] **T48**. Core record-change events, TypeORM (the MikroORM side is T57), with `RECORD_CHANGE_EVENTS_POLICY`:
+- [x] **T48**. Core record-change events, TypeORM (the MikroORM side is T57), with `RECORD_CHANGE_EVENTS_POLICY`:
       `<record_type>.created` / `.updated` / `.deleted` for registered types without events of their own
       (`employee.created` / `.updated` and `organization_team_employee.created` / `.deleted` and
       `organization_project_employee.created` / `.deleted` among them), appended when the hub policy is bound for the
@@ -83,13 +83,13 @@
       `packages/core/src/lib/event-outbox/record-change-types.ts`, `packages/core/src/lib/event-outbox/index.ts`.
       Test: `packages/core/src/lib/event-outbox/record-change.subscriber.spec.ts`: employee, team membership, time-off,
       expense and candidate changes append one event each; no event when the policy is unbound and no consumer is
-      registered; a time log change appends no record-change event.
-- [ ] **T57**. Core record-change events, MikroORM: the same events and policy as T48 from a MikroORM subscriber
+      registered; a time log change appends no record-change event. (PR #12236, c72d012334; changed 2026-11-29: `event-outbox.module.ts` provides the subscriber; removals written by criteria, which is how team and project members are removed today, reach no subscriber and append no `.deleted` event yet)
+- [x] **T57**. Core record-change events, MikroORM: the same events and policy as T48 from a MikroORM subscriber
       registered beside it, so both ORMs append the same events (FR-14). Files:
       `packages/core/src/lib/event-outbox/record-change.mikro-orm.subscriber.ts`,
       `packages/core/src/lib/event-outbox/event-outbox.module.ts`. Test:
       `packages/core/src/lib/event-outbox/record-change.orm-parity.spec.ts`: the changes of T48's test append the same
-      events under MikroORM as under TypeORM; no event when the policy is unbound and no consumer is registered.
+      events under MikroORM as under TypeORM; no event when the policy is unbound and no consumer is registered. (PR #12236, c72d012334)
 
 ## Phase 2 — Surface what exists
 
