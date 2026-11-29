@@ -18,7 +18,10 @@ import {
 	MODULE_FEATURES
 } from './commerce-feature-catalogue';
 import { DEFAULT_FEATURES } from './default-features';
-import { SeedCoreFeatures1791000000510 } from '../database/migrations/1791000000510-SeedCoreFeatures';
+import {
+	SeedCoreFeatures1791000000510,
+	SHIPPED_CATALOGUE_CODES
+} from '../database/migrations/1791000000510-SeedCoreFeatures';
 
 /**
  * The two paths a feature flag reaches a tenant through must state the same catalogue.
@@ -141,6 +144,15 @@ const toggledCodes = (type: DatabaseTypeEnum, executed: ExecutedQuery[]): string
 		.filter(({ sql }) => /INSERT\s+INTO\s+[`"]feature_organization[`"]/i.test(sql))
 		.map(({ parameters }) => parameters[0]);
 };
+
+/** The codes a run deleted rows of `table` for: every `down()` statement binds the code first. */
+const deletedCodes = (executed: ExecutedQuery[], table: string): string[] =>
+	executed
+		.filter(({ sql }) => new RegExp(`DELETE\\s+FROM\\s+[\`"]${table}[\`"]\\s+WHERE`, 'i').test(sql))
+		.map(({ parameters }) => parameters[0]);
+
+/** The catalogue codes added after `SeedCoreFeatures` shipped, each seeded by a migration of its own. */
+const laterCodes: string[] = catalogueCodes.filter((code) => !SHIPPED_CATALOGUE_CODES.includes(code));
 
 describe('the commerce feature catalogue', () => {
 	it('is the 34 codes the programme introduces, each exactly once', () => {
@@ -266,11 +278,31 @@ describe('SeedCoreFeatures1791000000510', () => {
 
 		await migration.down(queryRunner);
 
-		const deletedCodes = executed
-			.filter(({ sql }) => /DELETE\s+FROM\s+"feature"\s+WHERE/i.test(sql))
-			.map(({ parameters }) => parameters[0]);
-		expect([...deletedCodes].sort()).toEqual([...catalogueCodes].sort());
-		reusedCodes.forEach((code) => expect(deletedCodes).not.toContain(code));
+		const deleted = deletedCodes(executed, 'feature');
+		expect([...deleted].sort()).toEqual([...SHIPPED_CATALOGUE_CODES].sort());
+		reusedCodes.forEach((code) => expect(deleted).not.toContain(code));
+	});
+
+	it('freezes the 33 catalogue codes it seeded when it shipped', () => {
+		// the business documents code came later with its own seed, like every code added since
+		expect(SHIPPED_CATALOGUE_CODES).toHaveLength(33);
+		expect(new Set(SHIPPED_CATALOGUE_CODES).size).toBe(33);
+		SHIPPED_CATALOGUE_CODES.forEach((code) => expect(catalogueCodes).toContain(code));
+		expect(laterCodes).toContain('FEATURE_BUSINESS_DOCUMENTS');
+	});
+
+	it.each(SQL_DIALECTS)('leaves the rows and toggles of a code the catalogue gained later on %s', async (type) => {
+		const { queryRunner, executed } = createQueryRunner(type);
+
+		await migration.down(queryRunner);
+
+		const deletedFeatures = deletedCodes(executed, 'feature');
+		const deletedToggles = deletedCodes(executed, 'feature_organization');
+		expect([...deletedToggles].sort()).toEqual([...SHIPPED_CATALOGUE_CODES].sort());
+		laterCodes.forEach((code) => {
+			expect(deletedFeatures).not.toContain(code);
+			expect(deletedToggles).not.toContain(code);
+		});
 	});
 
 	it('throws for an unsupported database', async () => {
