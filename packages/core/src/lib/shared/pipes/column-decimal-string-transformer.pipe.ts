@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { ValueTransformer } from 'typeorm';
 import { DecimalString } from '@gauzy/contracts';
 import { isNotNullOrUndefined } from '@gauzy/utils';
-import { isValidDecimalString, normalizeDecimalString } from '../../money/decimal';
+import { DECIMAL_SYNTAX_PATTERN, normalizeDecimalString } from '../../money/decimal';
 
 /**
  * Keeps an exact decimal column a decimal string on the way in and on the way out.
@@ -13,13 +13,17 @@ import { isValidDecimalString, normalizeDecimalString } from '../../money/decima
  * floating point and hands a number over, which is written in plain decimal notation, never in exponent form.
  *
  * Every value comes out in its canonical form (`12`, not `12.000000000000`), so one value reads the same on every
- * database.
+ * database. A value the column cannot hold without rounding is refused, as the column would refuse or round it.
  */
 export class ColumnDecimalStringTransformerPipe implements ValueTransformer {
 	/**
-	 * @param scale The fractional digits of the column, used to write a floating point value in plain notation.
+	 * @param precision The total digits of the column, as `numeric(precision, scale)` declares them.
+	 * @param scale The fractional digits of the column.
 	 */
-	constructor(private readonly scale: number) {}
+	constructor(
+		private readonly precision: number,
+		private readonly scale: number
+	) {}
 
 	/**
 	 * @param value The decimal to store, `null` to clear the column, or `undefined` to leave it out of the statement
@@ -54,10 +58,25 @@ export class ColumnDecimalStringTransformerPipe implements ValueTransformer {
 
 	private toDecimalString(value: unknown): DecimalString | null {
 		const text = this.decimalText(value);
-		if (!isValidDecimalString(text)) {
+		if (text === null) {
 			return null;
 		}
-		return normalizeDecimalString(text);
+		if (!DECIMAL_SYNTAX_PATTERN.test(text)) {
+			return null;
+		}
+		const decimal = normalizeDecimalString(text);
+		if (!this.fitsColumn(decimal)) {
+			return null;
+		}
+		return decimal;
+	}
+
+	/** At most `precision - scale` integer digits and `scale` fractional digits. */
+	private fitsColumn(decimal: DecimalString): boolean {
+		const [integerPart, fractionPart = ''] = decimal.replace(/^-/, '').split('.');
+		const fitsIntegerDigits = integerPart.length <= this.precision - this.scale;
+		const fitsFractionDigits = fractionPart.length <= this.scale;
+		return fitsIntegerDigits && fitsFractionDigits;
 	}
 
 	private decimalText(value: unknown): string | null {

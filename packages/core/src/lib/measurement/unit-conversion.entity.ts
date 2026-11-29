@@ -49,7 +49,7 @@ export class UnitConversion extends TenantOrganizationBaseEntity implements IUni
 		type: 'numeric',
 		precision: 24,
 		scale: 12,
-		transformer: new ColumnDecimalStringTransformerPipe(12)
+		transformer: new ColumnDecimalStringTransformerPipe(24, 12)
 	})
 	factor: DecimalString;
 

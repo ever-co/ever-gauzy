@@ -18,7 +18,7 @@ class TypeOrmDecimalFixture {
 	@PrimaryColumn({ type: 'varchar' })
 	id!: string;
 
-	@Column({ type: 'text', nullable: true, transformer: new ColumnDecimalStringTransformerPipe(12) })
+	@Column({ type: 'text', nullable: true, transformer: new ColumnDecimalStringTransformerPipe(24, 12) })
 	factor?: string;
 }
 
@@ -30,14 +30,14 @@ class MikroOrmDecimalFixture {
 	@Property(
 		parseMikroOrmColumnOptions({
 			type: 'text',
-			options: { nullable: true, transformer: new ColumnDecimalStringTransformerPipe(12) }
+			options: { nullable: true, transformer: new ColumnDecimalStringTransformerPipe(24, 12) }
 		}) as object
 	)
 	factor?: string;
 }
 
 describe('ColumnDecimalStringTransformerPipe', () => {
-	const pipe = new ColumnDecimalStringTransformerPipe(12);
+	const pipe = new ColumnDecimalStringTransformerPipe(24, 12);
 
 	it('keeps every digit of a decimal beyond the precision of a number, both ways', () => {
 		expect(Number(BEYOND_NUMBER_PRECISION).toString()).not.toBe(BEYOND_NUMBER_PRECISION);
@@ -63,6 +63,21 @@ describe('ColumnDecimalStringTransformerPipe', () => {
 		expect(() => pipe.to('twelve')).toThrow(BadRequestException);
 		expect(() => pipe.to('1.0000000000001')).toThrow(BadRequestException);
 		expect(() => pipe.to(Number.NaN)).toThrow(BadRequestException);
+	});
+
+	it('holds what numeric(24,12) holds and refuses one integer digit more, which the database would refuse', () => {
+		expect(pipe.to('999999999999.999999999999')).toBe('999999999999.999999999999');
+		expect(pipe.to('-999999999999.999999999999')).toBe('-999999999999.999999999999');
+		expect(() => pipe.to('1000000000000')).toThrow(BadRequestException);
+		expect(pipe.from('1000000000000')).toBeNull();
+	});
+
+	it('takes the limits of the column it serves', () => {
+		const money = new ColumnDecimalStringTransformerPipe(20, 6);
+
+		expect(money.to('99999999999999.999999')).toBe('99999999999999.999999');
+		expect(() => money.to('100000000000000')).toThrow(BadRequestException);
+		expect(() => money.to('0.0000001')).toThrow(BadRequestException);
 	});
 
 	describe('saved and read through TypeORM', () => {
