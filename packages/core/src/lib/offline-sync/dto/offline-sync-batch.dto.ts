@@ -50,11 +50,32 @@ const NO_WHITESPACE = /^\S+$/;
  */
 const NUL = '\u0000';
 
-/** What the two checks of a client operation id accept, as the API description states it. */
+/**
+ * Half of a surrogate pair, which no Unicode text holds. PostgreSQL's jsonb and MySQL's JSON refuse it, so a payload
+ * holding one could never be stored, nor the answer naming a client operation id that holds one; a text column stores
+ * it as U+FFFD, so two ids that differ only there would be one.
+ */
+const LONE_SURROGATE = /\p{Cs}/u;
+
+/** Text with no half of a surrogate pair. */
+const WELL_FORMED_TEXT = /^\P{Cs}*$/u;
+
+/**
+ * How deep a payload may be nested, the payload itself being the first level. MariaDB before 12 refuses a JSON
+ * document nested deeper than 32 levels and MySQL one deeper than 100; a payload a few thousand levels deep overflows
+ * the call stack of the operation's hash and of the JSON writer. Such a payload could never be stored.
+ */
+const PAYLOAD_MAX_DEPTH = 32;
+
+/** What the whitespace and NUL checks of a client operation id accept, as the API description states it. */
 const CLIENT_OPERATION_ID_PATTERN = '^[^\\s\\u0000]+$';
 
 function NotContainsNul(): PropertyDecorator {
 	return NotContains(NUL, { message: '$property must not contain a NUL character' });
+}
+
+function IsWellFormedText(): PropertyDecorator {
+	return Matches(WELL_FORMED_TEXT, { message: '$property must not contain half of a surrogate pair' });
 }
 
 function isUnreadObject(value: unknown, read: WeakSet<object>): value is object {
@@ -71,45 +92,62 @@ function isUnreadObject(value: unknown, read: WeakSet<object>): value is object 
 const PROTOTYPE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
 const NUL_FAULT = 'a NUL character in any text or key';
+const LONE_SURROGATE_FAULT = 'half of a surrogate pair in any text or key';
+const DEPTH_FAULT = `a value nested deeper than ${PAYLOAD_MAX_DEPTH} levels`;
+
+/** A value of the payload left to read, and its level: the payload itself is the first. */
+interface IPendingValue {
+	value: unknown;
+	depth: number;
+}
+
+function textFaultOf(text: string): string | null {
+	if (text.includes(NUL)) {
+		return NUL_FAULT;
+	}
+	if (LONE_SURROGATE.test(text)) {
+		return LONE_SURROGATE_FAULT;
+	}
+	return null;
+}
 
 function keyFaultOf(key: string): string | null {
 	if (PROTOTYPE_KEYS.has(key)) {
 		return `the key ${JSON.stringify(key)}`;
 	}
-	if (key.includes(NUL)) {
-		return NUL_FAULT;
-	}
-	return null;
+	return textFaultOf(key);
 }
 
-/** Queues each value of the object, and answers the first of its keys a payload may not hold. */
-function queueEntries(object: object, pending: unknown[]): string | null {
+/** Queues each value of the object, and answers the first of its keys, or its depth, a payload may not hold. */
+function queueEntries(object: object, depth: number, pending: IPendingValue[]): string | null {
+	const entryDepth = depth + 1;
 	for (const [key, entry] of Object.entries(object)) {
-		const fault = keyFaultOf(key);
+		const fault = entryDepth > PAYLOAD_MAX_DEPTH ? DEPTH_FAULT : keyFaultOf(key);
 		if (fault) {
 			return fault;
 		}
-		pending.push(entry);
+		pending.push({ value: entry, depth: entryDepth });
 	}
 	return null;
 }
 
 /**
- * The first thing found at any depth that a payload may not hold: a NUL character in a text or a key, or a key the
- * framework strips. The walk keeps its own list of what is left to read and reads each object once, so neither a value
- * nested deeper than the call stack nor a cycle stops it.
+ * The first thing found at any depth that a payload may not hold: a NUL character or half of a surrogate pair in a
+ * text or a key, a key the framework strips, or a value nested too deep to store. The walk keeps its own list of what
+ * is left to read and reads each object once, so neither a value nested deeper than the call stack nor a cycle stops it.
  */
-function payloadFaultOf(value: unknown): string | null {
-	const pending: unknown[] = [value];
+function payloadFaultOf(payload: unknown): string | null {
+	const pending: IPendingValue[] = [{ value: payload, depth: 1 }];
 	const read = new WeakSet<object>();
 	while (pending.length > 0) {
-		const current = pending.pop();
-		if (typeof current === 'string' && current.includes(NUL)) {
-			return NUL_FAULT;
+		const { value, depth } = pending.pop() as IPendingValue;
+		const textFault = typeof value === 'string' ? textFaultOf(value) : null;
+		if (textFault) {
+			return textFault;
 		}
-		if (isUnreadObject(current, read)) {
-			read.add(current);
-			const fault = queueEntries(current, pending);
+		if (isUnreadObject(value, read)) {
+			read.add(value);
+			const fault = queueEntries(value, depth, pending);
 			if (fault) {
 				return fault;
 			}
@@ -134,12 +172,13 @@ export class OfflineOperationDTO implements IOfflineOperationInput {
 		maxLength: OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH,
 		pattern: CLIENT_OPERATION_ID_PATTERN,
 		description:
-			'Made by the device and unique in the tenant, without whitespace or NUL; the same id sent again is the same operation.'
+			'Made by the device and unique in the tenant, without whitespace, NUL or half of a surrogate pair; the same id sent again is the same operation.'
 	})
 	@IsString()
 	@Length(OFFLINE_CLIENT_OPERATION_ID_MIN_LENGTH, OFFLINE_CLIENT_OPERATION_ID_MAX_LENGTH)
 	@Matches(NO_WHITESPACE, { message: 'clientOperationId must not contain spaces or other whitespace' })
 	@NotContainsNul()
+	@IsWellFormedText()
 	readonly clientOperationId: string;
 
 	@ApiProperty({ type: () => String, maxLength: OFFLINE_OPERATION_KIND_MAX_LENGTH, example: 'warehouse.pick' })
@@ -161,7 +200,7 @@ export class OfflineOperationDTO implements IOfflineOperationInput {
 	@ApiPropertyOptional({
 		type: () => Object,
 		description:
-			'What was captured; each kind validates its own. No text or key in it may hold a NUL, and no key may be named __proto__, constructor or prototype.'
+			'What was captured; each kind validates its own. No text or key in it may hold a NUL or half of a surrogate pair, no key may be named __proto__, constructor or prototype, and it is nested at most 32 levels deep, itself included.'
 	})
 	@IsOptional()
 	@IsObject()
@@ -185,12 +224,13 @@ export class OfflineSyncBatchDTO implements IOfflineSyncBatchInput {
 	@ApiProperty({
 		type: () => String,
 		maxLength: OFFLINE_DEVICE_ID_MAX_LENGTH,
-		description: 'The device that queued the operations, without NUL.'
+		description: 'The device that queued the operations, without NUL or half of a surrogate pair.'
 	})
 	@IsString()
 	@IsNotEmpty()
 	@MaxLength(OFFLINE_DEVICE_ID_MAX_LENGTH)
 	@NotContainsNul()
+	@IsWellFormedText()
 	readonly deviceId: string;
 
 	@ApiProperty({ type: () => [OfflineOperationDTO], maxItems: OFFLINE_SYNC_MAX_BATCH_SIZE })

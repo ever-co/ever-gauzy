@@ -40,6 +40,18 @@ const PAYLOAD_NUL_MESSAGE = 'payload of operation "scan-000001" must not contain
 const NUL_IN_NESTED_TEXT = { lines: [{ bin: { code: 'BIN-A1\u0000' } }] };
 const NUL_IN_NESTED_KEY = { lines: [{ bin: { 'code\u0000': 'BIN-A1' } }] };
 
+/** The deepest a payload may be nested, itself included; MariaDB before 12 stores no JSON deeper. */
+const PAYLOAD_MAX_DEPTH = 32;
+
+/** A payload of this many levels: objects inside one another, with a text as the last level. */
+function nestedTo(levels: number): Record<string, unknown> {
+	let value: unknown = 'BIN-A1';
+	for (let level = 1; level < levels; level += 1) {
+		value = { next: value };
+	}
+	return value as Record<string, unknown>;
+}
+
 const OFFLINE_SYNC_PERMISSIONS = [
 	PermissionsEnum.OFFLINE_OPERATIONS_SYNC,
 	PermissionsEnum.OFFLINE_EXCEPTIONS_VIEW,
@@ -237,7 +249,28 @@ describe('OfflineSyncController', () => {
 			'a NUL in a key at the top of a payload',
 			{ operations: [operationOf({ payload: { '\u0000': 1 } })] },
 			'operations'
-		]
+		],
+		[
+			'half of a surrogate pair in a text deep in a payload',
+			{ operations: [operationOf({ payload: { lines: [{ note: 'Box \ud83d' }] } })] },
+			'operations'
+		],
+		[
+			'half of a surrogate pair in a key of a payload',
+			{ operations: [operationOf({ payload: { '\ude00code': 'BIN-A1' } })] },
+			'operations'
+		],
+		[
+			'a payload nested deeper than 32 levels',
+			{ operations: [operationOf({ payload: nestedTo(PAYLOAD_MAX_DEPTH + 1) })] },
+			'operations'
+		],
+		[
+			'a client operation id holding half of a surrogate pair',
+			{ operations: [operationOf({ clientOperationId: 'scan-00000\ud800' })] },
+			'operations'
+		],
+		['a device id holding half of a surrogate pair', { deviceId: 'scanner-\udfff7' }, 'deviceId']
 	])('refuses a batch with %s', async (_case, body, property) => {
 		const batch = { deviceId: 'scanner-7', operations: [operationOf()], ...body };
 
@@ -246,7 +279,8 @@ describe('OfflineSyncController', () => {
 
 	it.each([
 		['a space', 'scan-000001\t', 'clientOperationId must not contain spaces or other whitespace'],
-		['a NUL', 'scan-000001\u0000', 'clientOperationId must not contain a NUL character']
+		['a NUL', 'scan-000001\u0000', 'clientOperationId must not contain a NUL character'],
+		['half of a surrogate pair', 'scan-00000\ud800', 'clientOperationId must not contain half of a surrogate pair']
 	])('says why a client operation id with %s is refused', async (_case, clientOperationId, message) => {
 		const body = { deviceId: 'scanner-7', operations: [operationOf({ clientOperationId })] };
 		const [error] = await validate(plainToInstance(OfflineSyncBatchDTO, body), { whitelist: true });
@@ -275,7 +309,7 @@ describe('OfflineSyncController', () => {
 		expect(Object.values(payloadError?.constraints ?? {})).toEqual([PAYLOAD_NUL_MESSAGE]);
 	});
 
-	it('reads a payload nested deeper than the call stack to its end', async () => {
+	it('refuses a payload nested deeper than the call stack without overflowing it', async () => {
 		let payload: Record<string, unknown> = { code: 'BIN-A1\u0000' };
 		for (let depth = 0; depth < 100_000; depth += 1) {
 			payload = { next: payload };
@@ -369,6 +403,21 @@ describe('OfflineSyncController', () => {
 			'a NUL in a key deep in a payload',
 			{ operations: [operationOf({ payload: NUL_IN_NESTED_KEY })] },
 			`operations.0.${PAYLOAD_NUL_MESSAGE}`
+		],
+		[
+			'half of a surrogate pair in a text of a payload, sent as JSON writes it',
+			{ operations: [operationOf({ payload: JSON.parse('{ "note": "Box \\ud83d" }') })] },
+			'operations.0.payload of operation "scan-000001" must not contain half of a surrogate pair in any text or key'
+		],
+		[
+			'a payload nested deeper than 32 levels',
+			{ operations: [operationOf({ payload: nestedTo(PAYLOAD_MAX_DEPTH + 1) })] },
+			'operations.0.payload of operation "scan-000001" must not contain a value nested deeper than 32 levels'
+		],
+		[
+			'a device id holding half of a surrogate pair',
+			{ deviceId: JSON.parse('"scanner-\\udfff7"') },
+			'deviceId must not contain half of a surrogate pair'
 		]
 	])('refuses an upload with %s before the service claims or stores anything', async (_case, body, message) => {
 		const { controller, offlineSyncService } = controllerOver();
@@ -378,6 +427,15 @@ describe('OfflineSyncController', () => {
 		expect(refusal.getStatus()).toBe(HttpStatus.BAD_REQUEST);
 		expect(refusal.getResponse()).toMatchObject({ message: [message] });
 		expect(offlineSyncService.syncBatch).not.toHaveBeenCalled();
+	});
+
+	it('hands the service a payload nested 32 levels deep, with emoji whole, exactly as it was sent', async () => {
+		const { controller, offlineSyncService } = controllerOver();
+		const payload = { note: 'Box 📦', lines: [nestedTo(PAYLOAD_MAX_DEPTH - 2)] };
+
+		await postBatch(controller, { deviceId: 'scanner-7', operations: [operationOf({ payload })] });
+
+		expect(offlineSyncService.syncBatch.mock.calls[0][0].operations[0].payload).toEqual(payload);
 	});
 
 	it('refuses a batch larger than one upload may carry', async () => {
