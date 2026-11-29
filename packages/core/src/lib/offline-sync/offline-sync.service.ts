@@ -51,6 +51,9 @@ const OPERATION_SCOPE_PREFIX = 'offline:';
 const RESOLVE_SCOPE = 'offline-exception.resolve';
 const RESOURCE_TYPE = 'offline_operation';
 
+/** How often a resolution records its choice again after the choice it lost to was forgotten. */
+const CHOICE_RESERVATION_ATTEMPTS = 3;
+
 /** Who an upload or a resolution acts for. */
 interface IOfflineSyncScope {
 	tenantId: ID;
@@ -281,6 +284,16 @@ function refusalOfClientError(error: unknown): IOfflineOperationRefusal | null {
 		return null;
 	}
 	return { outcome: OfflineOperationOutcome.REFUSED, code: errorCodeOf(error), message: error.message };
+}
+
+/** A resolution that met another attempt's writes, and can be sent again at once. */
+function resolutionInterrupted(): ApiException {
+	return new ApiException(
+		HttpStatus.CONFLICT,
+		ApiErrorCode.IDEMPOTENCY_IN_PROGRESS,
+		'This exception could not be resolved just now. Try again.',
+		{ retryAfterMs: 0 }
+	);
 }
 
 function errorMessageOf(error: unknown): string {
@@ -909,12 +922,7 @@ export class OfflineSyncService {
 			return this.alreadyResolved(current, resolution);
 		}
 		await this.discardKeyQuietly(key);
-		throw new ApiException(
-			HttpStatus.CONFLICT,
-			ApiErrorCode.IDEMPOTENCY_IN_PROGRESS,
-			'This exception could not be resolved just now. Try again.',
-			{ retryAfterMs: 0 }
-		);
+		throw resolutionInterrupted();
 	}
 
 	private alreadyResolved(exception: OfflineException, resolution: string): OfflineException {
@@ -967,13 +975,9 @@ export class OfflineSyncService {
 		}
 		this.assertNoOtherChoice(exception, resolution);
 		const userId = RequestContext.currentUserId();
-		const isChosenNow = await this.exceptionService.chooseIfUnchosen(exceptionId, {
-			resolution,
-			resolvedByUserId: userId
-		});
-		if (!isChosenNow) {
-			const current = await this.exceptionService.findOneByIdString(exceptionId);
-			this.assertNoOtherChoice(current, resolution);
+		const resolvedMeanwhile = await this.reserveChoice(exceptionId, resolution, userId);
+		if (resolvedMeanwhile) {
+			return this.alreadyResolved(resolvedMeanwhile, resolution);
 		}
 		await this.carryOut(kind, exception, resolution, userId);
 		await this.exceptionService.update(exceptionId, {
@@ -981,6 +985,34 @@ export class OfflineSyncService {
 			resolvedAt: new Date()
 		});
 		return this.exceptionService.findOneByIdString(exceptionId);
+	}
+
+	/**
+	 * Records the choice unless one is recorded. The choice this attempt lost to can be forgotten before the exception
+	 * is read again, when its kind refused it, so an exception found open with no choice is reserved again.
+	 *
+	 * @returns The exception when another attempt resolved it meanwhile, or null once the choice is recorded.
+	 */
+	private async reserveChoice(exceptionId: ID, resolution: string, userId: ID): Promise<OfflineException | null> {
+		for (let attempt = 0; attempt < CHOICE_RESERVATION_ATTEMPTS; attempt += 1) {
+			const isChosenNow = await this.exceptionService.chooseIfUnchosen(exceptionId, {
+				resolution,
+				resolvedByUserId: userId
+			});
+			if (isChosenNow) {
+				return null;
+			}
+			const current = await this.exceptionService.findOneByIdString(exceptionId);
+			if (current.status === OfflineExceptionStatus.RESOLVED) {
+				return current;
+			}
+			this.assertNoOtherChoice(current, resolution);
+			const isRecordedAlready = current.resolution === resolution;
+			if (isRecordedAlready) {
+				return null;
+			}
+		}
+		throw resolutionInterrupted();
 	}
 
 	private assertNoOtherChoice(exception: OfflineException, resolution: string): void {
