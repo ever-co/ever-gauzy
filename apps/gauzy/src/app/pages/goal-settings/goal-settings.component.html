@@ -284,11 +284,7 @@
           ></angular2-smart-table>
         </div>
         <div class="pagination-container">
-          @if (smartTableSource) {
-            <ngx-pagination
-              [source]="smartTableSource"
-            ></ngx-pagination>
-          }
+          <ngx-pagination [source]="smartTableData"></ngx-pagination>
         </div>
       </ng-template>
       <ng-template #gridLayout>

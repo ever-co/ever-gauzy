@@ -220,3 +220,10 @@ $control-column: 14rem;
   // The tab labels at the page's own 12px, down from Nebular's 14px.
   --tabset-tab-text-font-size: 12px;
 }
+
+// The pager's page-size select. The app unsets the min-width of every select inside
+// a card-scroll with !important, which left this one as wide as its padding, its
+// arrow covering the number.
+:host .pagination-container ::ng-deep ngx-pagination nb-select .select-button {
+  min-width: 4rem !important;
+}
