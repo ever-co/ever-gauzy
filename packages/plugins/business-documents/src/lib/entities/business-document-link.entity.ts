@@ -12,8 +12,8 @@ import {
 	IDocumentLinkOverride
 } from '@gauzy/contracts';
 import {
+	ColumnDecimalStringTransformerPipe,
 	ColumnIndex,
-	ColumnNumericTransformerPipe,
 	JsonColumn,
 	MultiORMColumn,
 	MultiORMEntity,
@@ -80,7 +80,7 @@ export class BusinessDocumentLink extends TenantOrganizationBaseEntity implement
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	quantity?: DecimalString;
 
@@ -90,7 +90,7 @@ export class BusinessDocumentLink extends TenantOrganizationBaseEntity implement
 		precision: 20,
 		scale: 6,
 		nullable: true,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	amount?: DecimalString;
 

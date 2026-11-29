@@ -3,8 +3,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsEnum, IsUUID } from 'class-validator';
 import { DecimalString, DocumentRollUp, IBusinessDocumentLineRollup, ID } from '@gauzy/contracts';
 import {
+	ColumnDecimalStringTransformerPipe,
 	ColumnIndex,
-	ColumnNumericTransformerPipe,
 	MultiORMColumn,
 	MultiORMEntity,
 	MultiORMManyToOne,
@@ -33,7 +33,7 @@ export class BusinessDocumentLineRollup extends TenantOrganizationBaseEntity imp
 		precision: 20,
 		scale: 6,
 		default: 0,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	quantity!: DecimalString;
 
@@ -43,7 +43,7 @@ export class BusinessDocumentLineRollup extends TenantOrganizationBaseEntity imp
 		precision: 20,
 		scale: 6,
 		default: 0,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	amount!: DecimalString;
 
@@ -54,7 +54,7 @@ export class BusinessDocumentLineRollup extends TenantOrganizationBaseEntity imp
 		precision: 20,
 		scale: 6,
 		default: 0,
-		transformer: new ColumnNumericTransformerPipe()
+		transformer: new ColumnDecimalStringTransformerPipe(20, 6)
 	})
 	pendingQuantity!: DecimalString;
 
