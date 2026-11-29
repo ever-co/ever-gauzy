@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import * as ts from 'typescript';
 import { PatternRejection } from '../pattern-safety';
 import {
 	ConditionTrace,
@@ -105,6 +106,40 @@ describe('matchesCondition', () => {
 		);
 	});
 
+	it('keeps a refusal for the first caller that asks about it', () => {
+		const told = jest.fn();
+		const unclosed = row({ attribute: 'code', operator: 'MATCHES', value: '((' });
+
+		expect(matchesCondition(unclosed, { code: 'a' })).toBe(false);
+		expect(matchesCondition(unclosed, { code: 'a' }, undefined, { onRefusedPattern: told })).toBe(false);
+		expect(matchesCondition(unclosed, { code: 'a' }, undefined, { onRefusedPattern: told })).toBe(false);
+		expect(told).toHaveBeenCalledTimes(1);
+		expect(told.mock.calls[0]).toEqual([
+			'((',
+			expect.objectContaining({ safe: false, reason: PatternRejection.SYNTAX })
+		]);
+	});
+
+	it('reads a date and time written without an offset in UTC, whatever the time zone of the device', () => {
+		const zone = process.env.TZ;
+		const nineInUtc = row({ attribute: 'at', value: '2026-01-15T09:00:00Z', valueType: 'DATE' });
+
+		process.env.TZ = 'America/New_York';
+
+		try {
+			expect(matchesCondition(nineInUtc, { at: '2026-01-15T09:00:00' })).toBe(true);
+			expect(matchesCondition(nineInUtc, { at: '2026-01-15T09:00:00.000' })).toBe(true);
+			expect(matchesCondition(nineInUtc, { at: '2026-01-15T04:00:00-05:00' })).toBe(true);
+			expect(
+				matchesCondition(row({ attribute: 'on', value: '2026-01-15', valueType: 'DATE' }), {
+					on: '2026-01-15T00:00:00Z'
+				})
+			).toBe(true);
+		} finally {
+			process.env.TZ = zone;
+		}
+	});
+
 	it('tells who asks about a refused pattern once, with the reason, and never runs it', () => {
 		const told = jest.fn();
 		const runs = jest.spyOn(RegExp.prototype, 'test');
@@ -195,23 +230,38 @@ describe('evaluateFormulaCondition', () => {
 });
 
 describe('the formula module', () => {
+	/**
+	 * @param text The source of a file.
+	 * @returns Every module it loads, as the compiler reads them: imports, side-effect imports, re-exports,
+	 * `require` calls and dynamic imports.
+	 */
+	function moduleSpecifiers(text: string): string[] {
+		return ts.preProcessFile(text, true, true).importedFiles.map((file) => file.fileName);
+	}
+
+	it('finds a side-effect import and a require as well as an import with names', () => {
+		const source = "import 'node:fs';\nimport { a } from './a';\nexport * from \"./b\";\nconst c = require('c');";
+
+		expect(moduleSpecifiers(source)).toEqual(['node:fs', './a', './b', 'c']);
+	});
+
 	it('imports nothing a browser lacks: only its own files and the shared pattern screen', () => {
 		const sources = readdirSync(__dirname).filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'));
 		const allowed = /^(\.\/[\w.-]+|\.\.\/pattern-safety|\.\.\/pattern-screen)$/;
 
 		for (const file of sources) {
 			const text = readFileSync(join(__dirname, file), 'utf8');
-			const specifiers = [...text.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
+			const loaded = moduleSpecifiers(text).filter((specifier) => !allowed.test(specifier));
 
-			expect([file, specifiers.filter((specifier) => !allowed.test(specifier))]).toEqual([file, []]);
-			expect([file, /\brequire\(|\bprocess\.|\bBuffer\b/.test(text)]).toEqual([file, false]);
+			expect([file, loaded]).toEqual([file, []]);
+			expect([file, /\bprocess\.|\bBuffer\b/.test(text)]).toEqual([file, false]);
 		}
 
 		for (const shared of ['pattern-safety.ts', 'pattern-screen.ts']) {
 			const text = readFileSync(join(__dirname, '..', shared), 'utf8');
-			const specifiers = [...text.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
+			const loaded = moduleSpecifiers(text).filter((specifier) => !specifier.startsWith('./'));
 
-			expect([shared, specifiers.filter((specifier) => !specifier.startsWith('./'))]).toEqual([shared, []]);
+			expect([shared, loaded]).toEqual([shared, []]);
 		}
 	});
 });

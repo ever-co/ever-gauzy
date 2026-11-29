@@ -21,6 +21,10 @@ import { IFormulaEvaluationOptions, evaluateFormula } from './evaluator';
  * 2. A value that cannot be read in the row's value type is treated the same way, and so is an operator this build
  *    does not know.
  * 3. Decimals are compared exactly, never through a binary floating point number.
+ *
+ * One reading differs from the server's rule evaluator on purpose: a `DATE` text written as a date and time without
+ * an offset, such as `2026-01-15T09:00:00`, is read in UTC. `Date.parse` reads it in the device's time zone, so a
+ * browser in another zone than the server would reach another verdict.
  */
 
 /** The comparisons a condition row performs: the values of the rule operators of the platform. */
@@ -135,12 +139,23 @@ interface IOperatorOutcome {
 	coercionFailed: boolean;
 }
 
+/** A `MATCHES` pattern as the cache keeps it. */
+interface ICompiledPattern {
+	/** The pattern compiled from the anchored source the screen hands back, or null for one it cannot run. */
+	compiled: RegExp | null;
+
+	/** The screen's verdict when it refused the pattern. */
+	refusal: IPatternVerdict | null;
+
+	/** Whether a caller was told of the refusal. */
+	reported: boolean;
+}
+
 /**
- * Compiled `MATCHES` patterns, by pattern, null for a refused one. A pattern is compiled and screened once rather
- * than on every keystroke, and the cache is emptied when full so that many distinct patterns cannot grow it without
- * end.
+ * Compiled `MATCHES` patterns, by pattern. A pattern is compiled and screened once rather than on every keystroke,
+ * and the cache is emptied when full so that many distinct patterns cannot grow it without end.
  */
-const compiledPatterns = new Map<string, RegExp | null>();
+const compiledPatterns = new Map<string, ICompiledPattern>();
 const MAX_COMPILED_PATTERNS = 500;
 
 /** The outcome of a comparison that could not be made. */
@@ -226,9 +241,25 @@ function booleanComparable(value: unknown): Comparable | null {
 	return { kind: 'boolean', text: String(read) };
 }
 
+/** A date and time in ISO 8601 written without an offset, which `Date.parse` would read in the device's time zone. */
+const DATE_TIME_WITHOUT_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
 /**
- * @param value A value: a `Date`, milliseconds since 1970, or a text `Date.parse` reads. A date-only text is
- * midnight UTC.
+ * @param text A date text.
+ * @returns Its instant: in UTC for a date and time written without an offset, as for a date alone, so that every
+ * device reads the same instant; as `Date.parse` reads it otherwise.
+ */
+function instantOfText(text: string): number {
+	if (DATE_TIME_WITHOUT_OFFSET.test(text)) {
+		return Date.parse(`${text}Z`);
+	}
+
+	return Date.parse(text);
+}
+
+/**
+ * @param value A value: a `Date`, milliseconds since 1970, or a text `Date.parse` reads. A date-only text, and a
+ * date and time written without an offset, are read in UTC.
  * @returns The value as an instant comparable, or null.
  */
 function dateComparable(value: unknown): Comparable | null {
@@ -251,7 +282,7 @@ function dateComparable(value: unknown): Comparable | null {
 	}
 
 	if (typeof value === 'string') {
-		const instant = Date.parse(value);
+		const instant = instantOfText(value);
 
 		if (Number.isNaN(instant)) {
 			return null;
@@ -642,32 +673,63 @@ function evaluateAffix(operator: string, attributeValue: unknown, operand: unkno
  * refused or the engine cannot compile.
  */
 function compilePattern(pattern: string, options: IConditionOptions): RegExp | null {
-	const cached = compiledPatterns.get(pattern);
+	let entry = compiledPatterns.get(pattern);
 
-	if (cached !== undefined) {
-		return cached;
+	if (entry === undefined) {
+		entry = screenPattern(pattern);
+
+		if (compiledPatterns.size >= MAX_COMPILED_PATTERNS) {
+			compiledPatterns.clear();
+		}
+
+		compiledPatterns.set(pattern, entry);
 	}
 
-	let compiled: RegExp | null = null;
+	reportRefusal(pattern, entry, options);
+
+	return entry.compiled;
+}
+
+/**
+ * @param pattern An author's pattern.
+ * @returns The pattern compiled when the screen accepts it, or the screen's refusal.
+ */
+function screenPattern(pattern: string): ICompiledPattern {
 	const verdict = sanitizeRegExp(pattern, RULE_MATCHES_PATTERN_OPTIONS);
 
 	if (verdict.source === undefined) {
-		options.onRefusedPattern?.(pattern, verdict);
-	} else {
-		try {
-			compiled = new RegExp(verdict.source);
-		} catch {
-			compiled = null;
-		}
+		return { compiled: null, refusal: verdict, reported: false };
 	}
 
-	if (compiledPatterns.size >= MAX_COMPILED_PATTERNS) {
-		compiledPatterns.clear();
+	try {
+		return { compiled: new RegExp(verdict.source), refusal: null, reported: false };
+	} catch {
+		return { compiled: null, refusal: null, reported: false };
+	}
+}
+
+/**
+ * Tells the first caller that asks about a refused pattern, once: a caller that does not ask leaves the refusal to
+ * be told.
+ *
+ * @param pattern The pattern.
+ * @param entry What the cache keeps of it.
+ * @param options Who is told.
+ */
+function reportRefusal(pattern: string, entry: ICompiledPattern, options: IConditionOptions): void {
+	const listener = options.onRefusedPattern;
+	const refusal = entry.refusal;
+
+	if (refusal === null || entry.reported) {
+		return;
 	}
 
-	compiledPatterns.set(pattern, compiled);
+	if (listener === undefined) {
+		return;
+	}
 
-	return compiled;
+	entry.reported = true;
+	listener(pattern, refusal);
 }
 
 /**

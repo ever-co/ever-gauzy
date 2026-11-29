@@ -588,6 +588,7 @@ describe('the condition evaluator, against the rule evaluator', () => {
 		});
 	});
 
+	// Rule rows trim a text before they compare it and a formula compares it as it is, so the formula trims too.
 	describe('a yes-or-no formula written for the same condition', () => {
 		const schema = FormulaTypes.record({
 			customer: FormulaTypes.record({
@@ -597,7 +598,7 @@ describe('the condition evaluator, against the rule evaluator', () => {
 			shipping_address: FormulaTypes.record({ country_code: FormulaTypes.text })
 		});
 		const compiled = compileFormula(
-			'(customer.groups.code = "WHOLESALE" and shipping_address.country_code = "CA") or customer.total_spent >= 5000',
+			'(trim(customer.groups.code) = "WHOLESALE" and trim(shipping_address.country_code) = "CA") or customer.total_spent >= 5000',
 			{ schema }
 		);
 		const workedExample = [
@@ -617,6 +618,12 @@ describe('the condition evaluator, against the rule evaluator', () => {
 			[{ customer: { groups: { code: 'WHOLESALE' } }, shipping_address: { country_code: 'US' } }],
 			[{ customer: { total_spent: '5000' } }],
 			[{ customer: { total_spent: '4999.999999' } }],
+			[
+				{
+					customer: { groups: { code: ' WHOLESALE ' }, total_spent: '0' },
+					shipping_address: { country_code: 'CA ' }
+				}
+			],
 			[{}]
 		])('reaches the verdict of the rule rows on %j', (context: Record<string, unknown>) => {
 			if (compiled.ok === false) {
