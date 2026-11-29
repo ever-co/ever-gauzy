@@ -26,11 +26,13 @@ import {
 	SYSTEM_PUBLIC_FORM_DEFENCE_CLOCK
 } from './public-form-defence.clock';
 import {
+	isGrantedUse,
 	MemoryPublicFormCounters,
 	MemoryPublicFormSpentChallenges,
 	PublicFormAllowance,
 	PublicFormCounters,
 	PublicFormSpentChallenges,
+	PublicFormUseReceipt,
 	RedisPublicFormCounters,
 	RedisPublicFormSpentChallenges
 } from './public-form-defence.counters';
@@ -62,9 +64,9 @@ interface AllowanceRequest {
 	readonly reason: PublicFormBlockReason;
 }
 
-/** One use taken from an allowance, with the store to give it back to. */
+/** One use taken from an allowance, with the store and the window to give it back to. */
 interface TakenUse {
-	readonly key: string;
+	readonly receipt: PublicFormUseReceipt;
 	readonly store: PublicFormCounters;
 }
 
@@ -129,7 +131,7 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 
 		if (redisClient) {
 			this.counters = new RedisThrottlerStorage(redisClient);
-			this.sharedAllowances = new RedisPublicFormCounters(redisClient);
+			this.sharedAllowances = new RedisPublicFormCounters(redisClient, this.clock);
 			this.spentChallenges = new RedisPublicFormSpentChallenges(redisClient, this.clock);
 			return;
 		}
@@ -355,13 +357,13 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 		for (const request of requests) {
 			const { store, allowance } = await this.takeUse(request);
 
-			if (!allowance.granted) {
+			if (!isGrantedUse(allowance)) {
 				await this.giveBackAll(taken);
 
 				return { taken: [], refusal: blocked(request.reason, allowance.retryAfterSeconds) };
 			}
 
-			taken.push({ key: request.key, store });
+			taken.push({ receipt: allowance.receipt, store });
 		}
 
 		return { taken, refusal: null };
@@ -395,7 +397,7 @@ export class PublicFormDefenceService implements IPublicFormDefence, OnApplicati
 	private async giveBackAll(taken: readonly TakenUse[]): Promise<void> {
 		for (const use of taken) {
 			try {
-				await use.store.giveBack(use.key);
+				await use.store.giveBack(use.receipt);
 			} catch (error) {
 				this.logger.warn(`Could not give back an allowance use: ${messageOf(error)}`);
 			}

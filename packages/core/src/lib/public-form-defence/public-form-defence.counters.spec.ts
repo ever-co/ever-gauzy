@@ -1,8 +1,11 @@
 import { createClient } from 'redis';
 import {
+	isGrantedUse,
 	MemoryPublicFormCounters,
 	MemoryPublicFormSpentChallenges,
 	PUBLIC_FORM_COUNTERS_MEMORY_MAX_ENTRIES,
+	PublicFormAllowance,
+	PublicFormUseReceipt,
 	RedisPublicFormCounters,
 	RedisPublicFormSpentChallenges
 } from './public-form-defence.counters';
@@ -85,17 +88,32 @@ class FakeRedis {
 	}
 }
 
+const START = Date.UTC(2026, 10, 2, 9, 0, 0);
+const START_WINDOW = Math.floor(START / 60_000);
+
+/** The receipt of a use that must have been granted. */
+function receiptOf(allowance: PublicFormAllowance): PublicFormUseReceipt {
+	if (!isGrantedUse(allowance)) {
+		throw new Error('The use was refused');
+	}
+
+	return allowance.receipt;
+}
+
 describe('MemoryPublicFormCounters', () => {
 	let now: number;
 	let counters: MemoryPublicFormCounters;
 
 	beforeEach(() => {
-		now = Date.UTC(2026, 10, 2, 9, 0, 0);
+		now = START;
 		counters = new MemoryPublicFormCounters({ now: () => now });
 	});
 
 	it('grants up to the limit, then refuses until the window ends without taking anything', async () => {
-		await expect(counters.take('marie', 2, 60_000)).resolves.toEqual({ granted: true, retryAfterSeconds: 0 });
+		await expect(counters.take('marie', 2, 60_000)).resolves.toEqual({
+			granted: true,
+			receipt: { key: `marie:${START_WINDOW}`, windowEndsAt: START + 60_000 }
+		});
 		await expect(counters.take('marie', 2, 60_000)).resolves.toMatchObject({ granted: true });
 
 		now += 20_000;
@@ -108,10 +126,23 @@ describe('MemoryPublicFormCounters', () => {
 	});
 
 	it('takes a use given back again', async () => {
-		await counters.take('marie', 1, 60_000);
-		await counters.giveBack('marie');
+		const receipt = receiptOf(await counters.take('marie', 1, 60_000));
+
+		await counters.giveBack(receipt);
 
 		await expect(counters.take('marie', 1, 60_000)).resolves.toMatchObject({ granted: true });
+		await expect(counters.take('marie', 1, 60_000)).resolves.toMatchObject({ granted: false });
+	});
+
+	it('gives a use back to its own window only, never to the one after it', async () => {
+		const early = receiptOf(await counters.take('marie', 1, 60_000));
+
+		now += 60_000;
+
+		await expect(counters.take('marie', 1, 60_000)).resolves.toMatchObject({ granted: true });
+
+		await counters.giveBack(early);
+
 		await expect(counters.take('marie', 1, 60_000)).resolves.toMatchObject({ granted: false });
 	});
 
@@ -128,38 +159,61 @@ describe('MemoryPublicFormCounters', () => {
 });
 
 describe('RedisPublicFormCounters', () => {
+	const windowKey = `public-form-defence:marie:${START_WINDOW}`;
+	let now: number;
 	let redis: FakeRedis;
 	let counters: RedisPublicFormCounters;
 
 	beforeEach(() => {
+		now = START;
 		redis = new FakeRedis();
-		counters = new RedisPublicFormCounters(redis as unknown as RedisClient);
+		counters = new RedisPublicFormCounters(redis as unknown as RedisClient, { now: () => now });
 	});
 
-	it('starts the window on the first use, and refuses past the limit without keeping the refused use', async () => {
-		await expect(counters.take('marie', 1, 60_000)).resolves.toEqual({ granted: true, retryAfterSeconds: 0 });
+	it('expires the window with its end, and refuses past the limit without keeping the refused use', async () => {
+		now += 15_000;
 
-		expect(redis.expiries.get('public-form-defence:marie')).toBe(60_000);
+		await expect(counters.take('marie', 1, 60_000)).resolves.toEqual({
+			granted: true,
+			receipt: { key: windowKey, windowEndsAt: START + 60_000 }
+		});
 
-		await expect(counters.take('marie', 1, 60_000)).resolves.toEqual({ granted: false, retryAfterSeconds: 60 });
+		expect(redis.expiries.get(windowKey)).toBe(45_000);
 
-		expect(redis.values.get('public-form-defence:marie')).toBe(1);
+		await expect(counters.take('marie', 1, 60_000)).resolves.toEqual({ granted: false, retryAfterSeconds: 45 });
+
+		expect(redis.values.get(windowKey)).toBe(1);
 	});
 
 	it('takes a use given back again', async () => {
-		await counters.take('marie', 1, 60_000);
-		await counters.giveBack('marie');
+		const receipt = receiptOf(await counters.take('marie', 1, 60_000));
+
+		await counters.giveBack(receipt);
 
 		await expect(counters.take('marie', 1, 60_000)).resolves.toMatchObject({ granted: true });
 	});
 
-	it('leaves no key without expiry when a use comes back after its window ended', async () => {
-		await counters.take('marie', 1, 60_000);
-		redis.expire('public-form-defence:marie');
+	it('gives a use back to its own window only, never to the one after it', async () => {
+		const early = receiptOf(await counters.take('marie', 1, 60_000));
 
-		await counters.giveBack('marie');
+		now += 60_000;
 
-		expect(redis.values.has('public-form-defence:marie')).toBe(false);
+		await expect(counters.take('marie', 1, 60_000)).resolves.toMatchObject({ granted: true });
+
+		await counters.giveBack(early);
+
+		await expect(counters.take('marie', 1, 60_000)).resolves.toMatchObject({ granted: false });
+		expect(redis.values.get(windowKey)).toBe(1);
+	});
+
+	it('leaves no key without expiry when a use comes back after Redis ended its window', async () => {
+		const receipt = receiptOf(await counters.take('marie', 1, 60_000));
+
+		redis.expire(windowKey);
+
+		await counters.giveBack(receipt);
+
+		expect(redis.values.has(windowKey)).toBe(false);
 	});
 
 	it('fails instead of answering when the client is not connected', async () => {
