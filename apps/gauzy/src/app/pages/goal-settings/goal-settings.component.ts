@@ -781,6 +781,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	private async _confirm(title: string, message: string, archived?: string): Promise<boolean> {
 		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
+				compact: true,
 				data: {
 					title: this.getTranslation(title),
 					message: this.getTranslation(message, { name: archived }),
@@ -894,6 +895,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		const timeFrame = this.selectedTimeFrame;
 		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
+				compact: true,
 				data: {
 					title: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_TIME_FRAME_TITLE'),
 					message: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_TIME_FRAME_CONFIRMATION')
@@ -926,6 +928,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		const kpi = this.selectedKPI;
 		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
+				compact: true,
 				data: {
 					title: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_KPI_TITLE'),
 					message: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_KPI_CONFIRMATION')

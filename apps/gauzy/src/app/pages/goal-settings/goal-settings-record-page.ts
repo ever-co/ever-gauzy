@@ -251,6 +251,7 @@ export abstract class GoalSettingsRecordPage<T extends { id?: ID; name: string }
 		const isCurrent = this.currentLoad();
 		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
+				compact: true,
 				data: {
 					title: this.translateService.instant(title),
 					message: this.translateService.instant(message, { name: this.record?.name }),
