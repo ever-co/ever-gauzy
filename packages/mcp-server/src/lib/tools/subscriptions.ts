@@ -6,7 +6,7 @@ import { registerReadTool, registerWriteTool, WriteCommitContext, WritePreview }
 import { ToolArgs } from './tool-helper';
 import { TOOL_HINTS } from './tool-hints';
 import { McpToolRoute } from './tool-metadata';
-import { buildListQuery, pageAnswerOf, readAllPages, validateOrganizationContext } from './utils';
+import { buildListQuery, pageAnswerOf, validateOrganizationContext } from './utils';
 
 const PLANS_PATH = '/api/subscription-plans';
 const SUBSCRIPTIONS_PATH = '/api/subscriptions';
@@ -43,6 +43,16 @@ const SHORTEST_IDEMPOTENCY_KEY = 8;
 
 /** How many subscriptions one billing run takes: the route's own default, which the tool leaves as it is. */
 const RUN_PASS_SIZE = 200;
+
+/** The most rows a list route answers in one page, and how many rows before a page's start each page reads again. */
+const LIST_PAGE_SIZE = 100;
+const LIST_PAGE_OVERLAP = 10;
+
+/** How many times the preview reads a list from the start while more rows leave it meanwhile than a page reads again. */
+const LIST_READ_ATTEMPTS = 3;
+
+const LIST_CHANGED_REFUSAL =
+	'The subscriptions changed too much while they were read to preview a run. Preview again. Nothing was billed.';
 
 /** The statuses a billing run takes, in the order it reads them: active, paused, pending inside a trial. */
 const RUN_STATUSES = ['ACTIVE', 'PAUSED', 'PENDING'] as const;
@@ -216,8 +226,14 @@ interface RunContext {
 	held: Map<string, number[]>;
 }
 
+/** A row a list route answers, which a read in id order keeps its place by. */
+interface IdentifiedRow {
+	id: string;
+}
+
 /** What the billing run reads of a cycle invoiced and not paid yet. */
 interface BillingRow {
+	id: string;
 	subscriptionId: string;
 	periodStart: string;
 	metadata?: Record<string, unknown> | null;
@@ -446,24 +462,80 @@ function createSubscription(args: CreateSubscriptionArgs, { idempotencyKey }: Wr
 	return apiClient.post(SUBSCRIPTIONS_PATH, body, { headers });
 }
 
-/** The subscriptions of the caller's organization in the statuses a run takes, every page, in the order it reads them. */
-async function readRunCandidates(): Promise<SubscriptionRow[]> {
+/** The query of one page of a list route of the caller's organization in id order, from a row offset. */
+function pageByIdQuery(where: Record<string, unknown>, offset: number) {
 	const scope = validateOrganizationContext();
+	const query = buildListQuery(scope, where, { limit: LIST_PAGE_SIZE, order: { id: 'ASC' } });
+	return { ...query, skip: offset };
+}
+
+/**
+ * A page read past the cursor holds no row read before: the rows that left the list since the last page number more
+ * than a page reads again, and a row between the cursor and that page may have gone unread.
+ */
+function startsPastCursor(items: readonly IdentifiedRow[], lastId: string | null): boolean {
+	if (lastId === null) {
+		return false;
+	}
+	const first = items[0];
+	if (!first) {
+		return true;
+	}
+	return compareText(first.id, lastId) > 0;
+}
+
+/**
+ * The rows of a list route the filter keeps, in id order, read as a cursor on the id: each page starts a few rows
+ * before where the last one ended and is kept from the row after the last id read, so a row leaving the list between
+ * two pages moves no row that stays in it past the cursor unread. Null when more rows left than a page reads again.
+ */
+async function readByIdOnce<T extends IdentifiedRow>(
+	path: string,
+	where: Record<string, unknown>
+): Promise<T[] | null> {
+	const rows: T[] = [];
+	let lastId: string | null = null;
+	for (let offset = 0; ; offset += LIST_PAGE_SIZE - LIST_PAGE_OVERLAP) {
+		const params = pageByIdQuery(where, offset);
+		const answer = await apiClient.get<{ items?: T[] }>(path, { params });
+		const items = answer?.items ?? [];
+		if (startsPastCursor(items, lastId)) {
+			return null;
+		}
+		const cursor = lastId;
+		const unread = items.filter((row) => cursor === null || compareText(row.id, cursor) > 0);
+		rows.push(...unread);
+		lastId = rows[rows.length - 1]?.id ?? null;
+		if (items.length < LIST_PAGE_SIZE) {
+			return rows;
+		}
+	}
+}
+
+/** Every row of a list route the filter keeps, read again from the start while too many rows leave it meanwhile. */
+async function readAllById<T extends IdentifiedRow>(path: string, where: Record<string, unknown>): Promise<T[]> {
+	for (let attempt = 1; attempt <= LIST_READ_ATTEMPTS; attempt += 1) {
+		const rows = await readByIdOnce<T>(path, where);
+		if (rows) {
+			return rows;
+		}
+	}
+	throw new Error(LIST_CHANGED_REFUSAL);
+}
+
+/** The subscriptions of the caller's organization in the statuses a run takes, every one, status by status. */
+async function readRunCandidates(): Promise<SubscriptionRow[]> {
 	const rows: SubscriptionRow[] = [];
 	for (const status of RUN_STATUSES) {
-		const query = (page: number, take: number) => buildListQuery(scope, { status }, { page, limit: take });
-		const read = await readAllPages<SubscriptionRow>(SUBSCRIPTIONS_PATH, query);
+		const read = await readAllById<SubscriptionRow>(SUBSCRIPTIONS_PATH, { status });
 		rows.push(...read);
 	}
 	return rows;
 }
 
-/** The cycles of the caller's organization invoiced and not paid yet, every page. */
+/** The cycles of the caller's organization invoiced and not paid yet, every one. */
 function readOpenInvoiceCycles(): Promise<BillingRow[]> {
-	const scope = validateOrganizationContext();
-	const where = { status: OPEN_INVOICE_STATUS };
-	const query = (page: number, take: number) => buildListQuery(scope, where, { page, limit: take });
-	return readAllPages<BillingRow>(BILLINGS_PATH, query);
+	return readAllById<BillingRow>(BILLINGS_PATH, { status: OPEN_INVOICE_STATUS });
 }
 
 /** The billing instants each subscription's calendar waits at for an unpaid invoice to be paid. */

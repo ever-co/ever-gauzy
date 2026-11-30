@@ -25,6 +25,9 @@ const CUSTOMER = '00000000-0000-4000-8000-000000000030';
 
 const AS_OF = '2026-12-01T00:00:00.000Z';
 
+/** The order the preview reads every list in: by id, so a row leaving a list between two pages moves none unread. */
+const BY_ID = { id: 'ASC' };
+
 type CallAnswer = { isError?: boolean; content: Array<{ type: string; text: string }> };
 type Row = Record<string, unknown> & { id: string; status: string };
 
@@ -117,9 +120,15 @@ describe('subscriptions_billing_run', () => {
 	const call = async (args: Record<string, unknown>) =>
 		(await client.callTool({ name: 'subscriptions_billing_run', arguments: args })) as CallAnswer;
 
-	/** One page of the rows of a status, as a list route answers it. */
-	function listPage(rows: Row[], params: { where: { status: string }; take: number; skip: number }) {
+	/** One page of the rows of a status, as a list route answers it, in id order when asked for it. */
+	function listPage(
+		rows: Row[],
+		params: { where: { status: string }; take: number; skip: number; order?: { id?: string } }
+	) {
 		const matching = rows.filter((candidate) => candidate.status === params.where.status);
+		if (params.order?.id === 'ASC') {
+			matching.sort((left, right) => left.id.localeCompare(right.id));
+		}
 		const items = matching.slice(params.skip, params.skip + params.take);
 		return { items, total: matching.length };
 	}
@@ -343,15 +352,85 @@ describe('subscriptions_billing_run', () => {
 			.map(([, config]) => config.params);
 
 		expect(activePages).toEqual([
-			{ where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'ACTIVE' }, take: 100, skip: 0 },
-			{ where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'ACTIVE' }, take: 100, skip: 100 },
-			{ where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'ACTIVE' }, take: 100, skip: 200 }
+			{
+				where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'ACTIVE' },
+				take: 100,
+				skip: 0,
+				order: BY_ID
+			},
+			{
+				where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'ACTIVE' },
+				take: 100,
+				skip: 90,
+				order: BY_ID
+			},
+			{
+				where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'ACTIVE' },
+				take: 100,
+				skip: 180,
+				order: BY_ID
+			}
 		]);
 		expect(effects.due).toBe(250);
 		expect(effects.billed).toHaveLength(200);
 		expect(effects.billed[0].periodStart).toBe('2026-11-01T00:00:00.000Z');
 		expect(warnings[0]).toBe('250 subscriptions are due: one run takes the 200 due first, a later run the rest.');
 		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('keeps the 101st due subscription when one read before it is cancelled between two pages', async () => {
+		const due = Array.from({ length: 101 }, (_, index) =>
+			row(`w${String(index).padStart(3, '0')}`, { nextBillingAt: '2026-11-30T00:00:00.000Z' })
+		);
+		bench.rows = [...due];
+		bench.upcoming = Object.fromEntries(
+			due.map((subscription) => [subscription.id, upcoming(subscription.id, '2026-11-30T00:00:00.000Z')])
+		);
+		let activePagesRead = 0;
+		get.mockImplementation(async (path: string, config?: { params?: { where?: { status?: string } } }) => {
+			const answer = await answerFor(path, config);
+			const activePage = path === '/api/subscriptions' && config?.params?.where?.status === 'ACTIVE';
+			if (activePage) {
+				activePagesRead += 1;
+			}
+			if (activePage && activePagesRead === 1) {
+				due[0].status = 'CANCELED';
+			}
+			return answer;
+		});
+
+		const { effects } = parsed(await call({ asOf: AS_OF }));
+		const billed = effects.billed.map((cycle: { subscriptionId: string }) => cycle.subscriptionId);
+
+		expect(billed).toContain(due[100].id);
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('reads the due subscriptions again from the start when more left the list than a page reads again', async () => {
+		const due = Array.from({ length: 101 }, (_, index) =>
+			row(`x${String(index).padStart(3, '0')}`, { nextBillingAt: '2026-11-30T00:00:00.000Z' })
+		);
+		bench.rows = [...due];
+		bench.upcoming = Object.fromEntries(
+			due.map((subscription) => [subscription.id, upcoming(subscription.id, '2026-11-30T00:00:00.000Z')])
+		);
+		let activePagesRead = 0;
+		get.mockImplementation(async (path: string, config?: { params?: { where?: { status?: string } } }) => {
+			const answer = await answerFor(path, config);
+			const activePage = path === '/api/subscriptions' && config?.params?.where?.status === 'ACTIVE';
+			if (activePage) {
+				activePagesRead += 1;
+			}
+			if (activePage && activePagesRead === 1) {
+				due.slice(0, 20).forEach((subscription) => (subscription.status = 'CANCELED'));
+			}
+			return answer;
+		});
+
+		const { effects } = parsed(await call({ asOf: AS_OF }));
+		const billed = effects.billed.map((cycle: { subscriptionId: string }) => cycle.subscriptionId);
+
+		expect(billed).toEqual(due.slice(20).map((subscription) => subscription.id));
 	});
 
 	it('leaves out the subscriptions an unpaid invoice holds before it takes a pass, as the run does', async () => {
@@ -385,9 +464,24 @@ describe('subscriptions_billing_run', () => {
 			cancelling.id
 		]);
 		expect(invoicePages.map(([, config]) => config.params)).toEqual([
-			{ where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'INVOICED' }, take: 100, skip: 0 },
-			{ where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'INVOICED' }, take: 100, skip: 100 },
-			{ where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'INVOICED' }, take: 100, skip: 200 }
+			{
+				where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'INVOICED' },
+				take: 100,
+				skip: 0,
+				order: BY_ID
+			},
+			{
+				where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'INVOICED' },
+				take: 100,
+				skip: 90,
+				order: BY_ID
+			},
+			{
+				where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'INVOICED' },
+				take: 100,
+				skip: 180,
+				order: BY_ID
+			}
 		]);
 		expect(pathsRead()).not.toContain(`/api/subscriptions/${held[0].id}/upcoming-billing`);
 		expect(post).not.toHaveBeenCalled();
