@@ -2693,6 +2693,14 @@
 			"SALES": "Sprzedaż",
 			"HR": "HR",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Użyj szablonu",
+			"WITH_TARGET": "Z wartością docelową",
+			"RELATED": "Więcej szablonów w tej kategorii",
+			"CREATES": "Co tworzy",
+			"CREATES_HINT": "Właściciela i termin wybierasz podczas używania szablonu.",
+			"BY_TYPE": "Wyniki kluczowe według typu"
 		}
 	},
 	"KEY_RESULT_PAGE": {

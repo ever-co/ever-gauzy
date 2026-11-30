@@ -2694,6 +2694,14 @@
 			"SALES": "Vertrieb",
 			"HR": "Personal",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Vorlage verwenden",
+			"WITH_TARGET": "Mit Zielwert",
+			"RELATED": "Weitere Vorlagen in dieser Kategorie",
+			"CREATES": "Was die Vorlage erstellt",
+			"CREATES_HINT": "Verantwortliche und Frist wählen Sie beim Verwenden der Vorlage.",
+			"BY_TYPE": "Schlüsselergebnisse nach Typ"
 		}
 	},
 	"KEY_RESULT_PAGE": {

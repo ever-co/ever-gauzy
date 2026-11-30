@@ -3178,6 +3178,14 @@
 			"SALES": "Vendas",
 			"HR": "RH",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Usar modelo",
+			"WITH_TARGET": "Com um valor alvo",
+			"RELATED": "Mais modelos nesta categoria",
+			"CREATES": "O que ele cria",
+			"CREATES_HINT": "Você escolhe o responsável e o prazo ao usar o modelo.",
+			"BY_TYPE": "Resultados-chave por tipo"
 		}
 	},
 	"KEY_RESULT_PAGE": {

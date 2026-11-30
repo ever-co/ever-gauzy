@@ -2696,6 +2696,14 @@
 			"SALES": "Ventas",
 			"HR": "RR. HH.",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Usar plantilla",
+			"WITH_TARGET": "Con un valor objetivo",
+			"RELATED": "Más plantillas de esta categoría",
+			"CREATES": "Qué crea",
+			"CREATES_HINT": "Usted elige el responsable y la fecha límite al usar la plantilla.",
+			"BY_TYPE": "Resultados clave por tipo"
 		}
 	},
 	"KEY_RESULT_PAGE": {

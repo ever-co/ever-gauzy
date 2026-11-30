@@ -2694,6 +2694,14 @@
 			"SALES": "Verkoop",
 			"HR": "HR",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Sjabloon gebruiken",
+			"WITH_TARGET": "Met een doelwaarde",
+			"RELATED": "Meer sjablonen in deze categorie",
+			"CREATES": "Wat het aanmaakt",
+			"CREATES_HINT": "U kiest de eigenaar en de deadline wanneer u het sjabloon gebruikt.",
+			"BY_TYPE": "Belangrijkste resultaten per type"
 		}
 	},
 	"KEY_RESULT_PAGE": {

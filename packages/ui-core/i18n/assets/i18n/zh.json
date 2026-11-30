@@ -3180,6 +3180,14 @@
 			"SALES": "销售",
 			"HR": "人力资源",
 			"MARKETING": "市场营销"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "使用模板",
+			"WITH_TARGET": "有目标值",
+			"RELATED": "此类别中的更多模板",
+			"CREATES": "将创建的内容",
+			"CREATES_HINT": "使用模板时选择负责人和截止日期。",
+			"BY_TYPE": "按类型划分的关键结果"
 		}
 	},
 	"KEY_RESULT_PAGE": {

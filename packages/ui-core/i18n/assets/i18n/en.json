@@ -3178,6 +3178,14 @@
 			"SALES": "Sales",
 			"HR": "HR",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Use template",
+			"WITH_TARGET": "With a target value",
+			"RELATED": "More templates in this category",
+			"CREATES": "What it creates",
+			"CREATES_HINT": "You choose the owner and the deadline when you use the template.",
+			"BY_TYPE": "Key results by type"
 		}
 	},
 	"KEY_RESULT_PAGE": {

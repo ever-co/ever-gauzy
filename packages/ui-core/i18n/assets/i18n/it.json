@@ -2694,6 +2694,14 @@
 			"SALES": "Vendite",
 			"HR": "Risorse umane",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Usa modello",
+			"WITH_TARGET": "Con un valore obiettivo",
+			"RELATED": "Altri modelli in questa categoria",
+			"CREATES": "Cosa crea",
+			"CREATES_HINT": "Scegli il responsabile e la scadenza quando usi il modello.",
+			"BY_TYPE": "Risultati chiave per tipo"
 		}
 	},
 	"KEY_RESULT_PAGE": {
