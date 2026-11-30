@@ -69,6 +69,12 @@ const RECOVERY_WARNING =
 const PAST_INSTANT_REFUSAL =
 	'The next billings are read as of now, so a run as of an instant already past can be neither previewed nor run ' +
 	'here. Omit asOf to run as of now. Nothing was billed.';
+const FUTURE_INSTANT_REFUSAL =
+	'The run bills at once every period due by its instant, so a run as of a later instant would charge periods ' +
+	'before they are due. Omit asOf to run as of now. Nothing was billed.';
+
+/** How far ahead of the current time an asOf is taken, for the clocks of the caller and the API to differ by. */
+const AS_OF_CLOCK_SKEW_MS = 60 * 1000;
 
 interface PageArgs extends ToolArgs {
 	page?: number;
@@ -905,6 +911,16 @@ function refusePastInstant(asOf: number, now: number): void {
 	}
 }
 
+/**
+ * The route takes `asOf` as its clock and bills at once every period due by then, so a later instant would charge
+ * periods early: only the time the caller's and the API's clocks may differ by is taken ahead of now.
+ */
+function refuseFutureInstant(asOf: number, now: number): void {
+	if (asOf > now + AS_OF_CLOCK_SKEW_MS) {
+		throw new Error(FUTURE_INSTANT_REFUSAL);
+	}
+}
+
 /** A run resumes a paused subscription at its own instant, which the next billing route prices as of now only. */
 function refusePausedAfterNow(taken: SubscriptionRow[], asOf: number, now: number): void {
 	if (asOf <= now) {
@@ -938,6 +954,7 @@ async function selectRun(args: BillingRunArgs): Promise<RunSelection> {
 	const now = Date.now();
 	const asOf = runInstantOf(args, now);
 	refusePastInstant(asOf, now);
+	refuseFutureInstant(asOf, now);
 	const candidates = await readRunCandidates();
 	const invoiced = await readOpenInvoiceCycles();
 	const context: RunContext = { asOf, held: heldInstantsOf(invoiced) };
@@ -1196,8 +1213,9 @@ function registerBillingRunTool(server: McpServer): void {
 			'the plans and the next billings, and shows per subscription the cycle the run would bill (its plan, after ' +
 			'a change scheduled for the period, with the current plan beside it where the routes cannot confirm the ' +
 			'change, amount, period, setup fee, carried credit) or why it would bill none; ' +
-			'it bills nothing. The next billings are read as of now, so a run as of an instant already past is refused, ' +
-			'and so is a run as of a later instant that takes a paused subscription. Calls POST ' +
+			'it bills nothing. The run is made as of now: an asOf already past is refused, since the next billings are ' +
+			'read as of now, and so is one more than a minute ahead, which would bill periods before they are due, or ' +
+			'one ahead at all that takes a paused subscription. Calls POST ' +
 			'/subscriptions/billing-run under SUBSCRIPTIONS_BILL, which takes no idempotency key (each period is billed ' +
 			'once, however many runs), its preview GET /subscriptions, GET /subscription-billings, ' +
 			'GET /subscription-plans/:id and GET /subscriptions/:id/upcoming-billing under SUBSCRIPTIONS_VIEW, where ' +
@@ -1208,8 +1226,8 @@ function registerBillingRunTool(server: McpServer): void {
 				.datetime({ offset: true })
 				.optional()
 				.describe(
-					'The instant the run treats as now, not before the current time, for example 2026-12-01T00:00:00Z; ' +
-						'now when omitted'
+					'The instant the run treats as now: the current time, or at most a minute after it for the clocks ' +
+						'to differ by, for example 2026-12-01T00:00:00Z; now when omitted'
 				)
 		},
 		metadata: {

@@ -553,7 +553,7 @@ describe('subscriptions_billing_run', () => {
 		expect(post).not.toHaveBeenCalled();
 	});
 
-	it('prices a run as of a later instant, cancelling what ends by then and billing what falls due', async () => {
+	it('refuses to preview a run as of a later instant, which would bill periods before they are due', async () => {
 		jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-25T00:00:00.000Z'));
 		const fallsDue = row('r1', { nextBillingAt: '2026-11-28T00:00:00.000Z' });
 		const endsBefore = row('r2', {
@@ -564,19 +564,48 @@ describe('subscriptions_billing_run', () => {
 		bench.rows = [fallsDue, endsBefore];
 		bench.upcoming = { [fallsDue.id]: upcoming(fallsDue.id, '2026-11-28T00:00:00.000Z') };
 
-		const { effects } = parsed(await call({ asOf: AS_OF }));
+		const answer = await call({ asOf: AS_OF });
 
-		expect(effects.billed.map((cycle: { subscriptionId: string }) => cycle.subscriptionId)).toEqual([fallsDue.id]);
-		expect(effects.notBilled).toEqual([
-			expect.objectContaining({ subscriptionId: endsBefore.id, outcome: 'CANCELED' })
+		expect(answer.isError).toBe(true);
+		expect(answer.content[0].text).toContain('a run as of a later instant');
+		expect(get).not.toHaveBeenCalled();
+	});
+
+	it('refuses to run, on 25 November, as of 1 December a subscription due on 28 November, and posts nothing', async () => {
+		jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-25T00:00:00.000Z'));
+		const dueTwentyEighth = row('u1', { nextBillingAt: '2026-11-28T00:00:00.000Z' });
+		bench.rows = [dueTwentyEighth];
+		bench.upcoming = { [dueTwentyEighth.id]: upcoming(dueTwentyEighth.id, '2026-11-28T00:00:00.000Z') };
+
+		const commit = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-early' });
+		const now = await call({ preview: false, idempotencyKey: 'run-2026-11-25-now' });
+
+		expect(commit.isError).toBe(true);
+		expect(commit.content[0].text).toContain('a run as of a later instant');
+		expect(post).toHaveBeenCalledTimes(1);
+		expect(JSON.parse(JSON.stringify(post.mock.calls[0][1]))).toEqual({});
+		expect(now.isError).toBeFalsy();
+	});
+
+	it('takes an instant within a minute ahead of the current time, for the clocks to differ by', async () => {
+		jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T23:59:30.000Z'));
+		const due = row('v1', { nextBillingAt: '2026-11-30T00:00:00.000Z' });
+		bench.rows = [due];
+		bench.upcoming = { [due.id]: upcoming(due.id, '2026-11-30T00:00:00.000Z') };
+
+		const answer = await call({ asOf: AS_OF });
+
+		expect(answer.isError).toBeFalsy();
+		expect(parsed(answer).effects.billed.map((cycle: { subscriptionId: string }) => cycle.subscriptionId)).toEqual([
+			due.id
 		]);
 	});
 
 	it('refuses a run as of a later instant that takes a paused subscription, whose resume is priced as of now only', async () => {
-		jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-25T00:00:00.000Z'));
-		const pauseEnds = row('s1', { status: 'PAUSED', pausedUntil: '2026-11-28T00:00:00.000Z' });
+		jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T23:59:30.000Z'));
+		const pauseEnds = row('s1', { status: 'PAUSED', pausedUntil: '2026-11-30T23:59:45.000Z' });
 		bench.rows = [pauseEnds];
-		bench.upcoming = { [pauseEnds.id]: upcoming(pauseEnds.id, '2026-11-28T00:00:00.000Z') };
+		bench.upcoming = { [pauseEnds.id]: upcoming(pauseEnds.id, '2026-11-30T23:59:45.000Z') };
 
 		const preview = await call({ asOf: AS_OF });
 		const commit = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-paused' });

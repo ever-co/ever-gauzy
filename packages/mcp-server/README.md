@@ -394,9 +394,11 @@ credit) or why it would bill none. A scheduled plan change that passes what the 
 beside it (`ifChangeRefused`), since the run also refuses a change on grounds no route shows. The run orders paused
 subscriptions by the end of their pause only; the preview breaks a tie by id and warns when tied subscriptions straddle
 the cut of a pass.
-It does not show the unfinished plan changes the run settles first. The next billings are read as of now, so the tool
-refuses, in its preview and its commit, a run as of an instant already past, and a run as of a later instant that
-takes a paused subscription. The billing run route takes no idempotency key and receives `asOf` only: the tool's
+It does not show the unfinished plan changes the run settles first. The tool runs only as of now: in its preview and
+its commit it refuses an `asOf` already past, since the next billings are read as of now, an `asOf` more than one
+minute ahead (the margin for the clocks to differ by), since the route bills at once every period due by its instant,
+and an `asOf` ahead at all that takes a paused subscription. Omit `asOf` to run as of now. The billing run route takes
+no idempotency key and receives `asOf` only: the tool's
 `idempotencyKey` answers a repeated call with the first result only within the MCP server process that received it, so
 a retry that reaches another process, or the same one after a restart, sends a new run. The route still bills each
 period of a subscription once, whatever the number of runs.
