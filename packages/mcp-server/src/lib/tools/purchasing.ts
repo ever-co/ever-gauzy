@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiClient } from '../common/api-client';
-import { sanitizeErrorMessage } from '../common/error-utils';
+import { explained } from '../common/error-utils';
 import { registerReadTool, registerWriteTool, WriteCommitContext, WritePreview } from './tool-conventions';
 import { ToolArgs } from './tool-helper';
 import { TOOL_HINTS } from './tool-hints';
@@ -119,16 +119,6 @@ interface Arriving {
 	damaged: bigint;
 	/** The entries of the line with no quantity at all: the route refuses each one, whatever the others bring. */
 	emptyEntries: number;
-}
-
-/** Makes an API call; a failure is answered with what was being done and the reason the API gave. */
-async function explained<T>(action: string, call: () => Promise<T>): Promise<T> {
-	try {
-		return await call();
-	} catch (error) {
-		// No cause: the HTTP error holds the request headers (the token), which the transports log in full
-		throw new Error(`${action}: ${sanitizeErrorMessage(error)}`);
-	}
 }
 
 /** The order a call names: its id, else the order of the caller's organization with that number. */
