@@ -184,6 +184,14 @@ export interface ICoreDeploymentSwitch {
 }
 
 /**
+ * A variable's value for a core function that takes the value itself. An unset variable goes in as empty, which those
+ * functions read exactly as unset: given nothing, they would read this process's own variable instead.
+ */
+function valueOrEmpty(env: Record<string, string | undefined>, variable: string): string {
+	return env[variable] ?? '';
+}
+
+/**
  * The switches of the core's own code paths, each read by the function its code path asks. The user API tokens, the
  * embed tokens and the API call log read the value trimmed and in any case, take more words than `true` and `false`,
  * and never find a value they do not understand.
@@ -194,7 +202,7 @@ export const CORE_DEPLOYMENT_SWITCHES: readonly ICoreDeploymentSwitch[] = [
 		environmentVariable: USER_API_TOKENS_ENV,
 		codePath: CoreCodePath.USER_API_TOKENS,
 		rule: DeploymentSwitchRule.TRIMMED,
-		isOn: (env) => isUserApiTokensEnabled(env[USER_API_TOKENS_ENV])
+		isOn: (env) => isUserApiTokensEnabled(valueOrEmpty(env, USER_API_TOKENS_ENV))
 	},
 	{
 		environmentVariable: 'GAUZY_TIMER_REMINDERS_ENABLED',
@@ -215,7 +223,7 @@ export const CORE_DEPLOYMENT_SWITCHES: readonly ICoreDeploymentSwitch[] = [
 		environmentVariable: EMBED_TOKENS_ENV,
 		codePath: CoreCodePath.EMBED_TOKENS,
 		rule: DeploymentSwitchRule.TRIMMED,
-		isOn: (env) => isEmbedEnabled(env[EMBED_TOKENS_ENV])
+		isOn: (env) => isEmbedEnabled(valueOrEmpty(env, EMBED_TOKENS_ENV))
 	},
 	{ environmentVariable: 'GAUZY_TASK_VIEWS_ENABLED', codePath: CoreCodePath.TASK_VIEWS, isOn: isTaskViewsEnabled },
 	{

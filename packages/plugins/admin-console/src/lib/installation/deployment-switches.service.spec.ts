@@ -409,6 +409,60 @@ describe('DeploymentSwitchesService', () => {
 			});
 		});
 
+		/** What the code path does while its variable is unset, and the value that turns it the other way. */
+		function unsetReadingAndFlipOf(variable: string): { unsetReading: boolean; flip: string } {
+			setProcessVariable(variable, undefined);
+			const unsetReading = CODE_PATH_GATES[variable]();
+			if (unsetReading) {
+				return { unsetReading, flip: 'false' };
+			}
+			return { unsetReading, flip: 'true' };
+		}
+
+		it.each(['GAUZY_USER_API_TOKENS_ENABLED', 'GAUZY_EMBED_TOKENS_ENABLED'])(
+			'keeps the default of %s off while the switch is on',
+			async (variable) => {
+				setProcessVariable(variable, 'true');
+				const { service } = serviceOver({ [variable]: 'true' }, []);
+
+				const views = await service.list();
+
+				expect(switchOf(views, variable)).toMatchObject({ defaultEnabled: false, enabled: true });
+			}
+		);
+
+		it.each(CORE_DEPLOYMENT_SWITCHES)(
+			'reads the default of $environmentVariable as its code path runs while it is unset, whatever it is set to',
+			async ({ environmentVariable }) => {
+				const { unsetReading, flip } = unsetReadingAndFlipOf(environmentVariable);
+				setProcessVariable(environmentVariable, flip);
+				const { service } = serviceOver({ [environmentVariable]: flip }, []);
+
+				const views = await service.list();
+
+				expect(switchOf(views, environmentVariable)).toMatchObject({
+					defaultEnabled: unsetReading,
+					enabled: !unsetReading
+				});
+			}
+		);
+
+		it.each(CORE_DEPLOYMENT_SWITCHES)(
+			'reads $environmentVariable from the variables of the installation only',
+			async ({ environmentVariable }) => {
+				const { unsetReading, flip } = unsetReadingAndFlipOf(environmentVariable);
+				setProcessVariable(environmentVariable, flip);
+				const { service } = serviceOver({}, []);
+
+				const views = await service.list();
+
+				expect(switchOf(views, environmentVariable)).toMatchObject({
+					setting: DeploymentSwitchSetting.UNSET,
+					enabled: unsetReading
+				});
+			}
+		);
+
 		it('never repeats the value of a core variable, nor logs anything', async () => {
 			const planted = 'planted-core-switch-value-4b9e';
 			const env = Object.fromEntries(
