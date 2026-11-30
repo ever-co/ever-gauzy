@@ -359,12 +359,14 @@ route as the signed-in user, under that route's permission, where the tenant has
 | `simulate_price_list` | `POST /price-lists/:id/simulate` | `PRICE_LISTS_SIMULATE` | `FEATURE_PRICING` |
 | `list_promotions` | `GET /promotions/pagination` | `PROMOTIONS_VIEW` | `FEATURE_PROMOTION` |
 | `validate_coupon` | `POST /coupons/validate` | `COUPONS_VIEW` | `FEATURE_PROMOTION` |
-| `get_gift_card_balance` | `GET /gift-cards/balance` | `GIFT_CARDS_VIEW` | `FEATURE_GIFT_CARDS` |
+| `get_gift_card_balance` | `POST /gift-cards/balance` | `GIFT_CARDS_VIEW` | `FEATURE_GIFT_CARDS` |
 
 `simulate_price_list` prices the variants as the list would, a draft list included, and stores nothing.
 `validate_coupon` says whether a code may be used and why not, and uses nothing up. The routes find only the rows of
-the signed-in user's organization, so a gift card of another organization is "not found". The server and its
-transports log the names of the code and the PIN `get_gift_card_balance` takes, never their values or the balance.
+the signed-in user's organization, so a gift card of another organization is "not found". `get_gift_card_balance`
+sends the code and the PIN in the request body, never in the URL (the API keeps `GET /gift-cards/balance`, with both in
+the query, for its other callers). The server and its transports log the names of the arguments of
+`get_gift_card_balance` and `validate_coupon`, never the codes, the PIN or the answers.
 
 ### 🏗️ Technical Features
 

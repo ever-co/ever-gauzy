@@ -19,7 +19,7 @@ const GIFT_CARDS = { group: PROMOTIONS_GROUP, feature: 'FEATURE_GIFT_CARDS' };
 
 const PROMOTION_PAGE: McpToolRoute = { method: 'GET', path: PROMOTION_PAGE_PATH };
 const COUPON_VALIDATION: McpToolRoute = { method: 'POST', path: COUPON_VALIDATION_PATH };
-const GIFT_CARD_BALANCE: McpToolRoute = { method: 'GET', path: GIFT_CARD_BALANCE_PATH };
+const GIFT_CARD_BALANCE: McpToolRoute = { method: 'POST', path: GIFT_CARD_BALANCE_PATH };
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -61,10 +61,9 @@ function validateCoupon({ code, customerId }: CouponValidationArgs) {
 	return apiClient.post(COUPON_VALIDATION_PATH, { code, customerId });
 }
 
-/** The route takes the code and the PIN as query parameters. */
+/** The body of `POST /gift-cards/balance`: the code and the PIN travel in the body, never in the URL. */
 function readGiftCardBalance({ code, pin }: GiftCardBalanceArgs) {
-	const params = { code, pin };
-	return apiClient.get(GIFT_CARD_BALANCE_PATH, { params });
+	return apiClient.post(GIFT_CARD_BALANCE_PATH, { code, pin });
 }
 
 function registerPromotionListTool(server: McpServer): void {
@@ -94,7 +93,7 @@ function registerCouponValidationTool(server: McpServer): void {
 			'organization), COUPON_NOT_LINKED, COUPON_INACTIVE, COUPON_EXPIRED (outside its window), ' +
 			'COUPON_LIMIT_EXCEEDED, or COUPON_CUSTOMER_LIMIT_EXCEEDED for the customer given. Uses nothing up: a use is ' +
 			'taken only at checkout. Reads POST /coupons/validate under COUPONS_VIEW, where FEATURE_PROMOTION is on, in ' +
-			'the organization of the signed-in user.',
+			'the organization of the signed-in user. The code is never logged.',
 		schema: {
 			code: z.string().min(1).max(LONGEST_CODE).describe('The code as typed, for example WINTER10'),
 			customerId: z
@@ -103,7 +102,7 @@ function registerCouponValidationTool(server: McpServer): void {
 				.optional()
 				.describe("The customer who presents it, to check the code's limit per customer")
 		},
-		metadata: { ...PROMOTIONS, permissions: ['COUPONS_VIEW'], route: COUPON_VALIDATION },
+		metadata: { ...PROMOTIONS, permissions: ['COUPONS_VIEW'], route: COUPON_VALIDATION, privateArguments: true },
 		read: (args) => explained('Could not validate the coupon', () => validateCoupon(args))
 	});
 }
@@ -114,8 +113,9 @@ function registerGiftCardBalanceTool(server: McpServer): void {
 		description:
 			'The balance, currency and status of a gift card, from its code and, for a card that carries one, its PIN ' +
 			'(a card with a PIN is refused without the right one). The balance is read from the card ledger, as the ' +
-			'card would spend it. Reads GET /gift-cards/balance under GIFT_CARDS_VIEW, where FEATURE_GIFT_CARDS is on: ' +
-			'only a card of the organization of the signed-in user is found. The code and the PIN are never logged.',
+			'card would spend it. Reads POST /gift-cards/balance under GIFT_CARDS_VIEW, where FEATURE_GIFT_CARDS is on: ' +
+			'only a card of the organization of the signed-in user is found. The code and the PIN are sent in the ' +
+			'request body, never in the URL, and are never logged.',
 		schema: {
 			code: z.string().min(1).max(LONGEST_CODE).describe('The code printed on the card'),
 			pin: z.string().min(1).max(255).optional().describe('The PIN of the card, when it carries one')

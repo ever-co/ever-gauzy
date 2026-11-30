@@ -1,8 +1,9 @@
 /**
  * The promotion tools read the promotion, coupon and gift card routes the API serves today, as the signed-in user:
  * `list_promotions` the pagination of `/promotions`, `validate_coupon` `POST /coupons/validate` (which uses nothing
- * up) and `get_gift_card_balance` `GET /gift-cards/balance`. None takes a tenant or an organization: the routes read
- * them from the signed-in user and find nothing outside them.
+ * up) and `get_gift_card_balance` `POST /gift-cards/balance`, which takes the code and the PIN in its body rather than
+ * in the URL. None takes a tenant or an organization: the routes read them from the signed-in user and find nothing
+ * outside them.
  *
  * Env for mcp-server module load is set in `src/test-setup.ts`.
  */
@@ -72,7 +73,7 @@ describe('the promotion tools', () => {
 		jest.restoreAllMocks();
 	});
 
-	it('read only, declare their route, permission and feature code, and keep the gift card arguments private', () => {
+	it('read only, declare their route, permission and feature code, and keep the codes private', () => {
 		const tools = registeredPromotionTools();
 
 		expect([...tools.keys()].sort()).toEqual(TOOL_NAMES);
@@ -105,12 +106,13 @@ describe('the promotion tools', () => {
 				group: 'promotions',
 				feature: 'FEATURE_GIFT_CARDS',
 				permissions: ['GIFT_CARDS_VIEW'],
-				route: { method: 'GET', path: '/api/gift-cards/balance' },
+				route: { method: 'POST', path: '/api/gift-cards/balance' },
 				writes: false
 			})
 		);
 		expect(hasPrivateArguments('get_gift_card_balance')).toBe(true);
-		expect(hasPrivateArguments('validate_coupon')).toBe(false);
+		expect(hasPrivateArguments('validate_coupon')).toBe(true);
+		expect(hasPrivateArguments('list_promotions')).toBe(false);
 	});
 
 	it('take no tenant or organization input', () => {
@@ -193,21 +195,21 @@ describe('the promotion tools', () => {
 			expect(accepts('get_gift_card_balance', { code: 'ACME-GIFT-0042', pin: '' })).toBe(false);
 		});
 
-		it('reads the balance of the card by its code and PIN', async () => {
+		it('reads the balance of the card by its code and PIN, both in the body and none in the URL', async () => {
 			const balance = { balance: '25.000000', currency: 'EUR', status: 'ACTIVE' };
-			const get = jest.spyOn(apiClient, 'get').mockResolvedValue(balance as never);
+			const get = jest.spyOn(apiClient, 'get');
+			const post = jest.spyOn(apiClient, 'post').mockResolvedValue(balance as never);
 
 			const answer = await call('get_gift_card_balance', { code: 'ACME-GIFT-0042', pin: '4821' });
 
-			expect(get).toHaveBeenCalledTimes(1);
-			expect(get).toHaveBeenCalledWith('/api/gift-cards/balance', {
-				params: { code: 'ACME-GIFT-0042', pin: '4821' }
-			});
+			expect(get).not.toHaveBeenCalled();
+			expect(post).toHaveBeenCalledTimes(1);
+			expect(post).toHaveBeenCalledWith('/api/gift-cards/balance', { code: 'ACME-GIFT-0042', pin: '4821' });
 			expect(answer).toEqual(balance);
 		});
 
 		it("answers a card the organization does not hold with the API's reason", async () => {
-			jest.spyOn(apiClient, 'get').mockRejectedValue(refused(404, 'GIFT_CARD_NOT_FOUND'));
+			jest.spyOn(apiClient, 'post').mockRejectedValue(refused(404, 'GIFT_CARD_NOT_FOUND'));
 
 			await expect(call('get_gift_card_balance', { code: 'ACME-GIFT-9999' })).rejects.toThrow(
 				'Could not read the gift card balance: Request failed with status code 404: GIFT_CARD_NOT_FOUND'
@@ -221,7 +223,7 @@ describe('the promotion tools', () => {
 		[
 			'get_gift_card_balance',
 			{ code: 'ACME-GIFT-0042', pin: '4821' },
-			'get',
+			'post',
 			'Could not read the gift card balance'
 		]
 	] as const)(
