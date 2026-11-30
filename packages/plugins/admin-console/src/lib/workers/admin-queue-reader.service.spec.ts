@@ -1,0 +1,130 @@
+import { Logger } from '@nestjs/common';
+import { DiscoveryService } from '@nestjs/core';
+import { Metrics, Queue } from 'bullmq';
+import { AdminQueueReader, QUEUE_READ_TIMEOUT_MS } from './admin-queue-reader.service';
+import { AdminQueueCountsState } from './admin-workers.types';
+
+const NOW = new Date('2026-11-30T09:00:00.000Z');
+
+interface IQueueState {
+	counts?: Record<string, number>;
+	oldestWaitingAt?: Date;
+	metrics?: Metrics;
+}
+
+const NO_METRICS: Metrics = { meta: { count: 0, prevTS: 0, prevCount: 0 }, data: [], count: 0 };
+
+/** A queue handle over a stated store: the real class, so the reader recognises it, with its reads stubbed. */
+function queueOf(name: string, state: IQueueState = {}): Queue {
+	const queue = Object.create(Queue.prototype) as Queue;
+	const waiting = state.oldestWaitingAt ? [{ timestamp: state.oldestWaitingAt.getTime() }] : [];
+	return Object.assign(queue, {
+		name,
+		getJobCounts: jest.fn(async () => ({
+			waiting: 0,
+			active: 0,
+			delayed: 0,
+			completed: 0,
+			failed: 0,
+			...state.counts
+		})),
+		getWaiting: jest.fn(async () => waiting),
+		getMetrics: jest.fn(async () => state.metrics ?? NO_METRICS)
+	});
+}
+
+function readerOver(...instances: unknown[]): AdminQueueReader {
+	const discovery = { getProviders: () => instances.map((instance) => ({ instance })) };
+	return new AdminQueueReader(discovery as unknown as DiscoveryService);
+}
+
+describe('AdminQueueReader', () => {
+	afterEach(() => {
+		jest.useRealTimers();
+		jest.restoreAllMocks();
+	});
+
+	it('lists the queues this process registered, once per name, and none of its other providers', () => {
+		const outbox = queueOf('event-outbox');
+		const reader = readerOver({}, outbox, undefined, queueOf('event-outbox'), queueOf('webhooks'), 'value');
+
+		const names = reader.registeredQueues().map((queue) => queue.name);
+
+		expect(names).toEqual(['event-outbox', 'webhooks']);
+		expect(reader.registeredQueues()[0]).toBe(outbox);
+	});
+
+	it("answers the store's counts, the oldest waiting job's age and an unknown throughput without metrics", async () => {
+		const queue = queueOf('webhooks', {
+			counts: { waiting: 12, active: 2, delayed: 3, completed: 40, failed: 1 },
+			oldestWaitingAt: new Date('2026-11-30T08:59:15.000Z')
+		});
+
+		const reading = await readerOver(queue).read(queue, NOW);
+
+		expect(reading).toEqual({
+			state: AdminQueueCountsState.COUNTED,
+			counts: {
+				waiting: 12,
+				active: 2,
+				delayed: 3,
+				completed: 40,
+				failed: 1,
+				oldestWaitingMs: 45_000,
+				perMinute: null
+			}
+		});
+		expect(queue.getJobCounts).toHaveBeenCalledWith('waiting', 'active', 'delayed', 'completed', 'failed');
+		expect(queue.getWaiting).toHaveBeenCalledWith(0, 0);
+	});
+
+	it('answers no age when nothing waits', async () => {
+		const queue = queueOf('webhooks');
+
+		const reading = await readerOver(queue).read(queue, NOW);
+
+		expect(reading.counts?.oldestWaitingMs).toBeNull();
+	});
+
+	it("answers the newest minute's completions while a consumer collects metrics", async () => {
+		const metrics = { meta: { count: 300, prevTS: NOW.getTime() - 50_000, prevCount: 280 }, data: [17], count: 9 };
+		const queue = queueOf('webhooks', { metrics });
+
+		const reading = await readerOver(queue).read(queue, NOW);
+
+		expect(reading.counts?.perMinute).toBe(17);
+		expect(queue.getMetrics).toHaveBeenCalledWith('completed', 0, 0);
+	});
+
+	it('answers zero completions a minute once the newest metric point is older than two minutes', async () => {
+		const metrics = { meta: { count: 300, prevTS: NOW.getTime() - 120_001, prevCount: 300 }, data: [17], count: 9 };
+		const queue = queueOf('webhooks', { metrics });
+
+		const reading = await readerOver(queue).read(queue, NOW);
+
+		expect(reading.counts?.perMinute).toBe(0);
+	});
+
+	it('answers a queue whose store fails as unreachable, never as empty', async () => {
+		jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		const queue = queueOf('webhooks');
+		jest.mocked(queue.getJobCounts).mockRejectedValue(new Error('Connection is closed.'));
+
+		const reading = await readerOver(queue).read(queue, NOW);
+
+		expect(reading).toEqual({ state: AdminQueueCountsState.UNREACHABLE, counts: null });
+		expect(Logger.prototype.warn).toHaveBeenCalledWith(expect.stringContaining('Connection is closed.'));
+	});
+
+	it('answers a queue whose store does not answer in time as unreachable', async () => {
+		jest.useFakeTimers();
+		jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		const queue = queueOf('webhooks');
+		jest.mocked(queue.getJobCounts).mockReturnValue(new Promise(() => undefined));
+
+		const pending = readerOver(queue).read(queue, NOW);
+		await jest.advanceTimersByTimeAsync(QUEUE_READ_TIMEOUT_MS);
+
+		await expect(pending).resolves.toEqual({ state: AdminQueueCountsState.UNREACHABLE, counts: null });
+	});
+});
