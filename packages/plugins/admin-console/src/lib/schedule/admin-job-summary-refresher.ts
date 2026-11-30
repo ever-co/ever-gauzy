@@ -1,0 +1,83 @@
+import { Injectable } from '@nestjs/common';
+import { SchedulerJobDescriptor, SchedulerService } from '@gauzy/scheduler';
+import { AdminJobSummaryService } from '../jobs/admin-job-summary.service';
+import { IAdminDeclaredJob } from '../jobs/admin-jobs.types';
+import { messageOf } from './repeating-pass';
+import { toDeclaredJob } from './scheduled-jobs';
+
+/** What this process states about a job it registers; nothing for one it does not. */
+function declaredFor(job: SchedulerJobDescriptor | undefined): IAdminDeclaredJob | undefined {
+	if (!job) {
+		return undefined;
+	}
+	return toDeclaredJob(job);
+}
+
+/**
+ * Keeps the job summaries the jobs list reads (`admin_job_summary`) from the run ledger: a job's summary is rebuilt
+ * once each of its runs in this process is over, and every summary is rebuilt hourly, from the jobs this process
+ * registers and those summarized before.
+ *
+ * The job gate tells it which jobs start a run, as it is asked about each run; noting one is all a run waits for.
+ * The rebuild happens on a pass of its own, so a summary that cannot be written never stops or holds a job: the job
+ * stays noted and the next pass rebuilds it.
+ */
+@Injectable()
+export class AdminJobSummaryRefresher {
+	private readonly ran = new Set<string>();
+
+	constructor(
+		private readonly scheduler: SchedulerService,
+		private readonly summaries: AdminJobSummaryService
+	) {}
+
+	/** Notes a job whose run is starting, so its summary is rebuilt once the run is over. */
+	noteRun(jobId: string): void {
+		this.ran.add(jobId);
+	}
+
+	/**
+	 * Rebuilds the summary of each noted job whose run is over. A job still running stays noted.
+	 *
+	 * @throws Error naming the jobs whose summary could not be rebuilt; they stay noted for the next pass.
+	 */
+	async refreshRan(): Promise<void> {
+		if (this.ran.size === 0) {
+			return;
+		}
+		const registered = new Map(this.scheduler.listJobs().map((job) => [job.id, job]));
+		const failures: string[] = [];
+		for (const jobId of [...this.ran]) {
+			const job = registered.get(jobId);
+			if (job?.running) {
+				continue;
+			}
+			const failure = await this.refreshOne(jobId, job);
+			if (failure !== null) {
+				failures.push(failure);
+			}
+		}
+		if (failures.length > 0) {
+			throw new Error(`the summaries of ${failures.join('; ')} were not rebuilt`);
+		}
+	}
+
+	/** Rebuilds every summary: the jobs this process registers and every job summarized before. */
+	async refreshAll(): Promise<void> {
+		const declared = this.scheduler.listJobs().map(toDeclaredJob);
+		await this.summaries.refreshAll(declared);
+	}
+
+	/** @returns Why the job's summary was not rebuilt, or null when it was. */
+	private async refreshOne(jobId: string, job: SchedulerJobDescriptor | undefined): Promise<string | null> {
+		// Taken off before the rebuild, so a run that starts during it notes the job again.
+		this.ran.delete(jobId);
+		try {
+			await this.summaries.refresh(jobId, declaredFor(job));
+			return null;
+		} catch (error) {
+			this.ran.add(jobId);
+			return `"${jobId}" (${messageOf(error)})`;
+		}
+	}
+}
