@@ -16,6 +16,8 @@ import { declaredToolMetadata } from './tool-metadata';
 const NEW_LETTER = '00000000-0000-4000-8000-000000000071';
 const REPLAYED_LETTER = '00000000-0000-4000-8000-000000000072';
 const MISSING_LETTER = '00000000-0000-4000-8000-000000000073';
+/** An id whose hex letters change case, so a selection can name it in upper case. */
+const LETTERED_LETTER = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
 
 type CallAnswer = { isError?: boolean; content: Array<{ type: string; text: string }> };
 
@@ -282,8 +284,9 @@ describe('the administration console tools that act on dead letters', () => {
 	});
 
 	it('discards a letter named again in another case once, in lower case', async () => {
+		letters.set(LETTERED_LETTER, letterOf(LETTERED_LETTER, 'NEW'));
 		const selection = {
-			deadLetterIds: [NEW_LETTER.toUpperCase(), NEW_LETTER],
+			deadLetterIds: [LETTERED_LETTER.toUpperCase(), LETTERED_LETTER],
 			reason: 'The Acme endpoint was retired'
 		};
 		const { effects, previewToken } = parsed(await call('admin_dead_letter_discard', selection));
@@ -295,10 +298,11 @@ describe('the administration console tools that act on dead letters', () => {
 			previewToken
 		});
 
-		expect(effects.discarded).toEqual([NEW_LETTER]);
+		expect(LETTERED_LETTER.toUpperCase()).not.toBe(LETTERED_LETTER);
+		expect(effects.discarded).toEqual([LETTERED_LETTER]);
 		expect(post).toHaveBeenCalledTimes(1);
 		expect(post).toHaveBeenCalledWith('/api/admin/dead-letters/discard', {
-			ids: [NEW_LETTER],
+			ids: [LETTERED_LETTER],
 			reason: 'The Acme endpoint was retired'
 		});
 	});
