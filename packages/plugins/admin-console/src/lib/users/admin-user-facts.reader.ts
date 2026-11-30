@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
-import { EmployeeKindEnum, ID, IInvite, InviteStatusEnum, IUser } from '@gauzy/contracts';
+import { EmployeeKindEnum, ID, IInvite, IUser } from '@gauzy/contracts';
 import { EmployeeService, InviteService, UserService } from '@gauzy/core';
 import { IAdminAcceptedInvite, IAdminFactsUser, IAdminUserFactsReader } from './admin-user-facts.types';
 
@@ -21,8 +21,9 @@ function toAcceptedInvite(invite: IInvite): IAdminAcceptedInvite {
 /**
  * The reads of the sign-in facts, through the core services of the user, employee and invitation tables: each read
  * is scoped to the caller's tenant, and the employee and invitation reads to the organization of the caller's token
- * when they are not a tenant administrator, as those services scope every read. Only the columns the facts show are
- * selected: no credential column of a user is read.
+ * when they are not a tenant administrator, as those services scope every read. The invitations are the ones the
+ * invitation list shows the caller. Only the columns the facts show are selected from users: no credential column of
+ * a user is read.
  */
 @Injectable()
 export class AdminUserFactsReader implements IAdminUserFactsReader {
@@ -49,11 +50,7 @@ export class AdminUserFactsReader implements IAdminUserFactsReader {
 	}
 
 	async acceptedInvites(userIds: ID[]): Promise<IAdminAcceptedInvite[]> {
-		const invites = await this.inviteService.find({
-			where: { userId: In(userIds), status: InviteStatusEnum.ACCEPTED },
-			select: { id: true, userId: true, invitedByUserId: true, organizationId: true, createdAt: true },
-			order: { createdAt: 'ASC' }
-		});
+		const invites = await this.inviteService.findAcceptedInvitationsInReach(userIds);
 		return invites.map(toAcceptedInvite);
 	}
 }

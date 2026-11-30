@@ -135,14 +135,18 @@ describe('AdminUserFactsReader', () => {
 	function readerOver() {
 		const userService = { find: jest.fn(async () => [{ id: ZOE, firstName: 'Zoe' }]) };
 		const employeeService = { find: jest.fn(async () => [{ id: 'e-1', userId: ROBOT }]) };
-		const inviteService = { find: jest.fn(async () => [ZOE_INVITE]) };
+		const acceptedRow = { ...ZOE_INVITE, status: InviteStatusEnum.ACCEPTED, email: 'zoe@example.com' };
+		const inviteService = {
+			find: jest.fn(async () => [acceptedRow]),
+			findAcceptedInvitationsInReach: jest.fn(async () => [acceptedRow])
+		};
 		const reader = new AdminUserFactsReader(userService as never, employeeService as never, inviteService as never);
 		return { reader, userService, employeeService, inviteService };
 	}
 
 	interface IFindOptions {
 		where: Record<string, unknown>;
-		select: Record<string, boolean>;
+		select?: Record<string, boolean>;
 		order?: Record<string, string>;
 	}
 
@@ -177,16 +181,13 @@ describe('AdminUserFactsReader', () => {
 		expect(agents).toEqual([ROBOT]);
 	});
 
-	it('reads the accepted invitations of the users, oldest first', async () => {
+	it('reads the accepted invitations the invitation list shows the caller, never the unscoped table', async () => {
 		const { reader, inviteService } = readerOver();
 
 		const invites = await reader.acceptedInvites([ZOE]);
 
-		const options = optionsOf(inviteService.find);
-		expect(inValuesOf(options.where.userId)).toEqual([ZOE]);
-		expect(options.where.status).toBe(InviteStatusEnum.ACCEPTED);
-		expect(options.order).toEqual({ createdAt: 'ASC' });
-		expect(Object.keys(options.select)).toEqual(['id', 'userId', 'invitedByUserId', 'organizationId', 'createdAt']);
+		expect(inviteService.findAcceptedInvitationsInReach).toHaveBeenCalledWith([ZOE]);
+		expect(inviteService.find).not.toHaveBeenCalled();
 		expect(invites).toEqual([ZOE_INVITE]);
 	});
 });
