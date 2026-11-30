@@ -19,6 +19,8 @@ const TENANT = '00000000-0000-4000-8000-000000000001';
 const ORGANIZATION = '00000000-0000-4000-8000-000000000002';
 const PRO = '00000000-0000-4000-8000-000000000010';
 const BASIC = '00000000-0000-4000-8000-000000000011';
+const RETIRED = '00000000-0000-4000-8000-000000000012';
+const DOLLAR = '00000000-0000-4000-8000-000000000013';
 const CUSTOMER = '00000000-0000-4000-8000-000000000030';
 
 const AS_OF = '2026-12-01T00:00:00.000Z';
@@ -33,7 +35,9 @@ const subscriptionId = (suffix: string) => `00000000-0000-4000-8000-${suffix.pad
 
 const plans: Record<string, Record<string, unknown>> = {
 	[PRO]: { id: PRO, code: 'PRO-MONTHLY', setupFee: '25.000000', maxBillingCycles: null },
-	[BASIC]: { id: BASIC, code: 'BASIC-MONTHLY', setupFee: null, maxBillingCycles: 12 }
+	[BASIC]: { id: BASIC, code: 'BASIC-MONTHLY', setupFee: null, maxBillingCycles: 12 },
+	[RETIRED]: { id: RETIRED, code: 'LEGACY-MONTHLY', isActive: false, setupFee: '99.000000', maxBillingCycles: null },
+	[DOLLAR]: { id: DOLLAR, code: 'PRO-USD', currency: 'USD', setupFee: '30.000000', maxBillingCycles: null }
 };
 
 function row(suffix: string, fields: Record<string, unknown>): Row {
@@ -239,7 +243,8 @@ describe('subscriptions_billing_run', () => {
 			periodStart: '2026-11-29T00:00:00.000Z',
 			periodEnd: '2026-12-30T00:00:00.000Z',
 			setupFee: '25.000000',
-			carriedCredit: '10.000000'
+			carriedCredit: '10.000000',
+			scheduledPlanChange: false
 		});
 		expect(effects.billed[2]).toEqual(expect.objectContaining({ setupFee: null, carriedCredit: null }));
 		expect(effects.billed[3]).toEqual(expect.objectContaining({ status: 'PENDING', setupFee: null }));
@@ -401,6 +406,66 @@ describe('subscriptions_billing_run', () => {
 		expect(parsed(answer).effects.due).toBe(201);
 		expect(examined).toHaveLength(200);
 		expect(examined).not.toContain(pausedLast.id);
+	});
+
+	it('previews a cycle on the plan a scheduled change moves it to, with that plan and its setup fee', async () => {
+		const trialSwitching = row('m1', {
+			status: 'PENDING',
+			planId: BASIC,
+			currency: 'EUR',
+			billingCycleCount: 0,
+			nextBillingAt: '2026-11-30T00:00:00.000Z',
+			metadata: {
+				trialEndsAt: '2026-11-30T00:00:00.000Z',
+				scheduledPlanChange: { planId: PRO, effectiveAt: '2026-11-30T00:00:00.000Z' }
+			}
+		});
+		const changeLater = row('m2', {
+			planId: BASIC,
+			currency: 'EUR',
+			billingCycleCount: 0,
+			nextBillingAt: '2026-11-30T01:00:00.000Z',
+			metadata: { scheduledPlanChange: { planId: PRO, effectiveAt: '2026-12-30T00:00:00.000Z' } }
+		});
+		const toRetiredPlan = row('m3', {
+			planId: BASIC,
+			currency: 'EUR',
+			billingCycleCount: 0,
+			nextBillingAt: '2026-11-30T02:00:00.000Z',
+			metadata: { scheduledPlanChange: { planId: RETIRED, effectiveAt: null } }
+		});
+		const toOtherCurrency = row('m4', {
+			planId: BASIC,
+			currency: 'EUR',
+			billingCycleCount: 0,
+			nextBillingAt: '2026-11-30T03:00:00.000Z',
+			metadata: { scheduledPlanChange: { planId: DOLLAR, effectiveAt: '2026-11-30T03:00:00.000Z' } }
+		});
+		bench.rows = [trialSwitching, changeLater, toRetiredPlan, toOtherCurrency];
+		bench.upcoming = Object.fromEntries(
+			bench.rows.map((subscription) => [
+				subscription.id,
+				upcoming(subscription.id, String(subscription.nextBillingAt))
+			])
+		);
+
+		const answer = await call({ asOf: AS_OF });
+		const plansBilled = parsed(answer).effects.billed.map(
+			(cycle: { planId: string; plan: string; setupFee: string | null; scheduledPlanChange: boolean }) => ({
+				planId: cycle.planId,
+				plan: cycle.plan,
+				setupFee: cycle.setupFee,
+				scheduledPlanChange: cycle.scheduledPlanChange
+			})
+		);
+
+		expect(plansBilled).toEqual([
+			{ planId: PRO, plan: 'PRO-MONTHLY', setupFee: '25.000000', scheduledPlanChange: true },
+			{ planId: BASIC, plan: 'BASIC-MONTHLY', setupFee: null, scheduledPlanChange: false },
+			{ planId: BASIC, plan: 'BASIC-MONTHLY', setupFee: null, scheduledPlanChange: false },
+			{ planId: BASIC, plan: 'BASIC-MONTHLY', setupFee: null, scheduledPlanChange: false }
+		]);
+		expect(post).not.toHaveBeenCalled();
 	});
 
 	it('runs as of now without an instant, and says so with no instant in its effects', async () => {

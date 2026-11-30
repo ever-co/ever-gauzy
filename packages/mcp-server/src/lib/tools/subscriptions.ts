@@ -33,6 +33,7 @@ const BILLING_STATUSES = ['PENDING', 'INVOICED', 'PAID', 'FAILED', 'REFUNDED', '
 
 /** The status the API answers a request it refuses as invalid with, such as a subscription without lines to price. */
 const BAD_REQUEST = 400;
+const NOT_FOUND = 404;
 
 /** A decimal the subscription quantity and price columns (`numeric(20,6)`) hold exactly, without sign or exponent. */
 const EXACT_DECIMAL = /^\d{1,14}(?:\.\d{1,6})?$/;
@@ -55,6 +56,9 @@ const PENDING_CREDIT = 'pendingCredit';
 /** An unpaid invoice whose cycle holds its subscription's calendar until it is paid: the run leaves such a one out. */
 const OPEN_INVOICE_STATUS = 'INVOICED';
 const CALENDAR_DEFERRED = 'calendarDeferred';
+
+/** The plan change a subscription records for a later period, which the run applies when that period opens. */
+const SCHEDULED_PLAN_CHANGE = 'scheduledPlanChange';
 
 const CHARGE_WARNING =
 	'Each billed cycle raises an order for its amount, with the setup fee and less the carried credit shown, and ' +
@@ -142,6 +146,7 @@ interface SubscriptionRow {
 	planId: string;
 	customerId: string;
 	status: string;
+	currency?: string;
 	billingCycleCount?: number;
 	nextBillingAt?: string | null;
 	pausedUntil?: string | null;
@@ -172,12 +177,17 @@ interface BilledCycle {
 	periodEnd: string;
 	setupFee: string | null;
 	carriedCredit: string | null;
+	/** The cycle bills on the plan a scheduled change moves the subscription to. */
+	scheduledPlanChange: boolean;
 }
 
 interface RunOutcome {
 	billed?: BilledCycle;
 	unbilled?: UnbilledSubscription;
 }
+
+/** Reads a plan by id, each plan once per preview. */
+type PlanReader = (planId: string) => Promise<PlanRow>;
 
 /** What a run's selection reads: its instant, and the billing instants unpaid invoices hold per subscription. */
 interface RunContext {
@@ -261,9 +271,12 @@ function listBillings(args: BillingListArgs) {
 	return readPage(BILLINGS_PATH, { subscriptionId, status }, args);
 }
 
+function statusOf(error: unknown): unknown {
+	return (error as { response?: { status?: unknown } } | undefined)?.response?.status;
+}
+
 function isBadRequest(error: unknown): boolean {
-	const status = (error as { response?: { status?: unknown } } | undefined)?.response?.status;
-	return status === BAD_REQUEST;
+	return statusOf(error) === BAD_REQUEST;
 }
 
 /** The route answers an empty body when the subscription will not bill again as it stands. */
@@ -602,7 +615,7 @@ function isDueForAnyRun(row: SubscriptionRow, context: RunContext): boolean {
 }
 
 /** Reads each plan once, however many of the due subscriptions are on it. */
-function planReader(): (planId: string) => Promise<PlanRow> {
+function planReader(): PlanReader {
 	const plans = new Map<string, Promise<PlanRow>>();
 	return (planId) => {
 		const known = plans.get(planId);
@@ -664,19 +677,82 @@ function carriedCreditOf(row: SubscriptionRow): string | null {
 	return amount;
 }
 
-function billedCycleOf(row: SubscriptionRow, plan: PlanRow, billing: UpcomingBilling): BilledCycle {
+/** The plan a change scheduled on the subscription moves it to once the period being billed opens, if any. */
+function scheduledPlanIdOf(row: SubscriptionRow, periodStart: string): string | null {
+	const change = row.metadata?.[SCHEDULED_PLAN_CHANGE] as { planId?: unknown; effectiveAt?: unknown } | undefined;
+	const planId = change?.planId;
+	if (typeof planId !== 'string') {
+		return null;
+	}
+	const effectiveAt = change?.effectiveAt;
+	const startsLater = typeof effectiveAt === 'string' && Date.parse(effectiveAt) > Date.parse(periodStart);
+	if (startsLater) {
+		return null;
+	}
+	return planId;
+}
+
+/** The run refuses a change to a plan closed to new subscriptions, priced in another currency, or at its cycle limit. */
+function refusesPlanChange(row: SubscriptionRow, target: PlanRow): boolean {
+	const closed = target.isActive === false;
+	const otherCurrency = !!target.currency && target.currency !== row.currency;
+	const atLimit = reachedCycleLimit(row, target);
+	return closed || otherCurrency || atLimit;
+}
+
+/** The plan a scheduled change moves to; none when the API refuses it or no longer has it, which refuses the change. */
+async function scheduledPlanOf(planId: string, planOf: PlanReader): Promise<PlanRow | null> {
+	try {
+		return await planOf(planId);
+	} catch (error) {
+		const status = statusOf(error);
+		const refused = status === BAD_REQUEST || status === NOT_FOUND;
+		if (!refused) {
+			throw error;
+		}
+		return null;
+	}
+}
+
+/**
+ * The plan a cycle bills on: the run applies a change scheduled for the period before it prices the period and its
+ * setup fee, so the plan the change moves to, unless the run refuses the change; else the subscription's own plan.
+ */
+async function billingPlanOf(
+	row: SubscriptionRow,
+	plan: PlanRow,
+	billing: UpcomingBilling,
+	planOf: PlanReader
+): Promise<PlanRow> {
+	const scheduledPlanId = scheduledPlanIdOf(row, billing.periodStart);
+	if (!scheduledPlanId) {
+		return plan;
+	}
+	const target = await scheduledPlanOf(scheduledPlanId, planOf);
+	if (!target) {
+		return plan;
+	}
+	if (refusesPlanChange(row, target)) {
+		return plan;
+	}
+	return target;
+}
+
+/** The cycle a run bills, on the plan that bills it. */
+function billedCycleOf(row: SubscriptionRow, billingPlan: PlanRow, billing: UpcomingBilling): BilledCycle {
 	return {
 		subscriptionId: row.id,
 		customerId: row.customerId,
-		planId: row.planId,
-		plan: plan.code ?? null,
+		planId: billingPlan.id,
+		plan: billingPlan.code ?? null,
 		status: row.status,
 		amount: billing.amount,
 		currency: billing.currency,
 		periodStart: billing.periodStart,
 		periodEnd: billing.periodEnd,
-		setupFee: setupFeeOf(row, plan),
-		carriedCredit: carriedCreditOf(row)
+		setupFee: setupFeeOf(row, billingPlan),
+		carriedCredit: carriedCreditOf(row),
+		scheduledPlanChange: billingPlan.id !== row.planId
 	};
 }
 
@@ -695,7 +771,13 @@ function waitsForRetry(row: SubscriptionRow, billing: UpcomingBilling, asOf: num
 }
 
 /** What the next billing of a due subscription tells of the run: the cycle it bills, or why it bills none. */
-function upcomingOutcomeOf(row: SubscriptionRow, plan: PlanRow, upcoming: UpcomingRead, asOf: number): RunOutcome {
+async function upcomingOutcomeOf(
+	row: SubscriptionRow,
+	plan: PlanRow,
+	upcoming: UpcomingRead,
+	asOf: number,
+	planOf: PlanReader
+): Promise<RunOutcome> {
 	if (upcoming.refusal) {
 		return unbilled(row, 'FAILS', `The run records a failed cycle: ${upcoming.refusal}`);
 	}
@@ -710,15 +792,12 @@ function upcomingOutcomeOf(row: SubscriptionRow, plan: PlanRow, upcoming: Upcomi
 			`A failed charge of its period is retried at ${billing.nextBillingAt}: the run bills nothing before.`
 		);
 	}
-	return { billed: billedCycleOf(row, plan, billing) };
+	const billingPlan = await billingPlanOf(row, plan, billing, planOf);
+	return { billed: billedCycleOf(row, billingPlan, billing) };
 }
 
 /** What a run does with one due subscription, read in the order the run decides it. */
-async function runOutcomeOf(
-	row: SubscriptionRow,
-	asOf: number,
-	planOf: (planId: string) => Promise<PlanRow>
-): Promise<RunOutcome> {
+async function runOutcomeOf(row: SubscriptionRow, asOf: number, planOf: PlanReader): Promise<RunOutcome> {
 	if (endsBeforeRun(row, asOf)) {
 		return unbilled(row, 'CANCELED', 'The run cancels it: it ends with the period it was cancelled at, now over.');
 	}
@@ -727,7 +806,7 @@ async function runOutcomeOf(
 		return unbilled(row, 'EXPIRED', `The run expires it: its plan bills at most ${plan.maxBillingCycles} cycles.`);
 	}
 	const upcoming = await readUpcomingBilling(row.id);
-	return upcomingOutcomeOf(row, plan, upcoming, asOf);
+	return upcomingOutcomeOf(row, plan, upcoming, asOf, planOf);
 }
 
 /** The instant a run treats as now: the one the call states, else the current time. */
@@ -976,8 +1055,9 @@ function registerBillingRunTool(server: McpServer): void {
 			'unpaid invoice holds it. Billing a cycle raises its order and charges the stored payment method of the ' +
 			'subscription where one is set; one cancelled at the end of a period that is over is cancelled instead, and ' +
 			'one at the cycle limit of its plan expired. The preview reads the due subscriptions, the unpaid invoices, ' +
-			'the plans and the next billings, and shows per subscription the cycle the run would bill (amount, period, ' +
-			'setup fee, carried credit) or why it would bill none; it bills nothing. Calls POST /subscriptions/billing-run ' +
+			'the plans and the next billings, and shows per subscription the cycle the run would bill (its plan, after ' +
+			'a change scheduled for the period, amount, period, setup fee, carried credit) or why it would bill none; ' +
+			'it bills nothing. Calls POST /subscriptions/billing-run ' +
 			'under SUBSCRIPTIONS_BILL, which takes no idempotency key (each period is billed once, however many runs), ' +
 			'its preview GET /subscriptions, GET /subscription-billings, GET /subscription-plans/:id and ' +
 			'GET /subscriptions/:id/upcoming-billing under SUBSCRIPTIONS_VIEW, where FEATURE_SUBSCRIPTION is on.',
