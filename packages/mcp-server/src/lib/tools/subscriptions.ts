@@ -52,6 +52,10 @@ const CANCEL_AT_PERIOD_END = 'cancelAtPeriodEnd';
 const CHARGED_SETUP_FEES = 'chargedSetupFeePlanIds';
 const PENDING_CREDIT = 'pendingCredit';
 
+/** An unpaid invoice whose cycle holds its subscription's calendar until it is paid: the run leaves such a one out. */
+const OPEN_INVOICE_STATUS = 'INVOICED';
+const CALENDAR_DEFERRED = 'calendarDeferred';
+
 const CHARGE_WARNING =
 	'Each billed cycle raises an order for its amount, with the setup fee and less the carried credit shown, and ' +
 	'charges it to the stored payment method of the subscription where one is set.';
@@ -173,6 +177,19 @@ interface BilledCycle {
 interface RunOutcome {
 	billed?: BilledCycle;
 	unbilled?: UnbilledSubscription;
+}
+
+/** What a run's selection reads: its instant, and the billing instants unpaid invoices hold per subscription. */
+interface RunContext {
+	asOf: number;
+	held: Map<string, number[]>;
+}
+
+/** What the billing run reads of a cycle invoiced and not paid yet. */
+interface BillingRow {
+	subscriptionId: string;
+	periodStart: string;
+	metadata?: Record<string, unknown> | null;
 }
 
 /** The next billing of a subscription, as `GET /subscriptions/:id/upcoming-billing` answers it. */
@@ -433,6 +450,43 @@ async function readRunCandidates(): Promise<SubscriptionRow[]> {
 	return rows;
 }
 
+/** The cycles of the caller's organization invoiced and not paid yet, every page. */
+function readOpenInvoiceCycles(): Promise<BillingRow[]> {
+	const scope = validateOrganizationContext();
+	const where = { status: OPEN_INVOICE_STATUS };
+	const query = (page: number, take: number) => buildListQuery(scope, where, { page, limit: take });
+	return readAllPages<BillingRow>(BILLINGS_PATH, query);
+}
+
+/** The billing instants each subscription's calendar waits at for an unpaid invoice to be paid. */
+function heldInstantsOf(invoiced: BillingRow[]): Map<string, number[]> {
+	const held = new Map<string, number[]>();
+	for (const cycle of invoiced) {
+		if (cycle.metadata?.[CALENDAR_DEFERRED] !== true) {
+			continue;
+		}
+		const instants = held.get(cycle.subscriptionId) ?? [];
+		instants.push(Date.parse(cycle.periodStart));
+		held.set(cycle.subscriptionId, instants);
+	}
+	return held;
+}
+
+/**
+ * A subscription the run leaves out: its cycle at its billing instant is invoiced, unpaid, and holds its calendar,
+ * and no cancellation at the end of the period waits to be carried out.
+ */
+function isHeldByOpenInvoice(row: SubscriptionRow, held: Map<string, number[]>): boolean {
+	if (!row.nextBillingAt) {
+		return false;
+	}
+	if (row.metadata?.[CANCEL_AT_PERIOD_END] === true) {
+		return false;
+	}
+	const instants = held.get(row.id) ?? [];
+	return instants.includes(Date.parse(row.nextBillingAt));
+}
+
 /** A pending subscription is billed by a run only inside a trial: one nobody activated never is. */
 function isTakenByRun(row: SubscriptionRow): boolean {
 	if (row.status !== 'PENDING') {
@@ -463,10 +517,88 @@ function runOrderOf(row: SubscriptionRow): number {
 	return Date.parse(instant);
 }
 
-function dueSubscriptionsOf(rows: SubscriptionRow[], asOf: number): SubscriptionRow[] {
-	const taken = rows.filter(isTakenByRun);
-	const due = taken.filter((row) => isDueBy(row, asOf));
-	return due.sort((left, right) => runOrderOf(left) - runOrderOf(right));
+function compareText(left: string, right: string): number {
+	if (left < right) {
+		return -1;
+	}
+	if (left > right) {
+		return 1;
+	}
+	return 0;
+}
+
+/** The order the run reads one status in: the oldest billing instant first, then by id. */
+function byBillingInstant(left: SubscriptionRow, right: SubscriptionRow): number {
+	const difference = Date.parse(left.nextBillingAt ?? '') - Date.parse(right.nextBillingAt ?? '');
+	if (difference !== 0) {
+		return difference;
+	}
+	return compareText(left.id, right.id);
+}
+
+/** The end of a pause; an indefinite pause after every dated one, where PostgreSQL sorts a null in ascending order. */
+function pauseEndOf(row: SubscriptionRow): number {
+	if (!row.pausedUntil) {
+		return Number.POSITIVE_INFINITY;
+	}
+	return Date.parse(row.pausedUntil);
+}
+
+/** The order the run reads paused subscriptions in: the oldest end of a pause first. */
+function byPauseEnd(left: SubscriptionRow, right: SubscriptionRow): number {
+	const leftEnd = pauseEndOf(left);
+	const rightEnd = pauseEndOf(right);
+	if (leftEnd === rightEnd) {
+		return 0;
+	}
+	if (leftEnd < rightEnd) {
+		return -1;
+	}
+	return 1;
+}
+
+/**
+ * The subscriptions of one status the run takes, as `dueOf` reads them: those whose billing instant has come, oldest
+ * first, kept by `accept` and not held by an unpaid invoice, at most a pass of them.
+ */
+function dueOfStatus(rows: SubscriptionRow[], status: string, context: RunContext): SubscriptionRow[] {
+	const due = rows.filter((row) => row.status === status && isDueBy(row, context.asOf));
+	due.sort(byBillingInstant);
+	const accepted = due.filter(isTakenByRun);
+	const free = accepted.filter((row) => !isHeldByOpenInvoice(row, context.held));
+	return free.slice(0, RUN_PASS_SIZE);
+}
+
+/** The paused subscriptions the run reads: a pass of them by the end of their pause, due or not. */
+function pausedOf(rows: SubscriptionRow[]): SubscriptionRow[] {
+	const paused = rows.filter((row) => row.status === 'PAUSED');
+	paused.sort(byPauseEnd);
+	return paused.slice(0, RUN_PASS_SIZE);
+}
+
+/**
+ * The subscriptions one run bills, selected as `findDue` selects them: per status a pass of them (the unpaid invoices
+ * left out first), then those due by the run's instant, oldest first, at most a pass in all.
+ */
+function runSelectionOf(rows: SubscriptionRow[], context: RunContext): SubscriptionRow[] {
+	const active = dueOfStatus(rows, 'ACTIVE', context);
+	const paused = pausedOf(rows);
+	const pending = dueOfStatus(rows, 'PENDING', context);
+	const due = [...active, ...paused, ...pending].filter((row) => isDueBy(row, context.asOf));
+	due.sort((left, right) => runOrderOf(left) - runOrderOf(right));
+	return due.slice(0, RUN_PASS_SIZE);
+}
+
+/** Every subscription due by the run's instant that some run bills: paused ones, and the others no invoice holds. */
+function isDueForAnyRun(row: SubscriptionRow, context: RunContext): boolean {
+	if (!isTakenByRun(row)) {
+		return false;
+	}
+	if (!isDueBy(row, context.asOf)) {
+		return false;
+	}
+	const paused = row.status === 'PAUSED';
+	return paused || !isHeldByOpenInvoice(row, context.held);
 }
 
 /** Reads each plan once, however many of the due subscriptions are on it. */
@@ -632,8 +764,10 @@ function runWarningsOf(args: BillingRunArgs, due: number, taken: SubscriptionRow
 async function previewBillingRun(args: BillingRunArgs): Promise<WritePreview> {
 	const asOf = runInstantOf(args);
 	const candidates = await readRunCandidates();
-	const due = dueSubscriptionsOf(candidates, asOf);
-	const taken = due.slice(0, RUN_PASS_SIZE);
+	const invoiced = await readOpenInvoiceCycles();
+	const context: RunContext = { asOf, held: heldInstantsOf(invoiced) };
+	const due = candidates.filter((row) => isDueForAnyRun(row, context));
+	const taken = runSelectionOf(candidates, context);
 	const planOf = planReader();
 	const billed: BilledCycle[] = [];
 	const notBilled: UnbilledSubscription[] = [];
@@ -838,15 +972,15 @@ function registerBillingRunTool(server: McpServer): void {
 		description:
 			"Runs a billing pass over the organization's subscriptions due by asOf (now when omitted), oldest first and " +
 			`at most ${RUN_PASS_SIZE} per run: each active subscription whose billing instant has come, each paused one ` +
-			'whose pause ran out (resumed first) and each one whose trial ended is billed for its next period. Billing ' +
-			'a cycle raises its order and charges the stored payment method of the subscription where one is set; one ' +
-			'cancelled at the end of a period that is over is cancelled instead, and one at the cycle limit of its plan ' +
-			'expired. The preview reads the due subscriptions, their plans and their next billings, and shows per ' +
-			'subscription the cycle the run would bill (amount, period, setup fee, carried credit) or why it would bill ' +
-			'none; it bills nothing. Calls POST /subscriptions/billing-run under SUBSCRIPTIONS_BILL, which takes no ' +
-			'idempotency key (each period is billed once, however many runs), its preview GET /subscriptions, ' +
-			'GET /subscription-plans/:id and GET /subscriptions/:id/upcoming-billing under SUBSCRIPTIONS_VIEW, where ' +
-			'FEATURE_SUBSCRIPTION is on.',
+			'whose pause ran out (resumed first) and each one whose trial ended is billed for its next period, unless an ' +
+			'unpaid invoice holds it. Billing a cycle raises its order and charges the stored payment method of the ' +
+			'subscription where one is set; one cancelled at the end of a period that is over is cancelled instead, and ' +
+			'one at the cycle limit of its plan expired. The preview reads the due subscriptions, the unpaid invoices, ' +
+			'the plans and the next billings, and shows per subscription the cycle the run would bill (amount, period, ' +
+			'setup fee, carried credit) or why it would bill none; it bills nothing. Calls POST /subscriptions/billing-run ' +
+			'under SUBSCRIPTIONS_BILL, which takes no idempotency key (each period is billed once, however many runs), ' +
+			'its preview GET /subscriptions, GET /subscription-billings, GET /subscription-plans/:id and ' +
+			'GET /subscriptions/:id/upcoming-billing under SUBSCRIPTIONS_VIEW, where FEATURE_SUBSCRIPTION is on.',
 		schema: {
 			asOf: z
 				.string()
@@ -858,7 +992,7 @@ function registerBillingRunTool(server: McpServer): void {
 			...SUBSCRIPTIONS,
 			permissions: ['SUBSCRIPTIONS_BILL', 'SUBSCRIPTIONS_VIEW'],
 			route: BILLING_RUN,
-			reads: [SUBSCRIPTION_LIST, PLAN, UPCOMING_BILLING],
+			reads: [SUBSCRIPTION_LIST, BILLING_LIST, PLAN, UPCOMING_BILLING],
 			derivedEffects: true
 		},
 		annotations: TOOL_HINTS.destructive,

@@ -71,8 +71,24 @@ function refusalOf(status: number, message: string): Error {
 	});
 }
 
+/** The cycle of a subscription invoiced and not paid yet; `holds` when its payment is what moves the calendar on. */
+function invoicedCycle(subscription: Row, holds: boolean): Row {
+	const metadata: Record<string, unknown> = {};
+	if (holds) {
+		metadata['calendarDeferred'] = true;
+	}
+	return {
+		id: `cycle-${subscription.id}`,
+		subscriptionId: subscription.id,
+		status: 'INVOICED',
+		periodStart: subscription.nextBillingAt,
+		metadata
+	};
+}
+
 interface Bench {
 	rows: Row[];
+	invoiced: Row[];
 	upcoming: Record<string, unknown>;
 }
 
@@ -94,9 +110,9 @@ describe('subscriptions_billing_run', () => {
 	const call = async (args: Record<string, unknown>) =>
 		(await client.callTool({ name: 'subscriptions_billing_run', arguments: args })) as CallAnswer;
 
-	/** One page of the subscriptions of a status, as the list route answers it. */
-	function listPage(params: { where: { status: string }; take: number; skip: number }) {
-		const matching = bench.rows.filter((candidate) => candidate.status === params.where.status);
+	/** One page of the rows of a status, as a list route answers it. */
+	function listPage(rows: Row[], params: { where: { status: string }; take: number; skip: number }) {
+		const matching = rows.filter((candidate) => candidate.status === params.where.status);
 		const items = matching.slice(params.skip, params.skip + params.take);
 		return { items, total: matching.length };
 	}
@@ -112,7 +128,10 @@ describe('subscriptions_billing_run', () => {
 
 	async function answerFor(path: string, config?: { params?: unknown }): Promise<unknown> {
 		if (path === '/api/subscriptions') {
-			return listPage(config.params as never);
+			return listPage(bench.rows, config.params as never);
+		}
+		if (path === '/api/subscription-billings') {
+			return listPage(bench.invoiced, config.params as never);
 		}
 		if (path.endsWith('/upcoming-billing')) {
 			return upcomingAnswer(path);
@@ -128,7 +147,7 @@ describe('subscriptions_billing_run', () => {
 	beforeEach(async () => {
 		jest.spyOn(authManager, 'getDefaultParams').mockReturnValue({ tenantId: TENANT, organizationId: ORGANIZATION });
 		jest.spyOn(authManager, 'getUserId').mockReturnValue('marie');
-		bench = { rows: [], upcoming: {} };
+		bench = { rows: [], invoiced: [], upcoming: {} };
 		get = jest.spyOn(apiClient, 'get').mockImplementation(answerFor as never);
 		post = jest.spyOn(apiClient, 'post').mockResolvedValue({ examined: 1, billed: 1, failed: 0 } as never);
 		otherWrites = [jest.spyOn(apiClient, 'put'), jest.spyOn(apiClient, 'patch'), jest.spyOn(apiClient, 'delete')];
@@ -160,6 +179,7 @@ describe('subscriptions_billing_run', () => {
 			route: { method: 'POST', path: '/api/subscriptions/billing-run' },
 			reads: [
 				{ method: 'GET', path: '/api/subscriptions' },
+				{ method: 'GET', path: '/api/subscription-billings' },
 				{ method: 'GET', path: '/api/subscription-plans/:id' },
 				{ method: 'GET', path: '/api/subscriptions/:id/upcoming-billing' }
 			],
@@ -316,6 +336,71 @@ describe('subscriptions_billing_run', () => {
 		expect(effects.billed[0].periodStart).toBe('2026-11-01T00:00:00.000Z');
 		expect(warnings[0]).toBe('250 subscriptions are due: one run takes the 200 due first, a later run the rest.');
 		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('leaves out the subscriptions an unpaid invoice holds before it takes a pass, as the run does', async () => {
+		const held = Array.from({ length: 201 }, (_, index) => {
+			const day = String(1 + (index % 28)).padStart(2, '0');
+			return row(`h${index}`, { nextBillingAt: `2026-11-${day}T00:00:00.000Z` });
+		});
+		const invoicedNotHolding = row('k1', { nextBillingAt: '2026-11-29T00:00:00.000Z' });
+		const cancelling = row('k2', {
+			nextBillingAt: '2026-11-29T06:00:00.000Z',
+			currentPeriodEnd: '2026-11-29T06:00:00.000Z',
+			metadata: { cancelAtPeriodEnd: true }
+		});
+		const due = row('k3', { nextBillingAt: '2026-11-30T00:00:00.000Z' });
+		bench.rows = [...held, invoicedNotHolding, cancelling, due];
+		bench.invoiced = [
+			...held.map((subscription) => invoicedCycle(subscription, true)),
+			invoicedCycle(invoicedNotHolding, false),
+			invoicedCycle(cancelling, true)
+		];
+		bench.upcoming = { [due.id]: upcoming(due.id, '2026-11-30T00:00:00.000Z') };
+
+		const answer = await call({ asOf: AS_OF });
+		const { effects } = parsed(answer);
+		const invoicePages = get.mock.calls.filter(([path]) => path === '/api/subscription-billings');
+
+		expect(effects.due).toBe(3);
+		expect(effects.billed.map((cycle: { subscriptionId: string }) => cycle.subscriptionId)).toEqual([due.id]);
+		expect(effects.notBilled.map((entry: { subscriptionId: string }) => entry.subscriptionId)).toEqual([
+			invoicedNotHolding.id,
+			cancelling.id
+		]);
+		expect(invoicePages.map(([, config]) => config.params)).toEqual([
+			{ where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'INVOICED' }, take: 100, skip: 0 },
+			{ where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'INVOICED' }, take: 100, skip: 100 },
+			{ where: { organizationId: ORGANIZATION, tenantId: TENANT, status: 'INVOICED' }, take: 100, skip: 200 }
+		]);
+		expect(pathsRead()).not.toContain(`/api/subscriptions/${held[0].id}/upcoming-billing`);
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('reads a pass of paused subscriptions by the end of their pause before keeping the due ones, as the run does', async () => {
+		const pausedFirst = Array.from({ length: 200 }, (_, index) => {
+			const day = String(1 + (index % 27)).padStart(2, '0');
+			return row(`p${index}`, {
+				status: 'PAUSED',
+				pausedUntil: `2026-11-${day}T00:00:00.000Z`,
+				nextBillingAt: '2026-11-15T00:00:00.000Z'
+			});
+		});
+		const pausedLast = row('p999', {
+			status: 'PAUSED',
+			pausedUntil: '2026-11-30T00:00:00.000Z',
+			nextBillingAt: '2026-10-01T00:00:00.000Z'
+		});
+		bench.rows = [pausedLast, ...pausedFirst];
+
+		const answer = await call({ asOf: AS_OF });
+		const examined = parsed(answer).effects.notBilled.map(
+			(entry: { subscriptionId: string }) => entry.subscriptionId
+		);
+
+		expect(parsed(answer).effects.due).toBe(201);
+		expect(examined).toHaveLength(200);
+		expect(examined).not.toContain(pausedLast.id);
 	});
 
 	it('runs as of now without an instant, and says so with no instant in its effects', async () => {
