@@ -59,6 +59,13 @@ const DEFAULT_GENERAL_SETTINGS = {
 /** The tabs whose records can be archived and restored. */
 const TABS_WITH_ARCHIVE = ['kpi', 'template', 'kpi-template'];
 
+/** The title of the question before an archive, by tab. */
+const ARCHIVE_TITLES: Record<string, string> = {
+	kpi: 'GOALS_PAGE.SETTINGS.ARCHIVE_KPI_TITLE',
+	template: 'GOALS_PAGE.SETTINGS.ARCHIVE_TEMPLATE_TITLE',
+	'kpi-template': 'GOALS_PAGE.SETTINGS.ARCHIVE_KPI_TEMPLATE_TITLE'
+};
+
 @UntilDestroy({ checkProperties: true })
 @Component({
     selector: 'ga-goal-settings',
@@ -654,7 +661,7 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		}
 	}
 
-	/** Archives the selected record; the tab's archived records bring it back. */
+	/** Archives the selected record, once confirmed; the tab's archived records bring it back. */
 	async archive(selectedItem?: any): Promise<void> {
 		const record = selectedItem ?? this._selectedRecord;
 		if (!record || !this.hasArchive) {
@@ -662,6 +669,9 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		}
 		// The record's own tab: another one may be picked while its use is checked.
 		const tab = this.selectedTab;
+		if (!(await this._confirm(ARCHIVE_TITLES[tab], 'GOALS_PAGE.SETTINGS.ARCHIVE_CONFIRMATION', record.name))) {
+			return;
+		}
 		await this._write(async () => {
 			if (!(await this._isFree(record, tab))) {
 				return false;
@@ -763,10 +773,19 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		}
 	}
 
-	private async _confirm(title: string, message: string): Promise<boolean> {
+	/**
+	 * Asks before a delete, or before an archive.
+	 *
+	 * @param archived The name of the record to archive.
+	 */
+	private async _confirm(title: string, message: string, archived?: string): Promise<boolean> {
 		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
-				data: { title: this.getTranslation(title), message: this.getTranslation(message) }
+				data: {
+					title: this.getTranslation(title),
+					message: this.getTranslation(message, { name: archived }),
+					action: archived === undefined ? 'delete' : 'archive'
+				}
 			},
 			closeOnBackdropClick: true
 		});
