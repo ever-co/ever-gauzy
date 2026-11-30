@@ -221,16 +221,16 @@
 															}
 														</span>
 													</td>
-													<td>{{ use.owner || '—' }}</td>
-													<td class="is-number">
+													<td [attr.data-label]="'GOALS_PAGE.FORM.LABELS.OWNER' | translate">{{ use.owner || '—' }}</td>
+													<td class="is-number" [attr.data-label]="'GOALS_PAGE.CURRENT_TARGET' | translate">
 														@if (use.target !== null) {
 															{{ use.current }} / {{ use.target }}
 														} @else {
 															<span class="gt-muted">—</span>
 														}
 													</td>
-													<td><ng-container *ngTemplateOutlet="status; context: { $implicit: use.status }"></ng-container></td>
-													<td class="is-progress">
+													<td [attr.data-label]="'GOALS_PAGE.FORM.LABELS.STATUS' | translate"><ng-container *ngTemplateOutlet="status; context: { $implicit: use.status }"></ng-container></td>
+													<td class="is-progress" [attr.data-label]="'GOALS_PAGE.PROGRESS' | translate">
 														<ga-goal-progress [value]="use.progress" [expected]="use.expected"></ga-goal-progress>
 													</td>
 												</tr>
@@ -274,9 +274,9 @@
 												<td class="is-name">
 													<a class="gt-link" [routerLink]="recordLink(item.id)">{{ item.name }}</a>
 												</td>
-												<td class="is-number">{{ item.current ?? '—' }}</td>
-												<td class="is-number">{{ item.target ?? '—' }}</td>
-												<td class="is-progress"><ga-goal-progress [value]="item.progress"></ga-goal-progress></td>
+												<td class="is-number" [attr.data-label]="'SM_TABLE.CURRENT_VALUE' | translate">{{ item.current ?? '—' }}</td>
+												<td class="is-number" [attr.data-label]="'SM_TABLE.TARGET_VALUE' | translate">{{ item.target ?? '—' }}</td>
+												<td class="is-progress" [attr.data-label]="'GOALS_PAGE.PROGRESS' | translate"><ga-goal-progress [value]="item.progress"></ga-goal-progress></td>
 											</tr>
 										}
 									</tbody>
