@@ -9,6 +9,7 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { sessionManager } from '../session/session-manager';
+import { registerAdminConsoleTools } from './admin-console';
 import { registerPricingTools } from './pricing';
 import { registerPromotionTools } from './promotions';
 import { registerPurchasingTools } from './purchasing';
@@ -359,4 +360,96 @@ describe('the grant of the subscriptions group', () => {
 			expect(tokenToolGroupGrant(['mcp.admin'])(group)).toEqual(EVERYTHING);
 		}
 	);
+});
+
+describe('the grant of the admin console group', () => {
+	const ADMIN_CONSOLE = optInGroup('admin-console');
+	const CONSOLE_WRITES = [
+		'admin_dead_letter_discard',
+		'admin_dead_letter_replay',
+		'admin_installation_settings_update',
+		'admin_job_control',
+		'admin_job_run_now'
+	];
+	const saved = { ...process.env };
+
+	beforeAll(() => {
+		// Declares the metadata of the console tools, which says their group and whether each writes.
+		registerAdminConsoleTools(
+			new McpServer({ name: 'grants-spec', version: '0.0.0' }, { capabilities: { tools: {} } })
+		);
+	});
+
+	beforeEach(() => {
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('gives a bearer token the console scopes it names, and none to one that names only other groups', () => {
+		expect(tokenToolGroupGrant(['admin-console:read'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.admin', 'admin-console:read'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(tokenToolGroupGrant(['admin-console:write'])(ADMIN_CONSOLE)).toEqual(EVERYTHING);
+		expect(tokenToolGroupGrant(['mcp.admin', 'subscriptions:write'])(ADMIN_CONSOLE)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['admin-console:write'])(PURCHASING)).toEqual(NOTHING);
+	});
+
+	it.each([
+		['admin-console:read', READS],
+		['admin-console:write', EVERYTHING],
+		['tasks:write', NOTHING],
+		['subscriptions:write', NOTHING]
+	])('gives a caller without a token under the list %s only the console scopes it names', (scopes, access) => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = scopes;
+
+		expect(sessionToolGroupGrant()(ADMIN_CONSOLE)).toEqual(access);
+	});
+
+	it('lets admin-console:read reach the console reads, and hides and refuses every console write as not found', () => {
+		const reads = tokenToolGroupGrant(['admin-console:read']);
+		const tools = [
+			{ name: 'admin_jobs_list' },
+			{ name: 'admin_dead_letters' },
+			...CONSOLE_WRITES.map((name) => ({ name })),
+			{ name: 'create_task' }
+		];
+
+		expect(filterGrantedTools(tools, reads).map((tool) => tool.name)).toEqual([
+			'admin_jobs_list',
+			'admin_dead_letters',
+			'create_task'
+		]);
+		for (const name of CONSOLE_WRITES) {
+			expect(() => refuseToolNotGranted(name, reads)).toThrow(`Tool '${name}' not found`);
+		}
+		expect(() => refuseToolNotGranted('admin_jobs_list', reads)).not.toThrow();
+	});
+
+	it('reaches every console write under admin-console:write', () => {
+		const writes = tokenToolGroupGrant(['admin-console:write']);
+
+		expect(CONSOLE_WRITES.every((name) => grantsTool(name, writes))).toBe(true);
+	});
+
+	it('gives a bearer token that names no group scope the console reads, never its writes', () => {
+		expect(tokenToolGroupGrant(['mcp.read'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.write'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.read', 'mcp.write', 'mcp.admin'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(grantsTool('admin_jobs_list', tokenToolGroupGrant(['mcp.read']))).toBe(true);
+		for (const name of CONSOLE_WRITES) {
+			expect(grantsTool(name, tokenToolGroupGrant(['mcp.write']))).toBe(false);
+			expect(() => refuseToolNotGranted(name, tokenToolGroupGrant(['mcp.admin']))).toThrow(
+				`Tool '${name}' not found`
+			);
+		}
+	});
+
+	it('leaves the subscription writes to their own scope, as before', () => {
+		const subscriptions = optInGroup('subscriptions');
+
+		expect(tokenToolGroupGrant(['mcp.admin'])(subscriptions)).toEqual(READS);
+		expect(tokenToolGroupGrant(['admin-console:write'])(subscriptions)).toEqual(NOTHING);
+	});
 });

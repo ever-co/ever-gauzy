@@ -33,6 +33,7 @@ import { registerTimesheetTools } from './timesheets';
 import { registerPricingTools } from './pricing';
 import { registerPromotionTools } from './promotions';
 import { registerSubscriptionTools } from './subscriptions';
+import { registerAdminConsoleTools } from './admin-console';
 import { registerCollaborationTools } from './collaboration';
 import { collaborationScopesOf } from './collaboration/scopes';
 import {
@@ -88,7 +89,8 @@ const REGISTER_OPT_IN_GROUP: Readonly<Record<OptInToolGroupKey, RegisterGroup>> 
 	timesheets: registerTimesheetTools,
 	pricing: registerPricingTools,
 	promotions: registerPromotionTools,
-	subscriptions: registerSubscriptionTools
+	subscriptions: registerSubscriptionTools,
+	'admin-console': registerAdminConsoleTools
 };
 
 /**

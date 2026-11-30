@@ -68,13 +68,20 @@ export const OPT_IN_TOOL_GROUP_KEYS = [
 	'timesheets',
 	'pricing',
 	'promotions',
-	'subscriptions'
+	'subscriptions',
+	'admin-console'
 ] as const;
 
 export type OptInToolGroupKey = (typeof OPT_IN_TOOL_GROUP_KEYS)[number];
 
-/** The groups added since whose writes start what bills a customer: granted only by their own write scope. */
-const GROUPS_WHOSE_WRITES_NEED_THEIR_SCOPE: ReadonlySet<OptInToolGroupKey> = new Set(['subscriptions']);
+/**
+ * The groups added since whose writes are granted only by their own write scope: the subscription writes start what
+ * bills a customer, the console writes act on the whole installation for its operator.
+ */
+const GROUPS_WHOSE_WRITES_NEED_THEIR_SCOPE: ReadonlySet<OptInToolGroupKey> = new Set([
+	'subscriptions',
+	'admin-console'
+]);
 
 function optInToolGroupOf(key: OptInToolGroupKey): McpToolGroup & { key: OptInToolGroupKey } {
 	const group = { key, enabledByDefault: false };

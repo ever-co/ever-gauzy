@@ -89,7 +89,8 @@ describe('the switch of a tool group', () => {
 			'timesheets',
 			'pricing',
 			'promotions',
-			'subscriptions'
+			'subscriptions',
+			'admin-console'
 		]);
 		expect(OPT_IN_TOOL_GROUPS.some((group) => isToolGroupEnabled(group, {}))).toBe(false);
 		expect(toolGroupSwitch('purchasing')).toBe('GAUZY_MCP_TOOLS_PURCHASING');
@@ -116,6 +117,18 @@ describe('the switch of a tool group', () => {
 		expect(isToolGroupEnabled(subscriptions, {})).toBe(false);
 		expect(isToolGroupEnabled(subscriptions, { GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'TRUE' })).toBe(false);
 		expect(isToolGroupEnabled(subscriptions, { GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'true' })).toBe(true);
+	});
+
+	it('keeps the admin console group off by default, switched on by exactly GAUZY_MCP_TOOLS_ADMIN_CONSOLE=true', () => {
+		const adminConsole = OPT_IN_TOOL_GROUPS.find((group) => group.key === 'admin-console');
+
+		expect(toolGroupSwitch('admin-console')).toBe('GAUZY_MCP_TOOLS_ADMIN_CONSOLE');
+		expect(adminConsole.enabledByDefault).toBe(false);
+		expect(adminConsole.writesNeedGroupScope).toBe(true);
+		expect(isToolGroupEnabled(adminConsole, {})).toBe(false);
+		expect(isToolGroupEnabled(adminConsole, { GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'TRUE' })).toBe(false);
+		expect(isToolGroupEnabled(adminConsole, { GAUZY_MCP_TOOLS_ADMIN_CONSOLE: '1' })).toBe(false);
+		expect(isToolGroupEnabled(adminConsole, { GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'true' })).toBe(true);
 	});
 });
 
@@ -216,6 +229,30 @@ const SUBSCRIPTION_READS = [
 ];
 const SUBSCRIPTION_TOOLS = [...SUBSCRIPTION_READS, 'subscriptions_create'].sort();
 const isSubscriptionToolName = (name: string) => SUBSCRIPTION_TOOLS.includes(name);
+
+/** The tools of the administration console group, sorted as `toolNames` answers them. */
+const CONSOLE_READS = [
+	'admin_dead_letter_get',
+	'admin_dead_letters',
+	'admin_deployment_switches',
+	'admin_installation_settings',
+	'admin_job_get',
+	'admin_job_runs',
+	'admin_jobs_list',
+	'admin_plugins',
+	'admin_queues',
+	'admin_settings_hub',
+	'admin_workers'
+];
+const CONSOLE_WRITES = [
+	'admin_dead_letter_discard',
+	'admin_dead_letter_replay',
+	'admin_installation_settings_update',
+	'admin_job_control',
+	'admin_job_run_now'
+];
+const CONSOLE_TOOLS = [...CONSOLE_READS, ...CONSOLE_WRITES].sort();
+const isConsoleToolName = (name: string) => CONSOLE_TOOLS.includes(name);
 
 describe('the groups every server registers', () => {
 	const saved = { ...process.env };
@@ -420,5 +457,30 @@ describe('the groups every server registers', () => {
 		expect(reads.filter(isSubscriptionToolName)).toEqual(SUBSCRIPTION_READS);
 		expect(writes.filter(isSubscriptionToolName)).toEqual(SUBSCRIPTION_TOOLS);
 		expect(reads.filter((name) => !isSubscriptionToolName(name))).toEqual(domainToolsOfToday);
+	});
+
+	it('registers the admin console tools only once switched on exactly true, every tool of today kept', () => {
+		const switchedOn = registeredUnder({ GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'true' });
+
+		expect(registeredUnder({})).toEqual(domainToolsOfToday);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'TRUE' })).toEqual(domainToolsOfToday);
+		expect(switchedOn.filter(isConsoleToolName)).toEqual(CONSOLE_TOOLS);
+		expect(switchedOn.filter((name) => !isConsoleToolName(name))).toEqual(domainToolsOfToday);
+		expect(CONSOLE_TOOLS.every((name) => toolGroupOf(name) === 'admin-console')).toBe(true);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'true' }, 'session-marie')).toEqual(switchedOn);
+	});
+
+	it('grants the console reads under admin-console:read and its writes under admin-console:write only', () => {
+		const env = { GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'true' };
+		const tasksOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' }, 'session-omar');
+		const otherGroup = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'subscriptions:write' }, 'session-omar');
+		const reads = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'admin-console:read' }, 'session-omar');
+		const writes = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'admin-console:write' }, 'session-omar');
+
+		expect(tasksOnly.filter(isConsoleToolName)).toEqual([]);
+		expect(otherGroup.filter(isConsoleToolName)).toEqual([]);
+		expect(reads.filter(isConsoleToolName)).toEqual(CONSOLE_READS);
+		expect(writes.filter(isConsoleToolName)).toEqual(CONSOLE_TOOLS);
+		expect(reads.filter((name) => !isConsoleToolName(name))).toEqual(domainToolsOfToday);
 	});
 });

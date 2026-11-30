@@ -59,6 +59,21 @@ type SubscriptionWriteSchema = {
 	};
 };
 
+type ConsoleSchema = {
+	required?: string[];
+	properties?: Record<
+		string,
+		{
+			format?: string;
+			maxLength?: number;
+			maxItems?: number;
+			enum?: string[];
+			default?: unknown;
+			items?: { format?: string };
+		}
+	>;
+};
+
 type JsonRpcResponse = {
 	jsonrpc: '2.0';
 	id?: number | string;
@@ -289,6 +304,73 @@ describe('MCP tool input schemas JSON Schema conversion', () => {
 		expect(create.properties?.preview?.default).toBe(true);
 		expect(get.required).toEqual(['subscriptionId']);
 		expect(get.properties?.subscriptionId?.format).toBe('uuid');
+	});
+
+	it('converts the input schemas of the admin console group once it is switched on, without a tenant or a secret', () => {
+		const switched = process.env.GAUZY_MCP_TOOLS_ADMIN_CONSOLE;
+		process.env.GAUZY_MCP_TOOLS_ADMIN_CONSOLE = 'true';
+		const { server, tools } = createCapturingServer();
+		try {
+			registerAllMcpTools(server);
+		} finally {
+			if (switched === undefined) {
+				delete process.env.GAUZY_MCP_TOOLS_ADMIN_CONSOLE;
+			} else {
+				process.env.GAUZY_MCP_TOOLS_ADMIN_CONSOLE = switched;
+			}
+		}
+		const consoleTools = tools.filter((tool) => tool.name.startsWith('admin_'));
+		const schemaOf = (name: string) => {
+			const tool = consoleTools.find((candidate) => candidate.name === name);
+			return z.toJSONSchema(tool.inputSchema ?? z.object({}), { io: 'input' }) as ConsoleSchema;
+		};
+		const inputs = consoleTools.flatMap((tool) => Object.keys(schemaOf(tool.name).properties ?? {}));
+		const runs = schemaOf('admin_job_runs');
+		const control = schemaOf('admin_job_control');
+		const discard = schemaOf('admin_dead_letter_discard');
+		const settings = schemaOf('admin_installation_settings_update');
+
+		expect(consoleTools.map((tool) => tool.name).sort()).toEqual([
+			'admin_dead_letter_discard',
+			'admin_dead_letter_get',
+			'admin_dead_letter_replay',
+			'admin_dead_letters',
+			'admin_deployment_switches',
+			'admin_installation_settings',
+			'admin_installation_settings_update',
+			'admin_job_control',
+			'admin_job_get',
+			'admin_job_run_now',
+			'admin_job_runs',
+			'admin_jobs_list',
+			'admin_plugins',
+			'admin_queues',
+			'admin_settings_hub',
+			'admin_workers'
+		]);
+		expect(inputs).not.toContain('tenantId');
+		expect(inputs).not.toContain('organizationId');
+		expect(runs.required).toEqual(['jobId']);
+		expect(runs.properties?.jobId?.maxLength).toBe(128);
+		expect(runs.properties?.startedAfter?.format).toBe('date-time');
+		expect(runs.properties?.status?.enum).toContain('SKIPPED_PAUSED');
+		expect(control.required).toEqual(['jobId', 'reason', 'version']);
+		expect(control.properties?.preview?.default).toBe(true);
+		expect(discard.required).toEqual(['deadLetterIds', 'reason']);
+		expect(discard.properties?.deadLetterIds?.maxItems).toBe(100);
+		expect(discard.properties?.deadLetterIds?.items?.format).toBe('uuid');
+		expect(Object.keys(settings.properties ?? {}).sort()).toEqual([
+			'idempotencyKey',
+			'jitsuEnabled',
+			'jitsuHost',
+			'posthogEnabled',
+			'posthogFlushInterval',
+			'posthogHost',
+			'preview',
+			'previewToken',
+			'sentryEnabled'
+		]);
+		expect(settings.properties?.posthogHost?.format).toBe('uri');
 	});
 
 	it('converts get_working_employees_count forRange schema (ISO datetime, not Date)', () => {
