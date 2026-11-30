@@ -35,6 +35,8 @@ import { EditGoalTemplateComponent } from './edit-goal-template/edit-goal-templa
 import { EditKpiTemplateComponent } from './edit-kpi-template/edit-kpi-template.component';
 import { ActionsFitDirective } from './actions-fit.directive';
 import { GoalTemplateViewPageComponent } from './goal-template-view/goal-template-view-page.component';
+import { TimeFrameViewPageComponent } from './time-frame-view/time-frame-view-page.component';
+import { GoalProgressComponent } from '../goals/goal-progress/goal-progress.component';
 import { GoalTemplateSelectModule } from '../goals/goal-template-select/goal-template-select.module';
 import { GoalSettingsGuideComponent } from './goal-settings-guide/goal-settings-guide.component';
 
@@ -47,6 +49,7 @@ import { GoalSettingsGuideComponent } from './goal-settings-guide/goal-settings-
 		EditKpiTemplateComponent,
 		GoalSettingsGuideComponent,
 		GoalTemplateViewPageComponent,
+		TimeFrameViewPageComponent,
 		ActionsFitDirective
 	],
 	imports: [
@@ -71,6 +74,7 @@ import { GoalSettingsGuideComponent } from './goal-settings-guide/goal-settings-
 		GoalCustomUnitModule,
 		GoalTemplatesModule,
 		GoalTemplateSelectModule,
+		GoalProgressComponent,
 		RecordViewModule,
 		NbFormFieldModule,
 		NbSpinnerModule,
