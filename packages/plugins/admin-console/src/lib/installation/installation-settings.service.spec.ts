@@ -10,6 +10,7 @@ jest.mock('@gauzy/core', () => ({
 
 import { ForbiddenException, HttpStatus } from '@nestjs/common';
 import { IEnvironment } from '@gauzy/config';
+import { DEFAULT_POSTHOG_HOST } from '@gauzy/common';
 import { ApiErrorCode, TenantSettingService } from '@gauzy/core';
 import { IInstallationProcess } from './installation-process';
 import { InstallationSettingsService } from './installation-settings.service';
@@ -37,13 +38,17 @@ const ENVIRONMENT = {
 	jitsu: { serverHost: undefined, serverWriteKey: undefined }
 } as unknown as IEnvironment;
 
-function serviceOver(env: Record<string, string | undefined>, globals: Record<string, string | null> = {}) {
+function serviceOver(
+	env: Record<string, string | undefined>,
+	globals: Record<string, string | null> = {},
+	environment: IEnvironment = ENVIRONMENT
+) {
 	const tenantSettings = {
 		getGlobalSettings: jest.fn(async () => ({ ...globals })),
 		assertMayWriteGlobalSettings: jest.fn(async () => undefined),
 		saveGlobalSettings: jest.fn(async (rows: Record<string, string>) => rows)
 	};
-	const installation: IInstallationProcess = { env, environment: ENVIRONMENT, plugins: () => [] };
+	const installation: IInstallationProcess = { env, environment, plugins: () => [] };
 	const service = new InstallationSettingsService(tenantSettings as unknown as TenantSettingService, installation);
 	return { service, tenantSettings };
 }
@@ -133,6 +138,34 @@ describe('InstallationSettingsService', () => {
 			});
 			expect(settingOf(views, 'jitsuWriteKey')).toMatchObject({ source: 'GLOBAL', masked: true, isSet: true });
 			expect(settingOf(views, 'SENTRY_DSN')).toMatchObject({ source: 'DEFAULT', masked: true, isSet: false });
+		});
+
+		it('answers the host analytics events go to while neither the variable nor the global setting names one', async () => {
+			const { service } = serviceOver({});
+
+			const views = await service.list();
+
+			expect(DEFAULT_POSTHOG_HOST).toMatch(/^https:\/\//);
+			expect(settingOf(views, 'posthogHost')).toMatchObject({
+				source: 'DEFAULT',
+				masked: false,
+				value: DEFAULT_POSTHOG_HOST
+			});
+		});
+
+		it('answers the address of the environment above that default', async () => {
+			const environment = {
+				...ENVIRONMENT,
+				posthog: { posthogHost: 'https://events.acme.example.com' }
+			} as IEnvironment;
+			const { service } = serviceOver({ POSTHOG_HOST: 'https://events.acme.example.com' }, {}, environment);
+
+			const views = await service.list();
+
+			expect(settingOf(views, 'posthogHost')).toMatchObject({
+				source: 'ENVIRONMENT',
+				value: 'https://events.acme.example.com'
+			});
 		});
 
 		it('answers an address without the credentials it was configured with', async () => {

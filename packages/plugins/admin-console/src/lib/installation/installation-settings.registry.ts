@@ -1,3 +1,4 @@
+import { DEFAULT_POSTHOG_HOST } from '@gauzy/common';
 import { FileStorageProviderEnum } from '@gauzy/contracts';
 import { GRAPHQL_MAX_BODY_BYTES_ENV, resolveGraphqlBodyLimit } from '@gauzy/core';
 import { isSchedulerQueueRootEnabled } from '@gauzy/scheduler';
@@ -152,7 +153,13 @@ export const INSTALLATION_SETTINGS: readonly IInstallationSettingDefinition[] = 
 		'POSTHOG_ENABLED',
 		({ environment }) => environment.posthog?.posthogEnabled ?? false
 	),
-	fromGlobalSetting(Kind.URL, 'posthogHost', 'POSTHOG_HOST', ({ environment }) => environment.posthog?.posthogHost),
+	// The analytics services send to their default host while no address is named, a blank one included.
+	fromGlobalSetting(
+		Kind.URL,
+		'posthogHost',
+		'POSTHOG_HOST',
+		({ environment }) => environment.posthog?.posthogHost || DEFAULT_POSTHOG_HOST
+	),
 	fromGlobalSetting(
 		Kind.NUMBER,
 		'posthogFlushInterval',
