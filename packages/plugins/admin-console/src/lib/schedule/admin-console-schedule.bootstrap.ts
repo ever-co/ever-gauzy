@@ -1,4 +1,6 @@
-import { Injectable, OnApplicationBootstrap, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { MikroORM } from '@mikro-orm/core';
+import { runInMikroOrmContext } from '@gauzy/core';
 import { SchedulerService } from '@gauzy/scheduler';
 import { AdminConsoleUsage } from './admin-console-usage';
 import { AdminJobGate } from './admin-job-gate';
@@ -31,6 +33,10 @@ export const ADMIN_CONSOLE_USAGE_CHECK_MS = 60_000;
  * about wait for the first reads. The passes run on timers of their own: the pauses, the run requests and the
  * summaries of finished runs every ten seconds, the heartbeat every thirty seconds, every summary hourly. Each logs
  * its own failures, so none of them stops, holds or changes a job's run.
+ *
+ * A pass runs outside any request, and under DB_ORM=mikro-orm MikroORM refuses its global EntityManager there: each
+ * pass, the first reads included, runs in a MikroORM request context of its own. The run request taker opens its own
+ * around its reads and writes, so the run it starts is no more in one than a scheduled tick.
  */
 @Injectable()
 export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
@@ -47,10 +53,16 @@ export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicatio
 		private readonly refresher: AdminJobSummaryRefresher,
 		private readonly usage: AdminConsoleUsage,
 		taker: AdminRunRequestTaker,
-		heartbeatWriter: AdminWorkerHeartbeatWriter
+		heartbeatWriter: AdminWorkerHeartbeatWriter,
+		/** Opens the MikroORM request context each pass runs in under DB_ORM=mikro-orm. */
+		@Optional() private readonly orm?: MikroORM
 	) {
-		this.usageCheck = new RepeatingPass('console usage', ADMIN_CONSOLE_USAGE_CHECK_MS, () => this.checkUsage());
-		this.controls = new RepeatingPass('job controls', ADMIN_CONSOLE_POLL_MS, () => this.readControls());
+		this.usageCheck = new RepeatingPass('console usage', ADMIN_CONSOLE_USAGE_CHECK_MS, () =>
+			this.inContext(() => this.checkUsage())
+		);
+		this.controls = new RepeatingPass('job controls', ADMIN_CONSOLE_POLL_MS, () =>
+			this.inContext(() => this.readControls())
+		);
 		this.heartbeat = new RepeatingPass('heartbeat', ADMIN_CONSOLE_HEARTBEAT_MS, () =>
 			this.whileInUse(() => heartbeatWriter.beat())
 		);
@@ -60,7 +72,7 @@ export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicatio
 		this.passes = [
 			this.usageCheck,
 			this.controls,
-			new RepeatingPass('run requests', ADMIN_CONSOLE_POLL_MS, () => this.whileInUse(() => taker.takePending())),
+			new RepeatingPass('run requests', ADMIN_CONSOLE_POLL_MS, () => this.whileOn(() => taker.takePending())),
 			new RepeatingPass('job summaries', ADMIN_CONSOLE_POLL_MS, () =>
 				this.whileInUse(() => refresher.refreshRan())
 			),
@@ -118,11 +130,20 @@ export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicatio
 		await this.gate.refresh();
 	}
 
-	private async whileInUse(work: () => Promise<void>): Promise<void> {
+	/** The work, in a MikroORM request context of its own, while a tenant uses the console. */
+	private whileInUse(work: () => Promise<void>): Promise<void> {
+		return this.whileOn(() => this.inContext(work));
+	}
+
+	private async whileOn(work: () => Promise<void>): Promise<void> {
 		if (!this.usage.isOn()) {
 			return;
 		}
 		await work();
+	}
+
+	private inContext<T>(work: () => Promise<T>): Promise<T> {
+		return runInMikroOrmContext(this.orm, work);
 	}
 
 	private startConsoleWork(): void {

@@ -1,11 +1,19 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { MikroORM } from '@mikro-orm/core';
 import { AdminJobRunRequestStatus } from '@gauzy/contracts';
+import { runInMikroOrmContext } from '@gauzy/core';
 import { SchedulerJobDescriptor, SchedulerRunOptions, SchedulerService } from '@gauzy/scheduler';
 import { AdminJobLedgerService } from '../jobs/admin-job-ledger.service';
 import { AdminJobRunRequestService } from '../jobs/admin-job-run-request.service';
 import { IAdminJobRunRequestOutcome, IAdminJobRunRequestView } from '../jobs/admin-jobs.types';
 import { ADMIN_CONSOLE_NODE_ID } from './admin-console-node';
 import { messageOf } from './repeating-pass';
+
+/** A request this process took, and when. */
+interface ITakenRequest {
+	request: IAdminJobRunRequestView;
+	takenAt: Date;
+}
 
 /** The jobs this process can run now: registered here, enabled, and not running. */
 function runnableJobIds(jobs: SchedulerJobDescriptor[]): Set<string> {
@@ -33,6 +41,9 @@ function runOptionsOf(request: IAdminJobRunRequestView): SchedulerRunOptions {
  * Once the run is over, the request records it: `DONE` with the ledger row of its first attempt, whatever its
  * outcome, or `REFUSED` with the ledger's skipped tick when another run held the job. A run the ledger could not
  * record leaves the request `TAKEN`, and the log says so.
+ *
+ * Its reads and writes run in a MikroORM request context of their own under DB_ORM=mikro-orm, and the run it starts
+ * outside them, as a scheduled tick runs.
  */
 @Injectable()
 export class AdminRunRequestTaker {
@@ -43,7 +54,9 @@ export class AdminRunRequestTaker {
 		private readonly scheduler: SchedulerService,
 		private readonly requests: AdminJobRunRequestService,
 		private readonly ledger: AdminJobLedgerService,
-		@Inject(ADMIN_CONSOLE_NODE_ID) private readonly nodeId: string
+		@Inject(ADMIN_CONSOLE_NODE_ID) private readonly nodeId: string,
+		/** Opens the MikroORM request context its reads and writes run in under DB_ORM=mikro-orm. */
+		@Optional() private readonly orm?: MikroORM
 	) {}
 
 	/** One pass: takes the pending requests this process can run now and starts their runs. */
@@ -55,11 +68,10 @@ export class AdminRunRequestTaker {
 		if (runnable.size === 0) {
 			return;
 		}
-		const pending = await this.requests.listPending();
-		for (const request of pending) {
-			if (runnable.has(request.jobId)) {
-				await this.takeAndStart(request);
-			}
+		const taken = await runInMikroOrmContext(this.orm, () => this.takeRunnable(runnable));
+		for (const { request, takenAt } of taken) {
+			this.logger.log(`Running "${request.jobId}" now, as run request ${request.id} asks.`);
+			this.track(this.runAndSettle(request, takenAt));
 		}
 	}
 
@@ -68,14 +80,21 @@ export class AdminRunRequestTaker {
 		await Promise.all([...this.runs]);
 	}
 
-	private async takeAndStart(request: IAdminJobRunRequestView): Promise<void> {
-		const takenAt = new Date();
-		const taken = await this.requests.take(request.id, this.nodeId);
-		if (!taken) {
-			return;
+	/** Takes the pending requests of the runnable jobs, and answers those this process took. */
+	private async takeRunnable(runnable: Set<string>): Promise<ITakenRequest[]> {
+		const pending = await this.requests.listPending();
+		const taken: ITakenRequest[] = [];
+		for (const request of pending) {
+			if (!runnable.has(request.jobId)) {
+				continue;
+			}
+			const takenAt = new Date();
+			const isOurs = await this.requests.take(request.id, this.nodeId);
+			if (isOurs) {
+				taken.push({ request, takenAt });
+			}
 		}
-		this.logger.log(`Running "${request.jobId}" now, as run request ${request.id} asks.`);
-		this.track(this.runAndSettle(request, takenAt));
+		return taken;
 	}
 
 	private track(run: Promise<void>): void {
@@ -90,7 +109,7 @@ export class AdminRunRequestTaker {
 			// The run's own failure: the scheduler logged it and the ledger holds it, so the request records it below.
 		}
 		try {
-			await this.settle(request, takenAt);
+			await runInMikroOrmContext(this.orm, () => this.settle(request, takenAt));
 		} catch (error) {
 			this.logger.warn(
 				`Run request ${request.id} of "${request.jobId}" ran, but stays taken: ${messageOf(error)}`

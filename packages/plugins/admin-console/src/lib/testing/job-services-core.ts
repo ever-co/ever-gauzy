@@ -17,6 +17,8 @@ export function jobServicesCore(): Record<string, unknown> {
 			'@gauzy/core/src/lib/core/repository/mikro-orm-base-entity.repository'
 		).MikroOrmBaseEntityRepository,
 		bumpVersion: jest.requireActual('@gauzy/core/src/lib/concurrency/version.util').bumpVersion,
+		runInMikroOrmContext: jest.requireActual('@gauzy/core/src/lib/core/context/mikro-orm-context')
+			.runInMikroOrmContext,
 		JobExecutionService: { DEFAULT_PAGE_SIZE: 50, MAX_PAGE_SIZE: 500, STALE_RUN_TTL_MS: 60_000 },
 		TenantOrganizationBaseEntity,
 		ColumnIndex: decorator,
