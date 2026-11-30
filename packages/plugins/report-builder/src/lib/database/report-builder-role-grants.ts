@@ -30,6 +30,7 @@ interface IMissingGrant {
 }
 
 const ENABLED: Readonly<Record<MigrationDialect, string>> = { postgres: 'true', mysql: '1', sqlite: '1' };
+const DISABLED: Readonly<Record<MigrationDialect, string>> = { postgres: 'false', mysql: '0', sqlite: '0' };
 
 /** Rows per insert, well inside the strictest driver's limit on bound parameters (999 on older SQLite builds). */
 const ROWS_PER_INSERT = 200;
@@ -136,10 +137,19 @@ function isUndecidedOff(grant: IHeldGrant): boolean {
 	return isOff && isUnattributed && isLive;
 }
 
+/**
+ * Switches the grant on only while it is still undecided ({@link isUndecidedOff}, restated in the statement): an
+ * administrator may decide it between this step's read and its write, and the permission routes take no migration
+ * lock. A grant decided meanwhile is left as it is.
+ */
 async function switchOn(queryRunner: QueryRunner, dialect: MigrationDialect, grant: IHeldGrant): Promise<void> {
 	const q = (name: string) => quoteIdentifierFor(dialect, name);
+	const sameRow = `${q('id')} = ${parameterFor(dialect, 1)}`;
+	const stillOff = `${q('enabled')} = ${DISABLED[dialect]}`;
+	const stillUnattributed = `${q('createdByUserId')} IS NULL AND ${q('updatedByUserId')} IS NULL`;
+	const stillLive = `${q('deletedAt')} IS NULL`;
 	await queryRunner.query(
-		`UPDATE ${q('role_permission')} SET ${q('enabled')} = ${ENABLED[dialect]} WHERE ${q('id')} = ${parameterFor(dialect, 1)}`,
+		`UPDATE ${q('role_permission')} SET ${q('enabled')} = ${ENABLED[dialect]} WHERE ${sameRow} AND ${stillOff} AND ${stillUnattributed} AND ${stillLive}`,
 		[grant.id]
 	);
 }

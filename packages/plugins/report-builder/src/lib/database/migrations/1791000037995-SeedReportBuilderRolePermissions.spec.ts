@@ -154,6 +154,34 @@ describe('SeedReportBuilderRolePermissions1791000037995', () => {
 			expect(rows).toHaveLength(planned + 1);
 		});
 
+		it.each([
+			[
+				'switches it off under their name',
+				`UPDATE "role_permission" SET "enabled" = 0, "updatedByUserId" = '${MARIE}' WHERE "id" = 'undecided'`
+			],
+			['withdraws it', `UPDATE "role_permission" SET "deletedAt" = datetime('now') WHERE "id" = 'undecided'`]
+		])(
+			'leaves an undecided grant off when an administrator %s between the read and the write',
+			async (_decision, decide) => {
+				await dataSource.query(
+					`INSERT INTO "role_permission" ("id", "tenantId", "roleId", "permission", "enabled") VALUES ('undecided', 'acme', 'acme-EMPLOYEE', '${VIEW}', 0)`
+				);
+				const run = queryRunner.query.bind(queryRunner);
+				jest.spyOn(queryRunner, 'query').mockImplementation((async (sql: string, parameters?: unknown[]) => {
+					if (sql.startsWith('UPDATE')) {
+						await run(decide);
+					}
+					return run(sql, parameters);
+				}) as never);
+
+				await migration().up(queryRunner);
+
+				expect(
+					await dataSource.query(`SELECT "enabled" FROM "role_permission" WHERE "id" = 'undecided'`)
+				).toEqual([{ enabled: 0 }]);
+			}
+		);
+
 		it('writes nothing when it runs again, and changes nothing when it is reverted', async () => {
 			await migration().up(queryRunner);
 			const once = await grants();
