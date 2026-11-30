@@ -86,14 +86,46 @@ describe('AdminQueueReader', () => {
 		expect(reading.counts?.oldestWaitingMs).toBeNull();
 	});
 
-	it("answers the newest minute's completions while a consumer collects metrics", async () => {
+	it("answers the last full minute's completions while a consumer collects metrics", async () => {
+		// The newest bucket (17) covers 08:58; the 20 completions since the newest point at 08:59:10 are 08:59's.
 		const metrics = { meta: { count: 300, prevTS: NOW.getTime() - 50_000, prevCount: 280 }, data: [17], count: 9 };
 		const queue = queueOf('webhooks', { metrics });
 
 		const reading = await readerOver(queue).read(queue, NOW);
 
-		expect(reading.counts?.perMinute).toBe(17);
+		expect(reading.counts?.perMinute).toBe(20);
 		expect(queue.getMetrics).toHaveBeenCalledWith('completed', 0, 0);
+	});
+
+	it('answers the newest bucket when it covers the last full minute', async () => {
+		const now = new Date('2026-11-30T09:00:40.000Z');
+		const prevTS = new Date('2026-11-30T09:00:10.000Z').getTime();
+		const metrics = { meta: { count: 305, prevTS, prevCount: 300 }, data: [17], count: 9 };
+		const queue = queueOf('webhooks', { metrics });
+
+		const reading = await readerOver(queue).read(queue, now);
+
+		expect(reading.counts?.perMinute).toBe(17);
+	});
+
+	it('answers zero, not an old bucket, when the metrics prove no completion since a point 100 s old', async () => {
+		const metrics = { meta: { count: 300, prevTS: NOW.getTime() - 100_000, prevCount: 300 }, data: [17], count: 9 };
+		const queue = queueOf('webhooks', { metrics });
+
+		const reading = await readerOver(queue).read(queue, NOW);
+
+		expect(reading.counts?.perMinute).toBe(0);
+	});
+
+	it('answers an unknown throughput while no bucket covers the last full minute yet', async () => {
+		const now = new Date('2026-11-30T09:00:40.000Z');
+		const firstCompletion = new Date('2026-11-30T09:00:10.000Z').getTime();
+		const metrics = { meta: { count: 1, prevTS: firstCompletion, prevCount: 0 }, data: [], count: 0 };
+		const queue = queueOf('webhooks', { metrics });
+
+		const reading = await readerOver(queue).read(queue, now);
+
+		expect(reading.counts?.perMinute).toBeNull();
 	});
 
 	it('answers zero completions a minute once the newest metric point is older than two minutes', async () => {

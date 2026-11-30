@@ -1,18 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
-import { Queue } from 'bullmq';
+import { Metrics, Queue } from 'bullmq';
 import { messageOf } from '../schedule/repeating-pass';
 import { AdminQueueCountsState, IAdminQueueCounts, IAdminQueueReading } from './admin-workers.types';
 
 /** How long one queue's counts may take before the queue reads as unreachable. */
 export const QUEUE_READ_TIMEOUT_MS = 2_000;
 
-/**
- * How recent the newest completion point must be to tell the last minute's throughput. A consumer that collects
- * metrics adds a point only when a job completes in a later minute than the previous point, so a newest point older
- * than this means no job completed since.
- */
-const METRIC_FRESH_MS = 2 * 60_000;
+const MINUTE_MS = 60_000;
 
 function isQueue(instance: unknown): instance is Queue {
 	return instance instanceof Queue;
@@ -51,18 +46,43 @@ async function oldestWaitingMsOf(queue: Queue, now: Date): Promise<number | null
 	return Math.max(now.getTime() - oldest.timestamp, 0);
 }
 
-async function perMinuteOf(queue: Queue, now: Date): Promise<number | null> {
-	const metrics = await queue.getMetrics('completed', 0, 0);
-	const [newest] = metrics.data;
-	const isCollected = newest !== undefined;
+function minuteOf(instantMs: number): number {
+	return Math.floor(instantMs / MINUTE_MS);
+}
+
+/**
+ * The jobs completed in the last full minute before `now`, from the queue's completion metrics; unknown when the
+ * metrics do not tell it.
+ *
+ * A consumer that collects metrics records each completion in `count`. When a completion lands in a later minute
+ * than `prevTS`, it pushes the bucket of the minute before its own, and moves `prevTS` and `prevCount` to itself.
+ * So the newest bucket covers the minute before `prevTS`'s, the completions since `prevTS` (`count - prevCount`) all
+ * fall in `prevTS`'s minute, and no job completed in any later minute.
+ */
+function completedLastMinute(metrics: Metrics, now: Date): number | null {
+	const isCollected = metrics.meta.prevTS > 0;
 	if (!isCollected) {
 		return null;
 	}
-	const newestAgeMs = now.getTime() - metrics.meta.prevTS;
-	if (newestAgeMs > METRIC_FRESH_MS) {
+	const lastMinute = minuteOf(now.getTime()) - 1;
+	const pointMinute = minuteOf(metrics.meta.prevTS);
+	if (lastMinute > pointMinute) {
 		return 0;
 	}
-	return newest;
+	if (lastMinute === pointMinute) {
+		return metrics.meta.count - metrics.meta.prevCount;
+	}
+	const [newestBucket] = metrics.data;
+	const bucketCoversLastMinute = lastMinute === pointMinute - 1;
+	if (bucketCoversLastMinute) {
+		return newestBucket ?? null;
+	}
+	return null;
+}
+
+async function perMinuteOf(queue: Queue, now: Date): Promise<number | null> {
+	const metrics = await queue.getMetrics('completed', 0, 0);
+	return completedLastMinute(metrics, now);
 }
 
 /**
