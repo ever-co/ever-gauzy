@@ -264,6 +264,45 @@ describe('the administration console tools that act on dead letters', () => {
 		});
 	});
 
+	it('replays a letter named twice once: the commit sends the selection the preview showed', async () => {
+		const selection = { deadLetterIds: [NEW_LETTER, NEW_LETTER] };
+		const { effects, previewToken } = parsed(await call('admin_dead_letter_replay', selection));
+
+		const answer = await call('admin_dead_letter_replay', {
+			...selection,
+			preview: false,
+			idempotencyKey: 'replay-acme-4',
+			previewToken
+		});
+
+		expect(effects.replayed).toEqual([NEW_LETTER]);
+		expect(answer.isError).toBeFalsy();
+		expect(post).toHaveBeenCalledTimes(1);
+		expect(post).toHaveBeenCalledWith('/api/admin/dead-letters/replay', { ids: [NEW_LETTER] });
+	});
+
+	it('discards a letter named again in another case once, in lower case', async () => {
+		const selection = {
+			deadLetterIds: [NEW_LETTER.toUpperCase(), NEW_LETTER],
+			reason: 'The Acme endpoint was retired'
+		};
+		const { effects, previewToken } = parsed(await call('admin_dead_letter_discard', selection));
+
+		await call('admin_dead_letter_discard', {
+			...selection,
+			preview: false,
+			idempotencyKey: 'discard-acme-2',
+			previewToken
+		});
+
+		expect(effects.discarded).toEqual([NEW_LETTER]);
+		expect(post).toHaveBeenCalledTimes(1);
+		expect(post).toHaveBeenCalledWith('/api/admin/dead-letters/discard', {
+			ids: [NEW_LETTER],
+			reason: 'The Acme endpoint was retired'
+		});
+	});
+
 	it('refuses a discard without a reason, an empty selection, ids that are not uuids or too many, before any call', async () => {
 		const noReason = await call('admin_dead_letter_discard', { deadLetterIds: [NEW_LETTER], reason: '' });
 		const missingReason = await call('admin_dead_letter_discard', { deadLetterIds: [NEW_LETTER] });

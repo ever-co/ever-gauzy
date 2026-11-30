@@ -352,16 +352,19 @@ async function readSelectedLetter(id: string): Promise<SelectedLetter> {
 	}
 }
 
-/** The letters a selection names, each once: the route matches an id whatever its case, and acts on a letter once. */
-function distinctLetterIds(ids: string[]): string[] {
-	const lowered = ids.map((id) => id.toLowerCase());
-	return [...new Set(lowered)];
+/**
+ * The letters a selection names, each once, as the route's service matches them: trimmed and in lower case. The
+ * preview reads and the commit sends this same selection, since the route refuses a whole request that repeats an id.
+ */
+function selectedLetterIdsOf(ids: string[]): string[] {
+	const normalized = ids.map((id) => id.trim().toLowerCase());
+	return [...new Set(normalized)];
 }
 
 /** Each selected letter, read in turn: a selection holds at most a hundred. */
-async function readSelection(ids: string[]): Promise<SelectedLetter[]> {
+async function readSelection(selected: string[]): Promise<SelectedLetter[]> {
 	const letters: SelectedLetter[] = [];
-	for (const id of distinctLetterIds(ids)) {
+	for (const id of selected) {
 		letters.push(await readSelectedLetter(id));
 	}
 	return letters;
@@ -386,10 +389,11 @@ function letterWarningsOf(letter: SelectedLetter): string[] {
  * route acts on), and a warning for each other one.
  */
 async function selectionPreviewOf(ids: string[]) {
-	const letters = await readSelection(ids);
+	const selected = selectedLetterIdsOf(ids);
+	const letters = await readSelection(selected);
 	const actedOn = letters.filter(isNewLetter).map((letter) => letter.id);
 	const warnings = letters.flatMap(letterWarningsOf);
-	if (letters.length < ids.length) {
+	if (selected.length < ids.length) {
 		warnings.push('A letter is named more than once: the route acts on it once.');
 	}
 	return { letters, actedOn, warnings };
@@ -406,11 +410,13 @@ async function previewDiscard({ deadLetterIds, reason }: DeadLetterDiscardArgs):
 }
 
 function replayDeadLetters({ deadLetterIds }: DeadLetterSelectionArgs) {
-	return apiClient.post(`${DEAD_LETTERS_PATH}/replay`, { ids: deadLetterIds });
+	const ids = selectedLetterIdsOf(deadLetterIds);
+	return apiClient.post(`${DEAD_LETTERS_PATH}/replay`, { ids });
 }
 
 function discardDeadLetters({ deadLetterIds, reason }: DeadLetterDiscardArgs) {
-	return apiClient.post(`${DEAD_LETTERS_PATH}/discard`, { ids: deadLetterIds, reason });
+	const ids = selectedLetterIdsOf(deadLetterIds);
+	return apiClient.post(`${DEAD_LETTERS_PATH}/discard`, { ids, reason });
 }
 
 /** The values a call states, in the order of the settings page. */
