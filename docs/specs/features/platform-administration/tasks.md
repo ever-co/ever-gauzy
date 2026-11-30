@@ -104,11 +104,17 @@
   run stays on the request row (the plan changes no existing table). Still open:
   applying a schedule override (no task re-arms a timer), heartbeat row cleanup,
   and refusing requests no process holds (T11).
-- [ ] **T11** (parallel). Workers and queues reads (`/admin/workers`, `/admin/queues`), lost-worker rule; outbox and
+- [x] **T11** (parallel). Workers and queues reads (`/admin/workers`,
+  `/admin/queues`), lost-worker rule; outbox and
       webhook backlog cards; plugins loaded per process (`/admin/plugins`, from the heartbeat). Files:
       `packages/plugins/admin-console/src/lib/workers/admin-workers.service.ts`, `workers/admin-workers.controller.ts`,
       `workers/admin-plugins.controller.ts`, `workers/backlog-cards.service.ts`. Test: unit with seeded heartbeats; a
       worker silent for 2 minutes is lost.
+  T11 done in PR #12302: GET /admin/workers, /admin/queues (with the backlog
+  cards; the plan gives them no route of their own) and /admin/plugins, all with
+  ADMIN_JOBS_VIEW. Webhook deliveries live in core webhook_delivery and
+  webhook_subscription. Open: heartbeat cleanup, API process heartbeats and
+  worker queue counts (no task names them yet).
 - [ ] **T12**. Dead-letter routes over `JobDeadLetterService` (list, payload, replay selection, discard with reason).
       Files: `packages/plugins/admin-console/src/lib/dead-letters/admin-dead-letters.controller.ts`,
       `dead-letters/admin-dead-letters.service.ts`, `packages/core/src/lib/job-dead-letter/job-dead-letter.service.ts`.
