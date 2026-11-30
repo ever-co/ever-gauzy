@@ -2,8 +2,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiClient } from '../common/api-client';
 import { explained } from '../common/error-utils';
-import { registerReadTool } from './tool-conventions';
+import { registerReadTool, registerWriteTool, WritePreview } from './tool-conventions';
 import { ToolArgs } from './tool-helper';
+import { TOOL_HINTS } from './tool-hints';
 import { McpToolRoute } from './tool-metadata';
 import { pageAnswerOf } from './utils';
 
@@ -22,6 +23,8 @@ const ADMIN_CONSOLE = { group: 'admin-console', feature: 'FEATURE_ADMIN_CONSOLE'
 const JOB_LIST: McpToolRoute = { method: 'GET', path: '/api/admin/jobs' };
 const JOB: McpToolRoute = { method: 'GET', path: '/api/admin/jobs/:jobId' };
 const JOB_RUNS: McpToolRoute = { method: 'GET', path: '/api/admin/jobs/:jobId/runs' };
+const JOB_RUN_REQUEST: McpToolRoute = { method: 'POST', path: '/api/admin/jobs/:jobId/run' };
+const JOB_CONTROL: McpToolRoute = { method: 'PUT', path: '/api/admin/jobs/:jobId/control' };
 const DEAD_LETTER_LIST: McpToolRoute = { method: 'GET', path: '/api/admin/dead-letters' };
 const DEAD_LETTER: McpToolRoute = { method: 'GET', path: '/api/admin/dead-letters/:id' };
 const WORKER_LIST: McpToolRoute = { method: 'GET', path: '/api/admin/workers' };
@@ -35,6 +38,10 @@ const DEFAULT_PAGE_SIZE = 20;
 
 /** The longest job id the run ledger and the console's tables hold. */
 const LONGEST_JOB_ID = 128;
+/** The longest schedule the override of a job's control holds. */
+const LONGEST_SCHEDULE = 64;
+/** The longest reason a change of a job's control keeps. */
+const LONGEST_CONTROL_REASON = 1_000;
 /** The longest queue or job name the dead-letter store holds. */
 const LONGEST_NAME = 128;
 /** The longest search the settings hub takes. */
@@ -56,6 +63,13 @@ interface JobListArgs extends ToolArgs {
 
 interface JobArgs extends ToolArgs {
 	jobId: string;
+}
+
+interface JobControlArgs extends JobArgs {
+	paused?: boolean;
+	scheduleOverride?: string | null;
+	reason: string;
+	version: number;
 }
 
 interface JobRunsArgs extends JobArgs, PageArgs {
@@ -86,11 +100,19 @@ interface ListPage {
 	total?: number;
 }
 
-/** What the jobs list filters read of a job, as the jobs route answers it. */
+/** The operator's control of a job, as the jobs route answers it: a job never controlled reads at version 0. */
+interface JobControl {
+	paused: boolean;
+	scheduleOverride: string | null;
+	version: number;
+}
+
+/** What the list filters and the previews read of a job, as the jobs route answers it. */
 interface JobRow {
 	jobId: string;
 	summary: { lastStatus?: string | null } | null;
-	control: { paused: boolean };
+	control: JobControl;
+	pendingRunRequest: { id: string } | null;
 }
 
 /** The path of one job: a job id is the installation's own name for it, so it is encoded into the path. */
@@ -131,6 +153,10 @@ async function listJobs({ paused, lastStatus }: JobListArgs) {
 	return { items: kept, total: kept.length };
 }
 
+function readJob(jobId: string): Promise<JobRow> {
+	return apiClient.get<JobRow>(jobPathOf(jobId));
+}
+
 function listJobRuns(args: JobRunsArgs) {
 	const { jobId, status, trigger, startedAfter, startedBefore } = args;
 	return readPage(`${jobPathOf(jobId)}/runs`, { status, trigger, startedAfter, startedBefore }, args);
@@ -143,6 +169,92 @@ function listDeadLetters(args: DeadLetterListArgs) {
 
 function readSettingsHub({ q }: SettingsHubArgs) {
 	return apiClient.get(SETTINGS_HUB_PATH, { params: { q } });
+}
+
+function runNowWarningsOf(job: JobRow): string[] {
+	const warnings: string[] = [];
+	if (job.pendingRunRequest) {
+		warnings.push(
+			`A run of job ${job.jobId} is already requested and not taken yet: the route will refuse another one.`
+		);
+	}
+	if (job.summary?.lastStatus === 'RUNNING') {
+		warnings.push(
+			`Job ${job.jobId} was running when it was last summarized: the route refuses a run while one is in flight.`
+		);
+	}
+	if (job.control.paused) {
+		warnings.push(`Job ${job.jobId} is paused: the requested run happens once and the job stays paused.`);
+	}
+	return warnings;
+}
+
+async function previewRunNow({ jobId }: JobArgs): Promise<WritePreview> {
+	const job = await readJob(jobId);
+	const effects = {
+		jobId: job.jobId,
+		runRequest: { status: 'PENDING' },
+		paused: job.control.paused,
+		pendingRunRequestId: job.pendingRunRequest?.id ?? null
+	};
+	return { effects, warnings: runNowWarningsOf(job) };
+}
+
+function requestRun({ jobId }: JobArgs) {
+	return apiClient.post(`${jobPathOf(jobId)}/run`);
+}
+
+/** The override a change leaves: the one it states, trimmed; none when it clears it; the current one when it states none. */
+function overrideAfter(current: string | null, stated: string | null | undefined): string | null {
+	if (stated === undefined) {
+		return current;
+	}
+	const trimmed = stated?.trim() ?? '';
+	if (trimmed.length === 0) {
+		return null;
+	}
+	return trimmed;
+}
+
+function controlEffectsOf(job: JobRow, args: JobControlArgs) {
+	const { paused, scheduleOverride, version } = job.control;
+	return {
+		jobId: job.jobId,
+		before: { paused, scheduleOverride, version },
+		after: {
+			paused: args.paused ?? paused,
+			scheduleOverride: overrideAfter(scheduleOverride, args.scheduleOverride),
+			version: version + 1
+		},
+		reason: args.reason
+	};
+}
+
+function controlWarningsOf(job: JobRow, args: JobControlArgs): string[] {
+	const warnings: string[] = [];
+	const { version } = job.control;
+	if (args.version !== version) {
+		warnings.push(
+			`The control of job ${job.jobId} is at version ${version}, not ${args.version}: the route will refuse ` +
+				'this change. Read the job again.'
+		);
+	}
+	const statesChange = args.paused !== undefined || args.scheduleOverride !== undefined;
+	if (!statesChange) {
+		warnings.push('The change states neither paused nor scheduleOverride: the route will refuse it.');
+	}
+	return warnings;
+}
+
+async function previewControl(args: JobControlArgs): Promise<WritePreview> {
+	const job = await readJob(args.jobId);
+	return { effects: controlEffectsOf(job, args), warnings: controlWarningsOf(job, args) };
+}
+
+/** The body of `PUT /admin/jobs/:jobId/control`: the fields of its DTO. */
+function changeControl(args: JobControlArgs) {
+	const { jobId, paused, scheduleOverride, reason, version } = args;
+	return apiClient.put(`${jobPathOf(jobId)}/control`, { paused, scheduleOverride, reason, version });
 }
 
 /** An instant a console route reads as a date. */
@@ -196,7 +308,7 @@ function registerJobGetTool(server: McpServer): void {
 			`${OPERATOR_ONLY}.`,
 		schema: { jobId: JOB_ID },
 		metadata: { ...ADMIN_CONSOLE, permissions: ['ADMIN_JOBS_VIEW'], route: JOB },
-		read: ({ jobId }) => explained('Could not read the job', () => apiClient.get(jobPathOf(jobId)))
+		read: ({ jobId }) => explained('Could not read the job', () => readJob(jobId))
 	});
 }
 
@@ -218,6 +330,71 @@ function registerJobRunsTool(server: McpServer): void {
 		},
 		metadata: { ...ADMIN_CONSOLE, permissions: ['ADMIN_JOBS_VIEW'], route: JOB_RUNS },
 		read: (args) => explained('Could not list the runs of the job', () => listJobRuns(args))
+	});
+}
+
+function registerJobRunNowTool(server: McpServer): void {
+	registerWriteTool<JobArgs>(server, {
+		name: 'admin_job_run_now',
+		description:
+			'Asks for a run of a job now: a pending run request, which a process that registered the job takes within ' +
+			'about ten seconds and runs once, a paused job included, recorded in the ledger with the MANUAL trigger. ' +
+			'The route refuses it while a run of the job is in flight or already requested. The preview reads the job ' +
+			'and warns where the route would refuse. Calls POST /admin/jobs/:jobId/run under ADMIN_JOBS_MANAGE, its ' +
+			`preview GET /admin/jobs/:jobId under ADMIN_JOBS_VIEW, ${OPERATOR_ONLY}.`,
+		schema: { jobId: JOB_ID },
+		metadata: {
+			...ADMIN_CONSOLE,
+			permissions: ['ADMIN_JOBS_MANAGE', 'ADMIN_JOBS_VIEW'],
+			route: JOB_RUN_REQUEST,
+			reads: [JOB],
+			derivedEffects: true
+		},
+		annotations: TOOL_HINTS.write,
+		preview: (args) => explained('Could not preview a run of the job', () => previewRunNow(args)),
+		commit: (args) => explained('Could not request a run of the job', () => requestRun(args))
+	});
+}
+
+function registerJobControlTool(server: McpServer): void {
+	registerWriteTool<JobControlArgs>(server, {
+		name: 'admin_job_control',
+		description:
+			'Pauses or resumes a job, or sets or clears its schedule override, with the reason the operators read ' +
+			'later. A paused job skips its scheduled runs; a run asked for with admin_job_run_now still runs once. The ' +
+			"change is made against the control's version: the route refuses it once the control changed since that " +
+			'version was read, and refuses a schedule no job can run on. The preview reads the job and shows its ' +
+			'control before and after. Calls PUT /admin/jobs/:jobId/control under ADMIN_JOBS_MANAGE, its preview ' +
+			`GET /admin/jobs/:jobId under ADMIN_JOBS_VIEW, ${OPERATOR_ONLY}.`,
+		schema: {
+			jobId: JOB_ID,
+			paused: z.boolean().optional().describe('true pauses the job, false resumes it; unchanged when omitted'),
+			scheduleOverride: z
+				.string()
+				.max(LONGEST_SCHEDULE)
+				.nullable()
+				.optional()
+				.describe(
+					'A cron expression, for example "0 3 * * *", or every:<milliseconds> from every:1000; null or "" ' +
+						'clears it, so the declared schedule applies again; unchanged when omitted'
+				),
+			reason: z.string().min(1).max(LONGEST_CONTROL_REASON).describe('Why, as the operators read it later'),
+			version: z
+				.number()
+				.int()
+				.min(0)
+				.describe("The control's version as admin_job_get answers it; 0 for a job never controlled")
+		},
+		metadata: {
+			...ADMIN_CONSOLE,
+			permissions: ['ADMIN_JOBS_MANAGE', 'ADMIN_JOBS_VIEW'],
+			route: JOB_CONTROL,
+			reads: [JOB],
+			derivedEffects: false
+		},
+		annotations: TOOL_HINTS.destructive,
+		preview: (args) => explained('Could not preview the change of the job', () => previewControl(args)),
+		commit: (args) => explained('Could not change the control of the job', () => changeControl(args))
 	});
 }
 
@@ -348,12 +525,14 @@ function registerInstallationSettingsTool(server: McpServer): void {
 /**
  * The administration console tools, over the console routes: each call runs as the signed-in user, under the route's
  * own permission and feature code, and the installation routes for the operator of the installation only. No tool
- * takes a tenant or an organization.
+ * takes a tenant or an organization. The writing tools answer a preview unless called with `preview: false`.
  */
 export function registerAdminConsoleTools(server: McpServer): void {
 	registerJobListTool(server);
 	registerJobGetTool(server);
 	registerJobRunsTool(server);
+	registerJobRunNowTool(server);
+	registerJobControlTool(server);
 	registerDeadLetterListTool(server);
 	registerDeadLetterGetTool(server);
 	registerWorkerListTool(server);
