@@ -3188,6 +3188,21 @@
 			"CREATES": "将创建的内容",
 			"CREATES_HINT": "使用模板时选择负责人和截止日期。",
 			"BY_TYPE": "按类型划分的关键结果"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "已用时间",
+			"AHEAD": "比预期进度超前 {{ count }}%",
+			"BEHIND": "比预期进度落后 {{ count }}%",
+			"ON_PACE": "符合预期进度",
+			"COMPLETED": "已完成",
+			"IN_PROGRESS": "进行中",
+			"NOT_STARTED": "未开始",
+			"OBJECTIVES_BY_PROGRESS": "按进度划分的目标",
+			"KEY_RESULTS_BY_STATUS": "按状态划分的关键结果",
+			"VIEW_OBJECTIVES": "查看目标",
+			"NO_OBJECTIVES": "此时间段内还没有目标。",
+			"LOAD_FAILED": "无法加载目标。",
+			"OTHERS": "其他时间段"
 		}
 	},
 	"KEY_RESULT_PAGE": {

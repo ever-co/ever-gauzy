@@ -3186,6 +3186,21 @@
 			"CREATES": "What it creates",
 			"CREATES_HINT": "You choose the owner and the deadline when you use the template.",
 			"BY_TYPE": "Key results by type"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Time elapsed",
+			"AHEAD": "{{ count }}% ahead of the expected pace",
+			"BEHIND": "{{ count }}% behind the expected pace",
+			"ON_PACE": "On the expected pace",
+			"COMPLETED": "Completed",
+			"IN_PROGRESS": "In progress",
+			"NOT_STARTED": "Not started",
+			"OBJECTIVES_BY_PROGRESS": "Objectives by progress",
+			"KEY_RESULTS_BY_STATUS": "Key results by status",
+			"VIEW_OBJECTIVES": "View objectives",
+			"NO_OBJECTIVES": "No objectives are due in this time frame yet.",
+			"LOAD_FAILED": "The objectives could not be loaded.",
+			"OTHERS": "Other time frames"
 		}
 	},
 	"KEY_RESULT_PAGE": {

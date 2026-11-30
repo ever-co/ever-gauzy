@@ -3186,6 +3186,21 @@
 			"CREATES": "O que ele cria",
 			"CREATES_HINT": "Você escolhe o responsável e o prazo ao usar o modelo.",
 			"BY_TYPE": "Resultados-chave por tipo"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Tempo decorrido",
+			"AHEAD": "{{ count }}% à frente do ritmo esperado",
+			"BEHIND": "{{ count }}% atrás do ritmo esperado",
+			"ON_PACE": "No ritmo esperado",
+			"COMPLETED": "Concluídos",
+			"IN_PROGRESS": "Em andamento",
+			"NOT_STARTED": "Não iniciados",
+			"OBJECTIVES_BY_PROGRESS": "Objetivos por progresso",
+			"KEY_RESULTS_BY_STATUS": "Resultados-chave por status",
+			"VIEW_OBJECTIVES": "Ver objetivos",
+			"NO_OBJECTIVES": "Ainda não há objetivos previstos para este período.",
+			"LOAD_FAILED": "Não foi possível carregar os objetivos.",
+			"OTHERS": "Outros períodos"
 		}
 	},
 	"KEY_RESULT_PAGE": {

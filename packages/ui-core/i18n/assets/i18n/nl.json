@@ -2702,6 +2702,21 @@
 			"CREATES": "Wat het aanmaakt",
 			"CREATES_HINT": "U kiest de eigenaar en de deadline wanneer u het sjabloon gebruikt.",
 			"BY_TYPE": "Belangrijkste resultaten per type"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Verstreken tijd",
+			"AHEAD": "{{ count }}% voor op het verwachte tempo",
+			"BEHIND": "{{ count }}% achter op het verwachte tempo",
+			"ON_PACE": "Op het verwachte tempo",
+			"COMPLETED": "Voltooid",
+			"IN_PROGRESS": "In uitvoering",
+			"NOT_STARTED": "Niet gestart",
+			"OBJECTIVES_BY_PROGRESS": "Doelstellingen naar voortgang",
+			"KEY_RESULTS_BY_STATUS": "Belangrijkste resultaten naar status",
+			"VIEW_OBJECTIVES": "Doelstellingen bekijken",
+			"NO_OBJECTIVES": "Er zijn nog geen doelstellingen voor deze periode.",
+			"LOAD_FAILED": "De doelstellingen konden niet worden geladen.",
+			"OTHERS": "Andere perioden"
 		}
 	},
 	"KEY_RESULT_PAGE": {

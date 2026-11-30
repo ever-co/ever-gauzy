@@ -2742,6 +2742,21 @@
 			"CREATES": "מה התבנית יוצרת",
 			"CREATES_HINT": "בוחרים את האחראי ואת המועד האחרון בעת השימוש בתבנית.",
 			"BY_TYPE": "תוצאות מפתח לפי סוג"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "זמן שחלף",
+			"AHEAD": "{{ count }}% לפני הקצב הצפוי",
+			"BEHIND": "{{ count }}% אחרי הקצב הצפוי",
+			"ON_PACE": "בקצב הצפוי",
+			"COMPLETED": "הושלמו",
+			"IN_PROGRESS": "בתהליך",
+			"NOT_STARTED": "לא התחילו",
+			"OBJECTIVES_BY_PROGRESS": "יעדים לפי התקדמות",
+			"KEY_RESULTS_BY_STATUS": "תוצאות מפתח לפי סטטוס",
+			"VIEW_OBJECTIVES": "הצגת היעדים",
+			"NO_OBJECTIVES": "אין עדיין יעדים לתקופה זו.",
+			"LOAD_FAILED": "לא ניתן היה לטעון את היעדים.",
+			"OTHERS": "תקופות אחרות"
 		}
 	},
 	"KEY_RESULT_PAGE": {

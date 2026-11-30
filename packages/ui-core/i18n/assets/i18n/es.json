@@ -2704,6 +2704,21 @@
 			"CREATES": "Qué crea",
 			"CREATES_HINT": "Usted elige el responsable y la fecha límite al usar la plantilla.",
 			"BY_TYPE": "Resultados clave por tipo"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Tiempo transcurrido",
+			"AHEAD": "{{ count }} % por delante del ritmo esperado",
+			"BEHIND": "{{ count }} % por detrás del ritmo esperado",
+			"ON_PACE": "Al ritmo esperado",
+			"COMPLETED": "Completados",
+			"IN_PROGRESS": "En progreso",
+			"NOT_STARTED": "Sin empezar",
+			"OBJECTIVES_BY_PROGRESS": "Objetivos por progreso",
+			"KEY_RESULTS_BY_STATUS": "Resultados clave por estado",
+			"VIEW_OBJECTIVES": "Ver objetivos",
+			"NO_OBJECTIVES": "Aún no hay objetivos previstos para este período.",
+			"LOAD_FAILED": "No se pudieron cargar los objetivos.",
+			"OTHERS": "Otros períodos"
 		}
 	},
 	"KEY_RESULT_PAGE": {

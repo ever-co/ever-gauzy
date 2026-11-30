@@ -2703,6 +2703,21 @@
 			"CREATES": "Ce que le modèle crée",
 			"CREATES_HINT": "Vous choisissez le responsable et l'échéance lorsque vous utilisez le modèle.",
 			"BY_TYPE": "Résultats clés par type"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Temps écoulé",
+			"AHEAD": "{{ count }} % d'avance sur le rythme attendu",
+			"BEHIND": "{{ count }} % de retard sur le rythme attendu",
+			"ON_PACE": "Au rythme attendu",
+			"COMPLETED": "Terminés",
+			"IN_PROGRESS": "En cours",
+			"NOT_STARTED": "Non commencés",
+			"OBJECTIVES_BY_PROGRESS": "Objectifs par progression",
+			"KEY_RESULTS_BY_STATUS": "Résultats clés par statut",
+			"VIEW_OBJECTIVES": "Voir les objectifs",
+			"NO_OBJECTIVES": "Aucun objectif n'est encore prévu pour cette période.",
+			"LOAD_FAILED": "Les objectifs n'ont pas pu être chargés.",
+			"OTHERS": "Autres périodes"
 		}
 	},
 	"KEY_RESULT_PAGE": {

@@ -2702,6 +2702,21 @@
 			"CREATES": "Was die Vorlage erstellt",
 			"CREATES_HINT": "Verantwortliche und Frist wählen Sie beim Verwenden der Vorlage.",
 			"BY_TYPE": "Schlüsselergebnisse nach Typ"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Verstrichene Zeit",
+			"AHEAD": "{{ count }} % vor dem erwarteten Tempo",
+			"BEHIND": "{{ count }} % hinter dem erwarteten Tempo",
+			"ON_PACE": "Im erwarteten Tempo",
+			"COMPLETED": "Abgeschlossen",
+			"IN_PROGRESS": "In Bearbeitung",
+			"NOT_STARTED": "Nicht begonnen",
+			"OBJECTIVES_BY_PROGRESS": "Ziele nach Fortschritt",
+			"KEY_RESULTS_BY_STATUS": "Schlüsselergebnisse nach Status",
+			"VIEW_OBJECTIVES": "Ziele anzeigen",
+			"NO_OBJECTIVES": "In diesem Zeitraum sind noch keine Ziele fällig.",
+			"LOAD_FAILED": "Die Ziele konnten nicht geladen werden.",
+			"OTHERS": "Andere Zeiträume"
 		}
 	},
 	"KEY_RESULT_PAGE": {

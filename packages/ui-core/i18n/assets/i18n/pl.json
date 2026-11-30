@@ -2701,6 +2701,21 @@
 			"CREATES": "Co tworzy",
 			"CREATES_HINT": "Właściciela i termin wybierasz podczas używania szablonu.",
 			"BY_TYPE": "Wyniki kluczowe według typu"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Upłynęło czasu",
+			"AHEAD": "{{ count }}% przed oczekiwanym tempem",
+			"BEHIND": "{{ count }}% za oczekiwanym tempem",
+			"ON_PACE": "W oczekiwanym tempie",
+			"COMPLETED": "Ukończone",
+			"IN_PROGRESS": "W toku",
+			"NOT_STARTED": "Nierozpoczęte",
+			"OBJECTIVES_BY_PROGRESS": "Cele według postępu",
+			"KEY_RESULTS_BY_STATUS": "Wyniki kluczowe według statusu",
+			"VIEW_OBJECTIVES": "Zobacz cele",
+			"NO_OBJECTIVES": "W tym okresie nie ma jeszcze żadnych celów.",
+			"LOAD_FAILED": "Nie udało się wczytać celów.",
+			"OTHERS": "Inne okresy"
 		}
 	},
 	"KEY_RESULT_PAGE": {
