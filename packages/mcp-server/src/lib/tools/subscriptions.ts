@@ -1,12 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiClient } from '../common/api-client';
-import { sanitizeErrorMessage } from '../common/error-utils';
+import { explained, sanitizeErrorMessage } from '../common/error-utils';
 import { registerReadTool, registerWriteTool, WriteCommitContext, WritePreview } from './tool-conventions';
 import { ToolArgs } from './tool-helper';
 import { TOOL_HINTS } from './tool-hints';
 import { McpToolRoute } from './tool-metadata';
-import { buildListQuery, readAllPages, validateOrganizationContext } from './utils';
+import { buildListQuery, pageAnswerOf, readAllPages, validateOrganizationContext } from './utils';
 
 const PLANS_PATH = '/api/subscription-plans';
 const SUBSCRIPTIONS_PATH = '/api/subscriptions';
@@ -237,32 +237,6 @@ interface UpcomingBilling {
 interface UpcomingRead {
 	billing: UpcomingBilling | null;
 	refusal: string | null;
-}
-
-/** Makes an API call; a failure is answered with what was being done and the reason the API gave. */
-async function explained<T>(action: string, call: () => Promise<T>): Promise<T> {
-	try {
-		return await call();
-	} catch (error) {
-		// No cause: the HTTP error holds the request headers (the token), which the transports log in full
-		throw new Error(`${action}: ${sanitizeErrorMessage(error)}`);
-	}
-}
-
-/** The page after this one, or nothing when this one holds the last rows. */
-function nextPageOf(total: number, page: number, limit: number): number | null {
-	if (page * limit >= total) {
-		return null;
-	}
-	return page + 1;
-}
-
-/** What a list tool answers of one page of a list route: its rows and total, the page, and the page after it. */
-function pageAnswerOf(answer: ListPage | undefined, page: number, limit: number) {
-	const items = answer?.items ?? [];
-	const total = answer?.total ?? items.length;
-	const nextPage = nextPageOf(total, page, limit);
-	return { items, total, page, limit, nextPage };
 }
 
 /** One page of a list route of the caller's organization, filtered by `where`. */
