@@ -6,11 +6,12 @@ import { registerReadTool, registerWriteTool, WriteCommitContext, WritePreview }
 import { ToolArgs } from './tool-helper';
 import { TOOL_HINTS } from './tool-hints';
 import { McpToolRoute } from './tool-metadata';
-import { buildListQuery, validateOrganizationContext } from './utils';
+import { buildListQuery, readAllPages, validateOrganizationContext } from './utils';
 
 const PLANS_PATH = '/api/subscription-plans';
 const SUBSCRIPTIONS_PATH = '/api/subscriptions';
 const BILLINGS_PATH = '/api/subscription-billings';
+const BILLING_RUN_PATH = '/api/subscriptions/billing-run';
 
 /** What every subscription tool declares: its group and the feature code its routes are gated by. */
 const SUBSCRIPTIONS = { group: 'subscriptions', feature: 'FEATURE_SUBSCRIPTION' };
@@ -22,6 +23,7 @@ const SUBSCRIPTION: McpToolRoute = { method: 'GET', path: '/api/subscriptions/:i
 const SUBSCRIPTION_LIST: McpToolRoute = { method: 'GET', path: '/api/subscriptions' };
 const UPCOMING_BILLING: McpToolRoute = { method: 'GET', path: '/api/subscriptions/:id/upcoming-billing' };
 const BILLING_LIST: McpToolRoute = { method: 'GET', path: '/api/subscription-billings' };
+const BILLING_RUN: McpToolRoute = { method: 'POST', path: '/api/subscriptions/billing-run' };
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -37,6 +39,28 @@ const EXACT_DECIMAL = /^\d{1,14}(?:\.\d{1,6})?$/;
 
 /** A route that honours an `Idempotency-Key` refuses one shorter than this. */
 const SHORTEST_IDEMPOTENCY_KEY = 8;
+
+/** How many subscriptions one billing run takes: the route's own default, which the tool leaves as it is. */
+const RUN_PASS_SIZE = 200;
+
+/** The statuses a billing run takes, in the order it reads them: active, paused, pending inside a trial. */
+const RUN_STATUSES = ['ACTIVE', 'PAUSED', 'PENDING'] as const;
+
+/** The keys of a subscription's metadata the billing run reads. */
+const TRIAL_ENDS_AT = 'trialEndsAt';
+const CANCEL_AT_PERIOD_END = 'cancelAtPeriodEnd';
+const CHARGED_SETUP_FEES = 'chargedSetupFeePlanIds';
+const PENDING_CREDIT = 'pendingCredit';
+
+const CHARGE_WARNING =
+	'Each billed cycle raises an order for its amount, with the setup fee and less the carried credit shown, and ' +
+	'charges it to the stored payment method of the subscription where one is set.';
+const RECOVERY_WARNING =
+	'Before billing, the run also settles the plan changes of the organization left unfinished, which this preview ' +
+	'does not show.';
+const PAUSED_AS_OF_WARNING =
+	'The periods of paused subscriptions are read as of now: a run as of another instant may resume them into ' +
+	'another period.';
 
 interface PageArgs extends ToolArgs {
 	page?: number;
@@ -99,6 +123,53 @@ interface PlanRow {
 	trialDays?: number | null;
 	setupFee?: string | null;
 	maxBillingCycles?: number | null;
+}
+
+interface BillingRunArgs extends ToolArgs {
+	asOf?: string;
+}
+
+/** What the billing run reads of a subscription. */
+interface SubscriptionRow {
+	id: string;
+	planId: string;
+	customerId: string;
+	status: string;
+	billingCycleCount?: number;
+	nextBillingAt?: string | null;
+	pausedUntil?: string | null;
+	currentPeriodEnd?: string | null;
+	metadata?: Record<string, unknown> | null;
+}
+
+/** Why a run bills nothing for a subscription it takes. */
+type UnbilledOutcome = 'CANCELED' | 'EXPIRED' | 'FAILS' | 'NOTHING_DUE' | 'RETRY_LATER';
+
+interface UnbilledSubscription {
+	subscriptionId: string;
+	customerId: string;
+	outcome: UnbilledOutcome;
+	reason: string;
+}
+
+/** The cycle a run bills for one subscription, as its preview shows it. */
+interface BilledCycle {
+	subscriptionId: string;
+	customerId: string;
+	planId: string;
+	plan: string | null;
+	status: string;
+	amount: string;
+	currency: string;
+	periodStart: string;
+	periodEnd: string;
+	setupFee: string | null;
+	carriedCredit: string | null;
+}
+
+interface RunOutcome {
+	billed?: BilledCycle;
+	unbilled?: UnbilledSubscription;
 }
 
 /** The next billing of a subscription, as `GET /subscriptions/:id/upcoming-billing` answers it. */
@@ -339,6 +410,246 @@ function createSubscription(args: CreateSubscriptionArgs, { idempotencyKey }: Wr
 	return apiClient.post(SUBSCRIPTIONS_PATH, body, { headers });
 }
 
+/** The subscriptions of the caller's organization in the statuses a run takes, every page, in the order it reads them. */
+async function readRunCandidates(): Promise<SubscriptionRow[]> {
+	const scope = validateOrganizationContext();
+	const rows: SubscriptionRow[] = [];
+	for (const status of RUN_STATUSES) {
+		const query = (page: number, take: number) => buildListQuery(scope, { status }, { page, limit: take });
+		const read = await readAllPages<SubscriptionRow>(SUBSCRIPTIONS_PATH, query);
+		rows.push(...read);
+	}
+	return rows;
+}
+
+/** A pending subscription is billed by a run only inside a trial: one nobody activated never is. */
+function isTakenByRun(row: SubscriptionRow): boolean {
+	if (row.status !== 'PENDING') {
+		return true;
+	}
+	return !!row.metadata?.[TRIAL_ENDS_AT];
+}
+
+/** When a run takes a subscription: a paused one at the end of its pause, any other at its next billing. */
+function dueInstantOf(row: SubscriptionRow): string | null {
+	if (row.status === 'PAUSED') {
+		return row.pausedUntil ?? null;
+	}
+	return row.nextBillingAt ?? null;
+}
+
+function isDueBy(row: SubscriptionRow, asOf: number): boolean {
+	const due = dueInstantOf(row);
+	if (!due) {
+		return false;
+	}
+	return Date.parse(due) <= asOf;
+}
+
+/** The order a run bills in: the oldest billing instant first, else the oldest end of a pause. */
+function runOrderOf(row: SubscriptionRow): number {
+	const instant = row.nextBillingAt ?? row.pausedUntil ?? '';
+	return Date.parse(instant);
+}
+
+function dueSubscriptionsOf(rows: SubscriptionRow[], asOf: number): SubscriptionRow[] {
+	const taken = rows.filter(isTakenByRun);
+	const due = taken.filter((row) => isDueBy(row, asOf));
+	return due.sort((left, right) => runOrderOf(left) - runOrderOf(right));
+}
+
+/** Reads each plan once, however many of the due subscriptions are on it. */
+function planReader(): (planId: string) => Promise<PlanRow> {
+	const plans = new Map<string, Promise<PlanRow>>();
+	return (planId) => {
+		const known = plans.get(planId);
+		if (known) {
+			return known;
+		}
+		const read = readPlan(planId);
+		plans.set(planId, read);
+		return read;
+	};
+}
+
+/** The run cancels, and bills nothing, a subscription cancelled at the end of a period that is over by then. */
+function endsBeforeRun(row: SubscriptionRow, asOf: number): boolean {
+	if (row.metadata?.[CANCEL_AT_PERIOD_END] !== true) {
+		return false;
+	}
+	if (!row.currentPeriodEnd) {
+		return true;
+	}
+	return Date.parse(row.currentPeriodEnd) <= asOf;
+}
+
+function reachedCycleLimit(row: SubscriptionRow, plan: PlanRow): boolean {
+	const limit = plan.maxBillingCycles;
+	const limited = limit !== undefined && limit !== null;
+	if (!limited) {
+		return false;
+	}
+	return (row.billingCycleCount ?? 0) >= limit;
+}
+
+/** The plan's setup fee, which the order of a subscription's first cycle carries unless it was charged already. */
+function setupFeeOf(row: SubscriptionRow, plan: PlanRow): string | null {
+	const firstCycle = (row.billingCycleCount ?? 0) === 0;
+	const hasFee = Number(plan.setupFee ?? 0) > 0;
+	const owesFee = firstCycle && hasFee;
+	if (!owesFee) {
+		return null;
+	}
+	const charged = row.metadata?.[CHARGED_SETUP_FEES];
+	const chargedAlready = Array.isArray(charged) && charged.includes(plan.id);
+	if (chargedAlready) {
+		return null;
+	}
+	return plan.setupFee ?? null;
+}
+
+/** The credit a plan change left on the subscription, which its next cycle takes off. */
+function carriedCreditOf(row: SubscriptionRow): string | null {
+	const pending = row.metadata?.[PENDING_CREDIT] as { amount?: unknown } | undefined;
+	const amount = pending?.amount;
+	if (typeof amount !== 'string') {
+		return null;
+	}
+	if (Number(amount) === 0) {
+		return null;
+	}
+	return amount;
+}
+
+function billedCycleOf(row: SubscriptionRow, plan: PlanRow, billing: UpcomingBilling): BilledCycle {
+	return {
+		subscriptionId: row.id,
+		customerId: row.customerId,
+		planId: row.planId,
+		plan: plan.code ?? null,
+		status: row.status,
+		amount: billing.amount,
+		currency: billing.currency,
+		periodStart: billing.periodStart,
+		periodEnd: billing.periodEnd,
+		setupFee: setupFeeOf(row, plan),
+		carriedCredit: carriedCreditOf(row)
+	};
+}
+
+function unbilled(row: SubscriptionRow, outcome: UnbilledOutcome, reason: string): RunOutcome {
+	return { unbilled: { subscriptionId: row.id, customerId: row.customerId, outcome, reason } };
+}
+
+/**
+ * A charge of the period that failed waits for the dunning schedule's next attempt, which the next billing answers.
+ * A paused subscription is not read so: its next billing is where its resume puts it.
+ */
+function waitsForRetry(row: SubscriptionRow, billing: UpcomingBilling, asOf: number): boolean {
+	const notPaused = row.status !== 'PAUSED';
+	const later = Date.parse(billing.nextBillingAt) > asOf;
+	return notPaused && later;
+}
+
+/** What the next billing of a due subscription tells of the run: the cycle it bills, or why it bills none. */
+function upcomingOutcomeOf(row: SubscriptionRow, plan: PlanRow, upcoming: UpcomingRead, asOf: number): RunOutcome {
+	if (upcoming.refusal) {
+		return unbilled(row, 'FAILS', `The run records a failed cycle: ${upcoming.refusal}`);
+	}
+	const billing = upcoming.billing;
+	if (!billing) {
+		return unbilled(row, 'NOTHING_DUE', 'Its period is already invoiced or paid: the run bills nothing.');
+	}
+	if (waitsForRetry(row, billing, asOf)) {
+		return unbilled(
+			row,
+			'RETRY_LATER',
+			`A failed charge of its period is retried at ${billing.nextBillingAt}: the run bills nothing before.`
+		);
+	}
+	return { billed: billedCycleOf(row, plan, billing) };
+}
+
+/** What a run does with one due subscription, read in the order the run decides it. */
+async function runOutcomeOf(
+	row: SubscriptionRow,
+	asOf: number,
+	planOf: (planId: string) => Promise<PlanRow>
+): Promise<RunOutcome> {
+	if (endsBeforeRun(row, asOf)) {
+		return unbilled(row, 'CANCELED', 'The run cancels it: it ends with the period it was cancelled at, now over.');
+	}
+	const plan = await planOf(row.planId);
+	if (reachedCycleLimit(row, plan)) {
+		return unbilled(row, 'EXPIRED', `The run expires it: its plan bills at most ${plan.maxBillingCycles} cycles.`);
+	}
+	const upcoming = await readUpcomingBilling(row.id);
+	return upcomingOutcomeOf(row, plan, upcoming, asOf);
+}
+
+/** The instant a run treats as now: the one the call states, else the current time. */
+function runInstantOf(args: BillingRunArgs): number {
+	if (args.asOf) {
+		return Date.parse(args.asOf);
+	}
+	return Date.now();
+}
+
+function runWarningsOf(args: BillingRunArgs, due: number, taken: SubscriptionRow[], billed: number): string[] {
+	const warnings: string[] = [];
+	if (due > RUN_PASS_SIZE) {
+		warnings.push(
+			`${due} subscriptions are due: one run takes the ${RUN_PASS_SIZE} due first, a later run the rest.`
+		);
+	}
+	if (billed > 0) {
+		warnings.push(CHARGE_WARNING);
+	}
+	const takesPaused = taken.some((row) => row.status === 'PAUSED');
+	const pausedAsOf = !!args.asOf && takesPaused;
+	if (pausedAsOf) {
+		warnings.push(PAUSED_AS_OF_WARNING);
+	}
+	warnings.push(RECOVERY_WARNING);
+	return warnings;
+}
+
+/**
+ * What a billing run would do, read from the routes only: the subscriptions due by the run's instant as the run
+ * selects them, at most a pass of them, and for each the cycle it would bill or why it would bill none.
+ */
+async function previewBillingRun(args: BillingRunArgs): Promise<WritePreview> {
+	const asOf = runInstantOf(args);
+	const candidates = await readRunCandidates();
+	const due = dueSubscriptionsOf(candidates, asOf);
+	const taken = due.slice(0, RUN_PASS_SIZE);
+	const planOf = planReader();
+	const billed: BilledCycle[] = [];
+	const notBilled: UnbilledSubscription[] = [];
+	for (const row of taken) {
+		const outcome = await runOutcomeOf(row, asOf, planOf);
+		if (outcome.billed) {
+			billed.push(outcome.billed);
+		}
+		if (outcome.unbilled) {
+			notBilled.push(outcome.unbilled);
+		}
+	}
+	const effects = { asOf: args.asOf ?? null, due: due.length, billed, notBilled };
+	const warnings = runWarningsOf(args, due.length, taken, billed.length);
+	return { effects, warnings };
+}
+
+/** The body of `POST /subscriptions/billing-run`: the instant, when the call states one; the route's own pass size. */
+function runBillingBodyOf(args: BillingRunArgs) {
+	return { asOf: args.asOf };
+}
+
+function runBilling(args: BillingRunArgs) {
+	const body = runBillingBodyOf(args);
+	return apiClient.post(BILLING_RUN_PATH, body);
+}
+
 /** An input the subscription routes take as an exact decimal string. */
 function exactDecimal(description: string) {
 	return z.string().regex(EXACT_DECIMAL, 'An exact decimal, for example "2" or "19.99"').describe(description);
@@ -510,6 +821,41 @@ function registerCreateSubscriptionTool(server: McpServer): void {
 	});
 }
 
+function registerBillingRunTool(server: McpServer): void {
+	registerWriteTool<BillingRunArgs>(server, {
+		name: 'subscriptions_billing_run',
+		description:
+			"Runs a billing pass over the organization's subscriptions due by asOf (now when omitted), oldest first and " +
+			`at most ${RUN_PASS_SIZE} per run: each active subscription whose billing instant has come, each paused one ` +
+			'whose pause ran out (resumed first) and each one whose trial ended is billed for its next period. Billing ' +
+			'a cycle raises its order and charges the stored payment method of the subscription where one is set; one ' +
+			'cancelled at the end of a period that is over is cancelled instead, and one at the cycle limit of its plan ' +
+			'expired. The preview reads the due subscriptions, their plans and their next billings, and shows per ' +
+			'subscription the cycle the run would bill (amount, period, setup fee, carried credit) or why it would bill ' +
+			'none; it bills nothing. Calls POST /subscriptions/billing-run under SUBSCRIPTIONS_BILL, which takes no ' +
+			'idempotency key (each period is billed once, however many runs), its preview GET /subscriptions, ' +
+			'GET /subscription-plans/:id and GET /subscriptions/:id/upcoming-billing under SUBSCRIPTIONS_VIEW, where ' +
+			'FEATURE_SUBSCRIPTION is on.',
+		schema: {
+			asOf: z
+				.string()
+				.datetime({ offset: true })
+				.optional()
+				.describe('The instant the run treats as now, for example 2026-12-01T00:00:00Z; now when omitted')
+		},
+		metadata: {
+			...SUBSCRIPTIONS,
+			permissions: ['SUBSCRIPTIONS_BILL', 'SUBSCRIPTIONS_VIEW'],
+			route: BILLING_RUN,
+			reads: [SUBSCRIPTION_LIST, PLAN, UPCOMING_BILLING],
+			derivedEffects: true
+		},
+		annotations: TOOL_HINTS.destructive,
+		preview: (args) => explained('Could not preview the billing run', () => previewBillingRun(args)),
+		commit: (args) => explained('Could not run the billing', () => runBilling(args))
+	});
+}
+
 /**
  * The subscription tools, over the subscription routes: each call runs as the signed-in user, in the organization
  * the user is signed in to, under the route's own permission and feature code. The writing tools answer a preview
@@ -521,4 +867,5 @@ export function registerSubscriptionTools(server: McpServer): void {
 	registerSubscriptionGetTool(server);
 	registerBillingListTool(server);
 	registerCreateSubscriptionTool(server);
+	registerBillingRunTool(server);
 }
