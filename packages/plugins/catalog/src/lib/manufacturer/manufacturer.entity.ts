@@ -8,16 +8,19 @@ import {
 	MultiORMColumn,
 	MultiORMEntity,
 	MultiORMManyToOne,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmManufacturerRepository } from './repository/mikro-orm-manufacturer.repository';
 
 /** The maker of items, whose part numbers are shown on documents and found by the item search. */
-@ColumnIndex('UQ_manufacturer_org_short_name', ['organizationId', 'shortName'], {
-	unique: true,
-	where: '"deletedAt" IS NULL'
-})
-@MultiORMEntity('manufacturer', { mikroOrmRepository: () => MikroOrmManufacturerRepository })
+@ColumnIndex(
+	'UQ_manufacturer_org_short_name',
+	['organizationId', 'shortName'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
+)
+@MultiORMEntity('manufacturer', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmManufacturerRepository }))
 export class Manufacturer extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => String, maxLength: 64 })
 	@IsNotEmpty()

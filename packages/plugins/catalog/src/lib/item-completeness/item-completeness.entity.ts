@@ -22,7 +22,8 @@ import {
 	MultiORMEntity,
 	MultiORMManyToOne,
 	Product,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemCompletenessRepository } from './repository/mikro-orm-item-completeness.repository';
@@ -44,7 +45,10 @@ const SCORE_SCALE = 4;
 	['productId', 'languageCode'],
 	migrationOwnedUniqueIndex('"channelId" IS NULL AND "deletedAt" IS NULL')
 )
-@MultiORMEntity('item_completeness', { mikroOrmRepository: () => MikroOrmItemCompletenessRepository })
+@MultiORMEntity(
+	'item_completeness',
+	migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemCompletenessRepository })
+)
 export class ItemCompleteness extends TenantOrganizationBaseEntity implements IItemCompleteness {
 	@ApiProperty({ type: () => Product })
 	@MultiORMManyToOne(() => Product, { nullable: false, onDelete: 'CASCADE' })

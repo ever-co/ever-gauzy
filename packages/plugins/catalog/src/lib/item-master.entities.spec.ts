@@ -5,7 +5,17 @@
  * `@gauzy/core` is its real entity decorators, numeric transformer and repository base here; the base entities and
  * the core entities the tables reference are plain classes, because the barrel boots the whole application. So each
  * entity reads as its own columns, without the tenant and organization columns of its base.
+ *
+ * A class reads the database type when it is decorated: the entities below are decorated as on PostgreSQL and SQLite,
+ * and loaded again as on MySQL where a test says so.
  */
+const mockDatabase = { isMySQL: false };
+
+jest.mock('@gauzy/config', () => ({
+	...jest.requireActual('@gauzy/config'),
+	isMySQL: () => mockDatabase.isMySQL
+}));
+
 jest.mock('@gauzy/core', () => {
 	class BaseEntity {}
 	const numericPipe = jest.requireActual('@gauzy/core/src/lib/shared/pipes/column-numeric-transformer.pipe');
@@ -34,15 +44,23 @@ import { join } from 'node:path';
 import { EntityProperty, MetadataStorage, ReferenceKind } from '@mikro-orm/core';
 import { validate } from 'class-validator';
 import { QueryRunner, getMetadataArgsStorage } from 'typeorm';
+import { tenantOrganizationBaseColumns } from '@gauzy/core';
+import { CreateItemMasterTables1791000022110 } from './database/migrations/1791000022110-CreateItemMasterTables';
 import { CreateItemCompletenessAndTranslationDraftTables1791000022160 } from './database/migrations/1791000022160-CreateItemCompletenessAndTranslationDraftTables';
 
 type EntityClass = abstract new (...args: never[]) => object;
 
-/** The unique indexes a migration creates on MySQL, by name, with their columns, recorded without a server. */
-async function mysqlUniqueIndexes(migration: { up(queryRunner: QueryRunner): Promise<void> }) {
+/** The migrations that create the tables of the entities below, with their unique rules. */
+const MIGRATIONS = [
+	new CreateItemMasterTables1791000022110(),
+	new CreateItemCompletenessAndTranslationDraftTables1791000022160()
+];
+
+/** The statements the migrations run on a database without their tables, recorded without a server. */
+async function migrationStatements(type: string): Promise<string[]> {
 	const statements: string[] = [];
 	const queryRunner = {
-		connection: { options: { type: 'mysql' } },
+		connection: { options: { type } },
 		hasTable: async () => false,
 		query: async (sql: string) => {
 			statements.push(sql);
@@ -50,13 +68,43 @@ async function mysqlUniqueIndexes(migration: { up(queryRunner: QueryRunner): Pro
 		}
 	} as unknown as QueryRunner;
 	jest.spyOn(console, 'log').mockImplementation(() => undefined);
-	await migration.up(queryRunner);
+	for (const migration of MIGRATIONS) {
+		await migration.up(queryRunner);
+	}
+	return statements;
+}
 
+/** The columns a `CREATE TABLE` statement, or a list of column definitions in parentheses, declares. */
+function columnsDeclaredIn(definition: string): string[] {
+	const definitions = definition.matchAll(/(?:\(|, )[`"](\w+)[`"] (?=[a-z]|TIMESTAMP)/g);
+	return [...definitions].map((match) => match[1]);
+}
+
+/** The columns each table gets from the migrations on a database, by table, beside the ones of its base entity. */
+async function migrationTableColumns(type: string): Promise<Map<string, string[]>> {
+	const baseColumns = columnsDeclaredIn(`(${tenantOrganizationBaseColumns('postgres')})`);
+	const tables = new Map<string, string[]>();
+	for (const sql of await migrationStatements(type)) {
+		const [, table] = /^CREATE TABLE IF NOT EXISTS [`"](\w+)[`"]/.exec(sql) ?? [];
+		if (table) {
+			const columns = columnsDeclaredIn(sql);
+			tables.set(
+				table,
+				columns.filter((column) => !baseColumns.includes(column))
+			);
+		}
+	}
+	return tables;
+}
+
+/** The unique indexes the migrations create on a database, by name, with their columns, recorded without a server. */
+async function migrationUniqueIndexes(type: string) {
+	const statements = await migrationStatements(type);
 	const indexes = new Map<string, string[]>();
 	for (const sql of statements) {
-		const [, name, tuple] = /^CREATE UNIQUE INDEX `(\w+)` ON `\w+` \((.*)\)$/.exec(sql) ?? [];
+		const [, name, tuple] = /^CREATE UNIQUE INDEX [`"](\w+)[`"] ON [`"]\w+[`"] \(([^)]*)\)/.exec(sql) ?? [];
 		if (name) {
-			indexes.set(name, tuple.replace(/`/g, '').split(', '));
+			indexes.set(name, tuple.replace(/[`"]/g, '').split(', '));
 		}
 	}
 	return indexes;
@@ -100,6 +148,30 @@ async function loadEntities() {
 	};
 }
 
+type LoadedEntities = Awaited<ReturnType<typeof loadEntities>>;
+
+/** The entity modules loaded again, beside the ones the other tests read, and decorated as on MySQL. */
+async function loadEntitiesOnMySql(): Promise<LoadedEntities> {
+	let loaded: LoadedEntities | undefined;
+	mockDatabase.isMySQL = true;
+	try {
+		await jest.isolateModulesAsync(async () => {
+			loaded = await loadEntities();
+		});
+	} finally {
+		mockDatabase.isMySQL = false;
+	}
+	return loaded as LoadedEntities;
+}
+
+/** The unique indexes TypeORM records for the named entities of `loaded`. */
+function declaredUniqueIndexes(loaded: LoadedEntities, names: readonly string[]) {
+	const targets = names.map((name) => loaded[name as keyof LoadedEntities] as EntityClass);
+	return getMetadataArgsStorage().indices.filter(
+		(index) => targets.includes(index.target as EntityClass) && index.unique
+	);
+}
+
 function typeOrmTable(entity: EntityClass): string | undefined {
 	return getMetadataArgsStorage().tables.find((table) => table.target === entity)?.name;
 }
@@ -108,6 +180,18 @@ function typeOrmColumns(entity: EntityClass): string[] {
 	const columns = getMetadataArgsStorage().columns.filter((column) => column.target === entity);
 
 	return columns.map((column) => column.propertyName).sort();
+}
+
+/** The columns the migrations give the entity's table that the entity does not map. */
+function unmappedColumns(entity: EntityClass, tables: Map<string, string[]>): string[] {
+	const mapped = typeOrmColumns(entity);
+	const created = tables.get(String(typeOrmTable(entity))) ?? [];
+	return created.filter((column) => !mapped.includes(column));
+}
+
+function isSynchronized(entity: EntityClass): boolean {
+	const table = getMetadataArgsStorage().tables.find((entry) => entry.target === entity);
+	return table?.synchronize !== false;
 }
 
 function typeOrmReferences(entity: EntityClass): Record<string, string | undefined> {
@@ -413,6 +497,8 @@ describe('the item master entities', () => {
 		];
 	});
 
+	const entityNames = () => expected.map(([name]) => name);
+
 	afterAll(() => {
 		if (previousOrm === undefined) {
 			delete process.env.DB_ORM;
@@ -506,19 +592,77 @@ describe('the item master entities', () => {
 	});
 
 	it('leaves to the migration each unique rule MySQL holds through a key column the entity does not map', async () => {
-		const mysqlIndexes = await mysqlUniqueIndexes(
-			new CreateItemCompletenessAndTranslationDraftTables1791000022160()
-		);
-		const targets: EntityClass[] = [entities.ItemCompleteness, entities.ItemTranslationDraft];
-		const declared = getMetadataArgsStorage().indices.filter(
-			(index) => targets.includes(index.target as EntityClass) && index.unique
-		);
+		const mysqlIndexes = await migrationUniqueIndexes('mysql');
+		const declared = declaredUniqueIndexes(await loadEntitiesOnMySql(), entityNames());
 
 		expect(declared.map((index) => index.name).sort()).toEqual([...mysqlIndexes.keys()].sort());
 		for (const index of declared) {
 			const sameColumns = JSON.stringify(mysqlIndexes.get(String(index.name))) === JSON.stringify(index.columns);
 			const leftToMigration = sameColumns || index.synchronize === false;
 			expect({ name: index.name, leftToMigration }).toEqual({ name: index.name, leftToMigration: true });
+		}
+	});
+
+	it('leaves each unique rule to synchronization on PostgreSQL and SQLite, whose migration indexes its columns', async () => {
+		const declared = declaredUniqueIndexes(entities, entityNames());
+
+		for (const type of ['postgres', 'better-sqlite3']) {
+			const indexes = await migrationUniqueIndexes(type);
+			expect({ type, names: declared.map((index) => index.name).sort() }).toEqual({
+				type,
+				names: [...indexes.keys()].sort()
+			});
+			for (const index of declared) {
+				const columns = indexes.get(String(index.name));
+				const synchronized = index.synchronize;
+				expect({ type, name: index.name, columns, synchronized }).toEqual({
+					type,
+					name: index.name,
+					columns: index.columns,
+					synchronized: true
+				});
+			}
+		}
+	});
+
+	it('leaves to the migration each table MySQL gives a key column the entity does not map', async () => {
+		const tables = await migrationTableColumns('mysql');
+		const onMySql = await loadEntitiesOnMySql();
+		const keyColumns = new Set<string>();
+
+		for (const name of entityNames()) {
+			const entity = onMySql[name as keyof LoadedEntities] as EntityClass;
+			const unmapped = unmappedColumns(entity, tables);
+			unmapped.forEach((column) => keyColumns.add(column));
+			const leftToMigration = unmapped.length === 0 || !isSynchronized(entity);
+			expect({ name, unmapped, leftToMigration }).toEqual({ name, unmapped, leftToMigration: true });
+		}
+		expect([...keyColumns].sort()).toEqual([
+			'allChannelsKey',
+			'deletedKey',
+			'isActiveKey',
+			'isDefaultKey',
+			'isPrimaryKey',
+			'openDraftKey'
+		]);
+	});
+
+	it('synchronizes each table on PostgreSQL and SQLite, whose migration creates only the columns the entity maps', async () => {
+		const entityTables = expected.map(([, entity]) => String(typeOrmTable(entity)));
+
+		for (const type of ['postgres', 'better-sqlite3']) {
+			const tables = await migrationTableColumns(type);
+			expect({ type, tables: [...tables.keys()].sort() }).toEqual({ type, tables: [...entityTables].sort() });
+			for (const [name, entity] of expected) {
+				const unmapped = unmappedColumns(entity, tables);
+				const synchronized = isSynchronized(entity);
+				expect({ type, name, unmapped, synchronized }).toEqual({
+					type,
+					name,
+					unmapped: [],
+					synchronized: true
+				});
+			}
 		}
 	});
 
