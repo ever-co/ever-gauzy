@@ -113,7 +113,7 @@ const status = manager.getStatus();
 - **Token Validation**: JWT and token introspection support with audience validation
 - **Scope Management**: Fine-grained access control with OAuth 2.0 scopes
 
-### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool, the 5 purchasing tools, the 2 timesheet tools, the 4 pricing and promotions tools and the 6 subscription tools below when enabled)
+### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool, the 5 purchasing tools, the 2 timesheet tools, the 4 pricing and promotions tools and the 5 subscription tools below when enabled)
 
 <!-- TODO: Consider automating this section generation from source code to keep tool counts in sync -->
 <!-- Tool counts last updated: 2025-08-05 -->
@@ -387,17 +387,17 @@ sends the code and the PIN in the request body, never in the URL (the API keeps 
 the query, for its other callers). The server and its transports log the names of the arguments of
 `get_gift_card_balance` and `validate_coupon`, never the codes, the PIN or the answers.
 
-#### Subscriptions tool group (6 tools, off by default)
+#### Subscriptions tool group (5 tools, off by default)
 
 Switched on by `GAUZY_MCP_TOOLS_SUBSCRIPTIONS=true`, granted by `subscriptions:read` and `subscriptions:write`, and
 checked for each caller on every transport as the purchasing group is: a caller granted `subscriptions:read` only is
-not listed the two writing tools, and a call of one answers "not found". Unlike the other groups, a bearer token that
-names no group scope reads the subscriptions with `mcp.read`, `mcp.write` or `mcp.admin`, but reaches the two writing
-tools only with `subscriptions:write`: a general scope never creates a subscription or runs a billing. The bundled
-OAuth server registers and lists `subscriptions:read` and `subscriptions:write`, so an OAuth client can ask for them;
-it describes `subscriptions:write` on its consent screen as running billing, which charges customers. Each tool calls
-a subscription route as the signed-in user, in the organization the user is signed in to, under that route's
-permission, where the tenant has `FEATURE_SUBSCRIPTION` on:
+not listed the writing tool, and a call of it answers "not found". Unlike the other groups, a bearer token that names
+no group scope reads the subscriptions with `mcp.read`, `mcp.write` or `mcp.admin`, but reaches the writing tool only
+with `subscriptions:write`: a general scope never creates a subscription. The bundled OAuth server registers and lists
+`subscriptions:read` and `subscriptions:write`, so an OAuth client can ask for them; it describes `subscriptions:write`
+on its consent screen as creating subscriptions that later billing runs charge. Each tool calls a subscription route
+as the signed-in user, in the organization the user is signed in to, under that route's permission, where the tenant
+has `FEATURE_SUBSCRIPTION` on:
 
 | Tool | Route | Permission |
 | --- | --- | --- |
@@ -406,10 +406,9 @@ permission, where the tenant has `FEATURE_SUBSCRIPTION` on:
 | `subscriptions_get` | `GET /subscriptions/:id` and `/upcoming-billing` | `SUBSCRIPTIONS_VIEW` |
 | `subscription_billings_list` | `GET /subscription-billings` | `SUBSCRIPTIONS_VIEW` |
 | `subscriptions_create` | `POST /subscriptions` | `SUBSCRIPTIONS_CREATE` |
-| `subscriptions_billing_run` | `POST /subscriptions/billing-run` | `SUBSCRIPTIONS_BILL` |
 
-The two writing tools answer a preview first and write nothing. They write only when called with `preview: false` and
-an `idempotencyKey`; `subscriptions_create` passes the key on as its `Idempotency-Key` (at least 8 characters).
+The writing tool answers a preview first and writes nothing. It writes only when called with `preview: false` and an
+`idempotencyKey`, which it passes on as the route's `Idempotency-Key` (at least 8 characters).
 
 `subscriptions_create` charges nothing: the subscription it creates is billed by a later billing run. Its preview reads
 the plan and warns where the route would refuse (a plan that is not active, a currency other than the plan's). It takes
@@ -418,30 +417,8 @@ the catalogue, as an order would be (the customer's price list where one applies
 A `unitPrice` a caller adds to a line is dropped with the other arguments the tool does not take, and never reaches the
 route.
 
-`subscriptions_billing_run` charges customers, and the billing run route has no dry run, so its preview is read from
-the routes only (`GET /subscriptions`, `GET /subscription-billings`, `GET /subscription-plans/:id`,
-`GET /subscriptions/:id/upcoming-billing`, under `SUBSCRIPTIONS_VIEW`): the subscriptions due by the run's instant,
-selected and ordered as the run selects them (those an unpaid invoice holds left out first), at most 200, and for each
-the cycle the run would bill (its plan after a change scheduled for the period, amount, period, setup fee, carried
-credit) or why it would bill none. A scheduled plan change that passes what the routes show keeps the current plan
-beside it (`ifChangeRefused`), since the run also refuses a change on grounds no route shows. The run orders paused
-subscriptions by the end of their pause only; the preview breaks a tie by id and warns when tied subscriptions straddle
-the cut of a pass.
-It does not show the unfinished plan changes the run settles first. The tool runs only as of now: in its preview and
-its commit it refuses an `asOf` already past, since the next billings are read as of now, an `asOf` more than one
-minute ahead (the margin for the clocks to differ by), since the route bills at once every period due by its instant,
-and an `asOf` ahead at all that takes a paused subscription. Omit `asOf` to run as of now. The billing run route takes
-no idempotency key and receives `asOf` only: the tool's
-`idempotencyKey` answers a repeated call with the first result only within the MCP server process that received it, so
-a retry that reaches another process, or the same one after a restart, sends a new run. The route still bills each
-period of a subscription once, whatever the number of runs.
-
-The route takes no selection: it bills what is due when it runs. So a commit needs the `previewToken` of its preview,
-and reads the run again, as the preview does, just before it is made: when the subscriptions, their periods or their
-amounts differ from what the preview showed, the commit is refused and the run must be previewed again. A
-subscription that falls due in the moment between that read and the route's own is still billed; only a selection the
-route itself takes would close that gap. The preview reads every list in id order, each page from a few rows before
-where the last ended, so a subscription cancelled between two pages moves no other one past the read.
+No tool runs a billing yet: the billing run route has no dry run and takes no selection, so a preview built from
+the other routes cannot match what a run charges. A billing run tool comes with the route's own dry run.
 
 ### 🏗️ Technical Features
 
