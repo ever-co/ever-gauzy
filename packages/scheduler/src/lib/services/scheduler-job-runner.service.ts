@@ -233,6 +233,10 @@ export class SchedulerJobRunnerService {
 			}
 
 			const handle = begin.outcome === 'recorded' ? begin.handle : null;
+			const isFirstAttempt = attempt === 1;
+			if (isFirstAttempt) {
+				this.announceStart(job, run, handle);
+			}
 
 			try {
 				await this.executeSingleAttempt(job);
@@ -256,6 +260,29 @@ export class SchedulerJobRunnerService {
 		}
 
 		throw lastError;
+	}
+
+	/**
+	 * Tells the caller that started the run that it started, with its first attempt's ledger row. A listener that
+	 * throws is logged and never stops the run.
+	 *
+	 * @param job The job about to run.
+	 * @param run What the caller stated about the run.
+	 * @param firstAttempt The row the ledger opened, or null when none recorded it.
+	 */
+	private announceStart(
+		job: DiscoveredScheduledJob,
+		run: SchedulerRunOptions,
+		firstAttempt: SchedulerRunHandle | null
+	): void {
+		if (!run.onStart) {
+			return;
+		}
+		try {
+			run.onStart(firstAttempt);
+		} catch (error) {
+			this.logger.error(`The caller of "${job.id}" could not be told that its run started.`, describeError(error));
+		}
 	}
 
 	private async executeSingleAttempt(job: DiscoveredScheduledJob): Promise<void> {
