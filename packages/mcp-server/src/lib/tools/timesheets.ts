@@ -1,0 +1,143 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import { apiClient } from '../common/api-client';
+import { sanitizeErrorMessage } from '../common/error-utils';
+import { registerReadTool } from './tool-conventions';
+import { McpToolGroup } from './tool-groups';
+import { ToolArgs } from './tool-helper';
+import { McpToolRoute } from './tool-metadata';
+import { pageOf, validateOrganizationContext } from './utils';
+
+const TIMESHEETS_GROUP = 'timesheets';
+
+/** The timesheet tools: registered only where `GAUZY_MCP_TOOLS_TIMESHEETS` is exactly `true`, granted by `timesheets:read`. */
+export const TIMESHEETS_TOOL_GROUP: Readonly<McpToolGroup> = Object.freeze({
+	key: TIMESHEETS_GROUP,
+	enabledByDefault: false
+});
+
+/** What every timesheet tool declares: its group. The timesheet routes are gated by a permission, not a feature. */
+const TIMESHEETS = { group: TIMESHEETS_GROUP, permissions: ['CAN_APPROVE_TIMESHEET'] };
+
+const TIMESHEETS_PATH = '/api/timesheet';
+
+const TIMESHEET_LIST: McpToolRoute = { method: 'GET', path: TIMESHEETS_PATH };
+const TIMESHEET: McpToolRoute = { method: 'GET', path: `${TIMESHEETS_PATH}/:id` };
+
+/** `TimesheetStatus` of the API: the statuses a timesheet moves through from a draft to its approval. */
+export const TIMESHEET_STATUSES = ['DRAFT', 'PENDING', 'IN REVIEW', 'DENIED', 'APPROVED'] as const;
+
+const DEFAULT_PAGE_SIZE = 20;
+const MOST_EMPLOYEES = 50;
+
+/** An ISO 8601 date (`2026-03-01`) or date and time (`2026-03-01T09:00:00Z`) the route's date check accepts. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+interface TimesheetListArgs extends ToolArgs {
+	startDate?: string;
+	endDate?: string;
+	status?: Array<(typeof TIMESHEET_STATUSES)[number]>;
+	employeeIds?: string[];
+	page?: number;
+	limit?: number;
+}
+
+/** A date the route accepts, so a malformed one is refused before any call. */
+function isoDate(description: string) {
+	const date = z
+		.string()
+		.regex(ISO_DATE, 'An ISO 8601 date, for example 2026-03-01')
+		.refine((value) => !Number.isNaN(Date.parse(value)), 'Not a calendar date');
+	return date.optional().describe(description);
+}
+
+/** The route's error, without the HTTP error whose request headers hold the token, which the transports log in full. */
+async function explained<T>(failure: string, call: () => Promise<T>): Promise<T> {
+	try {
+		return await call();
+	} catch (error) {
+		throw new Error(`${failure}: ${sanitizeErrorMessage(error)}`);
+	}
+}
+
+/** The query the list route reads: the organization, and each filter only when it is given. */
+function queryOf({ startDate, endDate, status, employeeIds }: TimesheetListArgs) {
+	const { organizationId, tenantId } = validateOrganizationContext();
+	return {
+		organizationId,
+		...(tenantId && { tenantId }),
+		...(startDate && { startDate }),
+		...(endDate && { endDate }),
+		...(status && status.length > 0 && { status }),
+		...(employeeIds && employeeIds.length > 0 && { employeeIds })
+	};
+}
+
+/**
+ * One page of the timesheets the list route answers, which answers them whole: those of the current month unless a
+ * date range is given, and of the signed-in employee only unless the user may change the selected employee.
+ */
+async function listTimesheets(args: TimesheetListArgs) {
+	const { startDate, endDate, page = 1, limit = DEFAULT_PAGE_SIZE } = args;
+	if (startDate && endDate && Date.parse(startDate) > Date.parse(endDate)) {
+		throw new Error('startDate must not be after endDate. Nothing was read.');
+	}
+	const timesheets = await apiClient.get<unknown>(TIMESHEETS_PATH, { params: queryOf(args) });
+	const rows = Array.isArray(timesheets) ? timesheets : [];
+	return pageOf(rows, page, limit);
+}
+
+function registerTimesheetListTool(server: McpServer): void {
+	registerReadTool<TimesheetListArgs>(server, {
+		name: 'timesheets_list',
+		description:
+			'The timesheets of the organization, for a date range, filtered by status (DRAFT, PENDING, IN REVIEW, ' +
+			'DENIED, APPROVED) or by employee, a page at a time: the way to find the timesheets that wait for approval. ' +
+			'Without dates the timesheets of the current month. A user without the right to change the selected ' +
+			'employee sees only their own. Reads GET /timesheet under CAN_APPROVE_TIMESHEET; changes nothing.',
+		schema: {
+			startDate: isoDate('The start of the range, for example 2026-03-01 (default: the start of this month)'),
+			endDate: isoDate('The end of the range, for example 2026-03-31 (default: the end of this month)'),
+			status: z
+				.array(z.enum(TIMESHEET_STATUSES))
+				.max(TIMESHEET_STATUSES.length)
+				.optional()
+				.describe('Only the timesheets in one of these statuses, for example ["PENDING"] for those to approve'),
+			employeeIds: z
+				.array(z.string().uuid())
+				.max(MOST_EMPLOYEES)
+				.optional()
+				.describe(`Only the timesheets of these employees (at most ${MOST_EMPLOYEES})`),
+			page: z.number().int().min(1).optional().describe('The page, from 1 (default 1)'),
+			limit: z
+				.number()
+				.int()
+				.min(1)
+				.max(100)
+				.optional()
+				.describe(`Timesheets per page (default ${DEFAULT_PAGE_SIZE}, at most 100)`)
+		},
+		metadata: { ...TIMESHEETS, route: TIMESHEET_LIST },
+		read: (args) => explained('Could not list the timesheets', () => listTimesheets(args))
+	});
+}
+
+function registerTimesheetTool(server: McpServer): void {
+	registerReadTool<{ id: string }>(server, {
+		name: 'timesheets_get',
+		description:
+			'One timesheet, by id: its status, period, hours, employee and the reason given when it was denied. ' +
+			'Reads GET /timesheet/:id under CAN_APPROVE_TIMESHEET; changes nothing.',
+		schema: {
+			id: z.string().uuid().describe('The timesheet, for example the id timesheets_list answers')
+		},
+		metadata: { ...TIMESHEETS, route: TIMESHEET },
+		read: ({ id }) => explained('Could not read the timesheet', () => apiClient.get(`${TIMESHEETS_PATH}/${id}`))
+	});
+}
+
+/** Registers the timesheet tools: each reads an existing timesheet route as the signed-in user. */
+export function registerTimesheetTools(server: McpServer): void {
+	registerTimesheetListTool(server);
+	registerTimesheetTool(server);
+}

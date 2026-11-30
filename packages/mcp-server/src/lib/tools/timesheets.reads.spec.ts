@@ -1,0 +1,209 @@
+/**
+ * The timesheet tools read the timesheet routes as the signed-in user: `timesheets_list` the timesheets of a date range
+ * (filtered by status or employee, a page at a time) and `timesheets_get` one by id. They are a group of their own, off
+ * unless `GAUZY_MCP_TOOLS_TIMESHEETS` is exactly `true`, so no deployment gains a tool by upgrading.
+ *
+ * Env for mcp-server module load is set in `src/test-setup.ts`.
+ */
+import { z } from 'zod';
+import { apiClient } from '../common/api-client';
+import { authManager } from '../common/auth-manager';
+import { registerTimesheetTools, TIMESHEETS_TOOL_GROUP } from './timesheets';
+import { isToolGroupEnabled, OPT_IN_TOOL_GROUPS, toolGroupSwitch } from './tool-groups';
+import { declaredToolMetadata } from './tool-metadata';
+
+const ORGANIZATION = '00000000-0000-4000-8000-000000000002';
+const TENANT = '00000000-0000-4000-8000-000000000001';
+const EMPLOYEE = '00000000-0000-4000-8000-000000000020';
+const TIMESHEET = '00000000-0000-4000-8000-000000000050';
+
+type ToolCallback = (args: Record<string, unknown>) => Promise<{ content: Array<{ type: string; text: string }> }>;
+type RegisteredTool = { inputSchema: z.ZodTypeAny; annotations: { readOnlyHint?: boolean }; callback: ToolCallback };
+type RegisterConfig = { inputSchema: z.ZodTypeAny; annotations: RegisteredTool['annotations'] };
+
+/** The timesheet tools, by name, as a server would be handed their schemas and callbacks. */
+function timesheetTools(): Map<string, RegisteredTool> {
+	const tools = new Map<string, RegisteredTool>();
+	const server = {
+		registerTool: (name: string, config: RegisterConfig, callback: ToolCallback) =>
+			tools.set(name, { inputSchema: config.inputSchema, annotations: config.annotations, callback })
+	};
+	registerTimesheetTools(server as never);
+	return tools;
+}
+
+/** Calls a tool with the arguments its schema parses them to, as the server does, and reads its answer. */
+async function call(name: string, args: Record<string, unknown>) {
+	const tool = timesheetTools().get(name) as RegisteredTool;
+	const result = await tool.callback(tool.inputSchema.parse(args));
+	return JSON.parse(result.content[0].text);
+}
+
+const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `timesheet-${index + 1}` }));
+
+describe('the timesheet tools', () => {
+	beforeEach(() => {
+		jest.spyOn(authManager, 'getDefaultParams').mockReturnValue({ organizationId: ORGANIZATION, tenantId: TENANT });
+	});
+
+	afterEach(() => jest.restoreAllMocks());
+
+	describe('timesheets_list', () => {
+		it('asks the list route for the organization alone when no filter is given', async () => {
+			const get = jest.spyOn(apiClient, 'get').mockResolvedValue(rows(2) as never);
+
+			const answer = await call('timesheets_list', {});
+
+			expect(get).toHaveBeenCalledWith('/api/timesheet', {
+				params: { organizationId: ORGANIZATION, tenantId: TENANT }
+			});
+			expect(answer).toEqual({ items: rows(2), total: 2 });
+		});
+
+		it('sends the dates, statuses and employees it is given as the route reads them', async () => {
+			const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+			await call('timesheets_list', {
+				startDate: '2026-03-01',
+				endDate: '2026-03-31T23:59:59Z',
+				status: ['PENDING', 'IN REVIEW'],
+				employeeIds: [EMPLOYEE]
+			});
+
+			expect(get).toHaveBeenCalledWith('/api/timesheet', {
+				params: {
+					organizationId: ORGANIZATION,
+					tenantId: TENANT,
+					startDate: '2026-03-01',
+					endDate: '2026-03-31T23:59:59Z',
+					status: ['PENDING', 'IN REVIEW'],
+					employeeIds: [EMPLOYEE]
+				}
+			});
+		});
+
+		it('leaves an empty status or employee list out of the query, as no filter', async () => {
+			const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+			await call('timesheets_list', { status: [], employeeIds: [] });
+
+			expect(get).toHaveBeenCalledWith('/api/timesheet', {
+				params: { organizationId: ORGANIZATION, tenantId: TENANT }
+			});
+		});
+
+		it('pages the answer: 20 a page unless asked otherwise, the total counting every timesheet', async () => {
+			jest.spyOn(apiClient, 'get').mockResolvedValue(rows(45) as never);
+
+			const first = await call('timesheets_list', {});
+			const last = await call('timesheets_list', { page: 3, limit: 20 });
+			const small = await call('timesheets_list', { page: 2, limit: 10 });
+
+			expect(first.items).toHaveLength(20);
+			expect(first.total).toBe(45);
+			expect(last.items).toEqual(rows(45).slice(40));
+			expect(small.items).toEqual(rows(45).slice(10, 20));
+		});
+
+		it('answers an empty page, not an error, when the route answers something that is not a list', async () => {
+			jest.spyOn(apiClient, 'get').mockResolvedValue(undefined as never);
+
+			expect(await call('timesheets_list', {})).toEqual({ items: [], total: 0 });
+		});
+
+		it('refuses a range that ends before it starts, before any call', async () => {
+			const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+			await expect(call('timesheets_list', { startDate: '2026-04-01', endDate: '2026-03-01' })).rejects.toThrow(
+				'startDate must not be after endDate'
+			);
+			expect(get).not.toHaveBeenCalled();
+		});
+
+		it('needs an organization, and says so before any call', async () => {
+			jest.spyOn(authManager, 'getDefaultParams').mockReturnValue({} as never);
+			const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+			await expect(call('timesheets_list', {})).rejects.toThrow('Organization ID not available');
+			expect(get).not.toHaveBeenCalled();
+		});
+
+		it('names what failed, with the reason and nothing of the request', async () => {
+			jest.spyOn(apiClient, 'get').mockRejectedValue(new Error('Request failed with status code 403'));
+
+			await expect(call('timesheets_list', {})).rejects.toThrow(
+				/^Could not list the timesheets: .*403/
+			);
+		});
+
+		it('bounds every number and list it takes, and takes only real dates and statuses', () => {
+			const { inputSchema } = timesheetTools().get('timesheets_list') as RegisteredTool;
+			const accepts = (args: Record<string, unknown>) => inputSchema.safeParse(args).success;
+
+			expect(accepts({})).toBe(true);
+			expect(accepts({ page: 1, limit: 100 })).toBe(true);
+			expect(accepts({ page: 0 })).toBe(false);
+			expect(accepts({ page: 1.5 })).toBe(false);
+			expect(accepts({ limit: 0 })).toBe(false);
+			expect(accepts({ limit: 101 })).toBe(false);
+			expect(accepts({ startDate: '2026-03-01', endDate: '2026-03-31T10:00:00+02:00' })).toBe(true);
+			expect(accepts({ startDate: 'last month' })).toBe(false);
+			expect(accepts({ startDate: '2026-13-45' })).toBe(false);
+			expect(accepts({ status: ['APPROVED', 'DENIED', 'DRAFT'] })).toBe(true);
+			expect(accepts({ status: ['SUBMITTED'] })).toBe(false);
+			expect(accepts({ employeeIds: [EMPLOYEE] })).toBe(true);
+			expect(accepts({ employeeIds: ['everyone'] })).toBe(false);
+			expect(accepts({ employeeIds: Array.from({ length: 51 }, () => EMPLOYEE) })).toBe(false);
+		});
+	});
+
+	describe('timesheets_get', () => {
+		it('reads the timesheet by its id', async () => {
+			const get = jest.spyOn(apiClient, 'get').mockResolvedValue({ id: TIMESHEET, status: 'PENDING' } as never);
+
+			const answer = await call('timesheets_get', { id: TIMESHEET });
+
+			expect(get).toHaveBeenCalledWith(`/api/timesheet/${TIMESHEET}`);
+			expect(answer).toEqual({ id: TIMESHEET, status: 'PENDING' });
+		});
+
+		it('takes a UUID, nothing else that would fill a route word such as count', () => {
+			const { inputSchema } = timesheetTools().get('timesheets_get') as RegisteredTool;
+
+			expect(inputSchema.safeParse({ id: TIMESHEET }).success).toBe(true);
+			expect(inputSchema.safeParse({ id: 'count' }).success).toBe(false);
+			expect(inputSchema.safeParse({}).success).toBe(false);
+		});
+
+		it('names what failed', async () => {
+			jest.spyOn(apiClient, 'get').mockRejectedValue(new Error('Request failed with status code 404'));
+
+			await expect(call('timesheets_get', { id: TIMESHEET })).rejects.toThrow(
+				/^Could not read the timesheet: .*404/
+			);
+		});
+	});
+
+	describe('as a group', () => {
+		it('registers two tools, both declared as reading, in the timesheets group', () => {
+			const tools = timesheetTools();
+
+			expect([...tools.keys()].sort()).toEqual(['timesheets_get', 'timesheets_list']);
+			for (const name of tools.keys()) {
+				const metadata = declaredToolMetadata(name);
+				expect(metadata?.group).toBe('timesheets');
+				expect(metadata?.writes).toBe(false);
+				expect(metadata?.permissions).toEqual(['CAN_APPROVE_TIMESHEET']);
+				expect(tools.get(name)?.annotations.readOnlyHint).toBe(true);
+			}
+		});
+
+		it('is off by default and switched on by exactly GAUZY_MCP_TOOLS_TIMESHEETS=true', () => {
+			expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toContain('timesheets');
+			expect(toolGroupSwitch(TIMESHEETS_TOOL_GROUP.key)).toBe('GAUZY_MCP_TOOLS_TIMESHEETS');
+			expect(isToolGroupEnabled(TIMESHEETS_TOOL_GROUP, {})).toBe(false);
+			expect(isToolGroupEnabled(TIMESHEETS_TOOL_GROUP, { GAUZY_MCP_TOOLS_TIMESHEETS: 'TRUE' })).toBe(false);
+			expect(isToolGroupEnabled(TIMESHEETS_TOOL_GROUP, { GAUZY_MCP_TOOLS_TIMESHEETS: 'true' })).toBe(true);
+		});
+	});
+});
