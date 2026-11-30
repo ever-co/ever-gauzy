@@ -19,6 +19,7 @@ import { AdminWorkerHeartbeatService } from '../workers/admin-worker-heartbeat.s
 import {
 	ADMIN_CONSOLE_HEARTBEAT_MS,
 	ADMIN_CONSOLE_POLL_MS,
+	ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS,
 	ADMIN_CONSOLE_USAGE_CHECK_MS,
 	AdminConsoleScheduleBootstrap
 } from './admin-console-schedule.bootstrap';
@@ -66,7 +67,7 @@ function consoleOn(
 	scheduler: SchedulerService,
 	ledger: InMemoryTypeOrmRepository<IJobExecution>,
 	tables: ReturnType<typeof consoleTables>,
-	usage = new StatedUsage(true)
+	usage: Pick<StatedUsage, 'isOn' | 'refresh'> = new StatedUsage(true)
 ) {
 	const ledgerReads = new AdminJobLedgerService(ledger as never, {} as never);
 	const gate = new AdminJobGate(new AdminJobControlService(tables.controls as never, {} as never));
@@ -399,6 +400,108 @@ describe('AdminConsoleScheduleBootstrap', () => {
 				[REMINDERS, JobTrigger.SCHEDULED, JobExecutionStatus.SKIPPED_PAUSED, 1],
 				[REMINDERS, JobTrigger.SCHEDULED, JobExecutionStatus.SUCCEEDED, 1]
 			]);
+		});
+	});
+
+	describe('at shutdown', () => {
+		/** A worker with one requested job whose run waits until the case lets it end. */
+		function requestedRun() {
+			const ledger = new InMemoryTypeOrmRepository<IJobExecution>();
+			let release: () => void = () => undefined;
+			const held = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			let runStarted: () => void = () => undefined;
+			const started = new Promise<void>((resolve) => {
+				runStarted = resolve;
+			});
+			const scheduler = processScheduler(
+				[
+					scheduledJob(OUTBOX, async () => {
+						runStarted();
+						await held;
+					})
+				],
+				ledger,
+				NODE
+			);
+			const tables = consoleTables();
+			tables.requests.seed({
+				jobId: OUTBOX,
+				requestedById: MARIE,
+				status: AdminJobRunRequestStatus.PENDING,
+				tenantId: null
+			});
+			const { bootstrap, taker } = consoleOn(scheduler, ledger, tables);
+			return { bootstrap, taker, tables, release, started };
+		}
+
+		it('waits for a manual run in flight, so its request records the run', async () => {
+			const { bootstrap, taker, tables, release, started } = requestedRun();
+			bootstrap.onModuleInit();
+			await taker.takePending();
+			await started;
+
+			let stopped = false;
+			const stopping = bootstrap.onModuleDestroy().then(() => {
+				stopped = true;
+			});
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(stopped).toBe(false);
+			release();
+			await stopping;
+
+			expect(tables.requests.rows[0].status).toBe(AdminJobRunRequestStatus.DONE);
+		});
+
+		it('stops waiting for a stuck run after its bound, and says the request stays taken', async () => {
+			jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+			const { bootstrap, taker, tables, started } = requestedRun();
+			bootstrap.onModuleInit();
+			await jest.advanceTimersByTimeAsync(0);
+			await taker.takePending();
+			await started;
+
+			const stopping = bootstrap.onModuleDestroy();
+			await jest.advanceTimersByTimeAsync(ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS);
+			await stopping;
+
+			expect(tables.requests.rows[0].status).toBe(AdminJobRunRequestStatus.TAKEN);
+			expect(Logger.prototype.warn).toHaveBeenCalledWith(expect.stringContaining('stays taken'));
+		});
+
+		it('starts no console pass once shutdown began, even when a check in flight finds the console on', async () => {
+			jest.useFakeTimers({
+				doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'nextTick', 'queueMicrotask']
+			});
+			const ledger = new InMemoryTypeOrmRepository<IJobExecution>();
+			const scheduler = processScheduler([scheduledJob(OUTBOX)], ledger, NODE);
+			const tables = consoleTables();
+			let answer: (on: boolean) => void = () => undefined;
+			let on = false;
+			const usage = {
+				isOn: () => on,
+				refresh: () =>
+					new Promise<boolean>((resolve) => {
+						answer = (isOn) => {
+							on = isOn;
+							resolve(isOn);
+						};
+					})
+			};
+			const { bootstrap } = consoleOn(scheduler, ledger, tables, usage as never);
+			bootstrap.onModuleInit();
+			answer(false);
+			bootstrap.onApplicationBootstrap();
+			await jest.advanceTimersByTimeAsync(ADMIN_CONSOLE_USAGE_CHECK_MS);
+
+			const stopping = bootstrap.onModuleDestroy();
+			answer(true);
+			await stopping;
+			await new Promise((resolve) => setImmediate(resolve));
+
+			expect(tables.heartbeats.rows).toEqual([]);
+			expect(tables.summaries.rows).toEqual([]);
 		});
 	});
 });

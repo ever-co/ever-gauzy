@@ -1,4 +1,4 @@
-import { Injectable, OnApplicationBootstrap, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { MikroORM } from '@mikro-orm/core';
 import { runInMikroOrmContext } from '@gauzy/core';
 import { SchedulerService } from '@gauzy/scheduler';
@@ -22,6 +22,26 @@ export const ADMIN_CONSOLE_SUMMARY_SWEEP_MS = 60 * 60_000;
 export const ADMIN_CONSOLE_USAGE_CHECK_MS = 60_000;
 
 /**
+ * How long shutdown waits for the manual runs in flight to end and record their requests: well under the half minute
+ * a container is commonly given to stop, so a stuck job never holds a restart.
+ */
+export const ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS = 20_000;
+
+/** Whether the work ends within the bound: true once it settled, false when the bound passed first. */
+async function settlesWithin(work: Promise<void>, boundMs: number): Promise<boolean> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const bound = new Promise<boolean>((resolve) => {
+		timer = setTimeout(() => resolve(false), boundMs);
+		timer.unref?.();
+	});
+	try {
+		return await Promise.race([work.then(() => true), bound]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
  * The console's worker half, wired into this process's scheduler.
  *
  * Nothing of it runs while no tenant uses the console: whether one does is read at boot and once a minute, and until
@@ -35,24 +55,30 @@ export const ADMIN_CONSOLE_USAGE_CHECK_MS = 60_000;
  * its own failures, so none of them stops, holds or changes a job's run.
  *
  * A pass runs outside any request, and under DB_ORM=mikro-orm MikroORM refuses its global EntityManager there: each
- * pass, the first reads included, runs in a MikroORM request context of its own. The run request taker opens its own
+ * pass, the first reads included, runs in a MikroORM request context of its own.
+ *
+ * At shutdown nothing new starts, the passes in progress end, and the manual runs in flight get
+ * {@link ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS} to end and record their requests before the database closes; a run still
+ * going then is logged, and its request stays taken. The run request taker opens its own
  * around its reads and writes, so the run it starts is no more in one than a scheduled tick.
  */
 @Injectable()
 export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
+	private readonly logger = new Logger(AdminConsoleScheduleBootstrap.name);
 	private readonly usageCheck: RepeatingPass;
 	private readonly controls: RepeatingPass;
 	private readonly heartbeat: RepeatingPass;
 	private readonly summarySweep: RepeatingPass;
 	private readonly passes: RepeatingPass[];
 	private started = false;
+	private stopping = false;
 
 	constructor(
 		private readonly scheduler: SchedulerService,
 		private readonly gate: AdminJobGate,
 		private readonly refresher: AdminJobSummaryRefresher,
 		private readonly usage: AdminConsoleUsage,
-		taker: AdminRunRequestTaker,
+		private readonly taker: AdminRunRequestTaker,
 		heartbeatWriter: AdminWorkerHeartbeatWriter,
 		/** Opens the MikroORM request context each pass runs in under DB_ORM=mikro-orm. */
 		@Optional() private readonly orm?: MikroORM
@@ -97,10 +123,15 @@ export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicatio
 		this.startConsoleWork();
 	}
 
-	/** Detaches the gate, so every job runs as without the console, and stops the passes. */
+	/**
+	 * Starts nothing more, detaches the gate so every job runs as without the console, stops the passes, and waits a
+	 * bounded time for the manual runs in flight to record their requests.
+	 */
 	async onModuleDestroy(): Promise<void> {
+		this.stopping = true;
 		this.scheduler.attachJobGate(null);
 		await Promise.all(this.passes.map((pass) => pass.stop()));
+		await this.drainManualRuns();
 	}
 
 	/** Whether a tenant uses the console, then the pauses: never rejects. */
@@ -146,7 +177,20 @@ export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicatio
 		return runInMikroOrmContext(this.orm, work);
 	}
 
+	private async drainManualRuns(): Promise<void> {
+		const drained = await settlesWithin(this.taker.idle(), ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS);
+		if (drained) {
+			return;
+		}
+		this.logger.warn(
+			`A manual run was still going ${ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS} ms after shutdown began: its request stays taken.`
+		);
+	}
+
 	private startConsoleWork(): void {
+		if (this.stopping) {
+			return;
+		}
 		if (!this.usage.isOn()) {
 			return;
 		}
