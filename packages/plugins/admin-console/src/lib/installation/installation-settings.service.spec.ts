@@ -231,6 +231,7 @@ describe('InstallationSettingsService', () => {
 		it.each([
 			['a switch that is not true or false', { posthogEnabled: 'yes' }],
 			['a number that is not a positive whole number', { posthogFlushInterval: '-5' }],
+			['a number that is neither a number nor a text', { posthogFlushInterval: { toString: null } }],
 			['an address with credentials', { jitsuHost: 'https://marie:pass@events.acme.example.com' }],
 			['an address with a query', { posthogHost: 'https://events.acme.example.com/?key=abc' }],
 			['a value that is not a web address', { jitsuHost: 'ftp://events.acme.example.com' }]

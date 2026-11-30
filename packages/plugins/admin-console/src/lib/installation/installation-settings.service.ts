@@ -59,10 +59,14 @@ function switchToStore(key: string, value: unknown): string {
 }
 
 function numberToStore(key: string, value: unknown): string {
-	const number = Number(value);
+	// Checked before converting: `Number` throws on an object whose `toString` is not a function.
 	const isNumeric = typeof value === 'number' || typeof value === 'string';
+	if (!isNumeric) {
+		throw refusedValue(key, 'a positive whole number');
+	}
+	const number = Number(value);
 	const isPositiveWhole = Number.isInteger(number) && number > 0;
-	if (!isNumeric || !isPositiveWhole) {
+	if (!isPositiveWhole) {
 		throw refusedValue(key, 'a positive whole number');
 	}
 	return String(number);
