@@ -105,11 +105,11 @@ async function loadEmployeeName(
 	}
 }
 
-export function metricKeyOf({ type }: IKPI): string | null {
+export function metricKeyOf({ type }: Pick<IKPI, 'type'>): string | null {
 	return enumKey(type, KpiMetricEnum, 'GOALS_PAGE.KPI_METRIC');
 }
 
-export function operatorKeyOf({ operator }: IKPI): string | null {
+export function operatorKeyOf({ operator }: Pick<IKPI, 'operator'>): string | null {
 	return enumKey(operator, KpiOperatorEnum, 'GOALS_PAGE.KPI_OPERATOR');
 }
 
