@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
-import { FeatureModule, RolePermissionModule, TenantSettingModule } from '@gauzy/core';
+import { FeatureModule, JobExecutionModule, RolePermissionModule, TenantSettingModule } from '@gauzy/core';
+import { AdminDeadLetterStoreService } from './dead-letters/admin-dead-letter-store.service';
+import { AdminDeadLettersController } from './dead-letters/admin-dead-letters.controller';
+import { AdminDeadLettersService } from './dead-letters/admin-dead-letters.service';
 import { ADMIN_JOB_ENTITIES, AdminJobsDataModule } from './jobs/admin-jobs-data.module';
 import { AdminJobsController } from './jobs/admin-jobs.controller';
 import { AdminJobsService } from './jobs/admin-jobs.service';
@@ -19,21 +22,29 @@ export const ADMIN_CONSOLE_ENTITIES = [...ADMIN_JOB_ENTITIES, ...ADMIN_WORKER_EN
  * and `FeatureFlagGuard` with `FEATURE_ADMIN_CONSOLE`, so a tenant with the feature off is answered 404.
  *
  * `AdminJobsDataModule` provides the jobs tables and the run ledger reads, `AdminWorkersDataModule` the heartbeats,
- * `DiscoveryModule` the providers the queue reader finds this process's queues among, `FeatureModule` and
- * `RolePermissionModule` the services the feature and permission guards resolve, and `TenantSettingModule` the
- * tenant count the operator guard reads.
+ * `JobExecutionModule` the dead-letter store's repositories, `DiscoveryModule` the providers the queue reader finds
+ * this process's queues among, `FeatureModule` and `RolePermissionModule` the services the feature and permission
+ * guards resolve, and `TenantSettingModule` the tenant count the operator guard reads.
  */
 @Module({
 	imports: [
 		AdminJobsDataModule,
 		AdminWorkersDataModule,
+		JobExecutionModule,
 		DiscoveryModule,
 		FeatureModule,
 		RolePermissionModule,
 		TenantSettingModule
 	],
-	controllers: [AdminJobsController, AdminWorkersController, AdminPluginsController],
-	providers: [AdminJobsService, AdminQueueReader, BacklogCardsService, AdminWorkersService],
+	controllers: [AdminJobsController, AdminDeadLettersController, AdminWorkersController, AdminPluginsController],
+	providers: [
+		AdminJobsService,
+		AdminDeadLetterStoreService,
+		AdminDeadLettersService,
+		AdminQueueReader,
+		BacklogCardsService,
+		AdminWorkersService
+	],
 	exports: [AdminJobsDataModule]
 })
 export class AdminConsoleModule {}
