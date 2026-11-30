@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import { AfterViewInit, Component, OnInit, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import {
 	ID,
 	IGoalTemplate,
@@ -25,6 +25,7 @@ import {
 	Store,
 	ToastrService
 } from '@gauzy/ui-core/core';
+import { GoalLevelSelectComponent } from '@gauzy/ui-core/shared';
 import { TranslateService } from '@ngx-translate/core';
 import { EditTimeFrameComponent } from '../../../pages/goal-settings/edit-time-frame/edit-time-frame.component';
 import {
@@ -45,7 +46,7 @@ import { GoalPresetRollback } from './goal-preset-rollback';
     changeDetection: ChangeDetectionStrategy.Eager,
     standalone: false
 })
-export class GoalTemplateSelectComponent extends TranslationBaseComponent implements OnInit, OnDestroy {
+export class GoalTemplateSelectComponent extends TranslationBaseComponent implements OnInit, AfterViewInit, OnDestroy {
 	goalTemplates: IGoalTemplate[];
 	selectedGoalTemplate: IGoalTemplate;
 	/** The preset to create from, when it was picked before the dialog opened: it then starts on its second step. */
@@ -59,6 +60,7 @@ export class GoalTemplateSelectComponent extends TranslationBaseComponent implem
 
 	public organization: IOrganization;
 	@ViewChild('stepper') stepper: NbStepperComponent;
+	@ViewChild(GoalLevelSelectComponent) levelSelect: GoalLevelSelectComponent;
 
 	/*
 	 * Goal Template Selection Mutation Form
@@ -94,6 +96,9 @@ export class GoalTemplateSelectComponent extends TranslationBaseComponent implem
 
 	async ngOnInit() {
 		this.selectedGoalTemplate = this.preset;
+		if (this.preset?.level) {
+			this.form.patchValue({ level: this.preset.level });
+		}
 		this.store.selectedOrganization$
 			.pipe(
 				filter((organization: IOrganization) => !!organization),
@@ -104,6 +109,13 @@ export class GoalTemplateSelectComponent extends TranslationBaseComponent implem
 				untilDestroyed(this)
 			)
 			.subscribe();
+	}
+
+	ngAfterViewInit() {
+		// The teams are otherwise read once the level is changed to theirs by hand.
+		if (this.form.value.level === GoalLevelEnum.TEAM) {
+			this.levelSelect?.getTeams();
+		}
 	}
 
 	getGoalTemplates() {
