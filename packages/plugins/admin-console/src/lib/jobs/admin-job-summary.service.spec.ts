@@ -83,6 +83,18 @@ describe('AdminJobSummaryService', () => {
 		expect(summary).toEqual(expect.objectContaining({ runs14d: 1, failures14d: 1 }));
 	});
 
+	it('counts in the 14 days the runs that started in them, leaving out a run started earlier that ended inside', async () => {
+		const windowStart = 14 * 24 * 60;
+		const { service } = summariesOver(
+			{ ...attempt(windowStart + 30, FAILED), finishedAt: minutesAgo(windowStart - 30) },
+			attempt(60, SUCCEEDED)
+		);
+
+		const summary = await service.refresh(JOB, undefined, NOW);
+
+		expect(summary).toEqual(expect.objectContaining({ runs14d: 1, failures14d: 0 }));
+	});
+
 	it('counts every failed run since the last success, past a hundred', async () => {
 		const failedRuns = Array.from({ length: 101 }, (_value, index) => attempt(index + 1, FAILED));
 		const { service } = summariesOver(attempt(500, SUCCEEDED), ...failedRuns);

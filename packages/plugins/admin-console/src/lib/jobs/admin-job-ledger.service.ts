@@ -118,7 +118,7 @@ export class AdminJobLedgerService extends CrudService<JobExecution> {
 		});
 	}
 
-	/** The job's runs that finished their first attempt since the instant: each run counted once. */
+	/** The job's runs that started at or after the instant and whose first attempt has ended: each run counted once. */
 	async countRunsSince(jobId: string, since: Date): Promise<number> {
 		return this.countSince(jobId, since, {
 			status: In([...FINISHED_STATUSES]),

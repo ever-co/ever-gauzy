@@ -60,7 +60,10 @@ export class AdminJobSummary extends TenantOrganizationBaseEntity implements IAd
 	@MultiORMColumn({ nullable: true })
 	nextRunAt?: Date | null;
 
-	/** Runs that finished in the last 14 days, each counted once whatever its retries. */
+	/**
+	 * Runs that started in the last 14 days and whose first attempt has ended, each counted once whatever its retries.
+	 * A run belongs to the 14 days it started in, so its failure is counted in the same period as the run.
+	 */
 	@ApiProperty({ type: () => Number, default: 0 })
 	@IsInt()
 	@Min(0)
