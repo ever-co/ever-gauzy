@@ -4,7 +4,7 @@ jest.mock('@gauzy/core', () => ({
 	...jest.requireActual('@gauzy/core/src/lib/bootstrap/body-parsers')
 }));
 
-import { PermissionsEnum } from '@gauzy/contracts';
+import { FeatureEnum, PermissionsEnum } from '@gauzy/contracts';
 import { GauzyCorePlugin } from '@gauzy/plugin';
 import {
 	CORE_SETTINGS_PAGES,
@@ -145,6 +145,30 @@ describe('settings hub registry', () => {
 	});
 
 	describe('core pages', () => {
+		/** The pages a search finds, each with the keys of the settings that matched. */
+		function found(query: string) {
+			const user = viewer({
+				permissions: [PermissionsEnum.CUSTOM_SMTP_VIEW],
+				features: [FeatureEnum.FEATURE_SETTING, FeatureEnum.FEATURE_SMTP]
+			});
+			const pages = visiblePages(CORE_SETTINGS_PAGES, user, query);
+			return pages.map((page) => ({ key: page.key, settings: page.settings.map((setting) => setting.key) }));
+		}
+
+		it('finds the general page by the theme it holds', () => {
+			expect(found('theme')).toEqual([{ key: 'settings-general', settings: ['theme'] }]);
+		});
+
+		it('finds the custom SMTP page by the port it holds', () => {
+			expect(found('port')).toEqual([{ key: 'settings-custom-smtp', settings: ['port'] }]);
+		});
+
+		it('names the settings of every core page that holds settings', () => {
+			const withoutSettings = CORE_SETTINGS_PAGES.filter((page) => (page.settings ?? []).length === 0);
+
+			expect(withoutSettings.map((page) => page.key)).toEqual(['settings-email-history']);
+		});
+
 		it('finds the features page by the variable of a deployment switch', () => {
 			const holder = viewer({ permissions: [PermissionsEnum.ALL_ORG_VIEW] });
 

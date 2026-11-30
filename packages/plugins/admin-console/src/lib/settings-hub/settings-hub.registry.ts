@@ -19,6 +19,35 @@ function named(keys: readonly string[]): ISettingsHubSetting[] {
 	return keys.map((key) => ({ key }));
 }
 
+function described(settings: Readonly<Record<string, string>>): ISettingsHubSetting[] {
+	return Object.entries(settings).map(([key, description]) => ({ key, description }));
+}
+
+/** The fields of the file storage page, one set per storage provider. */
+const FILE_STORAGE_SETTINGS = [
+	'fileStorageProvider',
+	'aws_access_key_id',
+	'aws_secret_access_key',
+	'aws_default_region',
+	'aws_bucket',
+	'wasabi_aws_access_key_id',
+	'wasabi_aws_secret_access_key',
+	'wasabi_aws_default_region',
+	'wasabi_aws_service_url',
+	'wasabi_aws_bucket',
+	'wasabi_aws_force_path_style',
+	'cloudinary_cloud_name',
+	'cloudinary_api_key',
+	'cloudinary_api_secret',
+	'cloudinary_api_secure',
+	'cloudinary_delivery_url',
+	'digitalocean_access_key_id',
+	'digitalocean_secret_access_key',
+	'digitalocean_default_region',
+	'digitalocean_service_url',
+	'digitalocean_cdn_url'
+];
+
 /** The settings of the monitoring page, global and tenant: product analytics and error tracking. */
 const MONITORING_SETTINGS = [
 	'posthogEnabled',
@@ -44,7 +73,16 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		translationKey: 'MENU.GENERAL',
 		area: SettingsHubArea.GENERAL,
 		route: '/pages/settings/general',
-		featureCode: FeatureEnum.FEATURE_SETTING
+		featureCode: FeatureEnum.FEATURE_SETTING,
+		settings: described({
+			theme: 'The interface theme of the signed-in user.',
+			language: 'The interface language of the signed-in user.',
+			layout: 'How lists are laid out for the signed-in user.',
+			appLauncherPlacement: 'Where the app launcher sits.',
+			tenantName: 'The name of the tenant.',
+			tenantLogo: 'The logo of the tenant.',
+			preferredUi: 'The interface the tenant prefers.'
+		})
 	},
 	{
 		key: 'settings-features',
@@ -71,7 +109,13 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		area: SettingsHubArea.TEMPLATES,
 		route: '/pages/settings/email-templates',
 		permissions: [PermissionsEnum.VIEW_ALL_EMAIL_TEMPLATES],
-		featureCode: FeatureEnum.FEATURE_EMAIL_TEMPLATE
+		featureCode: FeatureEnum.FEATURE_EMAIL_TEMPLATE,
+		settings: described({
+			name: 'The name of an email template.',
+			languageCode: 'The language of an email template.',
+			subject: 'The subject of the email.',
+			body: 'The body of the email.'
+		})
 	},
 	{
 		key: 'settings-accounting-templates',
@@ -79,7 +123,12 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		translationKey: 'MENU.ACCOUNTING_TEMPLATES',
 		area: SettingsHubArea.TEMPLATES,
 		route: '/pages/settings/accounting-templates',
-		permissions: [PermissionsEnum.VIEW_ALL_ACCOUNTING_TEMPLATES]
+		permissions: [PermissionsEnum.VIEW_ALL_ACCOUNTING_TEMPLATES],
+		settings: described({
+			templateType: 'The kind of accounting document a template prints.',
+			languageCode: 'The language of an accounting template.',
+			body: 'The body of an accounting template.'
+		})
 	},
 	{
 		key: 'settings-billing',
@@ -88,7 +137,12 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		area: SettingsHubArea.BILLING,
 		route: '/pages/settings/billing',
 		permissions: [PermissionsEnum.TENANT_SETTING],
-		shownWhen: SettingsHubCondition.BILLING_ENABLED
+		shownWhen: SettingsHubCondition.BILLING_ENABLED,
+		settings: described({
+			plan: 'The plan of the tenant.',
+			paymentMethod: 'The card the plan is paid with.',
+			invoices: 'The invoices of the plan.'
+		})
 	},
 	{
 		key: 'settings-file-storage',
@@ -98,7 +152,7 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		route: '/pages/settings/file-storage',
 		permissions: [PermissionsEnum.FILE_STORAGE_VIEW],
 		featureCode: FeatureEnum.FEATURE_FILE_STORAGE,
-		settings: named(['fileStorageProvider'])
+		settings: named(FILE_STORAGE_SETTINGS)
 	},
 	{
 		key: 'settings-monitoring',
@@ -116,7 +170,10 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		area: SettingsHubArea.COMMUNICATION,
 		route: '/pages/settings/sms-gateway',
 		permissions: [PermissionsEnum.SMS_GATEWAY_VIEW],
-		featureCode: FeatureEnum.FEATURE_SMS_GATEWAY
+		featureCode: FeatureEnum.FEATURE_SMS_GATEWAY,
+		settings: described({
+			provider: 'The text message providers switched on for the tenant.'
+		})
 	},
 	{
 		key: 'settings-custom-smtp',
@@ -125,7 +182,15 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		area: SettingsHubArea.COMMUNICATION,
 		route: '/pages/settings/custom-smtp',
 		permissions: [PermissionsEnum.CUSTOM_SMTP_VIEW],
-		featureCode: FeatureEnum.FEATURE_SMTP
+		featureCode: FeatureEnum.FEATURE_SMTP,
+		settings: described({
+			host: 'The address of the outgoing mail server.',
+			port: 'The port of the outgoing mail server.',
+			secure: 'Whether the connection to the mail server is encrypted.',
+			username: 'The user name on the mail server.',
+			password: 'The password on the mail server.',
+			fromAddress: 'The address emails are sent from.'
+		})
 	},
 	{
 		key: 'settings-oauth-clients',
@@ -133,7 +198,16 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		translationKey: 'MENU.OAUTH_CLIENTS',
 		area: SettingsHubArea.ACCESS,
 		route: '/pages/settings/oauth-clients',
-		permissions: [PermissionsEnum.OAUTH_CLIENT_VIEW]
+		permissions: [PermissionsEnum.OAUTH_CLIENT_VIEW],
+		settings: described({
+			name: 'The name of a client application.',
+			description: 'What a client application is for.',
+			clientType: 'Whether a client application keeps a secret.',
+			allowedGrantTypes: 'How a client application obtains tokens.',
+			pkceRequired: 'Whether a client application must prove each code exchange.',
+			accessTokenTtl: 'How long an access token lives.',
+			refreshTokenTtl: 'How long a refresh token lives.'
+		})
 	},
 	{
 		key: 'settings-api-tokens',
@@ -141,7 +215,11 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		translationKey: 'MENU.API_TOKENS',
 		area: SettingsHubArea.ACCESS,
 		route: '/pages/settings/api-tokens',
-		shownWhen: SettingsHubCondition.USER_API_TOKENS_ENABLED
+		shownWhen: SettingsHubCondition.USER_API_TOKENS_ENABLED,
+		settings: described({
+			name: 'The name of a personal token.',
+			expiry: 'When a personal token expires.'
+		})
 	},
 	{
 		key: 'settings-whats-new',
@@ -149,7 +227,14 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		translationKey: 'MENU.WHATS_NEW',
 		area: SettingsHubArea.INSTALLATION,
 		route: '/pages/settings/whats-new',
-		audience: SettingsHubAudience.SUPER_ADMIN
+		audience: SettingsHubAudience.SUPER_ADMIN,
+		settings: described({
+			title: 'The title of an entry.',
+			content: 'The text of an entry.',
+			date: 'The date of an entry.',
+			isFeature: 'Whether an entry announces a feature.',
+			learnMoreUrl: 'Where an entry links to.'
+		})
 	},
 	{
 		key: 'settings-roles-permissions',
@@ -158,7 +243,11 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		area: SettingsHubArea.ACCESS,
 		route: '/pages/settings/roles-permissions',
 		permissions: [PermissionsEnum.CHANGE_ROLES_PERMISSIONS],
-		featureCode: FeatureEnum.FEATURE_ROLES_PERMISSION
+		featureCode: FeatureEnum.FEATURE_ROLES_PERMISSION,
+		settings: described({
+			role: 'The roles of the tenant.',
+			permission: 'What each role may do.'
+		})
 	},
 	{
 		key: 'settings-danger-zone',
@@ -166,7 +255,11 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		translationKey: 'MENU.DANGER_ZONE',
 		area: SettingsHubArea.ACCESS,
 		route: '/pages/settings/danger-zone',
-		permissions: [PermissionsEnum.ACCESS_DELETE_ACCOUNT, PermissionsEnum.ACCESS_DELETE_ALL_DATA]
+		permissions: [PermissionsEnum.ACCESS_DELETE_ACCOUNT, PermissionsEnum.ACCESS_DELETE_ALL_DATA],
+		settings: described({
+			deleteAccount: 'Delete the account of the signed-in user.',
+			deleteAllData: 'Delete every record of the tenant.'
+		})
 	},
 	{
 		key: 'admin-installation',
