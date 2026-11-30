@@ -238,13 +238,23 @@ export abstract class GoalSettingsRecordPage<T extends { id?: ID; name: string }
 	}
 
 	/** Asks before a delete. False too when the page was left meanwhile: the answer was about a record that is gone. */
-	protected async confirmDelete(title: string, message: string): Promise<boolean> {
+	protected confirmDelete(title: string, message: string): Promise<boolean> {
+		return this.confirm(title, message, 'delete');
+	}
+
+	/** Asks before an archive, as `confirmDelete` does before a delete. */
+	protected confirmArchive(title: string): Promise<boolean> {
+		return this.confirm(title, 'GOALS_PAGE.SETTINGS.ARCHIVE_CONFIRMATION', 'archive');
+	}
+
+	private async confirm(title: string, message: string, action: 'delete' | 'archive'): Promise<boolean> {
 		const isCurrent = this.currentLoad();
 		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
 				data: {
 					title: this.translateService.instant(title),
-					message: this.translateService.instant(message)
+					message: this.translateService.instant(message, { name: this.record?.name }),
+					action
 				}
 			},
 			closeOnBackdropClick: true
