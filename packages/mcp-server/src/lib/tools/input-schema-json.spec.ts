@@ -47,6 +47,13 @@ type TaxDetermineSchema = {
 	};
 };
 
+type SubscriptionWriteSchema = {
+	required?: string[];
+	properties?: Record<string, { type?: string; format?: string; pattern?: string; default?: unknown }> & {
+		items?: { items?: { required?: string[] } };
+	};
+};
+
 type JsonRpcResponse = {
 	jsonrpc: '2.0';
 	id?: number | string;
@@ -210,6 +217,49 @@ describe('MCP tool input schemas JSON Schema conversion', () => {
 		expect(receipt.required).toEqual(['purchaseOrderId', 'lines']);
 		expect(receipt.properties?.lines?.items?.required).toEqual(['purchaseOrderLineId', 'quantity']);
 		expect(receipt.properties?.lines?.items?.properties?.quantity?.pattern).toBeDefined();
+	});
+
+	it('converts the input schemas of the subscriptions group once it is switched on', () => {
+		const switched = process.env.GAUZY_MCP_TOOLS_SUBSCRIPTIONS;
+		process.env.GAUZY_MCP_TOOLS_SUBSCRIPTIONS = 'true';
+		const { server, tools } = createCapturingServer();
+		try {
+			registerAllMcpTools(server);
+		} finally {
+			if (switched === undefined) {
+				delete process.env.GAUZY_MCP_TOOLS_SUBSCRIPTIONS;
+			} else {
+				process.env.GAUZY_MCP_TOOLS_SUBSCRIPTIONS = switched;
+			}
+		}
+		const subscriptions = tools.filter((tool) => tool.name.startsWith('subscription'));
+		const schemaOf = (name: string) => {
+			const tool = subscriptions.find((candidate) => candidate.name === name);
+			return z.toJSONSchema(tool.inputSchema ?? z.object({}), { io: 'input' }) as SubscriptionWriteSchema;
+		};
+		const create = schemaOf('subscriptions_create');
+		const run = schemaOf('subscriptions_billing_run');
+		const get = schemaOf('subscriptions_get');
+
+		expect(subscriptions.map((tool) => tool.name).sort()).toEqual([
+			'subscription_billings_list',
+			'subscription_plans_list',
+			'subscriptions_billing_run',
+			'subscriptions_create',
+			'subscriptions_get',
+			'subscriptions_search'
+		]);
+		expect(create.required).toEqual(['planId', 'customerId']);
+		expect(create.properties?.planId?.format).toBe('uuid');
+		expect(create.properties?.quantity?.pattern).toBeDefined();
+		expect(create.properties?.items?.items?.required).toEqual(['variantId']);
+		expect(create.properties?.preview?.default).toBe(true);
+		expect(run.required ?? []).toEqual([]);
+		expect(Object.keys(run.properties ?? {}).sort()).toEqual(['asOf', 'idempotencyKey', 'preview', 'previewToken']);
+		expect(run.properties?.asOf?.format).toBe('date-time');
+		expect(run.properties?.preview?.default).toBe(true);
+		expect(get.required).toEqual(['subscriptionId']);
+		expect(get.properties?.subscriptionId?.format).toBe('uuid');
 	});
 
 	it('converts get_working_employees_count forRange schema (ISO datetime, not Date)', () => {

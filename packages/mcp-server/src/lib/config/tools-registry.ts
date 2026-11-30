@@ -120,6 +120,15 @@ export const TOOLS_REGISTRY: ToolRegistry = {
 		'purchasing_send_order',
 		'purchasing_record_receipt'
 	],
+	// The subscriptions group: registered only where enabled (GAUZY_MCP_TOOLS_SUBSCRIPTIONS=true).
+	subscriptions: [
+		'subscription_plans_list',
+		'subscriptions_search',
+		'subscriptions_get',
+		'subscription_billings_list',
+		'subscriptions_create',
+		'subscriptions_billing_run'
+	],
 	test: ['test_api_connection', 'get_server_info', 'test_mcp_capabilities']
 };
 

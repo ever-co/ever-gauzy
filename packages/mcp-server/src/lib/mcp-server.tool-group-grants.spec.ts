@@ -8,6 +8,7 @@
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { apiClient } from './common/api-client';
 import { createMcpServer } from './mcp-server';
 
 const PURCHASING_READS = ['purchasing_get_vendor_term', 'purchasing_list_vendor_terms', 'purchasing_order_status'];
@@ -145,5 +146,47 @@ describe('ExtendedMcpServer — the tax grant on an SDK transport', () => {
 		expect(listed).not.toContain('tax_determine');
 		expect(answer.isError).toBe(true);
 		expect(JSON.stringify(answer.content)).toContain('tax_determine not found');
+	});
+});
+
+describe('ExtendedMcpServer — the subscriptions grant on an SDK transport', () => {
+	const SUBSCRIPTION_READS = [
+		'subscription_billings_list',
+		'subscription_plans_list',
+		'subscriptions_get',
+		'subscriptions_search'
+	];
+	const isSubscriptionTool = (name: string) => name.startsWith('subscription');
+	const saved = { ...process.env };
+
+	beforeEach(() => {
+		process.env['GAUZY_MCP_TOOLS_SUBSCRIPTIONS'] = 'true';
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'subscriptions:read';
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('lists the subscription reads only under subscriptions:read', async () => {
+		const listed = await overSdkTransport(listedNames);
+
+		expect(listed.filter(isSubscriptionTool)).toEqual(SUBSCRIPTION_READS);
+	});
+
+	it('answers a call of the billing run as not found under subscriptions:read, and runs nothing', async () => {
+		const post = jest.spyOn(apiClient, 'post').mockResolvedValue({} as never);
+
+		const answer = await overSdkTransport((client) =>
+			client.callTool({
+				name: 'subscriptions_billing_run',
+				arguments: { preview: false, idempotencyKey: 'run-1' }
+			})
+		);
+
+		expect(answer.isError).toBe(true);
+		expect(JSON.stringify(answer.content)).toContain('subscriptions_billing_run not found');
+		expect(post).not.toHaveBeenCalled();
+		post.mockRestore();
 	});
 });

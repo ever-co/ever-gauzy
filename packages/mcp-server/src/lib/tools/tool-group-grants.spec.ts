@@ -10,6 +10,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { sessionManager } from '../session/session-manager';
 import { registerPurchasingTools } from './purchasing';
+import { registerSubscriptionTools } from './subscriptions';
 import { registerTaxTools } from './tax';
 import { EXISTING_TOOL_GROUPS, OPT_IN_TOOL_GROUPS, toolGroupAccess } from './tool-groups';
 import {
@@ -192,5 +193,75 @@ describe('the grant of the tax group', () => {
 		expect(filterGrantedTools(tools, tasksOnly).map((tool) => tool.name)).toEqual(['create_task']);
 		expect(() => refuseToolNotGranted('tax_determine', tasksOnly)).toThrow("Tool 'tax_determine' not found");
 		expect(() => refuseToolNotGranted('tax_determine', tokenToolGroupGrant(['tax:read']))).not.toThrow();
+	});
+});
+
+describe('the grant of the subscriptions group', () => {
+	const SUBSCRIPTIONS = optInGroup('subscriptions');
+	const saved = { ...process.env };
+
+	beforeAll(() => {
+		// Declares the metadata of the subscription tools, which says their group and whether each writes.
+		registerSubscriptionTools(
+			new McpServer({ name: 'grants-spec', version: '0.0.0' }, { capabilities: { tools: {} } })
+		);
+	});
+
+	beforeEach(() => {
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('gives a bearer token the subscriptions scopes it names, and none to one that names only other groups', () => {
+		expect(tokenToolGroupGrant(['subscriptions:read'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.write', 'subscriptions:read'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['subscriptions:write'])(SUBSCRIPTIONS)).toEqual(EVERYTHING);
+		expect(tokenToolGroupGrant(['mcp.write', 'purchasing:write'])(SUBSCRIPTIONS)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['subscriptions:write'])(PURCHASING)).toEqual(NOTHING);
+	});
+
+	it.each([
+		['subscriptions:read', READS],
+		['subscriptions:write', EVERYTHING],
+		['chat:read', NOTHING],
+		['tax:read', NOTHING]
+	])('gives a caller without a token under the list %s only the subscriptions scopes it names', (scopes, access) => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = scopes;
+
+		expect(sessionToolGroupGrant()(SUBSCRIPTIONS)).toEqual(access);
+	});
+
+	it('lets a read grant reach the subscription reads, and hides and refuses its writes as not found', () => {
+		const reads = tokenToolGroupGrant(['subscriptions:read']);
+		const tools = [
+			{ name: 'subscriptions_get' },
+			{ name: 'subscription_plans_list' },
+			{ name: 'subscriptions_create' },
+			{ name: 'subscriptions_billing_run' },
+			{ name: 'create_task' }
+		];
+
+		expect(filterGrantedTools(tools, reads).map((tool) => tool.name)).toEqual([
+			'subscriptions_get',
+			'subscription_plans_list',
+			'create_task'
+		]);
+		expect(() => refuseToolNotGranted('subscriptions_billing_run', reads)).toThrow(
+			"Tool 'subscriptions_billing_run' not found"
+		);
+		expect(() => refuseToolNotGranted('subscriptions_create', reads)).toThrow(
+			"Tool 'subscriptions_create' not found"
+		);
+		expect(() => refuseToolNotGranted('subscriptions_get', reads)).not.toThrow();
+	});
+
+	it('reaches the subscription writes under subscriptions:write', () => {
+		const writes = tokenToolGroupGrant(['subscriptions:write']);
+
+		expect(grantsTool('subscriptions_billing_run', writes)).toBe(true);
+		expect(grantsTool('subscriptions_create', writes)).toBe(true);
 	});
 });

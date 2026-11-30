@@ -83,9 +83,18 @@ describe('the switch of a tool group', () => {
 	});
 
 	it('keeps every group added since off by default, purchasing switched by GAUZY_MCP_TOOLS_PURCHASING', () => {
-		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual(['tax', 'purchasing']);
+		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual(['tax', 'purchasing', 'subscriptions']);
 		expect(OPT_IN_TOOL_GROUPS.some((group) => isToolGroupEnabled(group, {}))).toBe(false);
 		expect(toolGroupSwitch('purchasing')).toBe('GAUZY_MCP_TOOLS_PURCHASING');
+	});
+
+	it('keeps the subscriptions group off by default, switched on by exactly GAUZY_MCP_TOOLS_SUBSCRIPTIONS=true', () => {
+		const subscriptions = OPT_IN_TOOL_GROUPS.find((group) => group.key === 'subscriptions');
+
+		expect(toolGroupSwitch('subscriptions')).toBe('GAUZY_MCP_TOOLS_SUBSCRIPTIONS');
+		expect(isToolGroupEnabled(subscriptions, {})).toBe(false);
+		expect(isToolGroupEnabled(subscriptions, { GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'TRUE' })).toBe(false);
+		expect(isToolGroupEnabled(subscriptions, { GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'true' })).toBe(true);
 	});
 });
 
@@ -169,6 +178,16 @@ const PURCHASING_TOOLS = [
 	'purchasing_send_order'
 ];
 const isPurchasingToolName = (name: string) => PURCHASING_TOOLS.includes(name);
+
+/** The tools of the subscriptions group, sorted as `toolNames` answers them. */
+const SUBSCRIPTION_READS = [
+	'subscription_billings_list',
+	'subscription_plans_list',
+	'subscriptions_get',
+	'subscriptions_search'
+];
+const SUBSCRIPTION_TOOLS = [...SUBSCRIPTION_READS, 'subscriptions_billing_run', 'subscriptions_create'].sort();
+const isSubscriptionToolName = (name: string) => SUBSCRIPTION_TOOLS.includes(name);
 
 describe('the groups every server registers', () => {
 	const saved = { ...process.env };
@@ -317,5 +336,30 @@ describe('the groups every server registers', () => {
 
 		expect(determineAt).toBeGreaterThanOrEqual(0);
 		expect(determineAt).toBeLessThan(firstPurchasingAt);
+	});
+
+	it('registers the subscription tools only once switched on exactly true, every tool of today kept', () => {
+		const switchedOn = registeredUnder({ GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'true' });
+
+		expect(registeredUnder({})).toEqual(domainToolsOfToday);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'TRUE' })).toEqual(domainToolsOfToday);
+		expect(switchedOn.filter(isSubscriptionToolName)).toEqual(SUBSCRIPTION_TOOLS);
+		expect(switchedOn.filter((name) => !isSubscriptionToolName(name))).toEqual(domainToolsOfToday);
+		expect(SUBSCRIPTION_TOOLS.every((name) => toolGroupOf(name) === 'subscriptions')).toBe(true);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'true' }, 'session-marie')).toEqual(switchedOn);
+	});
+
+	it('grants the subscription reads under subscriptions:read and the writes under subscriptions:write only', () => {
+		const env = { GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'true' };
+		const tasksOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' }, 'session-omar');
+		const purchasingOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'purchasing:write' }, 'session-omar');
+		const reads = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'subscriptions:read' }, 'session-omar');
+		const writes = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'subscriptions:write' }, 'session-omar');
+
+		expect(tasksOnly.filter(isSubscriptionToolName)).toEqual([]);
+		expect(purchasingOnly.filter(isSubscriptionToolName)).toEqual([]);
+		expect(reads.filter(isSubscriptionToolName)).toEqual(SUBSCRIPTION_READS);
+		expect(writes.filter(isSubscriptionToolName)).toEqual(SUBSCRIPTION_TOOLS);
+		expect(reads.filter((name) => !isSubscriptionToolName(name))).toEqual(domainToolsOfToday);
 	});
 });
