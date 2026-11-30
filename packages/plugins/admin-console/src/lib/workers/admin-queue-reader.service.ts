@@ -75,6 +75,7 @@ async function perMinuteOf(queue: Queue, now: Date): Promise<number | null> {
 @Injectable()
 export class AdminQueueReader {
 	private readonly logger = new Logger(AdminQueueReader.name);
+	private readonly readsInFlight = new Map<string, Promise<IAdminQueueCounts>>();
 
 	constructor(private readonly discovery: DiscoveryService) {}
 
@@ -92,12 +93,26 @@ export class AdminQueueReader {
 	 */
 	async read(queue: Queue, now: Date): Promise<IAdminQueueReading> {
 		try {
-			const counts = await withinMs(this.countsOf(queue, now), QUEUE_READ_TIMEOUT_MS);
+			const counts = await withinMs(this.sharedCountsOf(queue, now), QUEUE_READ_TIMEOUT_MS);
 			return { state: AdminQueueCountsState.COUNTED, counts };
 		} catch (error) {
 			this.logger.warn(`Could not read the counts of queue "${queue.name}": ${messageOf(error)}`);
 			return { state: AdminQueueCountsState.UNREACHABLE, counts: null };
 		}
+	}
+
+	/**
+	 * The read of the queue still in flight, or a new one. A read the bound gave up on keeps running against the
+	 * store, so while the store stalls each queue holds one read, never one more per refresh.
+	 */
+	private sharedCountsOf(queue: Queue, now: Date): Promise<IAdminQueueCounts> {
+		const inFlight = this.readsInFlight.get(queue.name);
+		if (inFlight) {
+			return inFlight;
+		}
+		const read = this.countsOf(queue, now).finally(() => this.readsInFlight.delete(queue.name));
+		this.readsInFlight.set(queue.name, read);
+		return read;
 	}
 
 	private async countsOf(queue: Queue, now: Date): Promise<IAdminQueueCounts> {

@@ -127,4 +127,30 @@ describe('AdminQueueReader', () => {
 
 		await expect(pending).resolves.toEqual({ state: AdminQueueCountsState.UNREACHABLE, counts: null });
 	});
+
+	it('keeps one read of a stalled queue outstanding across refreshes, and starts a new one once it settles', async () => {
+		jest.useFakeTimers();
+		jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		const queue = queueOf('webhooks');
+		let answerStalledRead: (counts: Record<string, number>) => void = () => undefined;
+		const stalled = new Promise<Record<string, number>>((resolve) => {
+			answerStalledRead = resolve;
+		});
+		jest.mocked(queue.getJobCounts).mockReturnValueOnce(stalled as never);
+		const reader = readerOver(queue);
+
+		for (let refresh = 0; refresh < 3; refresh += 1) {
+			const pending = reader.read(queue, NOW);
+			await jest.advanceTimersByTimeAsync(QUEUE_READ_TIMEOUT_MS);
+			await expect(pending).resolves.toEqual({ state: AdminQueueCountsState.UNREACHABLE, counts: null });
+		}
+		expect(queue.getJobCounts).toHaveBeenCalledTimes(1);
+
+		answerStalledRead({ waiting: 1, active: 0, delayed: 0, completed: 0, failed: 0 });
+		await jest.advanceTimersByTimeAsync(0);
+		const reading = await reader.read(queue, NOW);
+
+		expect(reading.state).toBe(AdminQueueCountsState.COUNTED);
+		expect(queue.getJobCounts).toHaveBeenCalledTimes(2);
+	});
 });
