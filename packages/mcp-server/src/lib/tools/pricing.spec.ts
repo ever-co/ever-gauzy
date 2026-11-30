@@ -89,6 +89,14 @@ describe('simulate_price_list', () => {
 			expect(accepts({ ...ACME_BASKET, currency: 'EURO' })).toBe(false);
 		});
 
+		it('takes at most 100 customer groups, each a uuid', () => {
+			const groups = (count: number) => Array.from({ length: count }, () => GROUP);
+
+			expect(accepts({ ...ACME_BASKET, customerGroupIds: groups(100) })).toBe(true);
+			expect(accepts({ ...ACME_BASKET, customerGroupIds: groups(101) })).toBe(false);
+			expect(accepts({ ...ACME_BASKET, customerGroupIds: ['acme-wholesale'] })).toBe(false);
+		});
+
 		it('takes the quantity as an exact decimal string and the date with its offset', () => {
 			expect(accepts({ ...ACME_BASKET, quantity: '2.5', date: '2026-12-24T09:00:00+01:00' })).toBe(true);
 			expect(accepts({ ...ACME_BASKET, quantity: 2 })).toBe(false);

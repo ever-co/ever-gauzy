@@ -71,8 +71,9 @@ function registerSimulatePriceListTool(server: McpServer): void {
 			customerId: z.string().uuid().optional().describe('The customer the price is asked for'),
 			customerGroupIds: z
 				.array(z.string().uuid())
+				.max(100)
 				.optional()
-				.describe('The customer groups the customer belongs to')
+				.describe('The customer groups the customer belongs to, at most 100')
 		},
 		metadata: { ...PRICING, permissions: ['PRICE_LISTS_SIMULATE'], route: SIMULATE_PRICE_LIST },
 		read: (args) => explained('Could not simulate the price list', () => simulatePriceList(args))
