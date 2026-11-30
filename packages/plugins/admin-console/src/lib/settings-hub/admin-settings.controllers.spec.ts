@@ -23,12 +23,20 @@ jest.mock('@gauzy/core', () => ({
 	TenantSettingService: class TenantSettingService {}
 }));
 
-import { Type } from '@nestjs/common';
+import { HttpStatus, Type } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { FEATURE_METADATA, PERMISSIONS_METADATA } from '@gauzy/constants';
 import { featureFlagsOf } from '@gauzy/common';
-import { PermissionsEnum } from '@gauzy/contracts';
-import { FeatureFlagGuard, PermissionGuard, TenantPermissionGuard } from '@gauzy/core';
+import { PermissionsEnum, RolesEnum } from '@gauzy/contracts';
+import {
+	ApiErrorCode,
+	ApiException,
+	FeatureFlagGuard,
+	PermissionGuard,
+	RequestContext,
+	TenantPermissionGuard,
+	TenantSettingService
+} from '@gauzy/core';
 import { AdminConsoleFeatures } from '../admin-console.features';
 import { InstallationOperatorGuard } from '../common/installation-operator.guard';
 import { DeploymentSwitchesController } from '../installation/deployment-switches.controller';
@@ -37,6 +45,9 @@ import { InstallationSettingsController } from '../installation/installation-set
 import { InstallationSettingsService } from '../installation/installation-settings.service';
 import { SettingsHubController } from './settings-hub.controller';
 import { SettingsHubService } from './settings-hub.service';
+
+const OPERATOR = '6f1c2a40-0000-4000-8000-000000000001';
+const TENANT_ADMIN = '6f1c2a40-0000-4000-8000-000000000002';
 
 const CONTROLLERS: Array<Type<unknown>> = [
 	SettingsHubController,
@@ -75,15 +86,70 @@ describe('console settings routes', () => {
 		expect(Reflect.getMetadata(PERMISSIONS_METADATA, SettingsHubController.prototype.find)).toBeUndefined();
 	});
 
-	it('opens the deployment switches to whoever manages the tenant settings', () => {
+	it('keeps the deployment switches for the operator holding TENANT_SETTING, the operator guard last', () => {
 		expect(Reflect.getMetadata(GUARDS_METADATA, DeploymentSwitchesController)).toEqual([
 			TenantPermissionGuard,
 			PermissionGuard,
-			FeatureFlagGuard
+			FeatureFlagGuard,
+			InstallationOperatorGuard
 		]);
 		expect(Reflect.getMetadata(PERMISSIONS_METADATA, DeploymentSwitchesController)).toEqual([
 			PermissionsEnum.TENANT_SETTING
 		]);
+	});
+
+	describe('deployment switches on a shared installation', () => {
+		const env = process.env;
+		const switches = [{ environmentVariable: 'GAUZY_CHAT_ENABLED', enabled: true }];
+
+		/**
+		 * The route as Nest runs it: the guards the controller declares, in order, then the handler once they let the
+		 * caller through. The tenant, permission and feature guards are stand-ins here that let everyone through.
+		 */
+		async function callSwitches(): Promise<unknown> {
+			const tenantSettings = { countTenants: async () => 2 } as unknown as TenantSettingService;
+			const declared: Array<new (settings: TenantSettingService) => { canActivate?: () => Promise<boolean> }> =
+				Reflect.getMetadata(GUARDS_METADATA, DeploymentSwitchesController);
+			for (const Guard of declared) {
+				const guard = new Guard(tenantSettings);
+				await guard.canActivate?.();
+			}
+			const service = { list: jest.fn(async () => switches) };
+			return new DeploymentSwitchesController(service as unknown as DeploymentSwitchesService).list();
+		}
+
+		function signedInAs(userId: string, isSuperAdmin: boolean): void {
+			(RequestContext.currentUserId as jest.Mock).mockReturnValue(userId);
+			(RequestContext.hasRole as jest.Mock).mockImplementation(
+				(role: string) => isSuperAdmin && role === RolesEnum.SUPER_ADMIN
+			);
+		}
+
+		beforeEach(() => {
+			process.env = { ...env, EVER_OPERATOR_USER_IDS: OPERATOR };
+		});
+
+		afterAll(() => {
+			process.env = env;
+		});
+
+		it.each([
+			['a tenant administrator', TENANT_ADMIN, false],
+			["another tenant's super admin", TENANT_ADMIN, true]
+		])('answers %s who is not the operator 403', async (_case, userId, isSuperAdmin) => {
+			signedInAs(userId, isSuperAdmin);
+
+			const refusal = (await callSwitches().catch((error) => error)) as ApiException;
+
+			expect(refusal.getStatus()).toBe(HttpStatus.FORBIDDEN);
+			expect(refusal.code).toBe(ApiErrorCode.ADMIN_OPERATOR_REQUIRED);
+		});
+
+		it('gives the operator the list', async () => {
+			signedInAs(OPERATOR, true);
+
+			await expect(callSwitches()).resolves.toEqual(switches);
+		});
 	});
 
 	it('keeps the installation settings for the operator holding GLOBAL_SETTING, the operator guard last', () => {
