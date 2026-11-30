@@ -186,23 +186,33 @@ export function goalsOfTimeFrame(timeFrame: IGoalTimeFrame, goals: IGoal[] | nul
 	return goals && goals.filter(({ deadline }) => deadline === timeFrame.name);
 }
 
+/** How far off the end of a time frame is, as an i18n key and its count. */
+export interface ITimeFrameDue {
+	key: string;
+	count?: number;
+	overdue: boolean;
+}
+
 /** How far off the end of a time frame is. Nothing once its objectives are complete, or if it ended without any. */
-function timeFrameDeadline(
-	{ endDate }: IGoalTimeFrame,
-	progress: number | null,
-	translate: Translate
-): IRecordViewField[] {
+export function timeFrameDue({ endDate }: IGoalTimeFrame, progress: number | null): ITimeFrameDue | null {
 	const daysLeft = endDate ? differenceInCalendarDays(new Date(endDate), new Date()) : null;
 	const overdue = daysLeft !== null && daysLeft < 0;
 	if (daysLeft === null || progress === 100 || (overdue && progress === null)) {
+		return null;
+	}
+	return { ...dueInWords(daysLeft, false), overdue };
+}
+
+function timeFrameDeadline(timeFrame: IGoalTimeFrame, progress: number | null, translate: Translate): IRecordViewField[] {
+	const due = timeFrameDue(timeFrame, progress);
+	if (!due) {
 		return [];
 	}
-	const { key, count } = dueInWords(daysLeft, false);
 	return [
 		{
 			label: 'GOALS_PAGE.FORM.LABELS.DEADLINE',
-			value: translate(key, { count }),
-			tone: overdue ? 'danger' : undefined
+			value: translate(due.key, { count: due.count }),
+			tone: due.overdue ? 'danger' : undefined
 		}
 	];
 }
