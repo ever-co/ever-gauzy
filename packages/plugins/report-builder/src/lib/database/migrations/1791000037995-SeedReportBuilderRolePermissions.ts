@@ -6,7 +6,8 @@ import { grantRolePermissions, RoleGrants, roleGrantsOf } from '../report-builde
 
 /**
  * What each role of an existing tenant receives: the roles the permission contributions' `defaultFor` names, the same
- * grants a tenant provisioned from now on receives. Sending reports to outside addresses is granted to no role.
+ * grants the seed gives a tenant it provisions (a tenant created by sign-up gets none yet). Sending reports to outside
+ * addresses is granted to no role.
  */
 export const REPORT_BUILDER_ROLE_GRANTS: RoleGrants = roleGrantsOf(REPORT_BUILDER_PERMISSION_CONTRIBUTIONS);
 
