@@ -1,0 +1,297 @@
+/**
+ * The operator's dead letters: each one replayed once, discarded only with a reason, read with its secrets masked.
+ *
+ * The services are the real ones over an in-memory dead-letter table and a stand-in queue. `@gauzy/core` is the
+ * kernel's CRUD base, error catalogue, bulk result and dead-letter rules: its barrel boots the whole application.
+ */
+jest.mock('@gauzy/core', () => jest.requireActual('../testing/job-services-core').jobServicesCore());
+jest.mock('@gauzy/scheduler', () => ({ SchedulerQueueService: class SchedulerQueueService {} }));
+
+import { HttpException, HttpStatus } from '@nestjs/common';
+import { DeadLetterStatus } from '@gauzy/contracts';
+import { ApiErrorCode, JobDeadLetter, REDACTED_VALUE } from '@gauzy/core';
+import { InMemoryTypeOrmRepository } from '../testing/in-memory-typeorm.repository';
+import { AdminDeadLetterStoreService } from './admin-dead-letter-store.service';
+import { AdminDeadLettersService, replayJobIdOf } from './admin-dead-letters.service';
+
+const MARIE = '6f1c2a40-0000-4000-8000-000000000001';
+const ZOE = '6f1c2a40-0000-4000-8000-000000000002';
+const ACME = '11111111-1111-4111-8111-111111111111';
+const UNKNOWN = '99999999-9999-4999-8999-999999999999';
+const PAYLOAD = { tenantId: ACME, messageId: 'm-1', accessToken: 'tok_live_1' };
+
+interface IRefusal {
+	status: number;
+	code: string;
+	details: Record<string, unknown>;
+}
+
+/** The status, code and details a call was refused with. */
+async function refusalOf(call: Promise<unknown>): Promise<IRefusal> {
+	try {
+		await call;
+	} catch (error) {
+		const refusal = error as HttpException & { code: string; details: Record<string, unknown> };
+		return { status: refusal.getStatus(), code: refusal.code, details: refusal.details };
+	}
+	throw new Error('the call was not refused');
+}
+
+function world(options: { queue?: boolean } = {}) {
+	const table = new InMemoryTypeOrmRepository<JobDeadLetter>();
+	const store = new AdminDeadLetterStoreService(table as never, {} as never);
+	const queue = { enqueue: jest.fn(async () => undefined) };
+	let service = new AdminDeadLettersService(store, queue as never);
+	if (options.queue === false) {
+		service = new AdminDeadLettersService(store, undefined);
+	}
+	const letter = (overrides: Partial<JobDeadLetter> = {}): string => {
+		const [row] = table.seed({
+			tenantId: ACME,
+			queueName: 'inbox-delivery',
+			jobId: 'inbox-delivery-1',
+			jobName: 'inbox.deliver',
+			payload: PAYLOAD,
+			status: DeadLetterStatus.NEW,
+			attemptCount: 5,
+			failedAt: new Date('2026-03-01T09:00:00.000Z'),
+			lastError: 'Error: provider down',
+			metadata: { stack: 'Error: provider down' },
+			...overrides
+		});
+		return row.id as string;
+	};
+	const rowOf = (id: string) => table.rows.find((row) => row.id === id);
+	return { service, queue, letter, rowOf };
+}
+
+describe('AdminDeadLettersService', () => {
+	describe('replay', () => {
+		it('puts the stored payload back on its queue once, and refuses a second replay with 409', async () => {
+			const { service, queue, letter, rowOf } = world();
+			const id = letter();
+
+			const result = await service.replay([id], MARIE);
+			const second = await refusalOf(service.replay([id], ZOE));
+
+			expect(result).toMatchObject({
+				succeededCount: 1,
+				failedCount: 0,
+				total: 1,
+				succeeded: [{ index: 0, id }]
+			});
+			expect(queue.enqueue).toHaveBeenCalledTimes(1);
+			expect(queue.enqueue).toHaveBeenCalledWith({
+				queueName: 'inbox-delivery',
+				jobName: 'inbox.deliver',
+				data: PAYLOAD,
+				options: { jobId: replayJobIdOf(id) }
+			});
+			expect(rowOf(id)).toMatchObject({
+				status: DeadLetterStatus.REPLAYED,
+				replayedByUserId: MARIE,
+				metadata: { stack: 'Error: provider down', replayedJobId: replayJobIdOf(id) }
+			});
+			expect(second).toMatchObject({
+				status: HttpStatus.CONFLICT,
+				code: ApiErrorCode.JOB_DEAD_LETTER_STATE_INVALID
+			});
+		});
+
+		it('puts the letter on its queue once when two operators replay it at the same moment', async () => {
+			const { service, queue, letter, rowOf } = world();
+			const id = letter();
+
+			const outcomes = await Promise.allSettled([service.replay([id], MARIE), service.replay([id], ZOE)]);
+
+			const fulfilled = outcomes.filter((outcome) => outcome.status === 'fulfilled');
+			const rejected = outcomes.filter((outcome) => outcome.status === 'rejected') as PromiseRejectedResult[];
+			expect(fulfilled).toHaveLength(1);
+			expect(rejected).toHaveLength(1);
+			expect((rejected[0].reason as HttpException).getStatus()).toBe(HttpStatus.CONFLICT);
+			expect(queue.enqueue).toHaveBeenCalledTimes(1);
+			expect(rowOf(id).status).toBe(DeadLetterStatus.REPLAYED);
+		});
+
+		it('refuses a discarded letter with 409 and enqueues nothing', async () => {
+			const { service, queue, letter } = world();
+			const id = letter({ status: DeadLetterStatus.DISCARDED, discardedReason: 'Duplicate' });
+
+			const refusal = await refusalOf(service.replay([id], MARIE));
+
+			expect(refusal).toMatchObject({
+				status: HttpStatus.CONFLICT,
+				code: ApiErrorCode.JOB_DEAD_LETTER_STATE_INVALID
+			});
+			expect(queue.enqueue).not.toHaveBeenCalled();
+		});
+
+		it('puts the letter back to new and answers 503 when the queue does not take the job', async () => {
+			const { service, queue, letter, rowOf } = world();
+			const id = letter();
+			queue.enqueue.mockRejectedValueOnce(new Error('Queue "inbox-delivery" is not registered.'));
+
+			const refusal = await refusalOf(service.replay([id], MARIE));
+
+			expect(refusal).toMatchObject({
+				status: HttpStatus.SERVICE_UNAVAILABLE,
+				code: ApiErrorCode.SERVICE_UNAVAILABLE
+			});
+			expect(rowOf(id)).toMatchObject({
+				status: DeadLetterStatus.NEW,
+				replayedAt: null,
+				replayedByUserId: null,
+				metadata: { stack: 'Error: provider down' }
+			});
+
+			await service.replay([id], MARIE);
+			expect(rowOf(id).status).toBe(DeadLetterStatus.REPLAYED);
+		});
+
+		it('answers 503 and leaves every letter alone when this server has no queue connection', async () => {
+			const { service, letter, rowOf } = world({ queue: false });
+			const id = letter();
+
+			const refusal = await refusalOf(service.replay([id], MARIE));
+
+			expect(refusal).toMatchObject({
+				status: HttpStatus.SERVICE_UNAVAILABLE,
+				code: ApiErrorCode.SERVICE_UNAVAILABLE
+			});
+			expect(rowOf(id).status).toBe(DeadLetterStatus.NEW);
+		});
+
+		it('replays what it can of a selection and reports each other letter with the code it would answer alone', async () => {
+			const { service, queue, letter } = world();
+			const waiting = letter();
+			const replayed = letter({ jobId: 'inbox-delivery-2', status: DeadLetterStatus.REPLAYED });
+
+			const result = await service.replay([waiting, replayed, UNKNOWN], MARIE);
+
+			expect(result).toMatchObject({
+				succeededCount: 1,
+				failedCount: 2,
+				total: 3,
+				succeeded: [{ index: 0, id: waiting }],
+				failed: [
+					{ index: 1, id: replayed, code: ApiErrorCode.JOB_DEAD_LETTER_STATE_INVALID },
+					{ index: 2, id: UNKNOWN, code: ApiErrorCode.JOB_DEAD_LETTER_NOT_FOUND }
+				]
+			});
+			expect(queue.enqueue).toHaveBeenCalledTimes(1);
+		});
+
+		it('answers the first refusal with every refusal in its details when nothing was replayed', async () => {
+			const { service, letter } = world();
+			const replayed = letter({ status: DeadLetterStatus.REPLAYED });
+
+			const refusal = await refusalOf(service.replay([UNKNOWN, replayed], MARIE));
+
+			expect(refusal.status).toBe(HttpStatus.NOT_FOUND);
+			expect(refusal.code).toBe(ApiErrorCode.JOB_DEAD_LETTER_NOT_FOUND);
+			expect(refusal.details.items).toEqual([
+				expect.objectContaining({ index: 0, id: UNKNOWN, code: ApiErrorCode.JOB_DEAD_LETTER_NOT_FOUND }),
+				expect.objectContaining({ index: 1, id: replayed, code: ApiErrorCode.JOB_DEAD_LETTER_STATE_INVALID })
+			]);
+		});
+	});
+
+	describe('discard', () => {
+		it('requires a reason: a blank one answers 400 and changes nothing', async () => {
+			const { service, letter, rowOf } = world();
+			const id = letter();
+
+			const blank = await refusalOf(service.discard([id], '   ', MARIE));
+			const absent = await refusalOf(service.discard([id], undefined, MARIE));
+
+			expect(blank).toMatchObject({
+				status: HttpStatus.BAD_REQUEST,
+				code: ApiErrorCode.VALIDATION_REQUIRED_FIELD
+			});
+			expect(absent).toMatchObject({
+				status: HttpStatus.BAD_REQUEST,
+				code: ApiErrorCode.VALIDATION_REQUIRED_FIELD
+			});
+			expect(rowOf(id).status).toBe(DeadLetterStatus.NEW);
+		});
+
+		it('keeps the row and records why and who discarded it', async () => {
+			const { service, queue, letter, rowOf } = world();
+			const id = letter();
+
+			const result = await service.discard([id], '  Customer account closed ', MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 1, succeeded: [{ index: 0, id }] });
+			expect(rowOf(id)).toMatchObject({
+				status: DeadLetterStatus.DISCARDED,
+				discardedReason: 'Customer account closed',
+				discardedAt: expect.any(Date),
+				payload: PAYLOAD,
+				metadata: { stack: 'Error: provider down', discardedByUserId: MARIE }
+			});
+			expect(queue.enqueue).not.toHaveBeenCalled();
+		});
+
+		it('refuses a replayed or discarded letter with 409', async () => {
+			const { service, letter } = world();
+			const replayed = letter({ status: DeadLetterStatus.REPLAYED });
+			const discarded = letter({ jobId: 'inbox-delivery-2', status: DeadLetterStatus.DISCARDED });
+
+			const onReplayed = await refusalOf(service.discard([replayed], 'Duplicate', MARIE));
+			const onDiscarded = await refusalOf(service.discard([discarded], 'Duplicate', MARIE));
+
+			expect(onReplayed).toMatchObject({
+				status: HttpStatus.CONFLICT,
+				code: ApiErrorCode.JOB_DEAD_LETTER_STATE_INVALID
+			});
+			expect(onDiscarded).toMatchObject({
+				status: HttpStatus.CONFLICT,
+				code: ApiErrorCode.JOB_DEAD_LETTER_STATE_INVALID
+			});
+		});
+	});
+
+	describe('reads', () => {
+		it('lists letters without their payloads, with the payload size and who replayed or discarded them', async () => {
+			const { service, letter } = world();
+			const id = letter();
+			await service.replay([id], MARIE);
+			const discarded = letter({ jobId: 'inbox-delivery-2', failedAt: new Date('2026-03-02T09:00:00.000Z') });
+			await service.discard([discarded], 'Duplicate', ZOE);
+
+			const page = await service.list({});
+
+			expect(page.total).toBe(2);
+			expect(page.items[0]).toMatchObject({
+				id: discarded,
+				status: DeadLetterStatus.DISCARDED,
+				discardedReason: 'Duplicate',
+				discardedByUserId: ZOE,
+				payloadSize: Buffer.byteLength(JSON.stringify(PAYLOAD))
+			});
+			expect(page.items[1]).toMatchObject({
+				id,
+				tenantId: ACME,
+				status: DeadLetterStatus.REPLAYED,
+				replayedByUserId: MARIE,
+				replayedJobId: replayJobIdOf(id)
+			});
+			expect(page.items[0]).not.toHaveProperty('payload');
+		});
+
+		it("shows one letter's payload with its secrets masked, and 404 for a letter the store does not hold", async () => {
+			const { service, letter } = world();
+			const id = letter();
+
+			const detail = await service.findOne(id);
+			const missing = await refusalOf(service.findOne(UNKNOWN));
+
+			expect(detail.payload).toEqual({ tenantId: ACME, messageId: 'm-1', accessToken: REDACTED_VALUE });
+			expect(detail.metadata).toEqual({ stack: 'Error: provider down' });
+			expect(missing).toMatchObject({
+				status: HttpStatus.NOT_FOUND,
+				code: ApiErrorCode.JOB_DEAD_LETTER_NOT_FOUND
+			});
+		});
+	});
+});
