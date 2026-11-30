@@ -375,7 +375,10 @@ the cycle the run would bill (its plan after a change scheduled for the period, 
 credit) or why it would bill none.
 It does not show the unfinished plan changes the run settles first. The next billings are read as of now, so the tool
 refuses, in its preview and its commit, a run as of an instant already past, and a run as of a later instant that
-takes a paused subscription.
+takes a paused subscription. The billing run route takes no idempotency key and receives `asOf` only: the tool's
+`idempotencyKey` answers a repeated call with the first result only within the MCP server process that received it, so
+a retry that reaches another process, or the same one after a restart, sends a new run. The route still bills each
+period of a subscription once, whatever the number of runs.
 
 ### 🏗️ Technical Features
 
