@@ -172,12 +172,17 @@
 - [ ] **T25**. Session-start endpoint aggregating features, display settings, preferences, layers, counts and
       announcements. Files: `packages/plugins/admin-console/src/lib/session-start/session-start.service.ts`,
       `session-start/session-start.controller.ts`. Test: performance spec under 250 ms on seeded data.
-- [ ] **T26** (parallel). Settings hub registry, deployment switches route for the existing features page, installation
+- [x] **T26** (parallel). Settings hub registry, deployment switches route for
+  the existing features page, installation
       settings with sources (secrets masked). Files:
       `packages/plugins/admin-console/src/lib/settings-hub/settings-hub.registry.ts`,
       `settings-hub/settings-hub.controller.ts`, `installation/deployment-switches.controller.ts`,
       `installation/installation-settings.service.ts`, `installation/installation-settings.controller.ts`. Test: no
       secret value in any response.
+  T26 done in PR #12303. The deployment switches route is operator-only
+  (TENANT_SETTING plus the operator guard), installation settings use
+  GLOBAL_SETTING plus the operator guard; switch values read ON, OFF, UNSET or
+  UNRECOGNIZED, never raw. Core code-path switches (FR-41) need their own task.
 - [ ] **T27**. Translations: tenant languages, overrides with placeholder and markup checks, override map with ETag,
       export and import with preview, proposals. Files:
       `packages/plugins/admin-console/src/lib/translations/admin-languages.controller.ts`,
