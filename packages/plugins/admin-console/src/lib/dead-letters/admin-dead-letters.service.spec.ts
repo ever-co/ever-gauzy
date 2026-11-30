@@ -197,11 +197,11 @@ describe('AdminDeadLettersService', () => {
 			]);
 		});
 
-		it('finds a letter selected by its id in upper case or with spaces, and replays it once', async () => {
+		it('finds a letter selected by its id in upper case or with spaces', async () => {
 			const { service, queue, letter, rowOf } = world();
 			const id = letter({ id: HEX_LETTER });
 
-			const result = await service.replay([` ${HEX_LETTER.toUpperCase()} `, HEX_LETTER], MARIE);
+			const result = await service.replay([` ${HEX_LETTER.toUpperCase()} `], MARIE);
 
 			expect(result).toMatchObject({
 				succeededCount: 1,
@@ -211,6 +211,49 @@ describe('AdminDeadLettersService', () => {
 			});
 			expect(queue.enqueue).toHaveBeenCalledTimes(1);
 			expect(rowOf(id).status).toBe(DeadLetterStatus.REPLAYED);
+		});
+
+		it('replays a letter named twice once, counts every id of the request and refuses the repeat', async () => {
+			const { service, queue, letter } = world();
+			const first = letter({ id: HEX_LETTER });
+			const second = letter({ jobId: 'inbox-delivery-2' });
+
+			const result = await service.replay([first, HEX_LETTER.toUpperCase(), second], MARIE);
+
+			expect(result).toMatchObject({
+				total: 3,
+				succeededCount: 2,
+				failedCount: 1,
+				succeeded: [
+					{ index: 0, id: first },
+					{ index: 2, id: second }
+				],
+				failed: [
+					{
+						index: 1,
+						id: first,
+						code: ApiErrorCode.VALIDATION_FAILED,
+						details: { field: 'ids', firstIndex: 0 }
+					}
+				]
+			});
+			expect(queue.enqueue).toHaveBeenCalledTimes(2);
+		});
+
+		it("answers the letter's own refusal, not its repeat, when a selection naming one letter twice changes nothing", async () => {
+			const { service, letter } = world();
+			const replayed = letter({ status: DeadLetterStatus.REPLAYED });
+
+			const refusal = await refusalOf(service.replay([replayed, replayed], MARIE));
+
+			expect(refusal).toMatchObject({
+				status: HttpStatus.CONFLICT,
+				code: ApiErrorCode.JOB_DEAD_LETTER_STATE_INVALID
+			});
+			expect(refusal.details.items).toEqual([
+				expect.objectContaining({ index: 0, code: ApiErrorCode.JOB_DEAD_LETTER_STATE_INVALID }),
+				expect.objectContaining({ index: 1, code: ApiErrorCode.VALIDATION_FAILED })
+			]);
 		});
 	});
 
@@ -223,6 +266,22 @@ describe('AdminDeadLettersService', () => {
 
 			expect(result).toMatchObject({ succeededCount: 1, succeeded: [{ index: 0, id }] });
 			expect(rowOf(id).status).toBe(DeadLetterStatus.DISCARDED);
+		});
+
+		it('discards a letter named twice once, and counts the repeat as refused', async () => {
+			const { service, letter, rowOf } = world();
+			const id = letter({ id: HEX_LETTER });
+
+			const result = await service.discard([HEX_LETTER.toUpperCase(), id], 'Duplicate', MARIE);
+
+			expect(result).toMatchObject({
+				total: 2,
+				succeededCount: 1,
+				failedCount: 1,
+				succeeded: [{ index: 0, id }],
+				failed: [{ index: 1, id, code: ApiErrorCode.VALIDATION_FAILED }]
+			});
+			expect(rowOf(id)).toMatchObject({ status: DeadLetterStatus.DISCARDED, discardedReason: 'Duplicate' });
 		});
 
 		it('requires a reason: a blank one answers 400 and changes nothing', async () => {

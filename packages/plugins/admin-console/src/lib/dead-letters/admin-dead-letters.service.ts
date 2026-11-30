@@ -59,20 +59,35 @@ export function letterIdOf(id: ID): ID {
 		.toLowerCase();
 }
 
+/** What a selection asks for: each letter once, and every later mention of a letter it already named. */
+interface ISelection {
+	/** How many ids the request carried, repeats included. */
+	total: number;
+	/** Each letter once, at the request position of its first mention. */
+	letters: ISelectedLetter[];
+	/** A later mention of a letter, refused so that the letter changes once and the request still counts it. */
+	repeats: IDeadLetterOutcome[];
+}
+
 /**
- * The letters a selection names, each once, in the order of their first mention.
+ * The letters a selection names, each once in the order of their first mention, and its repeats.
  *
  * @param ids The ids as the request states them.
  */
-export function selectionOf(ids: ID[]): ISelectedLetter[] {
+function selectionOf(ids: ID[]): ISelection {
 	const firstIndexById = new Map<ID, number>();
-	for (const [index, id] of ids.entries()) {
-		const letterId = letterIdOf(id);
-		if (!firstIndexById.has(letterId)) {
-			firstIndexById.set(letterId, index);
+	const repeats: IDeadLetterOutcome[] = [];
+	for (const [index, statedId] of ids.entries()) {
+		const id = letterIdOf(statedId);
+		const firstIndex = firstIndexById.get(id);
+		if (firstIndex === undefined) {
+			firstIndexById.set(id, index);
+			continue;
 		}
+		repeats.push(repeated(index, id, firstIndex));
 	}
-	return [...firstIndexById].map(([id, index]) => ({ index, id }));
+	const letters = [...firstIndexById].map(([id, index]) => ({ index, id }));
+	return { total: ids.length, letters, repeats };
 }
 
 function textOf(value: unknown): string | null {
@@ -115,8 +130,26 @@ export function toAdminDeadLetterDetail(row: JobDeadLetter): IAdminDeadLetterDet
 	};
 }
 
-function refused(index: number, id: ID, status: number, code: ApiErrorCode, message: string): IDeadLetterOutcome {
-	return { refusal: { status, failure: { index, id, code, message } } };
+function refused(
+	index: number,
+	id: ID,
+	status: number,
+	code: ApiErrorCode,
+	message: string,
+	details?: Record<string, unknown>
+): IDeadLetterOutcome {
+	return { refusal: { status, failure: { index, id, code, message, details } } };
+}
+
+function repeated(index: number, id: ID, firstIndex: number): IDeadLetterOutcome {
+	return refused(
+		index,
+		id,
+		HttpStatus.BAD_REQUEST,
+		ApiErrorCode.VALIDATION_FAILED,
+		`Dead letter ${id} is already selected at position ${firstIndex}: each letter is acted on once.`,
+		{ field: 'ids', firstIndex }
+	);
 }
 
 function applied(index: number, id: ID): IDeadLetterOutcome {
@@ -193,13 +226,19 @@ function hasPayload(deadLetter: JobDeadLetter): boolean {
 	return !isAbsent;
 }
 
+function byRequestPosition(left: IDeadLetterRefusal, right: IDeadLetterRefusal): number {
+	return left.failure.index - right.failure.index;
+}
+
 /**
- * The answer to a selection: what was changed and what was refused, or, when nothing was changed, the first refusal
- * as the error a single letter would answer, with every refusal in `details.items`.
+ * The answer to a selection: what was changed and what was refused, one entry per id of the request, or, when nothing
+ * was changed, the first refusal in request order as the error a single letter would answer, with every refusal in
+ * `details.items`.
  */
 function settled(total: number, outcomes: IDeadLetterOutcome[]): BulkResult<IAdminDeadLetter> {
 	const succeeded = outcomes.filter((outcome) => outcome.applied).map((outcome) => outcome.applied);
 	const refusals = outcomes.filter((outcome) => outcome.refusal).map((outcome) => outcome.refusal);
+	refusals.sort(byRequestPosition);
 	const failed = refusals.map((refusal) => refusal.failure);
 	if (succeeded.length === 0) {
 		const [first] = refusals;
@@ -258,12 +297,12 @@ export class AdminDeadLettersService {
 			throw noQueue();
 		}
 		const selection = selectionOf(ids);
-		const letters = await this.lettersById(selection);
-		const outcomes: IDeadLetterOutcome[] = [];
-		for (const { index, id } of selection) {
+		const letters = await this.lettersById(selection.letters);
+		const outcomes: IDeadLetterOutcome[] = [...selection.repeats];
+		for (const { index, id } of selection.letters) {
 			outcomes.push(await this.replayOne(index, id, letters.get(id), replayedById));
 		}
-		return settled(selection.length, outcomes);
+		return settled(selection.total, outcomes);
 	}
 
 	/**
@@ -281,16 +320,16 @@ export class AdminDeadLettersService {
 			throw reasonRequired();
 		}
 		const selection = selectionOf(ids);
-		const letters = await this.lettersById(selection);
-		const outcomes: IDeadLetterOutcome[] = [];
-		for (const { index, id } of selection) {
+		const letters = await this.lettersById(selection.letters);
+		const outcomes: IDeadLetterOutcome[] = [...selection.repeats];
+		for (const { index, id } of selection.letters) {
 			outcomes.push(await this.discardOne(index, id, letters.get(id), statedReason, discardedById));
 		}
-		return settled(selection.length, outcomes);
+		return settled(selection.total, outcomes);
 	}
 
-	private async lettersById(selection: ISelectedLetter[]): Promise<Map<ID, JobDeadLetter>> {
-		const rows = await this.store.findByIds(selection.map((letter) => letter.id));
+	private async lettersById(letters: ISelectedLetter[]): Promise<Map<ID, JobDeadLetter>> {
+		const rows = await this.store.findByIds(letters.map((letter) => letter.id));
 		return new Map(rows.map((row) => [letterIdOf(row.id), row]));
 	}
 
