@@ -129,6 +129,7 @@ export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicatio
 	 */
 	async onModuleDestroy(): Promise<void> {
 		this.stopping = true;
+		this.taker.stopTaking();
 		this.scheduler.attachJobGate(null);
 		await Promise.all(this.passes.map((pass) => pass.stop()));
 		await this.drainManualRuns();

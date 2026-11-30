@@ -504,4 +504,43 @@ describe('AdminConsoleScheduleBootstrap', () => {
 			expect(tables.summaries.rows).toEqual([]);
 		});
 	});
+
+	describe('a run request pass in flight when shutdown begins', () => {
+		it('takes no further request, and leaves the rest pending for another worker', async () => {
+			jest.useFakeTimers({
+				doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'nextTick', 'queueMicrotask']
+			});
+			const ledger = new InMemoryTypeOrmRepository<IJobExecution>();
+			const jobs = [scheduledJob(OUTBOX), scheduledJob(REMINDERS), scheduledJob(RETRIES)];
+			const scheduler = processScheduler(jobs, ledger, NODE);
+			const tables = consoleTables();
+			for (const job of jobs) {
+				tables.requests.seed({
+					jobId: job.id,
+					requestedById: MARIE,
+					status: AdminJobRunRequestStatus.PENDING,
+					tenantId: null
+				});
+			}
+			const { bootstrap } = consoleOn(scheduler, ledger, tables);
+			let stopping: Promise<void> = Promise.resolve();
+			const update = tables.requests.update.bind(tables.requests);
+			jest.spyOn(tables.requests, 'update').mockImplementationOnce(async (criteria, patch) => {
+				// Shutdown begins while the pass takes its first request.
+				stopping = bootstrap.onModuleDestroy();
+				return update(criteria, patch);
+			});
+
+			bootstrap.onModuleInit();
+			bootstrap.onApplicationBootstrap();
+			await jest.advanceTimersByTimeAsync(ADMIN_CONSOLE_POLL_MS);
+			await stopping;
+
+			expect(tables.requests.rows.map((row) => row.status)).toEqual([
+				AdminJobRunRequestStatus.DONE,
+				AdminJobRunRequestStatus.PENDING,
+				AdminJobRunRequestStatus.PENDING
+			]);
+		});
+	});
 });

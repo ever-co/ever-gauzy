@@ -70,6 +70,7 @@ function outcomeOf(start: IRunStart): IAdminJobRunRequestOutcome | null {
 export class AdminRunRequestTaker {
 	private readonly logger = new Logger(AdminRunRequestTaker.name);
 	private readonly runs = new Set<Promise<void>>();
+	private stopped = false;
 
 	constructor(
 		private readonly scheduler: SchedulerService,
@@ -90,10 +91,19 @@ export class AdminRunRequestTaker {
 		}
 		const pending = await runInMikroOrmContext(this.orm, () => this.requests.listPending());
 		for (const request of pending) {
+			// Checked before each take: once the process stops, the rest stay pending for another worker.
+			if (this.stopped) {
+				return;
+			}
 			if (runnable.has(request.jobId)) {
 				await this.takeAndStart(request);
 			}
 		}
+	}
+
+	/** Takes no further request, from this call on, for the process is stopping. */
+	stopTaking(): void {
+		this.stopped = true;
 	}
 
 	/** Resolves once every run this taker started has recorded its request. */
