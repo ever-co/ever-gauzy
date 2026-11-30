@@ -2719,6 +2719,14 @@
 			"NO_OBJECTIVES": "Aún no hay objetivos previstos para este período.",
 			"LOAD_FAILED": "No se pudieron cargar los objetivos.",
 			"OTHERS": "Otros períodos"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Objetivo alcanzado",
+			"AWAY": "A {{ value }} del objetivo",
+			"MEASURES": "Resultados clave medidos por este KPI",
+			"MEASURES_NONE": "Aún no hay resultados clave medidos por este KPI.",
+			"LOAD_FAILED": "No se pudieron cargar los resultados clave.",
+			"OTHERS": "Otros KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {

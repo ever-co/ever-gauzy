@@ -2717,6 +2717,14 @@
 			"NO_OBJECTIVES": "Er zijn nog geen doelstellingen voor deze periode.",
 			"LOAD_FAILED": "De doelstellingen konden niet worden geladen.",
 			"OTHERS": "Andere perioden"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Doel bereikt",
+			"AWAY": "{{ value }} verwijderd van het doel",
+			"MEASURES": "Belangrijkste resultaten gemeten met deze KPI",
+			"MEASURES_NONE": "Er wordt nog geen belangrijkste resultaat met deze KPI gemeten.",
+			"LOAD_FAILED": "De belangrijkste resultaten konden niet worden geladen.",
+			"OTHERS": "Andere KPI's"
 		}
 	},
 	"KEY_RESULT_PAGE": {

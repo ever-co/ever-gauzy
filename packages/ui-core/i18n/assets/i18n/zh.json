@@ -3203,6 +3203,14 @@
 			"NO_OBJECTIVES": "此时间段内还没有目标。",
 			"LOAD_FAILED": "无法加载目标。",
 			"OTHERS": "其他时间段"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "已达到目标",
+			"AWAY": "距目标还差 {{ value }}",
+			"MEASURES": "由此 KPI 衡量的关键结果",
+			"MEASURES_NONE": "尚无由此 KPI 衡量的关键结果。",
+			"LOAD_FAILED": "无法加载关键结果。",
+			"OTHERS": "其他 KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {

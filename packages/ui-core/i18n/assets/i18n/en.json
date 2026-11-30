@@ -3201,6 +3201,14 @@
 			"NO_OBJECTIVES": "No objectives are due in this time frame yet.",
 			"LOAD_FAILED": "The objectives could not be loaded.",
 			"OTHERS": "Other time frames"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Target met",
+			"AWAY": "{{ value }} away from the target",
+			"MEASURES": "Key results measured by this KPI",
+			"MEASURES_NONE": "No key result is measured by this KPI yet.",
+			"LOAD_FAILED": "The key results could not be loaded.",
+			"OTHERS": "Other KPIs"
 		}
 	},
 	"KEY_RESULT_PAGE": {

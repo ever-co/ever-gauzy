@@ -2717,6 +2717,14 @@
 			"NO_OBJECTIVES": "In diesem Zeitraum sind noch keine Ziele fällig.",
 			"LOAD_FAILED": "Die Ziele konnten nicht geladen werden.",
 			"OTHERS": "Andere Zeiträume"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Ziel erreicht",
+			"AWAY": "{{ value }} vom Ziel entfernt",
+			"MEASURES": "Mit diesem KPI gemessene Schlüsselergebnisse",
+			"MEASURES_NONE": "Mit diesem KPI wird noch kein Schlüsselergebnis gemessen.",
+			"LOAD_FAILED": "Die Schlüsselergebnisse konnten nicht geladen werden.",
+			"OTHERS": "Andere KPIs"
 		}
 	},
 	"KEY_RESULT_PAGE": {
