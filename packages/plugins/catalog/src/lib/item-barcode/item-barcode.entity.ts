@@ -9,7 +9,8 @@ import {
 	MultiORMManyToOne,
 	ProductVariant,
 	TenantOrganizationBaseEntity,
-	Unit
+	Unit,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { ItemBarcodeType } from '../item-master.types';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
@@ -25,7 +26,7 @@ import { MikroOrmItemBarcodeRepository } from './repository/mikro-orm-item-barco
 	['variantId'],
 	migrationOwnedUniqueIndex('"isPrimary" = true AND "deletedAt" IS NULL')
 )
-@MultiORMEntity('item_barcode', { mikroOrmRepository: () => MikroOrmItemBarcodeRepository })
+@MultiORMEntity('item_barcode', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemBarcodeRepository }))
 export class ItemBarcode extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => ProductVariant })
 	@MultiORMManyToOne(() => ProductVariant, { nullable: false, onDelete: 'CASCADE' })

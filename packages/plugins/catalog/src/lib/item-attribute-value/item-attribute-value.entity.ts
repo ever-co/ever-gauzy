@@ -8,7 +8,8 @@ import {
 	MultiORMEntity,
 	MultiORMManyToOne,
 	MultiORMOneToMany,
-	TranslatableBase
+	TranslatableBase,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { ItemAttribute } from '../item-attribute/item-attribute.entity';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
@@ -29,7 +30,10 @@ import { MikroOrmItemAttributeValueRepository } from './repository/mikro-orm-ite
 	['attributeId', 'abbreviation'],
 	migrationOwnedUniqueIndex('"deletedAt" IS NULL AND "abbreviation" IS NOT NULL')
 )
-@MultiORMEntity('item_attribute_value', { mikroOrmRepository: () => MikroOrmItemAttributeValueRepository })
+@MultiORMEntity(
+	'item_attribute_value',
+	migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemAttributeValueRepository })
+)
 export class ItemAttributeValue extends TranslatableBase {
 	@ApiProperty({ type: () => ItemAttribute })
 	@MultiORMManyToOne(() => ItemAttribute, (attribute) => attribute.values, { nullable: false, onDelete: 'CASCADE' })

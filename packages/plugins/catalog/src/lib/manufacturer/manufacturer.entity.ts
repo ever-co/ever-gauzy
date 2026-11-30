@@ -8,7 +8,8 @@ import {
 	MultiORMColumn,
 	MultiORMEntity,
 	MultiORMManyToOne,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmManufacturerRepository } from './repository/mikro-orm-manufacturer.repository';
@@ -19,7 +20,7 @@ import { MikroOrmManufacturerRepository } from './repository/mikro-orm-manufactu
 	['organizationId', 'shortName'],
 	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
 )
-@MultiORMEntity('manufacturer', { mikroOrmRepository: () => MikroOrmManufacturerRepository })
+@MultiORMEntity('manufacturer', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmManufacturerRepository }))
 export class Manufacturer extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => String, maxLength: 64 })
 	@IsNotEmpty()

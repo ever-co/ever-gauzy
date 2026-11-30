@@ -11,7 +11,8 @@ import {
 	OrganizationContact,
 	Product,
 	ProductVariant,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemCustomerCodeRepository } from './repository/mikro-orm-item-customer-code.repository';
@@ -28,7 +29,10 @@ import { MikroOrmItemCustomerCodeRepository } from './repository/mikro-orm-item-
 	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
 )
 @ColumnIndex('IDX_item_customer_code_org_code', ['organizationId', 'code'])
-@MultiORMEntity('item_customer_code', { mikroOrmRepository: () => MikroOrmItemCustomerCodeRepository })
+@MultiORMEntity(
+	'item_customer_code',
+	migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemCustomerCodeRepository })
+)
 export class ItemCustomerCode extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => Product })
 	@MultiORMManyToOne(() => Product, { nullable: false, onDelete: 'CASCADE' })

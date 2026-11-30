@@ -1,7 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEnum, IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
 import { ID } from '@gauzy/contracts';
-import { ColumnIndex, MultiORMColumn, MultiORMEntity, TenantOrganizationBaseEntity } from '@gauzy/core';
+import {
+	ColumnIndex,
+	MultiORMColumn,
+	MultiORMEntity,
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
+} from '@gauzy/core';
 import { ItemDefaultField, ItemDefaultOwnerType } from '../item-master.types';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemDefaultRepository } from './repository/mikro-orm-item-default.repository';
@@ -16,7 +22,7 @@ import { MikroOrmItemDefaultRepository } from './repository/mikro-orm-item-defau
 	['organizationId', 'ownerType', 'ownerId', 'field'],
 	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
 )
-@MultiORMEntity('item_default', { mikroOrmRepository: () => MikroOrmItemDefaultRepository })
+@MultiORMEntity('item_default', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemDefaultRepository }))
 export class ItemDefault extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => String, enum: ItemDefaultOwnerType })
 	@IsEnum(ItemDefaultOwnerType)

@@ -9,7 +9,8 @@ import {
 	MultiORMEntity,
 	MultiORMManyToOne,
 	ProductVariant,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { ItemAttribute } from '../item-attribute/item-attribute.entity';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
@@ -24,7 +25,10 @@ import { MikroOrmItemVariantAttributeRepository } from './repository/mikro-orm-i
 	['variantId', 'attributeId'],
 	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
 )
-@MultiORMEntity('item_variant_attribute', { mikroOrmRepository: () => MikroOrmItemVariantAttributeRepository })
+@MultiORMEntity(
+	'item_variant_attribute',
+	migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemVariantAttributeRepository })
+)
 export class ItemVariantAttribute extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => ProductVariant })
 	@MultiORMManyToOne(() => ProductVariant, { nullable: false, onDelete: 'CASCADE' })

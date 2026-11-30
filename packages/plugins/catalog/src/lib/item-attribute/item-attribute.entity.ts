@@ -6,7 +6,8 @@ import {
 	MultiORMColumn,
 	MultiORMEntity,
 	MultiORMOneToMany,
-	TranslatableBase
+	TranslatableBase,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { ItemAttributeValue } from '../item-attribute-value/item-attribute-value.entity';
 import { ItemAttributeKind } from '../item-master.types';
@@ -19,7 +20,7 @@ import { MikroOrmItemAttributeRepository } from './repository/mikro-orm-item-att
  * The range bounds and step apply to a range attribute only.
  */
 @ColumnIndex('UQ_item_attribute_org_code', ['organizationId', 'code'], migrationOwnedUniqueIndex('"deletedAt" IS NULL'))
-@MultiORMEntity('item_attribute', { mikroOrmRepository: () => MikroOrmItemAttributeRepository })
+@MultiORMEntity('item_attribute', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemAttributeRepository }))
 export class ItemAttribute extends TranslatableBase {
 	@ApiProperty({ type: () => String, maxLength: 64 })
 	@IsNotEmpty()

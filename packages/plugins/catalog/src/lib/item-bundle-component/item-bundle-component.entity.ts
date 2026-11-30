@@ -10,7 +10,8 @@ import {
 	MultiORMManyToOne,
 	ProductVariant,
 	TenantOrganizationBaseEntity,
-	Unit
+	Unit,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { ItemBundle } from '../item-bundle/item-bundle.entity';
 import { IsPositiveAtScale } from '../shared/is-positive-at-scale.validator';
@@ -19,7 +20,10 @@ import { MikroOrmItemBundleComponentRepository } from './repository/mikro-orm-it
 const QUANTITY_SCALE = 6;
 
 /** One component line of a bundle or kit version. */
-@MultiORMEntity('item_bundle_component', { mikroOrmRepository: () => MikroOrmItemBundleComponentRepository })
+@MultiORMEntity(
+	'item_bundle_component',
+	migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemBundleComponentRepository })
+)
 export class ItemBundleComponent extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => ItemBundle })
 	@MultiORMManyToOne(() => ItemBundle, (bundle) => bundle.components, { nullable: false, onDelete: 'CASCADE' })

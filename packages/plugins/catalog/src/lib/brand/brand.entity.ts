@@ -9,7 +9,8 @@ import {
 	MultiORMEntity,
 	MultiORMManyToOne,
 	MultiORMOneToMany,
-	TranslatableBase
+	TranslatableBase,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { BrandTranslation } from './brand-translation.entity';
@@ -20,7 +21,7 @@ import { MikroOrmBrandRepository } from './repository/mikro-orm-brand.repository
  * item search.
  */
 @ColumnIndex('UQ_brand_org_code', ['organizationId', 'code'], migrationOwnedUniqueIndex('"deletedAt" IS NULL'))
-@MultiORMEntity('brand', { mikroOrmRepository: () => MikroOrmBrandRepository })
+@MultiORMEntity('brand', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmBrandRepository }))
 export class Brand extends TranslatableBase {
 	@ApiProperty({ type: () => String, maxLength: 64 })
 	@IsNotEmpty()

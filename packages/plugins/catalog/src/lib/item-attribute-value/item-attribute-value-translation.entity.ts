@@ -2,7 +2,14 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
 import { JoinColumn, RelationId } from 'typeorm';
 import { ID } from '@gauzy/contracts';
-import { ColumnIndex, MultiORMColumn, MultiORMEntity, MultiORMManyToOne, TranslationBase } from '@gauzy/core';
+import {
+	ColumnIndex,
+	MultiORMColumn,
+	MultiORMEntity,
+	MultiORMManyToOne,
+	TranslationBase,
+	migrationOwnedTable
+} from '@gauzy/core';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { ItemAttributeValue } from './item-attribute-value.entity';
 import { MikroOrmItemAttributeValueTranslationRepository } from './repository/mikro-orm-item-attribute-value-translation.repository';
@@ -13,9 +20,12 @@ import { MikroOrmItemAttributeValueTranslationRepository } from './repository/mi
 	['referenceId', 'languageCode'],
 	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
 )
-@MultiORMEntity('item_attribute_value_translation', {
-	mikroOrmRepository: () => MikroOrmItemAttributeValueTranslationRepository
-})
+@MultiORMEntity(
+	'item_attribute_value_translation',
+	migrationOwnedTable({
+		mikroOrmRepository: () => MikroOrmItemAttributeValueTranslationRepository
+	})
+)
 export class ItemAttributeValueTranslation extends TranslationBase {
 	@ApiProperty({ type: () => String, maxLength: 8 })
 	@IsNotEmpty()

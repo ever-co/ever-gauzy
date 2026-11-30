@@ -8,7 +8,8 @@ import {
 	MultiORMEntity,
 	MultiORMManyToOne,
 	ProductVariant,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { Manufacturer } from '../manufacturer/manufacturer.entity';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
@@ -28,7 +29,10 @@ import { MikroOrmItemManufacturerPartRepository } from './repository/mikro-orm-i
 	['variantId'],
 	migrationOwnedUniqueIndex('"isDefault" = true AND "deletedAt" IS NULL')
 )
-@MultiORMEntity('item_manufacturer_part', { mikroOrmRepository: () => MikroOrmItemManufacturerPartRepository })
+@MultiORMEntity(
+	'item_manufacturer_part',
+	migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemManufacturerPartRepository })
+)
 export class ItemManufacturerPart extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => ProductVariant })
 	@MultiORMManyToOne(() => ProductVariant, { nullable: false, onDelete: 'CASCADE' })

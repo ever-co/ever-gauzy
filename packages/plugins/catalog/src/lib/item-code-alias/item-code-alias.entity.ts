@@ -8,7 +8,8 @@ import {
 	MultiORMEntity,
 	MultiORMManyToOne,
 	Product,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemCodeAliasRepository } from './repository/mikro-orm-item-code-alias.repository';
@@ -23,7 +24,7 @@ import { MikroOrmItemCodeAliasRepository } from './repository/mikro-orm-item-cod
 	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
 )
 @ColumnIndex('IDX_item_code_alias_org_code', ['organizationId', 'code'])
-@MultiORMEntity('item_code_alias', { mikroOrmRepository: () => MikroOrmItemCodeAliasRepository })
+@MultiORMEntity('item_code_alias', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemCodeAliasRepository }))
 export class ItemCodeAlias extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => Product })
 	@MultiORMManyToOne(() => Product, { nullable: false, onDelete: 'CASCADE' })

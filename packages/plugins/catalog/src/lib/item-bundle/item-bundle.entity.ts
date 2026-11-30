@@ -9,7 +9,8 @@ import {
 	MultiORMManyToOne,
 	MultiORMOneToMany,
 	Product,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { ItemBundleComponent } from '../item-bundle-component/item-bundle-component.entity';
 import { ItemBundleKind } from '../item-master.types';
@@ -25,7 +26,7 @@ import { MikroOrmItemBundleRepository } from './repository/mikro-orm-item-bundle
 	['productId', 'kind'],
 	migrationOwnedUniqueIndex('"isActive" = true AND "deletedAt" IS NULL')
 )
-@MultiORMEntity('item_bundle', { mikroOrmRepository: () => MikroOrmItemBundleRepository })
+@MultiORMEntity('item_bundle', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemBundleRepository }))
 export class ItemBundle extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => Product })
 	@MultiORMManyToOne(() => Product, { nullable: false, onDelete: 'CASCADE' })

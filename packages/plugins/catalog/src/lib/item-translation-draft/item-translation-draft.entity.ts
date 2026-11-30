@@ -1,7 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { ID, IItemTranslationDraft, ItemTranslationDraftStatus } from '@gauzy/contracts';
-import { ColumnIndex, MultiORMColumn, MultiORMEntity, TenantOrganizationBaseEntity } from '@gauzy/core';
+import {
+	ColumnIndex,
+	MultiORMColumn,
+	MultiORMEntity,
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
+} from '@gauzy/core';
 import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemTranslationDraftRepository } from './repository/mikro-orm-item-translation-draft.repository';
 
@@ -15,7 +21,10 @@ import { MikroOrmItemTranslationDraftRepository } from './repository/mikro-orm-i
 	['entityType', 'entityId', 'languageCode', 'field'],
 	migrationOwnedUniqueIndex(`"status" = 'DRAFT' AND "deletedAt" IS NULL`)
 )
-@MultiORMEntity('item_translation_draft', { mikroOrmRepository: () => MikroOrmItemTranslationDraftRepository })
+@MultiORMEntity(
+	'item_translation_draft',
+	migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemTranslationDraftRepository })
+)
 export class ItemTranslationDraft extends TenantOrganizationBaseEntity implements IItemTranslationDraft {
 	@ApiProperty({ type: () => String, maxLength: 32 })
 	@IsNotEmpty()
