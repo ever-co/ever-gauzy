@@ -11,6 +11,7 @@ import { registerAllMcpTools } from './tools/register-all-tools';
 import { collaborationScopesOf, isCollaborationTool } from './tools/collaboration/scopes';
 import { restrictCollaborationTools } from './tools/collaboration';
 import { restrictGrantedTools, sessionToolGroupGrant } from './tools/tool-group-grants';
+import { hasPrivateArguments } from './tools/tool-metadata';
 
 const logger = new Logger('McpServer');
 
@@ -208,8 +209,9 @@ export class ExtendedMcpServer extends McpServer {
 				const SENSITIVE = /pass|secret|token|key|auth|credential/i;
 				return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, SENSITIVE.test(k) ? '***' : v]));
 			};
-			// A collaboration tool carries people's messages and pages: its arguments and answer are never logged, only their names.
-			const privateContent = isCollaborationTool(name);
+			// A collaboration tool carries people's messages and pages, a tool with private arguments a secret such as a
+			// gift card's PIN: its arguments and answer are never logged, only their names.
+			const privateContent = isCollaborationTool(name) || hasPrivateArguments(name);
 			logger.debug(
 				`Invoking tool: ${name} with args:`,
 				privateContent ? { keys: Object.keys(args || {}) } : mask(args as Record<string, unknown>)
@@ -263,10 +265,11 @@ export class ExtendedMcpServer extends McpServer {
 			} else {
 				result = await fn(extra);
 			}
-			logger.debug(
-				`Tool ${name} executed successfully. Result:`,
-				privateContent ? '(not logged: collaboration content)' : mask(result as Record<string, unknown>)
-			);
+			let loggedResult: unknown = '(not logged: private content)';
+			if (!privateContent) {
+				loggedResult = mask(result as Record<string, unknown>);
+			}
+			logger.debug(`Tool ${name} executed successfully. Result:`, loggedResult);
 
 			return result;
 		} catch (error) {

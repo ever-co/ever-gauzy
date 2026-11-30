@@ -83,9 +83,29 @@ describe('the switch of a tool group', () => {
 	});
 
 	it('keeps every group added since off by default, purchasing switched by GAUZY_MCP_TOOLS_PURCHASING', () => {
-		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual(['tax', 'purchasing', 'timesheets']);
+		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual([
+			'tax',
+			'purchasing',
+			'timesheets',
+			'pricing',
+			'promotions'
+		]);
 		expect(OPT_IN_TOOL_GROUPS.some((group) => isToolGroupEnabled(group, {}))).toBe(false);
 		expect(toolGroupSwitch('purchasing')).toBe('GAUZY_MCP_TOOLS_PURCHASING');
+	});
+
+	it('keeps the pricing and promotions groups off by default, each switched on by exactly true', () => {
+		const pricing = OPT_IN_TOOL_GROUPS.find((group) => group.key === 'pricing');
+		const promotions = OPT_IN_TOOL_GROUPS.find((group) => group.key === 'promotions');
+
+		expect(toolGroupSwitch('pricing')).toBe('GAUZY_MCP_TOOLS_PRICING');
+		expect(toolGroupSwitch('promotions')).toBe('GAUZY_MCP_TOOLS_PROMOTIONS');
+		expect(isToolGroupEnabled(pricing, {})).toBe(false);
+		expect(isToolGroupEnabled(pricing, { GAUZY_MCP_TOOLS_PRICING: 'TRUE' })).toBe(false);
+		expect(isToolGroupEnabled(pricing, { GAUZY_MCP_TOOLS_PRICING: 'true' })).toBe(true);
+		expect(isToolGroupEnabled(promotions, {})).toBe(false);
+		expect(isToolGroupEnabled(promotions, { GAUZY_MCP_TOOLS_PROMOTIONS: '1' })).toBe(false);
+		expect(isToolGroupEnabled(promotions, { GAUZY_MCP_TOOLS_PROMOTIONS: 'true' })).toBe(true);
 	});
 });
 
@@ -169,6 +189,13 @@ const PURCHASING_TOOLS = [
 	'purchasing_send_order'
 ];
 const isPurchasingToolName = (name: string) => PURCHASING_TOOLS.includes(name);
+
+/** The tools of the pricing and promotions groups, sorted as `toolNames` answers them. */
+const PRICING_TOOLS = ['simulate_price_list'];
+const PROMOTION_TOOLS = ['get_gift_card_balance', 'list_promotions', 'validate_coupon'];
+const isPricingToolName = (name: string) => PRICING_TOOLS.includes(name);
+const isPromotionToolName = (name: string) => PROMOTION_TOOLS.includes(name);
+const isCommerceToolName = (name: string) => isPricingToolName(name) || isPromotionToolName(name);
 
 describe('the groups every server registers', () => {
 	const saved = { ...process.env };
@@ -306,6 +333,37 @@ describe('the groups every server registers', () => {
 		expect(chatOnly).not.toContain('tax_determine');
 		expect(chatOnly).toEqual(domainToolsOfToday);
 		expect(unlisted).toContain('tax_determine');
+	});
+
+	it('registers the pricing and promotions tools only once each is switched on, every tool of today kept', () => {
+		const pricingOn = registeredUnder({ GAUZY_MCP_TOOLS_PRICING: 'true' });
+		const promotionsOn = registeredUnder({ GAUZY_MCP_TOOLS_PROMOTIONS: 'true' });
+		const bothOn = { GAUZY_MCP_TOOLS_PRICING: 'true', GAUZY_MCP_TOOLS_PROMOTIONS: 'true' };
+
+		expect(pricingOn).toEqual([...domainToolsOfToday, ...PRICING_TOOLS].sort());
+		expect(promotionsOn).toEqual([...domainToolsOfToday, ...PROMOTION_TOOLS].sort());
+		expect(registeredUnder(bothOn, 'session-marie').filter((name) => !isCommerceToolName(name))).toEqual(
+			domainToolsOfToday
+		);
+		expect(PRICING_TOOLS.every((name) => toolGroupOf(name) === 'pricing')).toBe(true);
+		expect(PROMOTION_TOOLS.every((name) => toolGroupOf(name) === 'promotions')).toBe(true);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_PRICING: 'TRUE', GAUZY_MCP_TOOLS_PROMOTIONS: '1' })).toEqual(
+			domainToolsOfToday
+		);
+	});
+
+	it('grants the pricing and promotions tools each under its own read scope, never under scopes of today', () => {
+		const env = { GAUZY_MCP_TOOLS_PRICING: 'true', GAUZY_MCP_TOOLS_PROMOTIONS: 'true' };
+		const tasksOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' }, 'session-omar');
+		const pricingOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'pricing:read' }, 'session-omar');
+		const promotionsOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'promotions:read' }, 'session-omar');
+		const unlisted = registeredUnder(env, 'session-omar');
+
+		expect(tasksOnly.filter(isCommerceToolName)).toEqual([]);
+		expect(pricingOnly.filter(isCommerceToolName)).toEqual(PRICING_TOOLS);
+		expect(promotionsOnly.filter(isCommerceToolName)).toEqual(PROMOTION_TOOLS);
+		expect(pricingOnly.filter((name) => !isCommerceToolName(name))).toEqual(domainToolsOfToday);
+		expect(unlisted.filter(isCommerceToolName)).toEqual([...PROMOTION_TOOLS, ...PRICING_TOOLS].sort());
 	});
 
 	it('registers tax_determine before the purchasing tools when both groups are switched on, as before', () => {
