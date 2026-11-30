@@ -4,8 +4,7 @@
 	"description": "Ever Gauzy Platform Organization Structure Plugin: company profiles, group trees, inherited defaults, shared records, setup assistant and shareholder register",
 	"author": {
 		"name": "Ever Co. LTD",
-		"email": "ever@ever.co",
-		"url": "https://ever.co"
+		"url": "https://github.com/ever-co"
 	},
 	"license": "AGPL-3.0",
 	"repository": {
@@ -16,7 +15,7 @@
 	"bugs": {
 		"url": "https://github.com/ever-co/ever-gauzy/issues"
 	},
-	"homepage": "https://ever.co",
+	"homepage": "https://github.com/ever-co/ever-gauzy/tree/develop/packages/plugins/organization-structure",
 	"private": true,
 	"type": "commonjs",
 	"main": "./src/index.js",
