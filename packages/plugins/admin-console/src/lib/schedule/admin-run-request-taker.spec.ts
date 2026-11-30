@@ -34,7 +34,7 @@ function takerOn(
 ): AdminRunRequestTaker {
 	const ledgerReads = new AdminJobLedgerService(tables.ledger as never, {} as never);
 	const requests = new AdminJobRunRequestService(tables.requestTable as never, {} as never, ledgerReads);
-	return new AdminRunRequestTaker(scheduler, requests, ledgerReads, nodeId);
+	return new AdminRunRequestTaker(scheduler, requests, nodeId);
 }
 
 describe('AdminRunRequestTaker', () => {
@@ -58,7 +58,11 @@ describe('AdminRunRequestTaker', () => {
 		await taker.idle();
 
 		expect(handler).toHaveBeenCalledTimes(1);
-		expect(triggerNow).toHaveBeenCalledWith(OUTBOX, { trigger: 'MANUAL', requestedBy: MARIE });
+		expect(triggerNow).toHaveBeenCalledWith(OUTBOX, {
+			trigger: 'MANUAL',
+			requestedBy: MARIE,
+			onStart: expect.any(Function)
+		});
 		const [run] = tables.ledger.rows;
 		expect(run).toEqual(
 			expect.objectContaining({ trigger: JobTrigger.MANUAL, status: JobExecutionStatus.SUCCEEDED })
@@ -83,7 +87,7 @@ describe('AdminRunRequestTaker', () => {
 		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: DONE, executionId: run.id }));
 	});
 
-	it('records the request as refused when another run held the job, linked to the refused tick', async () => {
+	it('records the request as refused when another run held the job, and names no run', async () => {
 		const tables = installation({ jobId: OUTBOX });
 		tables.ledger.seed({
 			jobId: OUTBOX,
@@ -103,9 +107,7 @@ describe('AdminRunRequestTaker', () => {
 		const refusal = tables.ledger.rows.find((row) => row.status === JobExecutionStatus.SKIPPED_OVERLAP);
 		expect(handler).not.toHaveBeenCalled();
 		expect(refusal).toEqual(expect.objectContaining({ trigger: JobTrigger.MANUAL }));
-		expect(tables.requestTable.rows[0]).toEqual(
-			expect.objectContaining({ status: REFUSED, executionId: refusal.id })
-		);
+		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: REFUSED, executionId: null }));
 	});
 
 	it('leaves the requests of jobs this process does not hold, has disabled, or is running now', async () => {
@@ -193,5 +195,96 @@ describe('AdminRunRequestTaker', () => {
 
 		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: TAKEN, takenByNode: NODE_A }));
 		expect(Logger.prototype.warn).toHaveBeenCalledWith(expect.stringContaining('stays taken'));
+	});
+});
+
+describe('AdminRunRequestTaker: each request with its own run', () => {
+	const PAUL = '6f1c2a40-0000-4000-8000-000000000002';
+
+	beforeEach(() => {
+		for (const level of ['log', 'warn', 'error', 'debug'] as const) {
+			jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined);
+		}
+	});
+
+	afterEach(() => jest.restoreAllMocks());
+
+	it('starts the run of a request it took even when taking the next request fails', async () => {
+		const tables = installation({ jobId: OUTBOX, requestedById: MARIE }, { jobId: REMINDERS, requestedById: PAUL });
+		const outbox = jest.fn(async () => undefined);
+		const reminders = jest.fn(async () => undefined);
+		const scheduler = processScheduler(
+			[scheduledJob(OUTBOX, outbox), scheduledJob(REMINDERS, reminders)],
+			tables.ledger,
+			NODE_A
+		);
+		const update = tables.requestTable.update.bind(tables.requestTable);
+		jest.spyOn(tables.requestTable, 'update')
+			.mockImplementationOnce(update)
+			.mockImplementationOnce(async () => {
+				throw new Error('connection refused');
+			});
+		const taker = takerOn(scheduler, tables, NODE_A);
+
+		await expect(taker.takePending()).rejects.toThrow();
+		await taker.idle();
+
+		expect(outbox).toHaveBeenCalledTimes(1);
+		expect(reminders).not.toHaveBeenCalled();
+		expect(tables.requestTable.rows.map((row) => row.status)).toEqual([DONE, PENDING]);
+	});
+
+	it('links a request only to the run its own trigger started, never to a later request run started first', async () => {
+		const tables = installation({ jobId: OUTBOX, requestedById: MARIE });
+		let releaseRun: () => void = () => undefined;
+		const runHeld = new Promise<void>((resolve) => {
+			releaseRun = resolve;
+		});
+		let runStarted: () => void = () => undefined;
+		const started = new Promise<void>((resolve) => {
+			runStarted = resolve;
+		});
+		const scheduler = processScheduler(
+			[
+				scheduledJob(OUTBOX, async () => {
+					runStarted();
+					await runHeld;
+				})
+			],
+			tables.ledger,
+			NODE_A
+		);
+		let releaseFirstGate: () => void = () => undefined;
+		const firstGate = new Promise<void>((resolve) => {
+			releaseFirstGate = resolve;
+		});
+		let gateCalls = 0;
+		scheduler.attachJobGate({
+			beforeRun: async () => {
+				gateCalls += 1;
+				if (gateCalls === 1) {
+					await firstGate;
+				}
+				return { paused: false };
+			}
+		});
+		const taker = takerOn(scheduler, tables, NODE_A);
+
+		// Marie's request is taken; its run waits on the gate, so the job is not running yet.
+		await taker.takePending();
+		// Paul asks meanwhile, and the next pass takes his request, whose run starts first and holds the job.
+		tables.requestTable.seed({ jobId: OUTBOX, requestedById: PAUL, status: PENDING, tenantId: null });
+		await taker.takePending();
+		await started;
+		releaseFirstGate();
+		await new Promise((resolve) => setImmediate(resolve));
+		releaseRun();
+		await taker.idle();
+
+		const [marie, paul] = tables.requestTable.rows;
+		const runs = tables.ledger.rows.filter((row) => row.status === JobExecutionStatus.SUCCEEDED);
+		expect(runs).toHaveLength(1);
+		expect(paul).toEqual(expect.objectContaining({ status: DONE, executionId: runs[0].id }));
+		expect(marie).toEqual(expect.objectContaining({ status: REFUSED, executionId: null }));
 	});
 });

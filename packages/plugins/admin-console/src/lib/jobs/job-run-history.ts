@@ -16,12 +16,6 @@ export const ATTEMPT_STATUSES: readonly JobExecutionStatus[] = [
 	JobExecutionStatus.CANCELLED
 ];
 
-/** The statuses of a tick that did not start: another run held the job, or an operator paused it. */
-export const SKIPPED_STATUSES: readonly JobExecutionStatus[] = [
-	JobExecutionStatus.SKIPPED_OVERLAP,
-	JobExecutionStatus.SKIPPED_PAUSED
-];
-
 /** The statuses of an attempt that ran and ended. */
 export const FINISHED_STATUSES: readonly JobExecutionStatus[] = [
 	JobExecutionStatus.SUCCEEDED,

@@ -71,7 +71,7 @@ function consoleOn(
 	const ledgerReads = new AdminJobLedgerService(ledger as never, {} as never);
 	const gate = new AdminJobGate(new AdminJobControlService(tables.controls as never, {} as never));
 	const requests = new AdminJobRunRequestService(tables.requests as never, {} as never, ledgerReads);
-	const taker = new AdminRunRequestTaker(scheduler, requests, ledgerReads, NODE);
+	const taker = new AdminRunRequestTaker(scheduler, requests, NODE);
 	const summaries = new AdminJobSummaryService(tables.summaries as never, {} as never, ledgerReads);
 	const refresher = new AdminJobSummaryRefresher(scheduler, summaries);
 	const heartbeats = new AdminWorkerHeartbeatService(tables.heartbeats as never, {} as never);

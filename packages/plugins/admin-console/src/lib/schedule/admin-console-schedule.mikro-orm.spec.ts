@@ -80,7 +80,7 @@ describe('AdminConsoleScheduleBootstrap under DB_ORM=mikro-orm', () => {
 				return [];
 			}
 		};
-		const taker = new AdminRunRequestTaker(scheduler, requests as never, {} as never, NODE, mikroOrm.orm);
+		const taker = new AdminRunRequestTaker(scheduler, requests as never, NODE, mikroOrm.orm);
 		const refresher = {
 			noteRun: () => undefined,
 			refreshRan: () => writeFor('job summaries'),
