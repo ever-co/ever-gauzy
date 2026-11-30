@@ -132,11 +132,10 @@ interface ListPage {
 	total?: number;
 }
 
-/** One recurring line as the subscription route takes it. */
+/** One recurring line as the subscription route takes it, without a price: the route prices it from the catalogue. */
 interface SubscriptionLineArgs {
 	variantId: string;
 	quantity?: string;
-	unitPrice?: string;
 	position?: number;
 }
 
@@ -1214,13 +1213,13 @@ function registerBillingListTool(server: McpServer): void {
 	});
 }
 
-/** The inputs of one recurring line: the fields of the subscription route's line DTO. */
+/**
+ * The inputs of one recurring line: the fields of the subscription route's line DTO but its price. Every cycle bills a
+ * line's price to the stored payment method, so the tool takes none: the route prices each line from the catalogue.
+ */
 const SUBSCRIPTION_LINE = {
-	variantId: z.string().uuid().describe('The product variant the line bills'),
+	variantId: z.string().uuid().describe('The product variant the line bills, priced from the catalogue'),
 	quantity: exactDecimal('The quantity of the line, for example "2"; 1 when omitted').optional(),
-	unitPrice: exactDecimal(
-		'The price of one unit, for example "19.99"; priced as an order would be when omitted'
-	).optional(),
 	position: z.number().int().min(0).optional().describe('The place of the line among the lines, from 0')
 };
 
@@ -1229,7 +1228,9 @@ function registerCreateSubscriptionTool(server: McpServer): void {
 		name: 'subscriptions_create',
 		description:
 			'Puts a customer on a subscription plan: the subscription, its recurring lines (those named, else the ' +
-			"plan's product) and the row of its first cycle. It charges nothing: an activated subscription without a " +
+			"plan's product) and the row of its first cycle. It takes no price: the route prices each line from the " +
+			"catalogue, as an order would be (the customer's price list where one applies), and refuses a line it " +
+			'cannot price. It charges nothing: an activated subscription without a ' +
 			'trial is billed by the next billing run, one in a trial after its trial ends, a pending one once it is ' +
 			'activated. The preview reads the plan and shows the subscription to be created, with a warning where the ' +
 			'route would refuse it (plan not active, other currency). Calls POST /subscriptions under ' +
@@ -1242,7 +1243,9 @@ function registerCreateSubscriptionTool(server: McpServer): void {
 				.array(z.object(SUBSCRIPTION_LINE))
 				.min(1)
 				.optional()
-				.describe("The recurring lines; the plan's product or variant when omitted"),
+				.describe(
+					"The recurring lines, each priced from the catalogue; the plan's product or variant when omitted"
+				),
 			quantity: exactDecimal(
 				'How many of the plan the customer takes, for example "3"; 1 when omitted'
 			).optional(),

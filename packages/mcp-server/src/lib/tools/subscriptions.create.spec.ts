@@ -1,7 +1,7 @@
 /**
  * `subscriptions_create` answers a preview read from the plan and writes nothing, unless called with `preview: false`
  * and an idempotency key; a commit sends only the fields of the subscription route's DTO, the key as its
- * `Idempotency-Key`, and never a tenant or an organization.
+ * `Idempotency-Key`, and never a tenant, an organization or a line price (the route prices lines from the catalogue).
  *
  * Env for mcp-server module load is set in `src/test-setup.ts`.
  */
@@ -201,7 +201,7 @@ describe('subscriptions_create', () => {
 	});
 
 	it('commits on preview: false with the fields of the subscription DTO and the key as its Idempotency-Key', async () => {
-		const lines = [{ variantId: VARIANT, quantity: '2', unitPrice: '49.00' }];
+		const lines = [{ variantId: VARIANT, quantity: '2', position: 0 }];
 		const { previewToken } = parsed(await call({ ...request, items: lines }));
 
 		const answer = await call({
@@ -224,6 +224,29 @@ describe('subscriptions_create', () => {
 			activate: true
 		});
 		expect(config).toEqual({ headers: { 'Idempotency-Key': 'acme-pro-marie-1' } });
+	});
+
+	it('takes no price: a unitPrice stated on a line is neither listed, previewed nor sent to the route', async () => {
+		const tool = (await client.listTools()).tools.find((listed) => listed.name === 'subscriptions_create');
+		const items = tool.inputSchema.properties['items'] as { items: { properties: Record<string, unknown> } };
+		const priced = [{ variantId: VARIANT, quantity: '2', unitPrice: '0.01' }];
+
+		const preview = parsed(await call({ ...request, items: priced }));
+		const answer = await call({
+			...request,
+			items: priced,
+			preview: false,
+			idempotencyKey: 'acme-pro-marie-6',
+			previewToken: preview.previewToken
+		});
+
+		expect(Object.keys(items.items.properties).sort()).toEqual(['position', 'quantity', 'variantId']);
+		expect(preview.effects.subscription.lines).toEqual([{ variantId: VARIANT, quantity: '2' }]);
+		expect(answer.isError).toBeFalsy();
+		expect(post).toHaveBeenCalledTimes(1);
+		const [, body] = post.mock.calls[0];
+		expect(JSON.parse(JSON.stringify(body)).items).toEqual([{ variantId: VARIANT, quantity: '2' }]);
+		expect(JSON.stringify(body)).not.toContain('unitPrice');
 	});
 
 	it('answers a repeated key with the first result, creating once', async () => {
@@ -292,7 +315,7 @@ describe('subscriptions_create', () => {
 	it('refuses ids that are not uuids and quantities that are not exact decimals, before any call', async () => {
 		const badPlan = await call({ ...request, planId: 'pro' });
 		const signed = await call({ ...request, quantity: '-2' });
-		const exponent = await call({ ...request, items: [{ variantId: VARIANT, unitPrice: '1e3' }] });
+		const exponent = await call({ ...request, items: [{ variantId: VARIANT, quantity: '1e3' }] });
 
 		expect(badPlan.isError).toBe(true);
 		expect(signed.isError).toBe(true);

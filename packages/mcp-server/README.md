@@ -412,7 +412,11 @@ The two writing tools answer a preview first and write nothing. They write only 
 an `idempotencyKey`; `subscriptions_create` passes the key on as its `Idempotency-Key` (at least 8 characters).
 
 `subscriptions_create` charges nothing: the subscription it creates is billed by a later billing run. Its preview reads
-the plan and warns where the route would refuse (a plan that is not active, a currency other than the plan's).
+the plan and warns where the route would refuse (a plan that is not active, a currency other than the plan's). It takes
+no price: every cycle bills a line's price to the stored payment method, so the route prices each recurring line from
+the catalogue, as an order would be (the customer's price list where one applies), and refuses a line it cannot price.
+A `unitPrice` a caller adds to a line is dropped with the other arguments the tool does not take, and never reaches the
+route.
 
 `subscriptions_billing_run` charges customers, and the billing run route has no dry run, so its preview is read from
 the routes only (`GET /subscriptions`, `GET /subscription-billings`, `GET /subscription-plans/:id`,
