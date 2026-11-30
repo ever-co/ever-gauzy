@@ -341,4 +341,27 @@ describe('the grant of the subscriptions group', () => {
 		expect(grantsTool('subscriptions_billing_run', writes)).toBe(true);
 		expect(grantsTool('subscriptions_create', writes)).toBe(true);
 	});
+
+	it('gives a bearer token that names no group scope the subscription reads, never its writes', () => {
+		expect(tokenToolGroupGrant(['mcp.read'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.write'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.read', 'mcp.write', 'mcp.admin'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(grantsTool('subscriptions_get', tokenToolGroupGrant(['mcp.write']))).toBe(true);
+		expect(grantsTool('subscriptions_billing_run', tokenToolGroupGrant(['mcp.write']))).toBe(false);
+		expect(grantsTool('subscriptions_create', tokenToolGroupGrant(['mcp.admin']))).toBe(false);
+		expect(() => refuseToolNotGranted('subscriptions_billing_run', tokenToolGroupGrant(['mcp.admin']))).toThrow(
+			"Tool 'subscriptions_billing_run' not found"
+		);
+	});
+
+	it.each(['tax', 'purchasing', 'timesheets', 'pricing', 'promotions'])(
+		'leaves the general scopes of the %s group as they were',
+		(key) => {
+			const group = optInGroup(key);
+
+			expect(tokenToolGroupGrant(['mcp.read'])(group)).toEqual(READS);
+			expect(tokenToolGroupGrant(['mcp.write'])(group)).toEqual(EVERYTHING);
+			expect(tokenToolGroupGrant(['mcp.admin'])(group)).toEqual(EVERYTHING);
+		}
+	);
 });

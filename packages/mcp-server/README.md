@@ -391,9 +391,11 @@ the query, for its other callers). The server and its transports log the names o
 
 Switched on by `GAUZY_MCP_TOOLS_SUBSCRIPTIONS=true`, granted by `subscriptions:read` and `subscriptions:write`, and
 checked for each caller on every transport as the purchasing group is: a caller granted `subscriptions:read` only is
-not listed the two writing tools, and a call of one answers "not found". Each tool calls a subscription route as the
-signed-in user, in the organization the user is signed in to, under that route's permission, where the tenant has
-`FEATURE_SUBSCRIPTION` on:
+not listed the two writing tools, and a call of one answers "not found". Unlike the other groups, a bearer token that
+names no group scope reads the subscriptions with `mcp.read`, `mcp.write` or `mcp.admin`, but reaches the two writing
+tools only with `subscriptions:write`: a general scope never creates a subscription or runs a billing. Each tool calls
+a subscription route as the signed-in user, in the organization the user is signed in to, under that route's
+permission, where the tenant has `FEATURE_SUBSCRIPTION` on:
 
 | Tool | Route | Permission |
 | --- | --- | --- |

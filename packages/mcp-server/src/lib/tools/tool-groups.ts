@@ -9,6 +9,11 @@ export interface McpToolGroup {
 	key: string;
 	/** On while its switch is unset, as the groups that exist today are; a new group is off until switched on. */
 	enabledByDefault: boolean;
+	/**
+	 * Its tools that write are granted to a bearer token only by the group's own write scope: the general scopes
+	 * (`mcp.write`, `mcp.admin`) of a token that names no group scope reach its reads only.
+	 */
+	writesNeedGroupScope?: boolean;
 }
 
 export interface McpToolGroupAccess {
@@ -68,8 +73,19 @@ export const OPT_IN_TOOL_GROUP_KEYS = [
 
 export type OptInToolGroupKey = (typeof OPT_IN_TOOL_GROUP_KEYS)[number];
 
+/** The groups added since whose writes bill customers or start what bills them: granted only by their own write scope. */
+const GROUPS_WHOSE_WRITES_NEED_THEIR_SCOPE: ReadonlySet<OptInToolGroupKey> = new Set(['subscriptions']);
+
+function optInToolGroupOf(key: OptInToolGroupKey): McpToolGroup & { key: OptInToolGroupKey } {
+	const group = { key, enabledByDefault: false };
+	if (!GROUPS_WHOSE_WRITES_NEED_THEIR_SCOPE.has(key)) {
+		return Object.freeze(group);
+	}
+	return Object.freeze({ ...group, writesNeedGroupScope: true });
+}
+
 export const OPT_IN_TOOL_GROUPS: ReadonlyArray<McpToolGroup & { key: OptInToolGroupKey }> = Object.freeze(
-	OPT_IN_TOOL_GROUP_KEYS.map((key) => Object.freeze({ key, enabledByDefault: false }))
+	OPT_IN_TOOL_GROUP_KEYS.map(optInToolGroupOf)
 );
 
 /** The groups an added group is granted among: the scopes of a session that names any of them decide. */
