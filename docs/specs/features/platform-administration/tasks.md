@@ -109,10 +109,16 @@
       `packages/plugins/admin-console/src/lib/workers/admin-workers.service.ts`, `workers/admin-workers.controller.ts`,
       `workers/admin-plugins.controller.ts`, `workers/backlog-cards.service.ts`. Test: unit with seeded heartbeats; a
       worker silent for 2 minutes is lost.
-- [ ] **T12**. Dead-letter routes over `JobDeadLetterService` (list, payload, replay selection, discard with reason).
+- [x] **T12**. Dead-letter routes over `JobDeadLetterService` (list, payload,
+  replay selection, discard with reason).
       Files: `packages/plugins/admin-console/src/lib/dead-letters/admin-dead-letters.controller.ts`,
       `dead-letters/admin-dead-letters.service.ts`, `packages/core/src/lib/job-dead-letter/job-dead-letter.service.ts`.
       Test: replay once; discard requires reason.
+  T12 done in PR #12299. The routes read and write dead letters across tenants
+  through admin-dead-letter-store.service.ts, since JobDeadLetterService scopes
+  every read to the caller's tenant; an unreachable queue answers 503
+  SERVICE_UNAVAILABLE (the catalogue's code) instead of 422. Nothing records
+  dead letters yet.
 - [ ] **T13**. Error sink: `ERROR_OCCURRENCE_SINK` token in core, call from `api-exception.filter.ts` and
       `database-error.filter.ts` after the reply; plugin buffer, scrubber (secrets, tokens and bodies removed, stack cut
       at 4 KB), fingerprint, record and job links, flush job; job failures and dead letters as occurrences. Files:

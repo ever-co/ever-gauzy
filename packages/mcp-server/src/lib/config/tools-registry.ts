@@ -120,6 +120,8 @@ export const TOOLS_REGISTRY: ToolRegistry = {
 		'purchasing_send_order',
 		'purchasing_record_receipt'
 	],
+	// The timesheets group: registered only where enabled (GAUZY_MCP_TOOLS_TIMESHEETS=true).
+	timesheets: ['timesheets_list', 'timesheets_get'],
 	// The subscriptions group: registered only where enabled (GAUZY_MCP_TOOLS_SUBSCRIPTIONS=true).
 	subscriptions: [
 		'subscription_plans_list',

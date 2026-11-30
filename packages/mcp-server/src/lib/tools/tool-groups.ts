@@ -57,7 +57,7 @@ export const EXISTING_TOOL_GROUPS: ReadonlyArray<McpToolGroup & { key: ExistingT
 );
 
 /** The groups added after the groups of today, registered after them in this order: each off unless switched on. */
-export const OPT_IN_TOOL_GROUP_KEYS = ['tax', 'purchasing', 'subscriptions'] as const;
+export const OPT_IN_TOOL_GROUP_KEYS = ['tax', 'purchasing', 'timesheets', 'subscriptions'] as const;
 
 export type OptInToolGroupKey = (typeof OPT_IN_TOOL_GROUP_KEYS)[number];
 

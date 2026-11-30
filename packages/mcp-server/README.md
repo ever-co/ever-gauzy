@@ -113,7 +113,7 @@ const status = manager.getStatus();
 - **Token Validation**: JWT and token introspection support with audience validation
 - **Scope Management**: Fine-grained access control with OAuth 2.0 scopes
 
-### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool, the 5 purchasing tools and the 6 subscription tools below when enabled)
+### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool, the 5 purchasing tools, the 2 timesheet tools and the 6 subscription tools below when enabled)
 
 <!-- TODO: Consider automating this section generation from source code to keep tool counts in sync -->
 <!-- Tool counts last updated: 2025-08-05 -->
@@ -343,6 +343,24 @@ They write only when called with `preview: false` and an `idempotencyKey`; the r
 
 `purchasing_send_order` records the order as sent, with the recipient it names, and emails nobody: the supplier still
 has to be sent the order separately until the platform can send purchase orders by email.
+
+#### Timesheets tool group (2 tools, off by default)
+
+Switched on by `GAUZY_MCP_TOOLS_TIMESHEETS=true`, granted by `timesheets:read` (a session whose scopes name only other
+groups does not get it). The grant is checked for each caller on every transport, as for the purchasing group above.
+The bundled OAuth server registers and lists `timesheets:read`, so an OAuth client can ask for it. Both tools only read, and call a timesheet route as the signed-in user, under that route's permission:
+
+| Tool | Route | Permission |
+| --- | --- | --- |
+| `timesheets_list` | `GET /timesheet` | `CAN_APPROVE_TIMESHEET` |
+| `timesheets_get` | `GET /timesheet/:id` | `CAN_APPROVE_TIMESHEET` |
+
+`timesheets_list` takes an optional date range (the current month when none is given), statuses (`DRAFT`, `PENDING`,
+`IN REVIEW`, `DENIED`, `APPROVED`), up to 20 employees (the most the API's query parser reads as a list), and a page (`limit` from 1 to 100, 20 by default): with
+`status: ["PENDING"]` it lists the timesheets that wait for approval. The route answers the whole range, so the tool
+pages it. An end date without a time (`2026-03-31`) includes that whole day, and a range given only one end takes the
+current month's start or end (UTC) as the other. A user with an employee profile but without the right to change the selected employee (`CHANGE_SELECTED_EMPLOYEE`) sees only their own timesheets, as in the app: the API replaces any `employeeIds` they send with their own employee, so the answer can hold their timesheets rather than those asked for. A user with no employee profile keeps the filter they send.
+Approving, denying and submitting timesheets are not offered by these tools yet.
 
 #### Subscriptions tool group (6 tools, off by default)
 
@@ -582,6 +600,7 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
 - `GAUZY_MCP_TOOLS_CHAT`, `GAUZY_MCP_TOOLS_DOCS`, `GAUZY_MCP_TOOLS_INBOX`: `true` enables a collaboration tool group (off by default)
 - `GAUZY_MCP_TOOLS_TAX`: `true` enables the tax tool group (off by default)
 - `GAUZY_MCP_TOOLS_PURCHASING`: `true` enables the purchasing tool group (off by default)
+- `GAUZY_MCP_TOOLS_TIMESHEETS`: `true` enables the timesheets tool group (off by default)
 - `GAUZY_MCP_TOOLS_SUBSCRIPTIONS`: `true` enables the subscriptions tool group (off by default)
 - `GAUZY_MCP_TOOLS_<GROUP>` for the other groups (`GAUZY_MCP_TOOLS_TASKS`,
   `GAUZY_MCP_TOOLS_DAILY_PLANS`, ...): `false` switches off a group that is on
@@ -596,7 +615,7 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
   on every replica that serves the same clients
 - `GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS`: how long a `previewToken` can commit,
   in seconds (default `900`, 15 minutes)
-- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration, tax, purchasing and subscriptions scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
+- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration, tax, purchasing, timesheets and subscriptions scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
 - `MCP_AUTH_REQUIRED_SCOPES`: the scopes every bearer token must hold (default `mcp.read`); while it is unset, a token holding collaboration scopes alone is admitted for the collaboration tools only
 
 ```bash
