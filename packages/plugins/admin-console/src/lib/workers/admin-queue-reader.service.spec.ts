@@ -39,6 +39,11 @@ function readerOver(...instances: unknown[]): AdminQueueReader {
 }
 
 describe('AdminQueueReader', () => {
+	beforeEach(() => {
+		// The store answers at 09:00 unless a case moves the clock.
+		jest.useFakeTimers({ now: NOW });
+	});
+
 	afterEach(() => {
 		jest.useRealTimers();
 		jest.restoreAllMocks();
@@ -148,7 +153,19 @@ describe('AdminQueueReader', () => {
 
 		expect(queue.getJobCounts).toHaveBeenCalledTimes(1);
 		expect(firstReading.counts).toEqual(expect.objectContaining({ oldestWaitingMs: 60_000, perMinute: 20 }));
-		expect(joiningReading.counts).toEqual(expect.objectContaining({ oldestWaitingMs: 360_000, perMinute: 0 }));
+		expect(joiningReading.counts).toEqual(expect.objectContaining({ oldestWaitingMs: 360_000, perMinute: null }));
+	});
+
+	it('answers unknown, not zero, for a minute that had not ended when the store answered', async () => {
+		const metrics = { meta: { count: 300, prevTS: NOW.getTime() - 50_000, prevCount: 280 }, data: [17], count: 9 };
+		const queue = queueOf('webhooks', { metrics });
+		const reader = readerOver(queue);
+
+		const atFive = await reader.read(queue, new Date('2026-11-30T09:05:00.000Z'));
+		const atHalfPast = await reader.read(queue, new Date('2026-11-30T09:00:30.000Z'));
+
+		expect(atFive.counts?.perMinute).toBeNull();
+		expect(atHalfPast.counts?.perMinute).toBe(20);
 	});
 
 	it('answers zero completions a minute once the newest metric point is older than two minutes', async () => {

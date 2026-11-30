@@ -44,13 +44,16 @@ interface IQueueObservation {
 	/** When the oldest waiting job was added; none when nothing waits. */
 	oldestWaitingSince: number | null;
 	completedMetrics: Metrics;
+	/** When the store answered: the metrics tell nothing of a minute that had not ended by then. */
+	observedAt: number;
 }
 
 async function observe(queue: Queue): Promise<IQueueObservation> {
 	const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'completed', 'failed');
 	const [oldest] = await queue.getWaiting(0, 0);
 	const completedMetrics = await queue.getMetrics('completed', 0, 0);
-	return { counts, oldestWaitingSince: oldest?.timestamp ?? null, completedMetrics };
+	const observedAt = Date.now();
+	return { counts, oldestWaitingSince: oldest?.timestamp ?? null, completedMetrics, observedAt };
 }
 
 function waitedMs(since: number | null, now: Date): number | null {
@@ -65,20 +68,32 @@ function minuteOf(instantMs: number): number {
 }
 
 /**
- * The jobs completed in the last full minute before `now`, from the queue's completion metrics; unknown when the
- * metrics do not tell it.
- *
- * A consumer that collects metrics records each completion in `count`. When a completion lands in a later minute
- * than `prevTS`, it pushes the bucket of the minute before its own, and moves `prevTS` and `prevCount` to itself.
- * So the newest bucket covers the minute before `prevTS`'s, the completions since `prevTS` (`count - prevCount`) all
- * fall in `prevTS`'s minute, and no job completed in any later minute.
+ * The jobs completed in the last full minute before `now`; unknown when the observation does not tell it: no metrics
+ * collected, or a minute that had not ended when the store answered.
  */
-function completedLastMinute(metrics: Metrics, now: Date): number | null {
+function completedLastMinute(observation: IQueueObservation, now: Date): number | null {
+	const metrics = observation.completedMetrics;
 	const isCollected = metrics.meta.prevTS > 0;
 	if (!isCollected) {
 		return null;
 	}
 	const lastMinute = minuteOf(now.getTime()) - 1;
+	const isObservedAfterLastMinute = minuteOf(observation.observedAt) > lastMinute;
+	if (!isObservedAfterLastMinute) {
+		return null;
+	}
+	return completedInEndedMinute(metrics, lastMinute);
+}
+
+/**
+ * The jobs completed in a minute that had ended when the metrics were read.
+ *
+ * A consumer that collects metrics records each completion in `count`. When a completion lands in a later minute
+ * than `prevTS`, it pushes the bucket of the minute before its own, and moves `prevTS` and `prevCount` to itself.
+ * So the newest bucket covers the minute before `prevTS`'s, the completions since `prevTS` (`count - prevCount`) all
+ * fall in `prevTS`'s minute, and no job completed in any later minute up to the read.
+ */
+function completedInEndedMinute(metrics: Metrics, lastMinute: number): number | null {
 	const pointMinute = minuteOf(metrics.meta.prevTS);
 	if (lastMinute > pointMinute) {
 		return 0;
@@ -103,7 +118,7 @@ function countsAt(observation: IQueueObservation, now: Date): IAdminQueueCounts 
 		completed: observation.counts.completed,
 		failed: observation.counts.failed,
 		oldestWaitingMs: waitedMs(observation.oldestWaitingSince, now),
-		perMinute: completedLastMinute(observation.completedMetrics, now)
+		perMinute: completedLastMinute(observation, now)
 	};
 }
 
