@@ -27,6 +27,8 @@ const JOB_RUN_REQUEST: McpToolRoute = { method: 'POST', path: '/api/admin/jobs/:
 const JOB_CONTROL: McpToolRoute = { method: 'PUT', path: '/api/admin/jobs/:jobId/control' };
 const DEAD_LETTER_LIST: McpToolRoute = { method: 'GET', path: '/api/admin/dead-letters' };
 const DEAD_LETTER: McpToolRoute = { method: 'GET', path: '/api/admin/dead-letters/:id' };
+const DEAD_LETTER_REPLAY: McpToolRoute = { method: 'POST', path: '/api/admin/dead-letters/replay' };
+const DEAD_LETTER_DISCARD: McpToolRoute = { method: 'POST', path: '/api/admin/dead-letters/discard' };
 const WORKER_LIST: McpToolRoute = { method: 'GET', path: '/api/admin/workers' };
 const QUEUE_LIST: McpToolRoute = { method: 'GET', path: '/api/admin/queues' };
 const PLUGIN_LIST: McpToolRoute = { method: 'GET', path: '/api/admin/plugins' };
@@ -44,12 +46,19 @@ const LONGEST_SCHEDULE = 64;
 const LONGEST_CONTROL_REASON = 1_000;
 /** The longest queue or job name the dead-letter store holds. */
 const LONGEST_NAME = 128;
+/** The most dead letters one replay or discard acts on. */
+const MOST_SELECTED_LETTERS = 100;
+/** The longest reason a discard keeps. */
+const LONGEST_DISCARD_REASON = 255;
 /** The longest search the settings hub takes. */
 const LONGEST_SETTINGS_SEARCH = 100;
 
 const RUN_STATUSES = ['RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED', 'SKIPPED_OVERLAP', 'SKIPPED_PAUSED'] as const;
 const RUN_TRIGGERS = ['SCHEDULED', 'MANUAL', 'RETRY', 'FAN_OUT'] as const;
 const DEAD_LETTER_STATUSES = ['NEW', 'REPLAYED', 'DISCARDED'] as const;
+
+/** The status the dead-letter route answers a letter it does not find with. */
+const NOT_FOUND = 404;
 
 interface PageArgs extends ToolArgs {
 	page?: number;
@@ -89,6 +98,29 @@ interface DeadLetterListArgs extends PageArgs {
 
 interface DeadLetterArgs extends ToolArgs {
 	deadLetterId: string;
+}
+
+interface DeadLetterSelectionArgs extends ToolArgs {
+	deadLetterIds: string[];
+}
+
+interface DeadLetterDiscardArgs extends DeadLetterSelectionArgs {
+	reason: string;
+}
+
+/** What the previews read of a dead letter, as the dead-letter route answers it. */
+interface DeadLetterRow {
+	queueName: string;
+	jobName: string;
+	status: string;
+	attemptCount: number;
+	failedAt: string;
+}
+
+/** A selected letter as a preview shows it, never with its payload: what it is, or that the route finds none. */
+interface SelectedLetter extends Partial<DeadLetterRow> {
+	id: string;
+	found: boolean;
 }
 
 interface SettingsHubArgs extends ToolArgs {
@@ -255,6 +287,85 @@ async function previewControl(args: JobControlArgs): Promise<WritePreview> {
 function changeControl(args: JobControlArgs) {
 	const { jobId, paused, scheduleOverride, reason, version } = args;
 	return apiClient.put(`${jobPathOf(jobId)}/control`, { paused, scheduleOverride, reason, version });
+}
+
+function httpStatusOf(error: unknown): unknown {
+	return (error as { response?: { status?: unknown } } | undefined)?.response?.status;
+}
+
+/** One selected letter, its payload left out; a letter the route does not find is shown as not found. */
+async function readSelectedLetter(id: string): Promise<SelectedLetter> {
+	try {
+		const letter = await apiClient.get<DeadLetterRow>(`${DEAD_LETTERS_PATH}/${id}`);
+		const { queueName, jobName, status, attemptCount, failedAt } = letter;
+		return { id, found: true, queueName, jobName, status, attemptCount, failedAt };
+	} catch (error) {
+		if (httpStatusOf(error) !== NOT_FOUND) {
+			throw error;
+		}
+		return { id, found: false };
+	}
+}
+
+/** The letters a selection names, each once: the route matches an id whatever its case, and acts on a letter once. */
+function distinctLetterIds(ids: string[]): string[] {
+	const lowered = ids.map((id) => id.toLowerCase());
+	return [...new Set(lowered)];
+}
+
+/** Each selected letter, read in turn: a selection holds at most a hundred. */
+async function readSelection(ids: string[]): Promise<SelectedLetter[]> {
+	const letters: SelectedLetter[] = [];
+	for (const id of distinctLetterIds(ids)) {
+		letters.push(await readSelectedLetter(id));
+	}
+	return letters;
+}
+
+function isNewLetter(letter: SelectedLetter): boolean {
+	return letter.status === 'NEW';
+}
+
+function letterWarningsOf(letter: SelectedLetter): string[] {
+	if (!letter.found) {
+		return [`Dead letter ${letter.id} was not found: the route will refuse it.`];
+	}
+	if (!isNewLetter(letter)) {
+		return [`Dead letter ${letter.id} is ${letter.status}: the route acts on a letter once, and will refuse it.`];
+	}
+	return [];
+}
+
+/**
+ * What a replay or a discard would act on: every selected letter as it stands, the ones still new (the only ones the
+ * route acts on), and a warning for each other one.
+ */
+async function selectionPreviewOf(ids: string[]) {
+	const letters = await readSelection(ids);
+	const actedOn = letters.filter(isNewLetter).map((letter) => letter.id);
+	const warnings = letters.flatMap(letterWarningsOf);
+	if (letters.length < ids.length) {
+		warnings.push('A letter is named more than once: the route acts on it once.');
+	}
+	return { letters, actedOn, warnings };
+}
+
+async function previewReplay({ deadLetterIds }: DeadLetterSelectionArgs): Promise<WritePreview> {
+	const { letters, actedOn, warnings } = await selectionPreviewOf(deadLetterIds);
+	return { effects: { letters, replayed: actedOn }, warnings };
+}
+
+async function previewDiscard({ deadLetterIds, reason }: DeadLetterDiscardArgs): Promise<WritePreview> {
+	const { letters, actedOn, warnings } = await selectionPreviewOf(deadLetterIds);
+	return { effects: { letters, discarded: actedOn, reason }, warnings };
+}
+
+function replayDeadLetters({ deadLetterIds }: DeadLetterSelectionArgs) {
+	return apiClient.post(`${DEAD_LETTERS_PATH}/replay`, { ids: deadLetterIds });
+}
+
+function discardDeadLetters({ deadLetterIds, reason }: DeadLetterDiscardArgs) {
+	return apiClient.post(`${DEAD_LETTERS_PATH}/discard`, { ids: deadLetterIds, reason });
 }
 
 /** An instant a console route reads as a date. */
@@ -435,6 +546,68 @@ function registerDeadLetterGetTool(server: McpServer): void {
 	});
 }
 
+const DEAD_LETTER_SELECTION = z
+	.array(z.string().uuid())
+	.min(1)
+	.max(MOST_SELECTED_LETTERS)
+	.describe('The dead letters, at most 100, for example ids admin_dead_letters answers');
+
+/** Said of both dead-letter writes: what the route does with a selection it cannot act on whole. */
+const SELECTION_RULE =
+	'A letter already replayed or discarded is refused and the others go through; when none can be acted on the ' +
+	'route refuses the request. The preview reads each letter (never its payload) and warns of those the route would ' +
+	'refuse.';
+
+function registerDeadLetterReplayTool(server: McpServer): void {
+	registerWriteTool<DeadLetterSelectionArgs>(server, {
+		name: 'admin_dead_letter_replay',
+		description:
+			'Puts each selected dead letter back on its queue, once: its job runs again as a new job with the stored ' +
+			'payload, in the tenant it belongs to, and the letter is kept as REPLAYED with who replayed it. When the ' +
+			`queue is unavailable nothing is replayed. ${SELECTION_RULE} Calls POST /admin/dead-letters/replay under ` +
+			`ADMIN_JOBS_MANAGE, its preview GET /admin/dead-letters/:id, ${OPERATOR_ONLY}.`,
+		schema: { deadLetterIds: DEAD_LETTER_SELECTION },
+		metadata: {
+			...ADMIN_CONSOLE,
+			permissions: ['ADMIN_JOBS_MANAGE'],
+			route: DEAD_LETTER_REPLAY,
+			reads: [DEAD_LETTER],
+			derivedEffects: true
+		},
+		annotations: TOOL_HINTS.destructive,
+		preview: (args) => explained('Could not preview the replay', () => previewReplay(args)),
+		commit: (args) => explained('Could not replay the dead letters', () => replayDeadLetters(args))
+	});
+}
+
+function registerDeadLetterDiscardTool(server: McpServer): void {
+	registerWriteTool<DeadLetterDiscardArgs>(server, {
+		name: 'admin_dead_letter_discard',
+		description:
+			'Discards each selected dead letter with the reason: it is never retried, and the letter is kept as ' +
+			`DISCARDED with the reason and who discarded it. ${SELECTION_RULE} Calls POST /admin/dead-letters/discard ` +
+			`under ADMIN_JOBS_MANAGE, its preview GET /admin/dead-letters/:id, ${OPERATOR_ONLY}.`,
+		schema: {
+			deadLetterIds: DEAD_LETTER_SELECTION,
+			reason: z
+				.string()
+				.min(1)
+				.max(LONGEST_DISCARD_REASON)
+				.describe('Why the letters are not worth retrying, as the operators read it later')
+		},
+		metadata: {
+			...ADMIN_CONSOLE,
+			permissions: ['ADMIN_JOBS_MANAGE'],
+			route: DEAD_LETTER_DISCARD,
+			reads: [DEAD_LETTER],
+			derivedEffects: false
+		},
+		annotations: TOOL_HINTS.destructive,
+		preview: (args) => explained('Could not preview the discard', () => previewDiscard(args)),
+		commit: (args) => explained('Could not discard the dead letters', () => discardDeadLetters(args))
+	});
+}
+
 function registerWorkerListTool(server: McpServer): void {
 	registerReadTool<ToolArgs>(server, {
 		name: 'admin_workers',
@@ -535,6 +708,8 @@ export function registerAdminConsoleTools(server: McpServer): void {
 	registerJobControlTool(server);
 	registerDeadLetterListTool(server);
 	registerDeadLetterGetTool(server);
+	registerDeadLetterReplayTool(server);
+	registerDeadLetterDiscardTool(server);
 	registerWorkerListTool(server);
 	registerQueueListTool(server);
 	registerPluginListTool(server);
