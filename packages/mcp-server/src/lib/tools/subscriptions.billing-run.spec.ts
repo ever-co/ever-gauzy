@@ -469,6 +469,23 @@ describe('subscriptions_billing_run', () => {
 		expect(post).not.toHaveBeenCalled();
 	});
 
+	it('orders paused subscriptions ending their pause together by id, and warns when they straddle the pass', async () => {
+		const tied = Array.from({ length: 201 }, (_, index) =>
+			row(`t${String(index).padStart(3, '0')}`, { status: 'PAUSED', pausedUntil: '2026-11-20T00:00:00.000Z' })
+		);
+		bench.rows = [...tied].reverse();
+
+		const answer = await call({ asOf: AS_OF });
+		const { effects, warnings } = parsed(answer);
+		const examined = effects.notBilled.map((entry: { subscriptionId: string }) => entry.subscriptionId);
+
+		expect(examined).toEqual(tied.slice(0, 200).map((subscription) => subscription.id));
+		expect(warnings).toContain(
+			'201 paused subscriptions end their pause at 2026-11-20T00:00:00.000Z, across the cut of one pass: the run ' +
+				'orders them by that instant only, so it may take others of them than the 200 this preview shows.'
+		);
+	});
+
 	it('refuses a run as of an instant already past, which the next billings read as of now cannot price', async () => {
 		jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-10T00:00:00.000Z'));
 		const endsDecemberFifth = row('q1', {

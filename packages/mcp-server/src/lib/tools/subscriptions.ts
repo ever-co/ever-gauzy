@@ -557,17 +557,50 @@ function pauseEndOf(row: SubscriptionRow): number {
 	return Date.parse(row.pausedUntil);
 }
 
-/** The order the run reads paused subscriptions in: the oldest end of a pause first. */
+/**
+ * The order the run reads paused subscriptions in: the oldest end of a pause first. The run orders by that instant
+ * only, so the id breaks a tie here to keep the preview the same from one read to the next.
+ */
 function byPauseEnd(left: SubscriptionRow, right: SubscriptionRow): number {
 	const leftEnd = pauseEndOf(left);
 	const rightEnd = pauseEndOf(right);
 	if (leftEnd === rightEnd) {
-		return 0;
+		return compareText(left.id, right.id);
 	}
 	if (leftEnd < rightEnd) {
 		return -1;
 	}
 	return 1;
+}
+
+function sortedPausedOf(rows: SubscriptionRow[]): SubscriptionRow[] {
+	const paused = rows.filter((row) => row.status === 'PAUSED');
+	return paused.sort(byPauseEnd);
+}
+
+/**
+ * The database answers paused subscriptions ending their pause at one instant in any order, so when such a tie of due
+ * subscriptions straddles the cut of a pass, the run may take others of them than the preview: said, never hidden.
+ */
+function pausedTieWarningOf(rows: SubscriptionRow[], asOf: number): string | null {
+	const paused = sortedPausedOf(rows);
+	if (paused.length <= RUN_PASS_SIZE) {
+		return null;
+	}
+	const lastTaken = pauseEndOf(paused[RUN_PASS_SIZE - 1]);
+	const firstLeft = pauseEndOf(paused[RUN_PASS_SIZE]);
+	const straddles = lastTaken === firstLeft && lastTaken <= asOf;
+	if (!straddles) {
+		return null;
+	}
+	const endsThen = (row: SubscriptionRow) => pauseEndOf(row) === lastTaken;
+	const tied = paused.filter(endsThen).length;
+	const shown = paused.slice(0, RUN_PASS_SIZE).filter(endsThen).length;
+	const instant = new Date(lastTaken).toISOString();
+	return (
+		`${tied} paused subscriptions end their pause at ${instant}, across the cut of one pass: the run orders them ` +
+		`by that instant only, so it may take others of them than the ${shown} this preview shows.`
+	);
 }
 
 /**
@@ -584,8 +617,7 @@ function dueOfStatus(rows: SubscriptionRow[], status: string, context: RunContex
 
 /** The paused subscriptions the run reads: a pass of them by the end of their pause, due or not. */
 function pausedOf(rows: SubscriptionRow[]): SubscriptionRow[] {
-	const paused = rows.filter((row) => row.status === 'PAUSED');
-	paused.sort(byPauseEnd);
+	const paused = sortedPausedOf(rows);
 	return paused.slice(0, RUN_PASS_SIZE);
 }
 
@@ -851,6 +883,8 @@ interface RunSelection {
 	asOf: number;
 	due: SubscriptionRow[];
 	taken: SubscriptionRow[];
+	/** Why the run may take other paused subscriptions than these, when a tie straddles the cut of the pass. */
+	pausedTieWarning: string | null;
 }
 
 /** The subscriptions a run as of the call's instant takes, refused where the next billings cannot price that run. */
@@ -864,15 +898,20 @@ async function selectRun(args: BillingRunArgs): Promise<RunSelection> {
 	const due = candidates.filter((row) => isDueForAnyRun(row, context));
 	const taken = runSelectionOf(candidates, context);
 	refusePausedAfterNow(taken, asOf, now);
-	return { asOf, due, taken };
+	const pausedTieWarning = pausedTieWarningOf(candidates, asOf);
+	return { asOf, due, taken, pausedTieWarning };
 }
 
-function runWarningsOf(due: number, billed: number): string[] {
+function runWarningsOf(selection: RunSelection, billed: number): string[] {
+	const due = selection.due.length;
 	const warnings: string[] = [];
 	if (due > RUN_PASS_SIZE) {
 		warnings.push(
 			`${due} subscriptions are due: one run takes the ${RUN_PASS_SIZE} due first, a later run the rest.`
 		);
+	}
+	if (selection.pausedTieWarning) {
+		warnings.push(selection.pausedTieWarning);
 	}
 	if (billed > 0) {
 		warnings.push(CHARGE_WARNING);
@@ -886,7 +925,8 @@ function runWarningsOf(due: number, billed: number): string[] {
  * selects them, at most a pass of them, and for each the cycle it would bill or why it would bill none.
  */
 async function previewBillingRun(args: BillingRunArgs): Promise<WritePreview> {
-	const { asOf, due, taken } = await selectRun(args);
+	const selection = await selectRun(args);
+	const { asOf, due, taken } = selection;
 	const planOf = planReader();
 	const billed: BilledCycle[] = [];
 	const notBilled: UnbilledSubscription[] = [];
@@ -900,7 +940,7 @@ async function previewBillingRun(args: BillingRunArgs): Promise<WritePreview> {
 		}
 	}
 	const effects = { asOf: args.asOf ?? null, due: due.length, billed, notBilled };
-	const warnings = runWarningsOf(due.length, billed.length);
+	const warnings = runWarningsOf(selection, billed.length);
 	return { effects, warnings };
 }
 
