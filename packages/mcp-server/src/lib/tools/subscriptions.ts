@@ -2,8 +2,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiClient } from '../common/api-client';
 import { sanitizeErrorMessage } from '../common/error-utils';
-import { registerReadTool } from './tool-conventions';
+import { registerReadTool, registerWriteTool, WriteCommitContext, WritePreview } from './tool-conventions';
 import { ToolArgs } from './tool-helper';
+import { TOOL_HINTS } from './tool-hints';
 import { McpToolRoute } from './tool-metadata';
 import { buildListQuery, validateOrganizationContext } from './utils';
 
@@ -14,7 +15,9 @@ const BILLINGS_PATH = '/api/subscription-billings';
 /** What every subscription tool declares: its group and the feature code its routes are gated by. */
 const SUBSCRIPTIONS = { group: 'subscriptions', feature: 'FEATURE_SUBSCRIPTION' };
 
+const PLAN: McpToolRoute = { method: 'GET', path: '/api/subscription-plans/:id' };
 const PLAN_LIST: McpToolRoute = { method: 'GET', path: '/api/subscription-plans' };
+const CREATE_SUBSCRIPTION: McpToolRoute = { method: 'POST', path: '/api/subscriptions' };
 const SUBSCRIPTION: McpToolRoute = { method: 'GET', path: '/api/subscriptions/:id' };
 const SUBSCRIPTION_LIST: McpToolRoute = { method: 'GET', path: '/api/subscriptions' };
 const UPCOMING_BILLING: McpToolRoute = { method: 'GET', path: '/api/subscriptions/:id/upcoming-billing' };
@@ -28,6 +31,12 @@ const BILLING_STATUSES = ['PENDING', 'INVOICED', 'PAID', 'FAILED', 'REFUNDED', '
 
 /** The status the API answers a request it refuses as invalid with, such as a subscription without lines to price. */
 const BAD_REQUEST = 400;
+
+/** A decimal the subscription quantity and price columns (`numeric(20,6)`) hold exactly, without sign or exponent. */
+const EXACT_DECIMAL = /^\d{1,14}(?:\.\d{1,6})?$/;
+
+/** A route that honours an `Idempotency-Key` refuses one shorter than this. */
+const SHORTEST_IDEMPOTENCY_KEY = 8;
 
 interface PageArgs extends ToolArgs {
 	page?: number;
@@ -55,6 +64,41 @@ interface BillingListArgs extends PageArgs {
 interface ListPage {
 	items?: unknown[];
 	total?: number;
+}
+
+/** One recurring line as the subscription route takes it. */
+interface SubscriptionLineArgs {
+	variantId: string;
+	quantity?: string;
+	unitPrice?: string;
+	position?: number;
+}
+
+interface CreateSubscriptionArgs extends ToolArgs {
+	planId: string;
+	customerId: string;
+	items?: SubscriptionLineArgs[];
+	quantity?: string;
+	currency?: string;
+	activate?: boolean;
+	startTrial?: boolean;
+	originOrderId?: string;
+	paymentAccountHolderId?: string;
+	paymentMethodTokenId?: string;
+}
+
+/** What the tools read of a plan. */
+interface PlanRow {
+	id: string;
+	code?: string;
+	name?: string;
+	isActive?: boolean;
+	billingPeriod?: string;
+	billingInterval?: number;
+	currency?: string;
+	trialDays?: number | null;
+	setupFee?: string | null;
+	maxBillingCycles?: number | null;
 }
 
 /** The next billing of a subscription, as `GET /subscriptions/:id/upcoming-billing` answers it. */
@@ -162,6 +206,144 @@ async function readSubscription(subscriptionId: string) {
 	return { subscription, upcomingBilling: upcoming.billing, upcomingBillingRefusal: upcoming.refusal };
 }
 
+function readPlan(planId: string): Promise<PlanRow> {
+	return apiClient.get<PlanRow>(`${PLANS_PATH}/${planId}`);
+}
+
+/** The trial a new subscription starts in: the plan's trial days when the call asks for a trial, else none. */
+function trialDaysOf(plan: PlanRow, startTrial: boolean | undefined): number {
+	if (startTrial !== true) {
+		return 0;
+	}
+	const days = Math.trunc(Number(plan.trialDays ?? 0));
+	return Math.max(0, days);
+}
+
+/** A subscription starts active only when the call activates it without a trial; otherwise it waits, pending. */
+function createdStatusOf(activate: boolean | undefined, trialDays: number): string {
+	const startsAtOnce = activate === true && trialDays === 0;
+	if (startsAtOnce) {
+		return 'ACTIVE';
+	}
+	return 'PENDING';
+}
+
+/** When a new subscription is first billed: after its trial, by the next billing run, or once it is activated. */
+function firstBillingOf(status: string, trialDays: number): string {
+	if (trialDays > 0) {
+		return 'AFTER_TRIAL';
+	}
+	if (status === 'ACTIVE') {
+		return 'NEXT_RUN';
+	}
+	return 'ON_ACTIVATION';
+}
+
+function planSummaryOf(plan: PlanRow) {
+	return {
+		id: plan.id,
+		code: plan.code ?? null,
+		name: plan.name ?? null,
+		billingPeriod: plan.billingPeriod ?? null,
+		billingInterval: plan.billingInterval ?? null,
+		currency: plan.currency ?? null,
+		setupFee: plan.setupFee ?? null
+	};
+}
+
+function createEffectsOf(plan: PlanRow, args: CreateSubscriptionArgs) {
+	const trialDays = trialDaysOf(plan, args.startTrial);
+	const status = createdStatusOf(args.activate, trialDays);
+	const lines = args.items ?? [];
+	return {
+		subscription: {
+			planId: args.planId,
+			customerId: args.customerId,
+			status,
+			currency: args.currency ?? plan.currency ?? null,
+			quantity: args.quantity ?? '1',
+			trialDays,
+			firstBilling: firstBillingOf(status, trialDays),
+			lines,
+			linesFromPlan: lines.length === 0,
+			originOrderId: args.originOrderId ?? null,
+			paymentAccountHolderId: args.paymentAccountHolderId ?? null,
+			paymentMethodTokenId: args.paymentMethodTokenId ?? null
+		},
+		plan: planSummaryOf(plan)
+	};
+}
+
+/** The currency the call states, when the plan is priced in another one: the route refuses it. */
+function statesOtherCurrency(plan: PlanRow, currency: string | undefined): boolean {
+	const bothStated = !!currency && !!plan.currency;
+	return bothStated && currency !== plan.currency;
+}
+
+/** The refusals of the subscription route the preview can see on the plan, and what the route does otherwise. */
+function createWarningsOf(plan: PlanRow, args: CreateSubscriptionArgs): string[] {
+	const label = plan.code ?? plan.id;
+	const warnings: string[] = [];
+	if (plan.isActive === false) {
+		warnings.push(`Plan ${label} is not active: the route will refuse a new subscription on it.`);
+	}
+	if (statesOtherCurrency(plan, args.currency)) {
+		warnings.push(
+			`Plan ${label} is priced in ${plan.currency} and the call states ${args.currency}: the route will refuse it.`
+		);
+	}
+	const trialAskedWithout = args.startTrial === true && trialDaysOf(plan, args.startTrial) === 0;
+	if (trialAskedWithout) {
+		warnings.push(`Plan ${label} has no trial: the subscription starts without one.`);
+	}
+	if (args.originOrderId) {
+		warnings.push('When a subscription already exists for this order, the route answers it and creates nothing.');
+	}
+	return warnings;
+}
+
+async function previewCreateSubscription(args: CreateSubscriptionArgs): Promise<WritePreview> {
+	const plan = await readPlan(args.planId);
+	const effects = createEffectsOf(plan, args);
+	const warnings = createWarningsOf(plan, args);
+	return { effects, warnings };
+}
+
+/** The body of `POST /subscriptions`: the fields of its DTO the call states. */
+function createBodyOf(args: CreateSubscriptionArgs) {
+	const { planId, customerId, items, quantity, currency, activate, startTrial } = args;
+	const { originOrderId, paymentAccountHolderId, paymentMethodTokenId } = args;
+	return {
+		planId,
+		customerId,
+		items,
+		quantity,
+		currency,
+		activate,
+		startTrial,
+		originOrderId,
+		paymentAccountHolderId,
+		paymentMethodTokenId
+	};
+}
+
+function createSubscription(args: CreateSubscriptionArgs, { idempotencyKey }: WriteCommitContext) {
+	if (idempotencyKey.length < SHORTEST_IDEMPOTENCY_KEY) {
+		throw new Error(
+			`The subscription route takes an idempotencyKey of at least ${SHORTEST_IDEMPOTENCY_KEY} characters. ` +
+				'Nothing was written.'
+		);
+	}
+	const body = createBodyOf(args);
+	const headers = { 'Idempotency-Key': idempotencyKey };
+	return apiClient.post(SUBSCRIPTIONS_PATH, body, { headers });
+}
+
+/** An input the subscription routes take as an exact decimal string. */
+function exactDecimal(description: string) {
+	return z.string().regex(EXACT_DECIMAL, 'An exact decimal, for example "2" or "19.99"').describe(description);
+}
+
 /** The inputs of a page of a list tool. */
 const PAGE_SCHEMA = {
 	page: z.number().int().min(1).optional().describe('The page, from 1 (default 1)'),
@@ -257,13 +439,86 @@ function registerBillingListTool(server: McpServer): void {
 	});
 }
 
+/** The inputs of one recurring line: the fields of the subscription route's line DTO. */
+const SUBSCRIPTION_LINE = {
+	variantId: z.string().uuid().describe('The product variant the line bills'),
+	quantity: exactDecimal('The quantity of the line, for example "2"; 1 when omitted').optional(),
+	unitPrice: exactDecimal(
+		'The price of one unit, for example "19.99"; priced as an order would be when omitted'
+	).optional(),
+	position: z.number().int().min(0).optional().describe('The place of the line among the lines, from 0')
+};
+
+function registerCreateSubscriptionTool(server: McpServer): void {
+	registerWriteTool<CreateSubscriptionArgs>(server, {
+		name: 'subscriptions_create',
+		description:
+			'Puts a customer on a subscription plan: the subscription, its recurring lines (those named, else the ' +
+			"plan's product) and the row of its first cycle. It charges nothing: an activated subscription without a " +
+			'trial is billed by the next billing run, one in a trial after its trial ends, a pending one once it is ' +
+			'activated. The preview reads the plan and shows the subscription to be created, with a warning where the ' +
+			'route would refuse it (plan not active, other currency). Calls POST /subscriptions under ' +
+			'SUBSCRIPTIONS_CREATE with the idempotencyKey (at least 8 characters) as its Idempotency-Key, its preview ' +
+			'GET /subscription-plans/:id under SUBSCRIPTIONS_VIEW, where FEATURE_SUBSCRIPTION is on.',
+		schema: {
+			planId: z.string().uuid().describe('The plan, for example an id subscription_plans_list answers'),
+			customerId: z.string().uuid().describe('The customer (organization contact) the subscription belongs to'),
+			items: z
+				.array(z.object(SUBSCRIPTION_LINE))
+				.min(1)
+				.optional()
+				.describe("The recurring lines; the plan's product or variant when omitted"),
+			quantity: exactDecimal(
+				'How many of the plan the customer takes, for example "3"; 1 when omitted'
+			).optional(),
+			currency: z
+				.string()
+				.length(3)
+				.optional()
+				.describe("The currency, ISO 4217, for example EUR; the plan's when omitted, and refused when another"),
+			activate: z
+				.boolean()
+				.optional()
+				.describe('true: start it now, its first period due at once; pending until activated when omitted'),
+			startTrial: z
+				.boolean()
+				.optional()
+				.describe("true: start it in the plan's trial, billed when the trial ends"),
+			originOrderId: z
+				.string()
+				.uuid()
+				.optional()
+				.describe('The order that sold it: a subscription already made for this order is answered instead'),
+			paymentAccountHolderId: z.string().uuid().optional().describe('The account holder that pays the cycles'),
+			paymentMethodTokenId: z
+				.string()
+				.uuid()
+				.optional()
+				.describe('The stored payment method the cycles are charged to')
+		},
+		metadata: {
+			...SUBSCRIPTIONS,
+			permissions: ['SUBSCRIPTIONS_CREATE', 'SUBSCRIPTIONS_VIEW'],
+			route: CREATE_SUBSCRIPTION,
+			reads: [PLAN],
+			derivedEffects: true
+		},
+		annotations: TOOL_HINTS.write,
+		preview: (args) => explained('Could not preview the subscription', () => previewCreateSubscription(args)),
+		commit: (args, context) =>
+			explained('Could not create the subscription', () => createSubscription(args, context))
+	});
+}
+
 /**
  * The subscription tools, over the subscription routes: each call runs as the signed-in user, in the organization
- * the user is signed in to, under the route's own permission and feature code.
+ * the user is signed in to, under the route's own permission and feature code. The writing tools answer a preview
+ * unless called with `preview: false`.
  */
 export function registerSubscriptionTools(server: McpServer): void {
 	registerPlanListTool(server);
 	registerSubscriptionSearchTool(server);
 	registerSubscriptionGetTool(server);
 	registerBillingListTool(server);
+	registerCreateSubscriptionTool(server);
 }
