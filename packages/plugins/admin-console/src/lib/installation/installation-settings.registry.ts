@@ -1,4 +1,5 @@
 import { DEFAULT_POSTHOG_HOST } from '@gauzy/common';
+import { parseOnByDefaultSwitch } from '@gauzy/config';
 import { FileStorageProviderEnum } from '@gauzy/contracts';
 import { GRAPHQL_MAX_BODY_BYTES_ENV, resolveGraphqlBodyLimit } from '@gauzy/core';
 import { isSchedulerQueueRootEnabled } from '@gauzy/scheduler';
@@ -22,6 +23,11 @@ export interface IInstallationSettingDefinition {
 	readonly choices?: readonly string[];
 	/** The value the process uses while no global setting gives one, as its reader computes it. */
 	effective(installation: IInstallationProcess): unknown;
+	/**
+	 * Whether the reader takes the variable's value, for a reader that falls back to its default on a value it cannot
+	 * use. Every value that is set counts as taken when left out.
+	 */
+	takesEnvironment?(installation: IInstallationProcess): boolean;
 }
 
 function fromEnvironment(
@@ -31,6 +37,37 @@ function fromEnvironment(
 	effective: (installation: IInstallationProcess) => unknown
 ): IInstallationSettingDefinition {
 	return { key: environmentVariable, area, kind, environmentVariable, effective };
+}
+
+/** Whether the GraphQL body ceiling is the one the environment states: a value it cannot use is reported. */
+function takesGraphqlBodyLimit({ env }: IInstallationProcess): boolean {
+	const refusals: string[] = [];
+	resolveGraphqlBodyLimit(env, refusals);
+	return refusals.length === 0;
+}
+
+/**
+ * Whether a registration switch is the one the environment states: a value that is neither on nor off is reported
+ * and leaves the switch on.
+ */
+function takesOnByDefaultSwitch(environmentVariable: string): (installation: IInstallationProcess) => boolean {
+	return ({ env }) => {
+		let understood = true;
+		parseOnByDefaultSwitch(env[environmentVariable], () => {
+			understood = false;
+		});
+		return understood;
+	};
+}
+
+function registrationSwitch(
+	environmentVariable: string,
+	effective: (installation: IInstallationProcess) => unknown
+): IInstallationSettingDefinition {
+	return {
+		...fromEnvironment(InstallationSettingArea.REGISTRATION, Kind.SWITCH, environmentVariable, effective),
+		takesEnvironment: takesOnByDefaultSwitch(environmentVariable)
+	};
 }
 
 function fromGlobalSetting(
@@ -75,24 +112,12 @@ export const INSTALLATION_SETTINGS: readonly IInstallationSettingDefinition[] = 
 		'API_PORT',
 		({ environment }) => environment.port
 	),
-	fromEnvironment(
-		InstallationSettingArea.REGISTRATION,
-		Kind.SWITCH,
-		'APP_USER_REGISTRATION',
-		({ environment }) => environment.authSwitches?.userRegistration
-	),
-	fromEnvironment(
-		InstallationSettingArea.REGISTRATION,
-		Kind.SWITCH,
+	registrationSwitch('APP_USER_REGISTRATION', ({ environment }) => environment.authSwitches?.userRegistration),
+	registrationSwitch(
 		'ALLOW_TENANTS_REGISTRATION',
 		({ environment }) => environment.authSwitches?.tenantsRegistration
 	),
-	fromEnvironment(
-		InstallationSettingArea.REGISTRATION,
-		Kind.SWITCH,
-		'ADMIN_PASSWORD_RESET',
-		({ environment }) => environment.authSwitches?.adminPasswordReset
-	),
+	registrationSwitch('ADMIN_PASSWORD_RESET', ({ environment }) => environment.authSwitches?.adminPasswordReset),
 	fromEnvironment(InstallationSettingArea.DEMO, Kind.SWITCH, 'DEMO', ({ environment }) => environment.demo),
 	fromEnvironment(
 		InstallationSettingArea.RATE_LIMITS,
@@ -124,9 +149,12 @@ export const INSTALLATION_SETTINGS: readonly IInstallationSettingDefinition[] = 
 		'AUTH_LOCKOUT_SECONDS',
 		({ environment }) => environment.AUTH_LOCKOUT_SECONDS
 	),
-	fromEnvironment(InstallationSettingArea.UPLOADS, Kind.NUMBER, GRAPHQL_MAX_BODY_BYTES_ENV, ({ env }) =>
-		resolveGraphqlBodyLimit(env)
-	),
+	{
+		...fromEnvironment(InstallationSettingArea.UPLOADS, Kind.NUMBER, GRAPHQL_MAX_BODY_BYTES_ENV, ({ env }) =>
+			resolveGraphqlBodyLimit(env)
+		),
+		takesEnvironment: takesGraphqlBodyLimit
+	},
 	// The same rule `AppModule` registers the queue connection by.
 	fromEnvironment(
 		InstallationSettingArea.QUEUES,

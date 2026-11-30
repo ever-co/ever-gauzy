@@ -46,6 +46,8 @@ export interface IInstallationSettingView {
 	/** The global setting the platform reads above the environment, when it reads one. */
 	globalSetting: string | null;
 	source: InstallationValueSource;
+	/** Whether the variable is set but its reader refused the value and uses the default instead. */
+	environmentIgnored: boolean;
 	masked: boolean;
 	isSet: boolean;
 	value: boolean | number | string | null;

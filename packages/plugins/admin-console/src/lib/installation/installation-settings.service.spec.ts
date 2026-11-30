@@ -1,4 +1,9 @@
-jest.mock('@gauzy/config', () => ({ environment: {}, getConfig: () => ({ plugins: [] }) }));
+jest.mock('@gauzy/config', () => ({
+	environment: {},
+	getConfig: () => ({ plugins: [] }),
+	parseOnByDefaultSwitch: jest.requireActual('@gauzy/config/src/lib/environments/auth-switches.helper')
+		.parseOnByDefaultSwitch
+}));
 jest.mock('@gauzy/scheduler', () => ({ isSchedulerQueueRootEnabled: () => false }));
 jest.mock('@gauzy/core', () => ({
 	...jest.requireActual('@gauzy/core/src/lib/core/errors/api-error-codes'),
@@ -75,6 +80,7 @@ describe('InstallationSettingsService', () => {
 				masked: false,
 				isSet: true,
 				value: 'https://api.acme.example.com',
+				environmentIgnored: false,
 				writable: false
 			});
 		});
@@ -139,6 +145,38 @@ describe('InstallationSettingsService', () => {
 			});
 			expect(settingOf(views, 'jitsuWriteKey')).toMatchObject({ source: 'GLOBAL', masked: true, isSet: true });
 			expect(settingOf(views, 'SENTRY_DSN')).toMatchObject({ source: 'DEFAULT', masked: true, isSet: false });
+		});
+
+		it("answers the default, saying the variable was ignored, where the reader refuses the environment's value", async () => {
+			const { service } = serviceOver({ GRAPHQL_MAX_BODY_BYTES: 'invalid', APP_USER_REGISTRATION: 'maybe' });
+
+			const views = await service.list();
+
+			expect(settingOf(views, 'GRAPHQL_MAX_BODY_BYTES')).toMatchObject({
+				source: 'DEFAULT',
+				environmentIgnored: true,
+				value: 1024 * 1024
+			});
+			expect(settingOf(views, 'APP_USER_REGISTRATION')).toMatchObject({
+				source: 'DEFAULT',
+				environmentIgnored: true
+			});
+		});
+
+		it('answers the environment where the reader takes its value', async () => {
+			const { service } = serviceOver({ GRAPHQL_MAX_BODY_BYTES: '2097152', APP_USER_REGISTRATION: 'false' });
+
+			const views = await service.list();
+
+			expect(settingOf(views, 'GRAPHQL_MAX_BODY_BYTES')).toMatchObject({
+				source: 'ENVIRONMENT',
+				environmentIgnored: false,
+				value: 2097152
+			});
+			expect(settingOf(views, 'APP_USER_REGISTRATION')).toMatchObject({
+				source: 'ENVIRONMENT',
+				environmentIgnored: false
+			});
 		});
 
 		it('answers the host analytics events go to while neither the variable nor the global setting names one', async () => {

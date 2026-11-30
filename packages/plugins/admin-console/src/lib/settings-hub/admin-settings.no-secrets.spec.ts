@@ -6,7 +6,12 @@
  * switch value, and a plugin setting's secret default. Every response of every route, refusals included, is then
  * searched for each planted value.
  */
-jest.mock('@gauzy/config', () => ({ environment: {}, getConfig: () => ({ plugins: [] }) }));
+jest.mock('@gauzy/config', () => ({
+	environment: {},
+	getConfig: () => ({ plugins: [] }),
+	parseOnByDefaultSwitch: jest.requireActual('@gauzy/config/src/lib/environments/auth-switches.helper')
+		.parseOnByDefaultSwitch
+}));
 jest.mock('@gauzy/scheduler', () => ({ isSchedulerQueueRootEnabled: () => false }));
 jest.mock('@gauzy/core', () => ({
 	...jest.requireActual('@gauzy/core/src/lib/core/errors/api-error-codes'),

@@ -37,6 +37,15 @@ function isStatedInEnvironment(definition: IInstallationSettingDefinition, env: 
 	return typeof stated === 'string' && stated.trim() !== '';
 }
 
+/** Whether the reader of a value set in the environment refused it and uses its default instead. */
+function isEnvironmentIgnored(definition: IInstallationSettingDefinition, installation: IInstallationProcess): boolean {
+	const isStated = isStatedInEnvironment(definition, installation.env);
+	if (!isStated || !definition.takesEnvironment) {
+		return false;
+	}
+	return !definition.takesEnvironment(installation);
+}
+
 function refusedKey(key: string): ApiException {
 	return new ApiException(
 		HttpStatus.BAD_REQUEST,
@@ -167,6 +176,7 @@ export class InstallationSettingsService {
 			environmentVariable: definition.environmentVariable ?? null,
 			globalSetting: definition.globalSetting ?? null,
 			source,
+			environmentIgnored: isEnvironmentIgnored(definition, this.installation),
 			...presented,
 			writable: isWritableFromConsole(definition)
 		};
@@ -176,7 +186,9 @@ export class InstallationSettingsService {
 		if (hasGlobalValue(definition, globals)) {
 			return SettingSource.GLOBAL;
 		}
-		if (isStatedInEnvironment(definition, this.installation.env)) {
+		const isStated = isStatedInEnvironment(definition, this.installation.env);
+		const isTaken = isStated && !isEnvironmentIgnored(definition, this.installation);
+		if (isTaken) {
 			return SettingSource.ENVIRONMENT;
 		}
 		return SettingSource.DEFAULT;
