@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import { apiClient } from '../common/api-client';
 import { authManager } from '../common/auth-manager';
-import { registerTimesheetTools, TIMESHEETS_TOOL_GROUP } from './timesheets';
+import { endOfRange, isCalendarDate, registerTimesheetTools, TIMESHEETS_TOOL_GROUP } from './timesheets';
 import { isToolGroupEnabled, OPT_IN_TOOL_GROUPS, toolGroupSwitch } from './tool-groups';
 import { declaredToolMetadata } from './tool-metadata';
 
@@ -80,6 +80,44 @@ describe('the timesheet tools', () => {
 					employeeIds: [EMPLOYEE]
 				}
 			});
+		});
+
+		it('includes the whole last day of a range that ends on a date, which the route reads as the start of that day', async () => {
+			const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+			await call('timesheets_list', { startDate: '2026-03-01', endDate: '2026-03-31' });
+			await call('timesheets_list', { startDate: '2026-03-31', endDate: '2026-03-31' });
+
+			const sent = get.mock.calls.map(([, config]) => (config as { params: Record<string, string> }).params);
+			expect(sent[0].startDate).toBe('2026-03-01');
+			expect(sent[0].endDate).toBe('2026-03-31T23:59:59.999Z');
+			expect(sent[1].endDate).toBe('2026-03-31T23:59:59.999Z');
+		});
+
+		it('keeps an end that names a time as it is', () => {
+			expect(endOfRange('2026-03-31T10:00:00+02:00')).toBe('2026-03-31T10:00:00+02:00');
+			expect(endOfRange('2026-03-31T23:59:59Z')).toBe('2026-03-31T23:59:59Z');
+			expect(endOfRange('2026-03-31')).toBe('2026-03-31T23:59:59.999Z');
+		});
+
+		it('takes a start later in the day than the date-only end of the same day', async () => {
+			jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+			await expect(
+				call('timesheets_list', { startDate: '2026-03-31T10:00:00Z', endDate: '2026-03-31' })
+			).resolves.toEqual({ items: [], total: 0 });
+		});
+
+		it('refuses a day the calendar does not have, which a lenient parser would roll over', () => {
+			expect(isCalendarDate('2026-02-28')).toBe(true);
+			expect(isCalendarDate('2028-02-29')).toBe(true);
+			expect(isCalendarDate('2026-02-30')).toBe(false);
+			expect(isCalendarDate('2026-04-31')).toBe(false);
+			expect(isCalendarDate('2026-00-10')).toBe(false);
+			expect(isCalendarDate('2026-03-31T25:00:00Z')).toBe(false);
+			const { inputSchema } = timesheetTools().get('timesheets_list') as RegisteredTool;
+			expect(inputSchema.safeParse({ endDate: '2026-02-30' }).success).toBe(false);
+			expect(inputSchema.safeParse({ startDate: '2026-02-29' }).success).toBe(false);
 		});
 
 		it('leaves an empty status or employee list out of the query, as no filter', async () => {

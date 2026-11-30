@@ -348,7 +348,7 @@ has to be sent the order separately until the platform can send purchase orders 
 
 Switched on by `GAUZY_MCP_TOOLS_TIMESHEETS=true`, granted by `timesheets:read` (a session whose scopes name only other
 groups does not get it). The grant is checked for each caller on every transport, as for the purchasing group above.
-Both tools only read, and call a timesheet route as the signed-in user, under that route's permission:
+The bundled OAuth server registers and lists `timesheets:read`, so an OAuth client can ask for it. Both tools only read, and call a timesheet route as the signed-in user, under that route's permission:
 
 | Tool | Route | Permission |
 | --- | --- | --- |
@@ -358,7 +358,7 @@ Both tools only read, and call a timesheet route as the signed-in user, under th
 `timesheets_list` takes an optional date range (the current month when none is given), statuses (`DRAFT`, `PENDING`,
 `IN REVIEW`, `DENIED`, `APPROVED`), up to 50 employees, and a page (`limit` from 1 to 100, 20 by default): with
 `status: ["PENDING"]` it lists the timesheets that wait for approval. The route answers the whole range, so the tool
-pages it. A user without the right to change the selected employee sees only their own timesheets, as in the app.
+pages it. An end date without a time (`2026-03-31`) includes that whole day. A user without the right to change the selected employee sees only their own timesheets, as in the app.
 Approving, denying and submitting timesheets are not offered by these tools yet.
 
 ### 🏗️ Technical Features

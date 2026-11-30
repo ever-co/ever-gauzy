@@ -42,12 +42,32 @@ interface TimesheetListArgs extends ToolArgs {
 	limit?: number;
 }
 
-/** A date the route accepts, so a malformed one is refused before any call. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Whether the day of the date exists: `2026-02-30` does not, though a lenient parser reads it as 2 March. */
+export function isCalendarDate(value: string): boolean {
+	if (!ISO_DATE.test(value) || Number.isNaN(Date.parse(value))) {
+		return false;
+	}
+	const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+	const date = new Date(Date.UTC(year, month - 1, day));
+	return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/**
+ * The end of a range as the route should read it: a date without a time is read by the route as the start of that day
+ * (UTC), which would leave the whole last day out, so it is sent as the last millisecond of the day.
+ */
+export function endOfRange(endDate: string): string {
+	if (DATE_ONLY.test(endDate)) {
+		return `${endDate}T23:59:59.999Z`;
+	}
+	return endDate;
+}
+
+/** A date the route accepts, so a malformed or impossible one is refused before any call. */
 function isoDate(description: string) {
-	const date = z
-		.string()
-		.regex(ISO_DATE, 'An ISO 8601 date, for example 2026-03-01')
-		.refine((value) => !Number.isNaN(Date.parse(value)), 'Not a calendar date');
+	const date = z.string().refine(isCalendarDate, 'An ISO 8601 date that exists, for example 2026-03-01');
 	return date.optional().describe(description);
 }
 
@@ -67,7 +87,7 @@ function queryOf({ startDate, endDate, status, employeeIds }: TimesheetListArgs)
 		organizationId,
 		...(tenantId && { tenantId }),
 		...(startDate && { startDate }),
-		...(endDate && { endDate }),
+		...(endDate && { endDate: endOfRange(endDate) }),
 		...(status && status.length > 0 && { status }),
 		...(employeeIds && employeeIds.length > 0 && { employeeIds })
 	};
@@ -79,7 +99,7 @@ function queryOf({ startDate, endDate, status, employeeIds }: TimesheetListArgs)
  */
 async function listTimesheets(args: TimesheetListArgs) {
 	const { startDate, endDate, page = 1, limit = DEFAULT_PAGE_SIZE } = args;
-	if (startDate && endDate && Date.parse(startDate) > Date.parse(endDate)) {
+	if (startDate && endDate && Date.parse(startDate) > Date.parse(endOfRange(endDate))) {
 		throw new Error('startDate must not be after endDate. Nothing was read.');
 	}
 	const timesheets = await apiClient.get<unknown>(TIMESHEETS_PATH, { params: queryOf(args) });
@@ -97,7 +117,9 @@ function registerTimesheetListTool(server: McpServer): void {
 			'employee sees only their own. Reads GET /timesheet under CAN_APPROVE_TIMESHEET; changes nothing.',
 		schema: {
 			startDate: isoDate('The start of the range, for example 2026-03-01 (default: the start of this month)'),
-			endDate: isoDate('The end of the range, for example 2026-03-31 (default: the end of this month)'),
+			endDate: isoDate(
+				'The end of the range, for example 2026-03-31, which includes that whole day (default: the end of this month)'
+			),
 			status: z
 				.array(z.enum(TIMESHEET_STATUSES))
 				.max(TIMESHEET_STATUSES.length)
