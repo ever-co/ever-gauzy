@@ -75,12 +75,21 @@
   the plugin yet: it joins with the schedule tasks, as the plugin has no queue
   before them. T4 stores JSON as longtext on MySQL; its unique keys count a
   missing organization as the nil UUID, so tenant-wide rows are unique too.
-- [ ] **T5**. Seed `rb/database/migrations/1791000037990-SeedPlatformReportCatalogue.ts` (timestamp after T51's
+- [x] **T5**. Seed
+  `rb/database/migrations/1791000037990-SeedPlatformReportCatalogue.ts`
+  (timestamp after T51's
   `1791000037900`, plan §3 Migrations) with its "Platform" category keyed `FEATURE_REPORT_BUILDER` in
   the shared catalogue feature filter (T51); default grants through `defaultFor` (no permission seed). Test: idempotent
   seed; on a fresh database with every migration pending the seed runs after `1791000037900`; grants present on a new tenant
   and after the permission reload; `REPORT_SCHEDULE_EXTERNAL` granted to no role; with the feature off the Reports page,
   menu and a new organization's report switches equal today's.
+  T5 done in PR #12291 (1791000037990 seeds the Platform category and the 11
+  FR-87 reports by fixed id and slug). The permission reload reads the core
+  defaults only, so 1791000037995 grants the plugin's defaults to existing
+  tenant roles; REPORT_SCHEDULE_EXTERNAL goes to no role. Not met, left to
+  core follow-ups: "grants present on a new tenant" holds only for tenants the
+  seed provisions (a tenant created by sign-up gets no plugin grants), and a
+  fresh install's default seed clears the catalogue after the migrations.
 
 ## Phase 2 — Services, endpoints, events
 

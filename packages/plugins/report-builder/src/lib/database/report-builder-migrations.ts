@@ -19,6 +19,8 @@ import {
 	REPORT_DASHBOARD_TABLES
 } from './migrations/1791000037140-CreateReportDashboardTables';
 import { SeedReportBuilderFeature1791000037150 } from './migrations/1791000037150-SeedReportBuilderFeature';
+import { SeedPlatformReportCatalogue1791000037990 } from './migrations/1791000037990-SeedPlatformReportCatalogue';
+import { SeedReportBuilderRolePermissions1791000037995 } from './migrations/1791000037995-SeedReportBuilderRolePermissions';
 
 /** The report builder's migrations, in timestamp order; the platform merges them with every other package's. */
 export const REPORT_BUILDER_MIGRATIONS = [
@@ -27,7 +29,9 @@ export const REPORT_BUILDER_MIGRATIONS = [
 	CreateReportSnapshotTables1791000037120,
 	CreateReportScheduleTables1791000037130,
 	CreateReportDashboardTables1791000037140,
-	SeedReportBuilderFeature1791000037150
+	SeedReportBuilderFeature1791000037150,
+	SeedPlatformReportCatalogue1791000037990,
+	SeedReportBuilderRolePermissions1791000037995
 ];
 
 /** Every table the report builder's migrations create, in creation order. */

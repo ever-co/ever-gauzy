@@ -54,3 +54,15 @@ export function parameterFor(dialect: MigrationDialect, position: number): strin
 	}
 	return '?';
 }
+
+/**
+ * The positional parameters from `start` (from 1), one per value, as the dialect writes them.
+ *
+ * @param dialect The dialect family.
+ * @param count How many parameters.
+ * @param start The position of the first one.
+ * @returns The parameters, joined by commas.
+ */
+export function parameterListFor(dialect: MigrationDialect, count: number, start = 1): string {
+	return Array.from({ length: count }, (_value, index) => parameterFor(dialect, start + index)).join(', ');
+}
