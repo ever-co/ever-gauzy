@@ -97,6 +97,11 @@ export class SchedulerJobRunnerService {
 		return this.jobGate !== null;
 	}
 
+	/** Whether this process runs its jobs: false where the scheduler root is registered disabled. */
+	isEnabled(): boolean {
+		return this.moduleOptions.enabled;
+	}
+
 	isRunning(jobId: string): boolean {
 		return this.runningJobs.has(jobId);
 	}
