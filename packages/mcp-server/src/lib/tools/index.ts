@@ -27,6 +27,7 @@ export * from './tax';
 export * from './test-connection';
 export * from './time-off';
 export * from './timer';
+export * from './timesheets';
 export * from './tool-conventions';
 export * from './tool-groups';
 export * from './tool-metadata';
