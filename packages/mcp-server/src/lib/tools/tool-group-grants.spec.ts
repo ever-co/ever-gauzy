@@ -9,6 +9,8 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { sessionManager } from '../session/session-manager';
+import { registerPricingTools } from './pricing';
+import { registerPromotionTools } from './promotions';
 import { registerPurchasingTools } from './purchasing';
 import { registerSubscriptionTools } from './subscriptions';
 import { registerTaxTools } from './tax';
@@ -25,6 +27,8 @@ import {
 const optInGroup = (key: string) => OPT_IN_TOOL_GROUPS.find((group) => group.key === key);
 const PURCHASING = optInGroup('purchasing');
 const TAX = optInGroup('tax');
+const PRICING = optInGroup('pricing');
+const PROMOTIONS = optInGroup('promotions');
 const NOTHING = { read: false, write: false };
 const READS = { read: true, write: false };
 const EVERYTHING = { read: true, write: true };
@@ -193,6 +197,79 @@ describe('the grant of the tax group', () => {
 		expect(filterGrantedTools(tools, tasksOnly).map((tool) => tool.name)).toEqual(['create_task']);
 		expect(() => refuseToolNotGranted('tax_determine', tasksOnly)).toThrow("Tool 'tax_determine' not found");
 		expect(() => refuseToolNotGranted('tax_determine', tokenToolGroupGrant(['tax:read']))).not.toThrow();
+	});
+});
+
+describe('the grant of the pricing and promotions groups', () => {
+	const saved = { ...process.env };
+	const newServer = () => new McpServer({ name: 'grants-spec', version: '0.0.0' }, { capabilities: { tools: {} } });
+
+	beforeAll(() => {
+		// Declares the metadata of the pricing and promotion tools, which says their group and that each only reads.
+		registerPricingTools(newServer());
+		registerPromotionTools(newServer());
+	});
+
+	beforeEach(() => {
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('gives a bearer token the pricing and promotions scopes it names, each group under its own scope only', () => {
+		expect(tokenToolGroupGrant(['pricing:read'])(PRICING)).toEqual(READS);
+		expect(tokenToolGroupGrant(['pricing:read'])(PROMOTIONS)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['promotions:read'])(PROMOTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['promotions:read'])(PRICING)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['mcp.write', 'purchasing:write'])(PRICING)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['mcp.read', 'tasks:read'])(PROMOTIONS)).toEqual(NOTHING);
+	});
+
+	it('gives a bearer token that names no group scope what mcp.read allows', () => {
+		expect(tokenToolGroupGrant(['mcp.read'])(PRICING)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.read'])(PROMOTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant([])(PROMOTIONS)).toEqual(NOTHING);
+	});
+
+	it.each([
+		[undefined, EVERYTHING, EVERYTHING],
+		['promotions:read', NOTHING, READS],
+		['pricing:read', READS, NOTHING],
+		['chat:read', NOTHING, NOTHING]
+	])('gives a caller without a token under the list %s only the scopes it names', (scopes, pricing, promotions) => {
+		if (scopes !== undefined) {
+			process.env['GAUZY_MCP_TOOLS_SCOPES'] = scopes;
+		}
+
+		expect(sessionToolGroupGrant()(PRICING)).toEqual(pricing);
+		expect(sessionToolGroupGrant()(PROMOTIONS)).toEqual(promotions);
+	});
+
+	it('lists and calls the tools of the granted group only, refusing the others as not found', () => {
+		const promotionsOnly = tokenToolGroupGrant(['promotions:read']);
+		const tools = [
+			{ name: 'simulate_price_list' },
+			{ name: 'list_promotions' },
+			{ name: 'validate_coupon' },
+			{ name: 'get_gift_card_balance' },
+			{ name: 'create_task' }
+		];
+
+		expect(filterGrantedTools(tools, promotionsOnly).map((tool) => tool.name)).toEqual([
+			'list_promotions',
+			'validate_coupon',
+			'get_gift_card_balance',
+			'create_task'
+		]);
+		expect(() => refuseToolNotGranted('simulate_price_list', promotionsOnly)).toThrow(
+			"Tool 'simulate_price_list' not found"
+		);
+		expect(() => refuseToolNotGranted('get_gift_card_balance', tokenToolGroupGrant(['pricing:read']))).toThrow(
+			"Tool 'get_gift_card_balance' not found"
+		);
+		expect(() => refuseToolNotGranted('simulate_price_list', tokenToolGroupGrant(['pricing:read']))).not.toThrow();
 	});
 });
 

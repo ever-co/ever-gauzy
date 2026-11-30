@@ -27,6 +27,23 @@ describe('OAuth2ClientManager — collaboration scopes', () => {
 		expect(manager.getClient(response.client_id)?.scopes).toEqual(['mcp.read', 'timesheets:read']);
 	});
 
+	it('registers the tax, purchasing, pricing and promotions scopes, and drops the writes they lack', async () => {
+		const manager = new OAuth2ClientManager();
+		const response = await manager.registerClient(
+			request(
+				'mcp.read tax:read tax:write purchasing:read purchasing:write pricing:read pricing:write promotions:read promotions:write'
+			)
+		);
+		expect(manager.getClient(response.client_id)?.scopes).toEqual([
+			'mcp.read',
+			'tax:read',
+			'purchasing:read',
+			'purchasing:write',
+			'pricing:read',
+			'promotions:read'
+		]);
+	});
+
 	it('still registers mcp.read alone by default', async () => {
 		const manager = new OAuth2ClientManager();
 		const response = await manager.registerClient(request());

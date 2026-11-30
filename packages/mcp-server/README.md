@@ -113,7 +113,7 @@ const status = manager.getStatus();
 - **Token Validation**: JWT and token introspection support with audience validation
 - **Scope Management**: Fine-grained access control with OAuth 2.0 scopes
 
-### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool, the 5 purchasing tools, the 2 timesheet tools and the 6 subscription tools below when enabled)
+### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool, the 5 purchasing tools, the 2 timesheet tools, the 4 pricing and promotions tools and the 6 subscription tools below when enabled)
 
 <!-- TODO: Consider automating this section generation from source code to keep tool counts in sync -->
 <!-- Tool counts last updated: 2025-08-05 -->
@@ -361,6 +361,31 @@ The bundled OAuth server registers and lists `timesheets:read`, so an OAuth clie
 pages it. An end date without a time (`2026-03-31`) includes that whole day, and a range given only one end takes the
 current month's start or end (UTC) as the other. A user with an employee profile but without the right to change the selected employee (`CHANGE_SELECTED_EMPLOYEE`) sees only their own timesheets, as in the app: the API replaces any `employeeIds` they send with their own employee, so the answer can hold their timesheets rather than those asked for. A user with no employee profile keeps the filter they send.
 Approving, denying and submitting timesheets are not offered by these tools yet.
+
+#### Pricing and promotions tool groups (4 tools, off by default)
+
+Two groups, each with its own switch and read scope: pricing (`GAUZY_MCP_TOOLS_PRICING=true`, `pricing:read`) and
+promotions (`GAUZY_MCP_TOOLS_PROMOTIONS=true`, `promotions:read`). The grant is checked for each caller on every
+transport, as for the tax group above: a bearer token that names any tool-group scope reaches each group only with
+that group's own scope, and only a token that names none reads both with `mcp.read`, `mcp.write` or `mcp.admin`; a
+caller without a token holds the scopes its session's list or `GAUZY_MCP_TOOLS_SCOPES` names (both groups when no list
+is set). A tool outside the grant is not listed and answers "not found". The bundled OAuth server registers and
+lists `pricing:read` and `promotions:read`, so an OAuth client can ask for them. Every tool only reads, and calls an
+existing route as the signed-in user, under that route's permission, where the tenant has the route's feature on:
+
+| Tool | Route | Permission | Feature |
+| --- | --- | --- | --- |
+| `simulate_price_list` | `POST /price-lists/:id/simulate` | `PRICE_LISTS_SIMULATE` | `FEATURE_PRICING` |
+| `list_promotions` | `GET /promotions/pagination` | `PROMOTIONS_VIEW` | `FEATURE_PROMOTION` |
+| `validate_coupon` | `POST /coupons/validate` | `COUPONS_VIEW` | `FEATURE_PROMOTION` |
+| `get_gift_card_balance` | `POST /gift-cards/balance` | `GIFT_CARDS_VIEW` | `FEATURE_GIFT_CARDS` |
+
+`simulate_price_list` prices the variants as the list would, a draft list included, and stores nothing.
+`validate_coupon` says whether a code may be used and why not, and uses nothing up. The routes find only the rows of
+the signed-in user's organization, so a gift card of another organization is "not found". `get_gift_card_balance`
+sends the code and the PIN in the request body, never in the URL (the API keeps `GET /gift-cards/balance`, with both in
+the query, for its other callers). The server and its transports log the names of the arguments of
+`get_gift_card_balance` and `validate_coupon`, never the codes, the PIN or the answers.
 
 #### Subscriptions tool group (6 tools, off by default)
 

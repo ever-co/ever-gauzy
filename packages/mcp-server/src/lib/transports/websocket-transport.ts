@@ -12,6 +12,7 @@ import { SecurityLogger, SecurityEvents } from '../common/security-logger';
 import { runWithAuthKey } from '../common/auth-context';
 import { filterCollaborationTools, isCollaborationTool, requestScopes, runWithCollaborationScopes } from '../tools/collaboration/scopes';
 import { filterGrantedTools, refuseToolNotGranted, requestToolGroupGrant, ToolGroupGrant } from '../tools/tool-group-grants';
+import { hasPrivateArguments } from '../tools/tool-metadata';
 import { isLocalCaller } from '../common/local-caller';
 import { authManager } from '../common/auth-manager';
 import { sessionIdForLog } from '../common/error-utils';
@@ -755,9 +756,14 @@ export class WebSocketTransport {
 			}
 
 			// Never log sensitive args; for login show only argument keys
-			// The login's secrets, and a collaboration tool's messages and pages: only the argument names are logged.
-			const safeArgsForLog =
-				name === 'login' || isCollaborationTool(name) ? { keys: Object.keys((args as Record<string, unknown>) || {}) } : sanitized;
+			// The login's secrets, a collaboration tool's messages and pages, and a tool's private arguments (a gift card's
+			// PIN): only the argument names are logged.
+			const isLogin = name === 'login';
+			const privateArguments = isCollaborationTool(name) || hasPrivateArguments(name);
+			let safeArgsForLog: unknown = sanitized;
+			if (isLogin || privateArguments) {
+				safeArgsForLog = { keys: Object.keys((args as Record<string, unknown>) || {}) };
+			}
 			logger.debug(`Calling tool: ${name} with args:`, safeArgsForLog);
 
 			// Pass the original args, as stdio does: the API would store the HTML-escaped copy as is
