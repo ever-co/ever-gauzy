@@ -14,7 +14,7 @@ import {
 	KpiMetricEnum,
 	KpiOperatorEnum
 } from '@gauzy/contracts';
-import { GoalService, GoalSettingsService, GoalTemplatesService } from '@gauzy/ui-core/core';
+import { GoalSettingsService, GoalTemplatesService } from '@gauzy/ui-core/core';
 import {
 	IRecordViewField,
 	IRecordViewRouteData,
@@ -72,16 +72,6 @@ export function translateKpiEnum(
 ): string {
 	const key = Object.keys(enumType).find((enumKey) => enumType[enumKey] === value);
 	return key ? translate(`${i18nPrefix}.${key}`) : value;
-}
-
-/** The time frames grid's status badge: active green, otherwise red. */
-export function timeFrameStatusBadge(
-	value: string,
-	translate: (key: string) => string
-): { text: string; class: string } {
-	return value === 'Active'
-		? { text: translate('PIPELINES_PAGE.ACTIVE'), class: 'success' }
-		: { text: translate('PIPELINES_PAGE.INACTIVE'), class: 'danger' };
 }
 
 /** A KPI, described for `ngx-record-view`. Shared by the goal settings drawer and the KPI's full page. */
@@ -220,8 +210,7 @@ function timeFrameDeadline(timeFrame: IGoalTimeFrame, progress: number | null, t
 /** A time frame and its objectives, described for `ngx-record-view`. */
 export function buildTimeFrameViewSections(
 	timeFrame: ITimeFrameWithGoals,
-	translate: Translate,
-	status?: { text: string; class: string }
+	translate: Translate
 ): IRecordViewSection[] {
 	const { goals } = timeFrame;
 	const { count, progress } = summarizeGoals(goals);
@@ -234,9 +223,8 @@ export function buildTimeFrameViewSections(
 				{ label: 'SM_TABLE.NAME', key: 'name' },
 				{ label: 'SM_TABLE.START_DATE', key: 'startDate', type: 'date' },
 				{ label: 'SM_TABLE.END_DATE', key: 'endDate', type: 'date' },
-				// The drawer's rows already carry the grid's `{ text, class }` badge as `status`; the page passes
-				// the badge it builds from the raw status, in the current language.
-				{ label: 'SM_TABLE.STATUS', type: 'badge', ...(status ? { value: status } : { key: 'status' }) },
+				// The drawer's rows already carry the grid's `{ text, class }` badge as `status`.
+				{ label: 'SM_TABLE.STATUS', type: 'badge', key: 'status' },
 				...timeFrameDeadline(timeFrame, progress, translate),
 				{ label: 'GOALS_PAGE.FORM.LABELS.OBJECTIVE', value: count ?? '—' },
 				{
@@ -278,32 +266,6 @@ export const KPI_RECORD_VIEW: IRecordViewRouteData<IKPI> = {
 	},
 	sections: (kpi, injector) => buildKpiViewSections(kpi, translatorOf(injector)),
 	subtitle: (kpi) => kpi.name
-};
-
-/** `/pages/goals/settings/time-frame/:id` — one time frame, full width. */
-export const TIME_FRAME_RECORD_VIEW: IRecordViewRouteData<ITimeFrameWithGoals> = {
-	heading: 'GOALS_PAGE.SETTINGS.TIME_FRAME_PAGE_TITLE',
-	backLink: '/pages/goals/settings',
-	load: async (id: string, injector: Injector, scope: IRecordViewScope) => {
-		const { organizationId, tenantId } = scope;
-		const [{ items }, goals] = await Promise.all([
-			injector.get(GoalSettingsService).getAllTimeFrames(settingsScope(id, scope)),
-			// Without its objectives a time frame is still worth showing.
-			injector
-				.get(GoalService)
-				.getAllGoals([], { organizationId, tenantId })
-				.then((response) => response.items)
-				.catch((): null => null)
-		]);
-		const timeFrame = items?.find((item) => item.id === id);
-		return timeFrame ? { ...timeFrame, goals: goalsOfTimeFrame(timeFrame, goals) } : null;
-	},
-	// The badge is built with the sections, so a language change re-translates it (the raw status stays).
-	sections: (timeFrame, injector) => {
-		const translate = translatorOf(injector);
-		return buildTimeFrameViewSections(timeFrame, translate, timeFrameStatusBadge(timeFrame.status, translate));
-	},
-	subtitle: (timeFrame) => timeFrame.name
 };
 
 /** `/pages/goals/settings/kpi-template/:id` — one KPI template, full width. */
