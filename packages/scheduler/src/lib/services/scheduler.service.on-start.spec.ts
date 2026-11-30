@@ -159,4 +159,24 @@ describe('SchedulerService.triggerNow: telling the caller its run started', () =
 
 		expect(handler).toHaveBeenCalledTimes(1);
 	});
+
+	it('logs an async listener that rejects, as one that throws, and runs the job', async () => {
+		const handler = jest.fn(async () => undefined);
+		const job = outboxDispatch(handler);
+		const { service } = serviceFor(job);
+
+		await service.triggerNow(job.id, {
+			trigger: 'MANUAL',
+			onStart: async () => {
+				throw new Error('the caller is gone');
+			}
+		});
+		await new Promise((resolve) => setImmediate(resolve));
+
+		expect(handler).toHaveBeenCalledTimes(1);
+		expect(Logger.prototype.error).toHaveBeenCalledWith(
+			expect.stringContaining('could not be told that its run started'),
+			expect.stringContaining('the caller is gone')
+		);
+	});
 });

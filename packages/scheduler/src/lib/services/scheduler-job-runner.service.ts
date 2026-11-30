@@ -264,7 +264,7 @@ export class SchedulerJobRunnerService {
 
 	/**
 	 * Tells the caller that started the run that it started, with its first attempt's ledger row. A listener that
-	 * throws is logged and never stops the run.
+	 * throws, or whose promise rejects, is logged and never stops the run.
 	 *
 	 * @param job The job about to run.
 	 * @param run What the caller stated about the run.
@@ -279,10 +279,18 @@ export class SchedulerJobRunnerService {
 			return;
 		}
 		try {
-			run.onStart(firstAttempt);
+			// Typed as returning nothing, so any listener fits; an async one answers a promise all the same.
+			const answer: unknown = run.onStart(firstAttempt);
+			if (answer instanceof Promise) {
+				answer.catch((error) => this.logStartNotTold(job, error));
+			}
 		} catch (error) {
-			this.logger.error(`The caller of "${job.id}" could not be told that its run started.`, describeError(error));
+			this.logStartNotTold(job, error);
 		}
+	}
+
+	private logStartNotTold(job: DiscoveredScheduledJob, error: unknown): void {
+		this.logger.error(`The caller of "${job.id}" could not be told that its run started.`, describeError(error));
 	}
 
 	private async executeSingleAttempt(job: DiscoveredScheduledJob): Promise<void> {

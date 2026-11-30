@@ -20,7 +20,8 @@ export interface SchedulerRunOptions {
 	/**
 	 * Told once, when the run starts, before its job runs: with the ledger row its first attempt opened, or null when
 	 * no ledger recorded it. Never told for a run that did not start (paused, held by another run, or refused by the
-	 * ledger), so a caller knows which run is its own. A listener that throws is logged and the run goes on.
+	 * ledger), so a caller knows which run is its own. A listener that throws, or whose promise rejects, is logged and
+	 * the run goes on; the run never waits for it.
 	 */
 	onStart?: (firstAttempt: SchedulerRunHandle | null) => void;
 }
