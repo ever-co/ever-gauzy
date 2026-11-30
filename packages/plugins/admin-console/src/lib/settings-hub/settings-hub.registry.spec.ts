@@ -38,6 +38,12 @@ class StockKeepingPlugin {}
 @GauzyCorePlugin({})
 class QuietPlugin {}
 
+@GauzyCorePlugin({
+	features: [{ code: 'FEATURE_ADVANCED_ACCESS', name: 'Advanced access' }],
+	settings: [{ key: 'access.sessionMinutes', type: 'number', default: 60, description: 'How long a session lasts.' }]
+})
+class AdvancedAccessPlugin {}
+
 function viewer(overrides: Partial<ISettingsHubViewer> & { permissions?: string[]; features?: string[] } = {}) {
 	const permissions = overrides.permissions ?? [];
 	const features = overrides.features ?? [];
@@ -200,7 +206,7 @@ describe('settings hub registry', () => {
 
 	describe('plugin settings', () => {
 		it("lists each loaded plugin's settings as its own section, names and descriptions only", () => {
-			const pages = pluginSettingsPages([StockKeepingPlugin, QuietPlugin]);
+			const pages = pluginSettingsPages([StockKeepingPlugin, QuietPlugin, AdvancedAccessPlugin]);
 
 			expect(pages).toEqual([
 				{
@@ -208,14 +214,46 @@ describe('settings hub registry', () => {
 					title: 'Stock Keeping',
 					area: SettingsHubArea.PLUGINS,
 					permissions: [PermissionsEnum.TENANT_SETTING],
+					audience: SettingsHubAudience.OPERATOR,
 					plugin: 'StockKeepingPlugin',
 					settings: [
 						{ key: 'stock.reservationTtlMinutes', description: 'How long a reservation holds.' },
 						{ key: 'stock.webhookSecret', description: undefined }
 					]
+				},
+				{
+					key: 'plugin.AdvancedAccessPlugin',
+					title: 'Advanced Access',
+					area: SettingsHubArea.PLUGINS,
+					permissions: [PermissionsEnum.TENANT_SETTING],
+					featureCode: 'FEATURE_ADVANCED_ACCESS',
+					plugin: 'AdvancedAccessPlugin',
+					settings: [{ key: 'access.sessionMinutes', description: 'How long a session lasts.' }]
 				}
 			]);
 			expect(JSON.stringify(pages)).not.toContain('acme-default-secret');
+		});
+
+		it("shows a plugin's section to a TENANT_SETTING holder only while the plugin's feature is on", () => {
+			const pages = pluginSettingsPages([AdvancedAccessPlugin]);
+			const holder = { permissions: [PermissionsEnum.TENANT_SETTING] };
+
+			expect(keysOf(visiblePages(pages, viewer({ ...holder, features: ['FEATURE_ADVANCED_ACCESS'] })))).toEqual([
+				'plugin.AdvancedAccessPlugin'
+			]);
+			expect(visiblePages(pages, viewer(holder))).toEqual([]);
+			expect(visiblePages(pages, viewer({ ...holder, isSuperAdmin: true, operates: true }))).toEqual([]);
+		});
+
+		it('shows the section of a plugin that declares no feature to the operator alone', () => {
+			const pages = pluginSettingsPages([StockKeepingPlugin]);
+			const holder = { permissions: [PermissionsEnum.TENANT_SETTING] };
+
+			expect(visiblePages(pages, viewer(holder))).toEqual([]);
+			expect(visiblePages(pages, viewer({ ...holder, isSuperAdmin: true }))).toEqual([]);
+			expect(keysOf(visiblePages(pages, viewer({ ...holder, isSuperAdmin: true, operates: true })))).toEqual([
+				'plugin.StockKeepingPlugin'
+			]);
 		});
 
 		it('names a plugin by its class, in words', () => {

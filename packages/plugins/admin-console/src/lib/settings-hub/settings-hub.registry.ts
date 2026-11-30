@@ -1,6 +1,6 @@
 import { DynamicModule, Injectable, Type } from '@nestjs/common';
 import { FeatureEnum, PermissionsEnum } from '@gauzy/contracts';
-import { getSettingsFromPlugins } from '@gauzy/plugin';
+import { getFeaturesFromPlugins, getSettingsFromPlugins } from '@gauzy/plugin';
 import { pluginClassName } from '../common/plugin-class-name';
 import { DEPLOYMENT_SWITCHES } from '../installation/deployment-switches';
 import { INSTALLATION_SETTINGS } from '../installation/installation-settings.registry';
@@ -283,8 +283,24 @@ export function pluginTitle(className: string): string {
 }
 
 /**
+ * Who may see that a plugin is loaded: the tenants its own feature is on for, or, for a plugin that declares no
+ * feature, the operator of the installation alone. Which plugins a process loaded is the installation's to know, as
+ * the deployment switches are: a tenant admin sees a plugin's section only while its feature is on for the tenant.
+ */
+function pluginAudience(
+	plugin: DynamicModule | Type<unknown>
+): Pick<ISettingsHubPage, 'featureCode'> | Pick<ISettingsHubPage, 'audience'> {
+	const featureCode = getFeaturesFromPlugins([plugin])[0]?.code;
+	if (featureCode) {
+		return { featureCode };
+	}
+	return { audience: SettingsHubAudience.OPERATOR };
+}
+
+/**
  * The section of a plugin's own settings: their names and descriptions, never a value or a default. They are read
- * and written through the tenant settings, so the section is for holders of `TENANT_SETTING`.
+ * and written through the tenant settings, so the section is for holders of `TENANT_SETTING`, and only while the
+ * plugin's own feature is on for their tenant; a plugin without a feature is the operator's alone.
  */
 function pluginSettingsPage(plugin: DynamicModule | Type<unknown>): ISettingsHubPage | null {
 	const declared = getSettingsFromPlugins([plugin]);
@@ -297,6 +313,7 @@ function pluginSettingsPage(plugin: DynamicModule | Type<unknown>): ISettingsHub
 		title: pluginTitle(className),
 		area: SettingsHubArea.PLUGINS,
 		permissions: [PermissionsEnum.TENANT_SETTING],
+		...pluginAudience(plugin),
 		plugin: className,
 		settings: declared.map(({ key, description }) => ({ key, description }))
 	};
