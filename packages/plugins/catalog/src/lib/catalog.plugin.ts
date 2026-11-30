@@ -2,6 +2,7 @@ import * as chalk from 'chalk';
 import { GauzyCorePlugin as Plugin, IOnPluginBootstrap, IOnPluginDestroy } from '@gauzy/plugin';
 import { CATALOG_FEATURES } from './catalog.features';
 import { CATALOG_PERMISSIONS } from './catalog.permissions';
+import { CATALOG_SETTINGS } from './catalog.settings';
 import { CatalogModule } from './catalog.module';
 import { Collection } from './collection/collection.entity';
 import { CollectionChannel } from './collection-channel/collection-channel.entity';
@@ -118,6 +119,10 @@ import { ItemTranslationDraft } from './item-translation-draft/item-translation-
 	 * The feature flags this plugin contributes.
 	 */
 	features: CATALOG_FEATURES,
+	/**
+	 * The settings this plugin declares, each default keeping today's behavior.
+	 */
+	settings: CATALOG_SETTINGS,
 	/**
 	 * The GraphQL schema extension and the resolvers that serve it.
 	 */

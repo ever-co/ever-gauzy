@@ -6,6 +6,7 @@ export * from './lib/catalog.module';
 export * from './lib/catalog.types';
 export * from './lib/catalog.permissions';
 export * from './lib/catalog.features';
+export * from './lib/catalog.settings';
 export * from './lib/events';
 export * from './lib/graphql/schema-extensions';
 export * from './lib/graphql/resolvers';
