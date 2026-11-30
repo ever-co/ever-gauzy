@@ -249,7 +249,10 @@
 			"TEAM_DASHBOARD": "Você não tem nenhuma equipe.",
 			"PLUGIN": "Não há plugins disponíveis.",
 			"PLUGIN_MARKETPLACE": "Nenhum plugin disponível para exibir.",
-			"HISTORY": "Não há histórico"
+			"HISTORY": "Não há histórico",
+			"GOAL_TEMPLATE": "Você não criou nenhum modelo de objetivo.",
+			"KPI_TEMPLATE": "Você não criou nenhum modelo de KPI.",
+			"ARCHIVED": "Não há registros arquivados."
 		},
 		"QUEUE": "Fila",
 		"ATTEMPTS": "Tentativas",
@@ -3018,6 +3021,7 @@
 		"GOAL_SETTINGS": "Configurações de objetivos",
 		"NO_DESCRIPTION": "Sem descrição",
 		"PROGRESS": "Progresso",
+		"CURRENT_TARGET": "Atual / meta",
 		"EXPECTED": "Esperado",
 		"UPDATES": "Atualizações",
 		"UPDATE": "Atualizar",
@@ -3077,7 +3081,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Tem certeza de que deseja excluir o período?",
 			"DELETE_KPI_TITLE": "Excluir KPI",
 			"DELETE_KPI_CONFIRMATION": "Tem certeza de que deseja excluir o KPI?",
-			"ANNUAL": "Anual"
+			"ANNUAL": "Anual",
+			"TEMPLATE": "Modelo de objetivo",
+			"KPI_TEMPLATE": "Modelo de KPI",
+			"KPI_TEMPLATES": "Modelos de KPI",
+			"ADD_TEMPLATE": "Adicionar modelo de objetivo",
+			"EDIT_TEMPLATE": "Editar modelo de objetivo",
+			"ADD_KPI_TEMPLATE": "Adicionar modelo de KPI",
+			"EDIT_KPI_TEMPLATE": "Editar modelo de KPI",
+			"DELETE_TEMPLATE_TITLE": "Excluir modelo de objetivo",
+			"DELETE_TEMPLATE_CONFIRMATION": "Tem certeza de que deseja excluir este modelo de objetivo e seus resultados-chave? Esta ação não pode ser desfeita.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Excluir modelo de KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Tem certeza de que deseja excluir este modelo de KPI? Esta ação não pode ser desfeita.",
+			"NO_KPI_TEMPLATE_HINT": "Adicione primeiro um modelo de KPI na aba Modelos de KPI.",
+			"ARCHIVED": "Arquivados",
+			"GUIDE": {
+				"TITLE": "Objetivos e resultados-chave",
+				"DESCRIPTION": "Meça cada objetivo com resultados-chave e acompanhe o progresso na página de objetivos."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "Não há resultados-chave para exibir.",
@@ -3151,6 +3172,12 @@
 			"KPI_DESCRIPTION": "Escreva uma breve descrição para dar contexto ao seu KPI",
 			"KPI_METRIC": "Unidade de medida do KPI",
 			"KPI_LEAD": "Pessoa responsável por atualizar os valores deste KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Gestão de produto",
+			"SALES": "Vendas",
+			"HR": "RH",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -4083,6 +4110,9 @@
 				"OPERATIONS_CANCEL": "Cancelar operações em segundo plano; cancelar pode desfazer o trabalho que elas já fizeram.",
 				"EVENT_OUTBOX_RETRY": "Tentar novamente eventos da plataforma cuja entrega falhou.",
 				"IDEMPOTENCY_KEYS_DELETE": "Excluir chaves de idempotência, para que uma solicitação possa ser executada de novo.",
+				"OFFLINE_OPERATIONS_SYNC": "Enviar o trabalho registrado em um dispositivo offline, para que seja aplicado na ordem em que foi registrado.",
+				"OFFLINE_EXCEPTIONS_VIEW": "Ver as ações offline que não puderam mais ser aplicadas, com as opções restantes para cada uma.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Escolher uma das opções restantes para uma ação offline que não pôde mais ser aplicada.",
 				"UNITS_EDIT": "Criar, editar e excluir unidades de medida e suas categorias.",
 				"PAYMENT_TERMS_EDIT": "Criar, editar e excluir condições de pagamento.",
 				"PRODUCTS_BULK_IMPORT": "Criar ou atualizar vários produtos do catálogo de uma vez a partir de um arquivo.",
@@ -4369,6 +4399,9 @@
 			"EVENT_OUTBOX_RETRY": "Reenviar mensagens da caixa de saída de eventos",
 			"IDEMPOTENCY_KEYS_VIEW": "Visualizar chaves de idempotência",
 			"IDEMPOTENCY_KEYS_DELETE": "Excluir chaves de idempotência",
+			"OFFLINE_OPERATIONS_SYNC": "Sincronizar trabalho offline",
+			"OFFLINE_EXCEPTIONS_VIEW": "Visualizar exceções offline",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Resolver exceções offline",
 			"WEBHOOKS_VIEW": "Visualizar webhooks",
 			"WEBHOOKS_CREATE": "Criar webhooks",
 			"WEBHOOKS_EDIT": "Editar webhooks",
@@ -6053,13 +6086,20 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Livro de estoque e reservas",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Gestão de armazém",
+		"STOCK_VALUATION": "Valorização de estoque",
 		"FULFILLMENT": "Atendimento de pedidos",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Devoluções, reclamações e trocas",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Assinaturas e cobrança recorrente",
 		"PURCHASING": "Compras",
+		"ADMINISTRATION_CONSOLE": "Console de administração",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Direitos de uso, ativações e chaves de licença",
+		"REPORT_BUILDER": "Construtor de relatórios",
 		"MARKETPLACE": "Marketplace",
+		"INTEGRATION_HUB": "Hub de integrações",
 		"GLOBAL_SEARCH": "Pesquisa global",
+		"BUSINESS_DOCUMENTS": "Documentos comerciais",
+		"ORGANIZATION_STRUCTURE": "Estrutura organizacional",
+		"ADVANCED_ACCESS_CONTROL": "Controle de acesso avançado",
 		"MULTI-CURRENCY_PRICING": "Preços em várias moedas",
 		"MULTI-REGION_PRICING": "Preços em várias regiões",
 		"MULTI-LOCATION_ALLOCATION": "Alocação em vários locais",
@@ -6077,6 +6117,11 @@
 		"SUBSCRIPTION_BILLING_RUN": "Ciclo de cobrança de assinaturas",
 		"MARKETPLACE_PAYOUTS": "Repasses do marketplace",
 		"SCHEDULED_SELLER_PAYOUTS": "Repasses programados a vendedores",
+		"ITEM_MASTER": "Cadastro de itens",
+		"PRICING_RULES": "Regras de preço",
+		"RECORD_ACCESS_RULES": "Regras de acesso a registros",
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "Login por diretório e provisionamento",
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "Solicitações de dados pessoais e retenção",
 		"DOCUMENTS": "Documentos"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -6203,6 +6248,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Zonas, posições, ondas de separação, listas de separação, embalagem e manifestos de transportadora."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Camadas de valorização, métodos de custeio, custos de aquisição, fechamento de estoque e verificações de integridade."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Perfis e opções de envio, atendimentos, etiquetas e o fluxo de embalagem e manifesto."
 		},
@@ -6215,14 +6263,32 @@
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Pedidos de compra, condições de fornecedores e recebimentos de mercadorias."
 		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Configuração, integração, traduções e backups para os tenants, e tarefas, erros e saúde do sistema para o operador."
+		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Direitos de uso, suas ativações e as chaves emitidas para eles."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "Definições de relatórios sobre qualquer conjunto de dados, cartões de relatórios em painéis, agendamentos e exportações."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Vendedores, ofertas, comissões, repasses e liquidações."
 		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Telas de webhooks, catálogos de eventos e de API, endpoints de entrada, contas conectadas e o registro de chamadas."
+		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "Os endpoints de pesquisa, sugestão e facetas e as configurações de índice que eles leem."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Séries de numeração, fluxo de documentos, conjuntos de alterações, recorrência e execuções em massa para documentos comerciais."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Perfis de empresa, árvores de grupos, valores padrão herdados e registros compartilhados entre organizações."
+		},
+		"ADVANCED_ACCESS_CONTROL": {
+			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Pacotes de funções, perfis de acesso, regras de campos, compartilhamento, tipos de usuário, políticas de login e de chaves e trilha de auditoria."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Mais de uma moeda por canal: uso de taxas de câmbio, substituições de moeda e conversão cambial."
@@ -6274,6 +6340,21 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Execuções automáticas de repasses conforme o cronograma de repasses do vendedor."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Tipos de item, marcas, valores padrão herdados, códigos de barras, atributos e pacotes."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Regras de preço, cadeias de listas de preços, controlos de preço e a cotação do cesto em documentos de venda e de compra."
+		},
+		"RECORD_ACCESS_RULES": {
+			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "Regras sobre quais registros de um tipo cada público lê e altera, e restrições de usuários."
+		},
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": {
+			"IDENTITY_PROVIDERS_OF_THE_TENANT_DIRECTORY_SYNC_AND_THE_PROVISIONING_OF_USERS_FROM_THEM.": "Provedores de identidade do locatário, sincronização do diretório e provisionamento de usuários a partir deles."
+		},
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": {
+			"DATA_COPY_AND_ERASURE_REQUESTS_RETENTION_POLICIES_LEGAL_HOLDS_AND_DATA_RESIDENCY.": "Solicitações de cópia e exclusão de dados, políticas de retenção, retenções legais e residência de dados."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Central de documentos da empresa: uploads, páginas wiki, revisão e conhecimento de IA"
@@ -6691,7 +6772,16 @@
 			"GOAL_CREATION_FAILED": "Não foi possível criar o objetivo",
 			"KPI_CREATION_FAILED": "Não foi possível criar o KPI '{{ name }}'",
 			"MODULE_DELETED": "O módulo foi removido",
-			"SETTINGS_UPDATE_ERROR": "Erro ao atualizar as configurações, tente novamente"
+			"SETTINGS_UPDATE_ERROR": "Erro ao atualizar as configurações, tente novamente",
+			"GOAL_TEMPLATE_CREATED": "O modelo de objetivo '{{ name }}' foi adicionado",
+			"GOAL_TEMPLATE_UPDATED": "O modelo de objetivo '{{ name }}' foi alterado",
+			"GOAL_TEMPLATE_DELETED": "O modelo de objetivo '{{ name }}' foi removido",
+			"KPI_TEMPLATE_CREATED": "O modelo de KPI '{{ name }}' foi adicionado",
+			"KPI_TEMPLATE_UPDATED": "O modelo de KPI '{{ name }}' foi alterado",
+			"KPI_TEMPLATE_DELETED": "O modelo de KPI '{{ name }}' foi removido",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' foi arquivado",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' foi restaurado",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' é medido por resultados-chave de: {{ users }}. Altere primeiro esses resultados-chave."
 		}
 	},
 	"ACCEPT_INVITE": {
@@ -7664,6 +7754,7 @@
 			"organization-team-join-request": "Pedido de adesão à equipe da organização",
 			"payment-receipt": "Recibo de pagamento",
 			"invoice-reminder": "Lembrete de fatura",
+			"order-confirmation": "Confirmação do pedido",
 			"reject-candidate": "Rejeitar Candidato"
 		},
 		"HTML_EDITOR": "Editor HTML",

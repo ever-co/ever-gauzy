@@ -27,11 +27,15 @@
 						<tr>
 							<th class="col-title">{{ 'STRATEGIC_INITIATIVES.TITLE' | translate }}</th>
 							<th>{{ 'STRATEGIC_INITIATIVES.STATE' | translate }}</th>
+							<th class="col-progress">{{ 'GOALS_PAGE.PROGRESS' | translate }}</th>
+							<th class="numeric col-goals">{{ 'STRATEGIC_INITIATIVES.GOALS' | translate }}</th>
+							<th class="col-steward">{{ 'STRATEGIC_INITIATIVES.STEWARD' | translate }}</th>
 							<th class="col-visibility">{{ 'STRATEGIC_INITIATIVES.VISIBILITY' | translate }}</th>
 							<th class="col-teams">{{ 'STRATEGIC_INITIATIVES.TEAMS' | translate }}</th>
 							<th class="numeric col-projects">{{ 'STRATEGIC_INITIATIVES.PROJECTS' | translate }}</th>
 							<th class="col-confidence">{{ 'STRATEGIC_INITIATIVES.CONFIDENCE' | translate }}</th>
 							<th class="col-momentum">{{ 'STRATEGIC_INITIATIVES.MOMENTUM' | translate }}</th>
+							<th class="col-assessed">{{ 'STRATEGIC_INITIATIVES.LAST_ASSESSED' | translate }}</th>
 							<th class="actions"></th>
 						</tr>
 					</thead>
@@ -52,6 +56,14 @@
 										}}
 									</span>
 								</td>
+								<td class="col-progress">
+									<ga-goal-progress
+										[value]="goals(initiative).progress"
+										[hint]="('STRATEGIC_INITIATIVES.GOALS' | translate) + ': ' + goals(initiative).count"
+									></ga-goal-progress>
+								</td>
+								<td class="numeric col-goals">{{ goals(initiative).count ?? '—' }}</td>
+								<td class="col-steward">{{ stewardName(initiative) }}</td>
 								<td class="muted col-visibility">
 									{{
 										'STRATEGIC_INITIATIVES.VISIBILITY_SCOPES.' +
@@ -78,6 +90,9 @@
 									} @else {
 										<span class="muted">—</span>
 									}
+								</td>
+								<td class="muted col-assessed">
+									{{ (signals(initiative).lastAssessedAt | date: 'mediumDate') || '—' }}
 								</td>
 								<td class="actions">
 									<span class="row-actions">

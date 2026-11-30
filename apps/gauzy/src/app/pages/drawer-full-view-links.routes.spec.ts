@@ -47,6 +47,8 @@ const DRAWER_LINKS: Array<[string, string, boolean]> = [
 	['employee recurring expenses', `/pages/employees/recurring-expenses/view/${ID}`, true],
 	['goal KPIs', `/pages/goals/settings/kpi/${ID}`, true],
 	['goal time frames', `/pages/goals/settings/time-frame/${ID}`, true],
+	['goal templates', `/pages/goals/settings/template/${ID}`, true],
+	['goal KPI templates', `/pages/goals/settings/kpi-template/${ID}`, true],
 	['inventory merchants', `/pages/organization/inventory/merchants/view/${ID}`, true],
 	['vendors', `/pages/organization/vendors/view/${ID}`, false],
 	['proposal templates', `/pages/jobs/proposal-template/view/${ID}`, true],

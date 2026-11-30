@@ -19,17 +19,24 @@
 
 ## Phase 1 — Contracts, entities, migrations
 
-- [ ] **T1**. Contracts in `packages/contracts/src/lib/admin-console.model.ts` (interfaces, enums, contribution shapes,
+- [x] **T1**. Contracts in `packages/contracts/src/lib/admin-console.model.ts`
+  (interfaces, enums, contribution shapes,
       event payloads; export from `index.ts`). Test: type-level spec compiles against sample payloads.
-- [ ] **T2**. Plugin scaffold `packages/plugins/admin-console` (package, project, tsconfig, jest, eslint, path
+- [x] **T2**. Plugin scaffold `packages/plugins/admin-console` (package,
+  project, tsconfig, jest, eslint, path
       mapping), `admin-console.plugin.ts` declaring `PluginContributions`: `admin-console.features.ts`
       (`FEATURE_ADMIN_CONSOLE`, default off), `admin-console.permissions.ts` (fifteen keys with `defaultFor`),
       `admin-console.settings.ts` (`admin.telemetry.*`, `admin.backup.*`); registered in `apps/api/src/plugins.ts`.
       Test: plugin list spec; contributions in the catalogues; routes answer `404` with the feature off.
-- [ ] **T3**. Migration `packages/plugins/admin-console/src/lib/database/migrations/1791000029100-CreateAdminJobsAndErrorsTables.ts`
+- [x] **T3**. Migration
+  `packages/plugins/admin-console/src/lib/database/migrations/1791000029100-CreateAdminJobsAndErrorsTables.ts`
       on the shared core migration helpers of `procurement` T4 (`@gauzy/core`) (summary, control, run
       request, heartbeat, error group, occurrence) for PostgreSQL, MySQL and SQLite. Test: migration spec on SQLite; up
       twice is a no-op. Migration timestamps: `1791000029100` to `1791000029199` (`packages/plugins/admin-console`); `1791000029900` to `1791000029999` (`packages/core`).
+  T1 to T3 done in PR #12250 (239beca274). T2 also lists FEATURE_ADMIN_CONSOLE
+  in the core feature catalogue with its labels and seeds its row with disabled
+  toggles on existing installations (1791000029170). The usage meter types stay
+  with T5 (#12235).
 - [ ] **T4** (parallel). Migrations for health and backups (backup, restore, drill with `operationId`) + entities and
       MikroORM repositories. Files:
       `packages/plugins/admin-console/src/lib/database/migrations/1791000029110-CreateAdminHealthTables.ts`,
@@ -59,19 +66,34 @@
       permission seed). Files: `packages/plugins/admin-console/src/lib/database/migrations/1791000029160-SeedAdminDefaultThresholds.ts`,
       `admin-console.permissions.ts`. Test: grants for the default roles on a new tenant and after the permission
       reload on an existing one; idempotent; the six default thresholds of spec FR-82 present.
-- [ ] **T7**. `InstallationOperatorGuard` in the plugin reusing `mayWriteGlobalSettings` /
+- [x] **T7**. `InstallationOperatorGuard` in the plugin reusing
+  `mayWriteGlobalSettings` /
       `isListedInstallationOperator` from `tenant-setting/global-setting-writer.ts`. Test: single-tenant super admin
       passes, multi-tenant without list refused, listed user passes.
-- [ ] **T8**. Scheduler seam: `SchedulerJobGate` interface and `attachJobGate()` in `packages/scheduler`
+- [x] **T8**. Scheduler seam: `SchedulerJobGate` interface and `attachJobGate()`
+  in `packages/scheduler`
       (`scheduler.service.ts`, `scheduler-job-runner.service.ts`), optional `triggerNow(jobId, { trigger,
       requestedBy })`; paused ticks recorded as skipped with reason. Test: runner specs with and without a gate; gate
       errors never break a run.
+  Done in PR #12261 (d4361f2fff). The runner has setJobGate and the service
+  attachJobGate, following setRunRecorder and attachRunRecorder. The ledger has
+  no paused status, so the worker writes a paused tick as SKIPPED_OVERLAP with
+  the reason paused until T10 maps it; the gate answers pause only (a schedule
+  override needs a timer re-arm no task names).
 
 ## Phase 2 — Services, endpoints, events
 
-- [ ] **T9**. Job summary and monitor services (`jobs/`): summary maintenance from `job_execution`, list, ledger
+- [x] **T9**. Job summary and monitor services (`jobs/`): summary maintenance
+  from `job_execution`, list, ledger
       reads, control (pause, override with schedule validation), run requests; controllers under `/admin/jobs`. Test:
       unit; `409` on live run and stale version.
+  T7 and T9 done in PR #12290. The operator guard follows the global settings
+  rule. Existing tenants get the jobs keys from the grant step 1791000029180
+  (SUPER_ADMIN only): the permission reload reads the core defaults only, so
+  plan §9 and T6 need correcting. Versions are checked on the body's version,
+  since the core VersionGuard adds the caller's tenant to the UPDATE and cannot
+  write installation rows (T60 needs the same). Overrides are stored, not
+  applied yet; requestedBy has no ledger column (T10).
 - [ ] **T10**. Worker wiring: `AdminConsoleSchedulePlugin` in `apps/worker/src/plugins.ts` with heartbeat, run-request
       taker and gate adapter next to `scheduler-ledger.bootstrap.ts`. Test: worker plugin spec; run request taken once
       across two nodes.

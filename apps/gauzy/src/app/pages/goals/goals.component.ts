@@ -10,12 +10,14 @@ import {
 } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { filter, debounceTime, withLatestFrom, tap } from 'rxjs/operators';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, interval } from 'rxjs';
 import { NbDialogService, NbPopoverDirective } from '@nebular/theme';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import {
+	ID,
 	IEmployee,
 	IGoal,
+	IGoalTimeFrame,
 	IKeyResult,
 	IGoalGeneralSetting,
 	IOrganization,
@@ -48,16 +50,20 @@ import {
 	NbIconModule,
 	NbInputModule,
 	NbSpinnerModule,
-	NbProgressBarModule,
 	NbTooltipModule,
 	NbPopoverModule,
 	NbListModule
 } from '@nebular/theme';
 import { SharedModule } from '@gauzy/ui-core/shared';
 import { GoalsComponentsModule } from './goals-components.module';
+import { GoalProgressComponent } from './goal-progress/goal-progress.component';
+import { buildGoalRows, IGoalRow, refreshGoalRows } from './goal-rows';
 
 /** The key-result statuses the list knows how to show (`KEY_RESULT_PAGE.UPDATE.STATUS.*`). */
 const KEY_RESULT_STATUS_KEYS = ['ON_TRACK', 'NEEDS_ATTENTION', 'OFF_TRACK', 'NONE'];
+
+/** How often what depends on the time is brought up to date on an open page, in milliseconds. */
+const CLOCK_INTERVAL = 60_000;
 
 @UntilDestroy({ checkProperties: true })
 @Component({
@@ -68,6 +74,7 @@ const KEY_RESULT_STATUS_KEYS = ['ON_TRACK', 'NEEDS_ATTENTION', 'OFF_TRACK', 'NON
 	changeDetection: ChangeDetectionStrategy.Eager,
 	imports: [
 		GoalsComponentsModule,
+		GoalProgressComponent,
 		CommonModule,
 		TranslatePipe,
 		NbCardModule,
@@ -75,7 +82,6 @@ const KEY_RESULT_STATUS_KEYS = ['ON_TRACK', 'NEEDS_ATTENTION', 'OFF_TRACK', 'NON
 		NbIconModule,
 		NbInputModule,
 		NbSpinnerModule,
-		NbProgressBarModule,
 		NbTooltipModule,
 		// `[nbPopover]` drives the Add Objective / Group By / Filter menus, whose bodies are `nb-list`s.
 		NbPopoverModule,
@@ -105,6 +111,12 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 	objectiveGroup = 'timeFrames';
 	goalGeneralSettings: IGoalGeneralSetting;
 	goalTimeFrames: Array<string> = [];
+	/** The organization's time frames: the dates the objectives' deadlines name. */
+	timeFrames: IGoalTimeFrame[] = [];
+	/** What the list works out of each objective and key result, by id. */
+	rows = new Map<ID, IGoalRow>();
+	/** Numbers each read of the page, so that an answer arriving after a newer one does not replace it. */
+	private lastLoad = 0;
 	filters = [
 		{
 			title: this.getTranslation('GOALS_PAGE.ALL_OBJECTIVES'),
@@ -200,6 +212,11 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 		return this.objectiveGroup === 'level' ? this.levelTitle(group) : group;
 	}
 
+	/** The time frame a group of objectives is named after, when they are grouped by time frame. */
+	timeFrameOf(group: string): IGoalTimeFrame | undefined {
+		return this.objectiveGroup === 'timeFrames' ? this.timeFrames.find(({ name }) => name === group) : undefined;
+	}
+
 	levelTitle(level: string): string {
 		return level ? this.getTranslation(`GOALS_PAGE.LEVELS.${level.toUpperCase()}`) : '';
 	}
@@ -217,6 +234,21 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 	statusKey(status?: string): string {
 		const key = (status || 'none').trim().toUpperCase().replace(/\s+/g, '_');
 		return KEY_RESULT_STATUS_KEYS.includes(key) ? key : 'NONE';
+	}
+
+	/** The day a row is due, saying so when that has passed. */
+	deadlineTitle(row?: IGoalRow): string {
+		if (!row?.deadline) {
+			return '';
+		}
+		const date = row.deadline.toLocaleDateString(this.translateService.getCurrentLang(), {
+			year: 'numeric',
+			month: 'short',
+			day: 'numeric'
+		});
+		return row.overdue
+			? `${this.getTranslation('DASHBOARD_PAGE.PROJECT_MANAGEMENT_VIEW.OVERDUE')}: ${date}`
+			: date;
 	}
 
 	isExpanded(goal: IGoal): boolean {
@@ -266,6 +298,9 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 				untilDestroyed(this)
 			)
 			.subscribe();
+		interval(CLOCK_INTERVAL)
+			.pipe(untilDestroyed(this))
+			.subscribe(() => refreshGoalRows(this.rows, this.allGoals, this.timeFrames));
 		const storeEmployee$ = this.store.selectedEmployee$;
 		const storeOrganization$ = this.store.selectedOrganization$;
 		storeEmployee$
@@ -311,10 +346,22 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 		});
 	}
 
+	/** The organization's time frames; without them the list only misses its dates. */
+	private async getTimeFrames({ organizationId, tenantId }): Promise<IGoalTimeFrame[]> {
+		try {
+			const findInput = { organization: { id: organizationId }, tenantId };
+			return (await this.goalSettingsService.getAllTimeFrames(findInput)).items;
+		} catch {
+			return [];
+		}
+	}
+
 	private async loadPage() {
 		if (!this.organization) {
 			return;
 		}
+		const load = ++this.lastLoad;
+		const isStale = () => load !== this.lastLoad;
 		this.loading = true;
 
 		try {
@@ -324,6 +371,7 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 				tenantId
 			};
 			await this.getGoalSettings(findObj);
+			const timeFrames = await this.getTimeFrames(findObj);
 			await this.goalService
 				.getAllGoals(
 					[
@@ -341,6 +389,8 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 						'keyResults.owner.user',
 						'keyResults.lead',
 						'keyResults.lead.user',
+						// The list states the unit of each key result's KPI.
+						'keyResults.kpi',
 						'alignedKeyResult',
 						'alignedKeyResult.goal',
 						'alignedKeyResult.goal.ownerEmployee',
@@ -354,8 +404,11 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 					findObj
 				)
 				.then((goals) => {
-					if (goals) {
+					if (goals && !isStale()) {
 						this.noGoals = goals.items.length > 0 ? false : true;
+						// With the goals they were read for.
+						this.timeFrames = timeFrames;
+						this.rows = buildGoalRows(goals.items, timeFrames);
 						this.goals = goals.items;
 						this.allGoals = goals.items;
 						// The open objective was deleted elsewhere: close its column rather than show a stale copy.
@@ -373,7 +426,9 @@ export class GoalsComponent extends TranslationBaseComponent implements OnInit, 
 			console.error('Error while retrieving goals', error);
 			this.toastrService.danger(error);
 		} finally {
-			this.loading = false;
+			if (!isStale()) {
+				this.loading = false;
+			}
 		}
 	}
 

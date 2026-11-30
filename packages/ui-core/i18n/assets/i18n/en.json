@@ -249,7 +249,10 @@
 			"TEAM_DASHBOARD": "You don't have any teams.",
 			"PLUGIN": "There are no plugins available.",
 			"PLUGIN_MARKETPLACE": "No plugins available to display.",
-			"HISTORY": "There's no history"
+			"HISTORY": "There's no history",
+			"GOAL_TEMPLATE": "You have not created any goal templates.",
+			"KPI_TEMPLATE": "You have not created any KPI templates.",
+			"ARCHIVED": "There are no archived records."
 		},
 		"QUEUE": "Queue",
 		"ATTEMPTS": "Attempts",
@@ -3018,6 +3021,7 @@
 		"GOAL_SETTINGS": "Goals Settings",
 		"NO_DESCRIPTION": "No Description",
 		"PROGRESS": "Progress",
+		"CURRENT_TARGET": "Current / target",
 		"EXPECTED": "Expected",
 		"UPDATES": "Updates",
 		"UPDATE": "Update",
@@ -3077,7 +3081,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Are you sure you want to delete Time Frame?",
 			"DELETE_KPI_TITLE": "Delete KPI",
 			"DELETE_KPI_CONFIRMATION": "Are you sure you want to delete KPI?",
-			"ANNUAL": "Annual"
+			"ANNUAL": "Annual",
+			"TEMPLATE": "Goal Template",
+			"KPI_TEMPLATE": "KPI Template",
+			"KPI_TEMPLATES": "KPI Templates",
+			"ADD_TEMPLATE": "Add Goal Template",
+			"EDIT_TEMPLATE": "Edit Goal Template",
+			"ADD_KPI_TEMPLATE": "Add KPI Template",
+			"EDIT_KPI_TEMPLATE": "Edit KPI Template",
+			"DELETE_TEMPLATE_TITLE": "Delete Goal Template",
+			"DELETE_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this goal template and its key results? This can't be undone.",
+			"DELETE_KPI_TEMPLATE_TITLE": "Delete KPI Template",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this KPI template? This can't be undone.",
+			"NO_KPI_TEMPLATE_HINT": "Add a KPI template first, in the KPI Templates tab.",
+			"ARCHIVED": "Archived",
+			"GUIDE": {
+				"TITLE": "Objectives and key results",
+				"DESCRIPTION": "Measure each objective with key results and follow its progress on the Goals page."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No Key Results to display.",
@@ -3151,6 +3172,12 @@
 			"KPI_DESCRIPTION": "Write a short description to give some context to your KPI",
 			"KPI_METRIC": "KPI measurable unit",
 			"KPI_LEAD": "Person who is responsible for updating the values of this KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "Product Management",
+			"SALES": "Sales",
+			"HR": "HR",
+			"MARKETING": "Marketing"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -4083,6 +4110,9 @@
 				"OPERATIONS_CANCEL": "Cancel background operations; cancelling can undo work they already did.",
 				"EVENT_OUTBOX_RETRY": "Retry platform events whose delivery failed.",
 				"IDEMPOTENCY_KEYS_DELETE": "Delete idempotency keys, so that a request can run again.",
+				"OFFLINE_OPERATIONS_SYNC": "Send the work captured on a device while it was offline, so it is applied in the order it was captured.",
+				"OFFLINE_EXCEPTIONS_VIEW": "See the offline actions that could no longer apply, with the choices left for each.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "Pick one of the choices left for an offline action that could no longer apply.",
 				"UNITS_EDIT": "Create, edit and delete units of measure and their categories.",
 				"PAYMENT_TERMS_EDIT": "Create, edit and delete payment terms.",
 				"PRODUCTS_BULK_IMPORT": "Create or update many catalog products at once from a file.",
@@ -4369,6 +4399,9 @@
 			"EVENT_OUTBOX_RETRY": "Retry Event Outbox Messages",
 			"IDEMPOTENCY_KEYS_VIEW": "View Idempotency Keys",
 			"IDEMPOTENCY_KEYS_DELETE": "Delete Idempotency Keys",
+			"OFFLINE_OPERATIONS_SYNC": "Sync Offline Work",
+			"OFFLINE_EXCEPTIONS_VIEW": "View Offline Exceptions",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "Resolve Offline Exceptions",
 			"WEBHOOKS_VIEW": "View Webhooks",
 			"WEBHOOKS_CREATE": "Create Webhooks",
 			"WEBHOOKS_EDIT": "Edit Webhooks",
@@ -6053,13 +6086,20 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "Inventory ledger and reservations",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "Warehouse management",
+		"STOCK_VALUATION": "Stock valuation",
 		"FULFILLMENT": "Fulfillment",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "Returns, claims and exchanges",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "Subscriptions and recurring billing",
 		"PURCHASING": "Purchasing",
+		"ADMINISTRATION_CONSOLE": "Administration console",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "Entitlements, activations and licence keys",
+		"REPORT_BUILDER": "Report builder",
 		"MARKETPLACE": "Marketplace",
+		"INTEGRATION_HUB": "Integration hub",
 		"GLOBAL_SEARCH": "Global search",
+		"BUSINESS_DOCUMENTS": "Business documents",
+		"ORGANIZATION_STRUCTURE": "Organization structure",
+		"ADVANCED_ACCESS_CONTROL": "Advanced access control",
 		"MULTI-CURRENCY_PRICING": "Multi-currency pricing",
 		"MULTI-REGION_PRICING": "Multi-region pricing",
 		"MULTI-LOCATION_ALLOCATION": "Multi-location allocation",
@@ -6077,6 +6117,11 @@
 		"SUBSCRIPTION_BILLING_RUN": "Subscription billing run",
 		"MARKETPLACE_PAYOUTS": "Marketplace payouts",
 		"SCHEDULED_SELLER_PAYOUTS": "Scheduled seller payouts",
+		"ITEM_MASTER": "Item master",
+		"PRICING_RULES": "Pricing rules",
+		"RECORD_ACCESS_RULES": "Record access rules",
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "Directory sign-in and provisioning",
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "Personal data requests and retention",
 		"DOCUMENTS": "Documents"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -6203,6 +6248,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "Zones, bins, pick waves, pick lists, packing and carrier manifests."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "Valuation layers, costing methods, landed cost, stock closing and integrity checks."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "Shipping profiles and options, fulfillments, labels and the packing and manifest flow."
 		},
@@ -6215,14 +6263,32 @@
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "Purchase orders, vendor terms and goods receipts."
 		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "Setup, onboarding, translations and backups for tenants, and jobs, errors and health for the operator."
+		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "Entitlements, their activations and the keys issued against them."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "Report definitions over any dataset, report cards on dashboards, schedules and exports."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "Sellers, offerings, commission, payouts and settlements."
 		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "Webhook screens, event and API catalogues, inbound endpoints, connected accounts and the call log."
+		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "The search, suggest and facet endpoints and the index definitions they read."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "Numbering series, document flow, change sets, recurrence and bulk runs for business documents."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Company profiles, group trees, inherited defaults and records shared across organizations."
+		},
+		"ADVANCED_ACCESS_CONTROL": {
+			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Role bundles, access profiles, field rules, sharing, user types, sign-in and key policies and the audit trail."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "More than one currency on a channel: exchange-rate use, currency overrides and FX conversion."
@@ -6274,6 +6340,21 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "Automatic payout runs on a seller payout schedule."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "Item kinds, brands, inherited defaults, barcodes, attributes and bundles."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Pricing rules, list chains, price guards and the basket quote on selling and buying documents."
+		},
+		"RECORD_ACCESS_RULES": {
+			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "Rules on which records of a type each audience reads and changes, and user restrictions."
+		},
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": {
+			"IDENTITY_PROVIDERS_OF_THE_TENANT_DIRECTORY_SYNC_AND_THE_PROVISIONING_OF_USERS_FROM_THEM.": "Identity providers of the tenant, directory sync and the provisioning of users from them."
+		},
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": {
+			"DATA_COPY_AND_ERASURE_REQUESTS_RETENTION_POLICIES_LEGAL_HOLDS_AND_DATA_RESIDENCY.": "Data copy and erasure requests, retention policies, legal holds and data residency."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Central hub for company documents: uploads, wiki pages, review, and AI knowledge"
@@ -6691,7 +6772,16 @@
 			"GOAL_CREATION_FAILED": "Goal could not be created",
 			"KPI_CREATION_FAILED": "KPI '{{ name }}' could not be created",
 			"MODULE_DELETED": "Module was removed",
-			"SETTINGS_UPDATE_ERROR": "Error while updating settings, please try again"
+			"SETTINGS_UPDATE_ERROR": "Error while updating settings, please try again",
+			"GOAL_TEMPLATE_CREATED": "Goal template '{{ name }}' was added",
+			"GOAL_TEMPLATE_UPDATED": "Goal template '{{ name }}' was changed",
+			"GOAL_TEMPLATE_DELETED": "Goal template '{{ name }}' was removed",
+			"KPI_TEMPLATE_CREATED": "KPI template '{{ name }}' was added",
+			"KPI_TEMPLATE_UPDATED": "KPI template '{{ name }}' was changed",
+			"KPI_TEMPLATE_DELETED": "KPI template '{{ name }}' was removed",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' was archived",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' was restored",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' is measured by key results of: {{ users }}. Change those key results first."
 		}
 	},
 	"ACCEPT_INVITE": {
@@ -7664,6 +7754,7 @@
 			"organization-team-join-request": "Organization team join request",
 			"payment-receipt": "Payment Receipt",
 			"invoice-reminder": "Invoice Reminder",
+			"order-confirmation": "Order Confirmation",
 			"reject-candidate": "Reject Candidate"
 		},
 		"HTML_EDITOR": "HTML Editor",

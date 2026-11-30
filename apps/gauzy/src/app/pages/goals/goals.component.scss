@@ -171,8 +171,10 @@ $indent: 1.25rem;
 .goals-list {
   // Name and progress always; the other columns give way as the list narrows
   // (the container queries at the end).
-  // toggle | name | level | status | owner | lead | session | progress | actions
-  --goals-columns: 1.5rem minmax(10rem, 1fr) 6rem 8rem 8rem 8rem 6.5rem 8rem 5.25rem;
+  // toggle | name | level | status | owner | lead | session | value | updated | progress | actions
+  // The name and the columns of text share what the others leave.
+  --goals-columns: 1.5rem minmax(10rem, 1.6fr) 6rem 8rem minmax(8rem, 1fr) minmax(8rem, 1fr) 6.5rem minmax(8.5rem, 1fr)
+    6rem minmax(8rem, 1fr) 5.25rem;
 
   display: flex;
   flex: 1 1 auto;
@@ -276,8 +278,29 @@ $indent: 1.25rem;
 }
 
 .col-level,
-.col-session {
+.col-session,
+.col-value,
+.col-updated {
   color: $muted;
+}
+
+.col-value {
+  font-variant-numeric: tabular-nums;
+
+  b {
+    font-weight: 500;
+    color: $text;
+  }
+}
+
+// Due, and not complete.
+.col-session.overdue {
+  color: var(--color-danger-default);
+}
+
+.group-dates {
+  margin-inline-start: 0.375rem;
+  font-weight: 400;
 }
 
 // The chevron that shows or hides an objective's key results.
@@ -354,43 +377,6 @@ $indent: 1.25rem;
 
   &::first-letter {
     text-transform: uppercase;
-  }
-}
-
-// ─── Progress: a thin bar with the percentage beside it ─────────────────────
-// Named `row-progress*`, not `progress` / `progress-bar`: those are Bootstrap's
-// classes, which painted the wrapper as a grey track and the bar as a solid
-// blue fill with white text.
-.row-progress {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.25rem;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.row-progress-percent {
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-
-.row-progress-bar {
-  width: 100%;
-}
-
-.row-progress-bar ::ng-deep {
-  .progress-container {
-    height: 3px;
-    border-radius: 9999px;
-    background-color: $hover;
-  }
-
-  .progress-value {
-    border-radius: 9999px;
-
-    // The percentage is spelled out beside the bar.
-    span {
-      display: none;
-    }
   }
 }
 
@@ -529,15 +515,38 @@ $indent: 1.25rem;
 
 // ─── Columns that give way as the list narrows ──────────────────────────────
 // Each step starts where the columns above it, with their gaps and the row's
-// padding, no longer fit: 68.5rem with every column, 53rem without level and
-// lead, 35rem without owner and session.
-@container (max-width: 69rem) {
+// padding, no longer fit: 84.5rem with every column, 70.25rem without the last
+// update, 62rem without level and lead, 53rem without the value, 35rem without
+// owner and session.
+@container (max-width: 85rem) {
   .goals-list .goals-row {
-    --goals-columns: 1.5rem minmax(10rem, 1fr) 8rem 8rem 6.5rem 8rem 5.25rem;
+    --goals-columns: 1.5rem minmax(8rem, 1.6fr) 5.5rem 7rem minmax(7rem, 1fr) minmax(7rem, 1fr) 6rem minmax(8rem, 1fr)
+      minmax(7rem, 1fr) 5.25rem;
+  }
+
+  .goals-row .col-updated {
+    display: none;
+  }
+}
+
+@container (max-width: 70.5rem) {
+  .goals-list .goals-row {
+    --goals-columns: 1.5rem minmax(10rem, 1.6fr) 7.5rem minmax(8rem, 1fr) 6.5rem minmax(8.5rem, 1fr)
+      minmax(8rem, 1fr) 5.25rem;
   }
 
   .goals-row .col-level,
   .goals-row .col-lead {
+    display: none;
+  }
+}
+
+@container (max-width: 62rem) {
+  .goals-list .goals-row {
+    --goals-columns: 1.5rem minmax(10rem, 1fr) 8rem 8rem 6.5rem 8rem 5.25rem;
+  }
+
+  .goals-row .col-value {
     display: none;
   }
 }

@@ -235,7 +235,10 @@
 			"TEAM_DASHBOARD": "אין לך שום צוותים.",
 			"PLUGIN": "לא התקנת שום תוסף.",
 			"PLUGIN_MARKETPLACE": "תוסף זה אינו זמין בשוק",
-			"HISTORY": "אין היסטוריה"
+			"HISTORY": "אין היסטוריה",
+			"GOAL_TEMPLATE": "לא יצרתם תבניות מטרה.",
+			"KPI_TEMPLATE": "לא יצרתם תבניות KPI.",
+			"ARCHIVED": "אין רשומות בארכיון."
 		},
 		"QUEUE": "תור",
 		"ATTEMPTS": "ניסיונות",
@@ -2574,6 +2577,7 @@
 		"GOAL_SETTINGS": "Goals Settings",
 		"NO_DESCRIPTION": "No Description",
 		"PROGRESS": "Progress",
+		"CURRENT_TARGET": "נוכחי / יעד",
 		"EXPECTED": "Expected",
 		"UPDATES": "Updates",
 		"UPDATE": "Update",
@@ -2633,7 +2637,24 @@
 			"DELETE_TIME_FRAME_CONFIRMATION": "Are you sure you want to delete Time Frame?",
 			"DELETE_KPI_TITLE": "Delete KPI",
 			"DELETE_KPI_CONFIRMATION": "Are you sure you want to delete KPI?",
-			"ANNUAL": "Annual"
+			"ANNUAL": "Annual",
+			"TEMPLATE": "תבנית מטרה",
+			"KPI_TEMPLATE": "תבנית KPI",
+			"KPI_TEMPLATES": "תבניות KPI",
+			"ADD_TEMPLATE": "הוספת תבנית מטרה",
+			"EDIT_TEMPLATE": "עריכת תבנית מטרה",
+			"ADD_KPI_TEMPLATE": "הוספת תבנית KPI",
+			"EDIT_KPI_TEMPLATE": "עריכת תבנית KPI",
+			"DELETE_TEMPLATE_TITLE": "מחיקת תבנית מטרה",
+			"DELETE_TEMPLATE_CONFIRMATION": "האם למחוק את תבנית המטרה ואת תוצאות המפתח שלה? לא ניתן לבטל פעולה זו.",
+			"DELETE_KPI_TEMPLATE_TITLE": "מחיקת תבנית KPI",
+			"DELETE_KPI_TEMPLATE_CONFIRMATION": "האם למחוק את תבנית ה-KPI? לא ניתן לבטל פעולה זו.",
+			"NO_KPI_TEMPLATE_HINT": "הוסיפו תחילה תבנית KPI בלשונית תבניות KPI.",
+			"ARCHIVED": "בארכיון",
+			"GUIDE": {
+				"TITLE": "יעדים ותוצאות מפתח",
+				"DESCRIPTION": "מדדו כל יעד באמצעות תוצאות מפתח ועקבו אחר התקדמותו בדף היעדים."
+			}
 		},
 		"MESSAGE": {
 			"NO_KEY_RESULT": "No Key Results to display.",
@@ -2707,6 +2728,12 @@
 			"KPI_DESCRIPTION": "Write a short description to give some context to your KPI",
 			"KPI_METRIC": "KPI measurable unit",
 			"KPI_LEAD": "Person who is responsible for updating the values of this KPI"
+		},
+		"TEMPLATE_CATEGORIES": {
+			"PRODUCT_MANAGEMENT": "ניהול מוצר",
+			"SALES": "מכירות",
+			"HR": "משאבי אנוש",
+			"MARKETING": "שיווק"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -3609,6 +3636,9 @@
 				"OPERATIONS_CANCEL": "ביטול פעולות רקע; הביטול עלול לבטל עבודה שכבר בוצעה.",
 				"EVENT_OUTBOX_RETRY": "ניסיון חוזר למסירת אירועי פלטפורמה שהמסירה שלהם נכשלה.",
 				"IDEMPOTENCY_KEYS_DELETE": "מחיקת מפתחות אידמפוטנטיות, כך שבקשה תוכל לרוץ שוב.",
+				"OFFLINE_OPERATIONS_SYNC": "שליחת העבודה שנרשמה במכשיר ללא חיבור, כך שתוחל לפי סדר הרישום.",
+				"OFFLINE_EXCEPTIONS_VIEW": "צפייה בפעולות לא מקוונות שכבר לא ניתן היה להחיל, עם האפשרויות שנותרו לכל אחת.",
+				"OFFLINE_EXCEPTIONS_RESOLVE": "בחירה באחת האפשרויות שנותרו לפעולה לא מקוונת שכבר לא ניתן היה להחיל.",
 				"UNITS_EDIT": "יצירה, עריכה ומחיקה של יחידות מידה והקטגוריות שלהן.",
 				"PAYMENT_TERMS_EDIT": "יצירה, עריכה ומחיקה של תנאי תשלום.",
 				"PRODUCTS_BULK_IMPORT": "יצירה או עדכון של מוצרי קטלוג רבים בבת אחת מקובץ.",
@@ -3868,6 +3898,9 @@
 			"EVENT_OUTBOX_RETRY": "ניסיון חוזר של הודעות בתיבת הדואר היוצא של אירועים",
 			"IDEMPOTENCY_KEYS_VIEW": "צפייה במפתחות אידמפוטנטיות",
 			"IDEMPOTENCY_KEYS_DELETE": "מחיקת מפתחות אידמפוטנטיות",
+			"OFFLINE_OPERATIONS_SYNC": "סנכרון עבודה לא מקוונת",
+			"OFFLINE_EXCEPTIONS_VIEW": "צפייה בחריגות לא מקוונות",
+			"OFFLINE_EXCEPTIONS_RESOLVE": "טיפול בחריגות לא מקוונות",
 			"WEBHOOKS_VIEW": "צפייה בוובהוקים",
 			"WEBHOOKS_CREATE": "יצירת וובהוקים",
 			"WEBHOOKS_EDIT": "עריכת וובהוקים",
@@ -5508,13 +5541,20 @@
 		"INVENTORY_LEDGER_AND_RESERVATIONS": "יומן מלאי ושריונים",
 		"GRAPHQL": "GraphQL",
 		"WAREHOUSE_MANAGEMENT": "ניהול מחסן",
+		"STOCK_VALUATION": "הערכת מלאי",
 		"FULFILLMENT": "הכנה ומשלוח",
 		"RETURNS_CLAIMS_AND_EXCHANGES": "החזרות, תביעות והחלפות",
 		"SUBSCRIPTIONS_AND_RECURRING_BILLING": "מינויים וחיוב חוזר",
 		"PURCHASING": "רכש",
+		"ADMINISTRATION_CONSOLE": "מסוף ניהול",
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": "זכאויות, הפעלות ומפתחות רישיון",
+		"REPORT_BUILDER": "בונה דוחות",
 		"MARKETPLACE": "מרקטפלייס",
+		"INTEGRATION_HUB": "מרכז אינטגרציות",
 		"GLOBAL_SEARCH": "חיפוש גלובלי",
+		"BUSINESS_DOCUMENTS": "מסמכים עסקיים",
+		"ORGANIZATION_STRUCTURE": "מבנה הארגון",
+		"ADVANCED_ACCESS_CONTROL": "בקרת גישה מתקדמת",
 		"MULTI-CURRENCY_PRICING": "תמחור בריבוי מטבעות",
 		"MULTI-REGION_PRICING": "תמחור בריבוי אזורים",
 		"MULTI-LOCATION_ALLOCATION": "הקצאה בריבוי מיקומים",
@@ -5532,6 +5572,11 @@
 		"SUBSCRIPTION_BILLING_RUN": "הרצת חיוב מינויים",
 		"MARKETPLACE_PAYOUTS": "תשלומי מרקטפלייס",
 		"SCHEDULED_SELLER_PAYOUTS": "תשלומים מתוזמנים למוכרים",
+		"ITEM_MASTER": "קובץ פריטים",
+		"PRICING_RULES": "כללי תמחור",
+		"RECORD_ACCESS_RULES": "כללי גישה לרשומות",
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "כניסה דרך ספרייה והקצאה",
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "בקשות מידע אישי ושמירה",
 		"DOCUMENTS": "מסמכים"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5658,6 +5703,9 @@
 		"WAREHOUSE_MANAGEMENT": {
 			"ZONES_BINS_PICK_WAVES_PICK_LISTS_PACKING_AND_CARRIER_MANIFESTS.": "אזורים, תאים, גלי ליקוט, רשימות ליקוט, אריזה ומניפסטים של מובילים."
 		},
+		"STOCK_VALUATION": {
+			"VALUATION_LAYERS_COSTING_METHODS_LANDED_COST_STOCK_CLOSING_AND_INTEGRITY_CHECKS.": "שכבות הערכה, שיטות תמחיר, עלויות נלוות לרכישה, סגירת מלאי ובדיקות תקינות."
+		},
 		"FULFILLMENT": {
 			"SHIPPING_PROFILES_AND_OPTIONS_FULFILLMENTS_LABELS_AND_THE_PACKING_AND_MANIFEST_FLOW.": "פרופילי משלוח ואפשרויות משלוח, משלוחי הזמנות, תוויות ותהליך האריזה והמניפסט."
 		},
@@ -5670,14 +5718,32 @@
 		"PURCHASING": {
 			"PURCHASE_ORDERS_VENDOR_TERMS_AND_GOODS_RECEIPTS.": "הזמנות רכש, תנאי ספקים וקבלות טובין."
 		},
+		"ADMINISTRATION_CONSOLE": {
+			"SETUP_ONBOARDING_TRANSLATIONS_AND_BACKUPS_FOR_TENANTS_AND_JOBS_ERRORS_AND_HEALTH_FOR_THE_OPERATOR.": "הגדרה, קליטה, תרגומים וגיבויים לדיירים, ומשימות, שגיאות ותקינות המערכת למפעיל."
+		},
 		"ENTITLEMENTS_ACTIVATIONS_AND_LICENCE_KEYS": {
 			"ENTITLEMENTS_THEIR_ACTIVATIONS_AND_THE_KEYS_ISSUED_AGAINST_THEM.": "זכאויות, ההפעלות שלהן והמפתחות שהונפקו עבורן."
+		},
+		"REPORT_BUILDER": {
+			"REPORT_DEFINITIONS_OVER_ANY_DATASET_REPORT_CARDS_ON_DASHBOARDS_SCHEDULES_AND_EXPORTS.": "הגדרות דוחות על כל מערך נתונים, כרטיסי דוחות בלוחות מחוונים, תזמונים וייצוא."
 		},
 		"MARKETPLACE": {
 			"SELLERS_OFFERINGS_COMMISSION_PAYOUTS_AND_SETTLEMENTS.": "מוכרים, הצעות, עמלות, תשלומים והתחשבנויות."
 		},
+		"INTEGRATION_HUB": {
+			"WEBHOOK_SCREENS_EVENT_AND_API_CATALOGUES_INBOUND_ENDPOINTS_CONNECTED_ACCOUNTS_AND_THE_CALL_LOG.": "מסכי Webhook, קטלוגי אירועים ו-API, נקודות קצה נכנסות, חשבונות מחוברים ויומן הקריאות."
+		},
 		"GLOBAL_SEARCH": {
 			"THE_SEARCH_SUGGEST_AND_FACET_ENDPOINTS_AND_THE_INDEX_DEFINITIONS_THEY_READ.": "נקודות הקצה של חיפוש, הצעות ופילוח, והגדרות האינדקס שהן קוראות."
+		},
+		"BUSINESS_DOCUMENTS": {
+			"NUMBERING_SERIES_DOCUMENT_FLOW_CHANGE_SETS_RECURRENCE_AND_BULK_RUNS_FOR_BUSINESS_DOCUMENTS.": "סדרות מספור, זרימת מסמכים, ערכות שינויים, חזרתיות והרצות מרוכזות למסמכים עסקיים."
+		},
+		"ORGANIZATION_STRUCTURE": {
+			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "פרופילי חברות, עצי קבוצות, ערכי ברירת מחדל בירושה ורשומות משותפות בין ארגונים."
+		},
+		"ADVANCED_ACCESS_CONTROL": {
+			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "חבילות תפקידים, פרופילי גישה, כללי שדות, שיתוף, סוגי משתמשים, מדיניות כניסה ומפתחות ויומן ביקורת."
 		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "יותר ממטבע אחד בערוץ: שימוש בשערי חליפין, עקיפת מטבע והמרת מטבע."
@@ -5729,6 +5795,21 @@
 		},
 		"SCHEDULED_SELLER_PAYOUTS": {
 			"AUTOMATIC_PAYOUT_RUNS_ON_A_SELLER_PAYOUT_SCHEDULE.": "הרצות תשלום אוטומטיות לפי לוח התשלומים של המוכר."
+		},
+		"ITEM_MASTER": {
+			"ITEM_KINDS_BRANDS_INHERITED_DEFAULTS_BARCODES_ATTRIBUTES_AND_BUNDLES.": "סוגי פריטים, מותגים, ערכי ברירת מחדל בירושה, ברקודים, מאפיינים וחבילות."
+		},
+		"PRICING_RULES": {
+			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "כללי תמחור, שרשראות מחירונים, בקרות מחיר והצעת המחיר לסל במסמכי מכירה ורכש."
+		},
+		"RECORD_ACCESS_RULES": {
+			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "כללים לגבי הרשומות מכל סוג שכל קהל קורא ומשנה, והגבלות משתמשים."
+		},
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": {
+			"IDENTITY_PROVIDERS_OF_THE_TENANT_DIRECTORY_SYNC_AND_THE_PROVISIONING_OF_USERS_FROM_THEM.": "ספקי זהות של הדייר, סנכרון ספרייה והקצאת משתמשים מהם."
+		},
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": {
+			"DATA_COPY_AND_ERASURE_REQUESTS_RETENTION_POLICIES_LEGAL_HOLDS_AND_DATA_RESIDENCY.": "בקשות להעתקת נתונים ולמחיקתם, מדיניות שמירה, עיכובים משפטיים ומיקום נתונים."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "מרכז למסמכי החברה: העלאות, דפי ויקי, סקירה וידע לבינה מלאכותית"
@@ -6126,7 +6207,16 @@
 			"MODULE_CREATED": "המודול נוצר בהצלחה!",
 			"MODULE_UPDATED": "המודול עודכן בהצלחה!",
 			"MODULE_SAVE_ERROR": "שמירת המודול נכשלה. אנא נסה שוב.",
-			"PASSWORD_REQUIRED": "נדרשת סיסמה."
+			"PASSWORD_REQUIRED": "נדרשת סיסמה.",
+			"GOAL_TEMPLATE_CREATED": "תבנית המטרה '{{ name }}' נוספה",
+			"GOAL_TEMPLATE_UPDATED": "תבנית המטרה '{{ name }}' שונתה",
+			"GOAL_TEMPLATE_DELETED": "תבנית המטרה '{{ name }}' הוסרה",
+			"KPI_TEMPLATE_CREATED": "תבנית ה-KPI '{{ name }}' נוספה",
+			"KPI_TEMPLATE_UPDATED": "תבנית ה-KPI '{{ name }}' שונתה",
+			"KPI_TEMPLATE_DELETED": "תבנית ה-KPI '{{ name }}' הוסרה",
+			"GOAL_SETTING_ARCHIVED": "'{{ name }}' הועבר לארכיון",
+			"GOAL_SETTING_RESTORED": "'{{ name }}' שוחזר",
+			"GOAL_SETTING_IN_USE": "'{{ name }}' נמדד על ידי תוצאות מפתח של: {{ users }}. שנו תחילה את תוצאות המפתח האלה."
 		}
 	},
 	"ACCEPT_INVITE": {
@@ -7063,6 +7153,7 @@
 			"organization-team-join-request": "Organization team join request",
 			"payment-receipt": "קבלת תשלום",
 			"invoice-reminder": "תזכורת לחשבונית",
+			"order-confirmation": "אישור הזמנה",
 			"reject-candidate": "לדחות את המועמד"
 		},
 		"HTML_EDITOR": "HTML Editor",

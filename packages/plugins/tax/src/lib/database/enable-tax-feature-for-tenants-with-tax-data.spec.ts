@@ -6,6 +6,8 @@ jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/database/
 
 import { QueryRunner } from 'typeorm';
 import { EnableTaxFeatureForTenantsWithTaxData1791000078100 } from './migrations/1791000078100-EnableTaxFeatureForTenantsWithTaxData';
+import { taxMysqlMigrationLockName } from './migration-support';
+import { parameterMismatch } from './testing/bound-parameters';
 import {
 	ITaxFeatureToggleRow,
 	TAX_FEATURE_ID,
@@ -153,21 +155,14 @@ describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 on SQLite', () => {
 	});
 });
 
-/** How many parameters a statement binds: distinct `$n` on PostgreSQL, each `?` on MySQL. */
-const placeholderCount = (type: string, sql: string): number => {
-	const code = sql.replace(/'(?:[^']|'')*'/g, "''");
-	if (type === 'postgres') {
-		return new Set(code.match(/\$\d+/g) ?? []).size;
-	}
-	return (code.match(/\?/g) ?? []).length;
-};
-
 /** What the recording runner below is told to do besides recording. */
 interface IRecordingOptions {
 	/** The `acquired` value the MySQL named lock answers with. */
 	lockAcquired?: number;
 	/** A statement prefix that fails, as the database would. */
 	failingStatement?: string;
+	/** The database `DATABASE()` names, `gauzy_acme` unless stated. */
+	database?: string;
 }
 
 /**
@@ -180,18 +175,20 @@ const recordingRunner = (type: string, options: IRecordingOptions = {}) => {
 		connection: { options: { type } },
 		query: async (sql: string, parameters: unknown[] = []) => {
 			statements.push({ sql, parameters });
-			const placeholders = placeholderCount(type, sql);
-			if (placeholders !== parameters.length) {
-				throw new Error(`${placeholders} placeholders for ${parameters.length} parameters in: ${sql}`);
+			const mismatch = parameterMismatch(type, sql, parameters);
+			if (mismatch !== null) {
+				throw new Error(`${mismatch} in: ${sql}`);
 			}
 			const failingStatement = options.failingStatement;
 			const fails = failingStatement !== undefined && sql.startsWith(failingStatement);
 			if (fails) {
 				throw new Error(`${failingStatement} failed`);
 			}
+			const readsDatabase = sql.startsWith('SELECT DATABASE()');
 			const takesLock = sql.includes('GET_LOCK');
 			const readsCatalogue = sql.includes('code');
 			const readsTenants = sql.startsWith('SELECT') && sql.includes('NOT EXISTS');
+			if (readsDatabase) return [{ database: options.database ?? 'gauzy_acme' }];
 			if (takesLock) return [{ acquired: options.lockAcquired ?? 1 }];
 			if (readsCatalogue) return [{ id: TAX_FEATURE_ID }];
 			if (readsTenants) return [{ id: ACME }];
@@ -228,10 +225,11 @@ describe.each([
 
 /**
  * MySQL has no transaction-scoped lock, so two processes starting together could both find a tenant without a
- * toggle and both insert one. The whole MySQL path runs under one named lock.
+ * toggle and both insert one. The whole MySQL path runs under one named lock for that database.
  */
 describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 named lock on MySQL', () => {
-	const LOCK = 'gauzy-tax:migrations';
+	const LOCK = taxMysqlMigrationLockName('gauzy_acme');
+	const readsDatabase = (sql: string) => sql.startsWith('SELECT DATABASE()');
 	const takesLock = (sql: string) => sql.includes('GET_LOCK');
 	const releasesLock = (sql: string) => sql.includes('RELEASE_LOCK');
 
@@ -240,18 +238,29 @@ describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 named lock on MySQL
 
 		await new EnableTaxFeatureForTenantsWithTaxData1791000078100().up(queryRunner);
 
-		const first = statements[0];
+		const [databaseRead, lock] = statements;
 		const last = statements[statements.length - 1];
 		const verbs = statements.map((statement) => statement.sql.split(/\s/)[0]);
 		const lastInsert = verbs.lastIndexOf('INSERT');
 
-		expect(takesLock(first.sql)).toBe(true);
-		expect(first.parameters).toEqual([LOCK]);
+		expect(readsDatabase(databaseRead.sql)).toBe(true);
+		expect(takesLock(lock.sql)).toBe(true);
+		expect(lock.parameters).toEqual([LOCK]);
 		expect(releasesLock(last.sql)).toBe(true);
 		expect(last.parameters).toEqual([LOCK]);
 		expect(lastInsert).toBe(statements.length - 2);
 		expect(statements.filter((statement) => takesLock(statement.sql))).toHaveLength(1);
 		expect(statements.filter((statement) => releasesLock(statement.sql))).toHaveLength(1);
+	});
+
+	it('takes the lock of its own database, so two databases on one server do not wait for each other', async () => {
+		const birch = recordingRunner('mysql', { database: 'gauzy_birch' });
+
+		await new EnableTaxFeatureForTenantsWithTaxData1791000078100().up(birch.queryRunner);
+
+		const lock = birch.statements.find((statement) => takesLock(statement.sql));
+		expect(lock?.parameters).toEqual([taxMysqlMigrationLockName('gauzy_birch')]);
+		expect(lock?.parameters).not.toEqual([LOCK]);
 	});
 
 	it('releases the lock when a statement fails, and reports the failure', async () => {
@@ -262,7 +271,7 @@ describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 named lock on MySQL
 		);
 
 		const last = statements[statements.length - 1];
-		expect(takesLock(statements[0].sql)).toBe(true);
+		expect(takesLock(statements[1].sql)).toBe(true);
 		expect(releasesLock(last.sql)).toBe(true);
 		expect(last.parameters).toEqual([LOCK]);
 	});
@@ -274,7 +283,8 @@ describe('EnableTaxFeatureForTenantsWithTaxData1791000078100 named lock on MySQL
 			`Could not acquire the MySQL migration lock ${LOCK}.`
 		);
 
-		expect(statements).toHaveLength(1);
-		expect(takesLock(statements[0].sql)).toBe(true);
+		expect(statements).toHaveLength(2);
+		expect(readsDatabase(statements[0].sql)).toBe(true);
+		expect(takesLock(statements[1].sql)).toBe(true);
 	});
 });

@@ -98,11 +98,14 @@ export {
 	hasIndex,
 	lockMigrations,
 	migrationDialect,
+	MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS,
 	quoteIdentifierFor,
+	sqliteForeignKeys,
 	sqliteTenantOrganizationForeignKeys,
 	tenantOrganizationBaseColumns,
 	tenantOrganizationBaseIndexes,
-	tenantOrganizationForeignKeys
+	tenantOrganizationForeignKeys,
+	withMysqlNamedLock
 } from './lib/database/migration-helpers';
 export type {
 	MigrationColumnType,
@@ -141,6 +144,25 @@ export {
 	EmployeeNotificationUpdatedEvent
 } from './lib/employee-notification/events';
 export type { IEmployeeNotificationStateChange } from './lib/employee-notification/events';
+// The categories a package sends notices under, declared at its bootstrap.
+export {
+	isPlatformNotificationKind,
+	notificationCategoryFilingOf,
+	registeredNotificationCategories,
+	registerNotificationCategories,
+	withdrawNotificationCategories
+} from './lib/employee-notification/notification-category.registry';
+export type { INotificationCategoryFiling } from './lib/employee-notification/notification-category.registry';
+// How a package sends a notice: it imports `EmployeeNotificationModule` and injects `NotificationDispatcher`. A plugin
+// that sends notices its own way has `NOTIFICATION_DISPATCHER` bound in `apps/api/src/plugin-composition.ts` (a
+// binding in the plugin's own module is not seen by the core) and files in-app entries through
+// `EmployeeNotificationDispatcher`.
+export { EmployeeNotificationModule } from './lib/employee-notification/employee-notification.module';
+export {
+	EmployeeNotificationDispatcher,
+	NOTIFICATION_DISPATCHER,
+	NotificationDispatcher
+} from './lib/employee-notification/notification-dispatcher';
 export { FollowerFanOutService, isNotificationFanOutEnabled } from './lib/entity-subscription/fan-out';
 // Same rationale as `MentionService` above, for the entity-subscription fan-out: the handler is
 // registered by core, but a plugin that wants an author subscribed to the entity they just created
@@ -217,6 +239,17 @@ export {
 	isSpellingOfRecordType
 } from './lib/comment/parent-access';
 export type { ICommentParent, ICommentParentAccessPolicy } from './lib/comment/parent-access';
+// The poll host contract, for a package whose records carry polls: it declares a provider with
+// `@PollHostAccessPolicy()` implementing the interface, and injects `CORE_POLLS` (`PollModule` is `@Global()`).
+export { PollModule } from './lib/poll/poll.module';
+export { PollService } from './lib/poll/poll.service';
+export { PollHostAccessPolicy } from './lib/poll/poll-host-access.policy';
+export type { IPollHost, IPollHostAccessPolicy, PollHostAction } from './lib/poll/poll-host-access.policy';
+export { PollEvent } from './lib/poll/poll.event';
+export type { IPollEventPoll, PollEventType } from './lib/poll/poll.event';
+// An organization's custom emoji, for a package whose picker or reactions show them (it imports `ReactionModule`).
+export { ReactionModule } from './lib/reaction/reaction.module';
+export { CustomEmojiService } from './lib/reaction/custom-emoji/custom-emoji.service';
 export {
 	OrganizationProjectCreateCommand,
 	OrganizationProjectModule,
@@ -556,6 +589,7 @@ export { GraphqlSubscriptionConsumer } from './lib/graphql/subscriptions/subscri
 export { GraphqlSubscriptionBusBridge } from './lib/graphql/subscriptions/subscription-bus-bridge';
 export type { SubscriptionEnvelope } from './lib/graphql/subscriptions/subscription-hub.service';
 export * from './lib/operation';
+export * from './lib/offline-sync';
 export * from './lib/webhook';
 export * from './lib/job-execution';
 export * from './lib/job-dead-letter';
@@ -614,6 +648,11 @@ export type {
 	IOutboundEmailScope,
 	OutboundEmailAddress
 } from './lib/email-send/email-send.service';
+// The sender of a default template a plugin's feature sends (the order confirmation), and the seeding of that template
+// on an installation set up before it existed, from the plugin's own migration.
+export { EmailService } from './lib/email-send/email.service';
+export type { IOrderConfirmationEmail, IOrderConfirmationEmailLine } from './lib/email-send/email.service';
+export { EmailTemplateUtils } from './lib/email-template/utils';
 export { EmailTransportRegistry, getEmailTransportRegistry } from './lib/email-send/email-transport.registry';
 export type {
 	IEmailTransportRequest,
@@ -639,3 +678,13 @@ export * from './lib/task-template';
 // The shared defence of public forms, for the plugins whose public routes take submissions from visitors who are
 // not signed in (`PUBLIC_FORM_DEFENCE`). Nothing uses it unless a route asks it to.
 export * from './lib/public-form-defence';
+
+// The policy of the public links of shared entities (`SHARED_ENTITY_LINK_POLICY`), bound by the access feature: a
+// hash beside the token of the links created while it is on, and the code check of the links that ask for one.
+// Unbound, links are created and opened as before.
+export { SHARED_ENTITY_LINK_POLICY, SHARED_ENTITY_TOKEN_PREFIX } from './lib/shared-entity/shared-entity.links';
+export type {
+	ISharedEntityLinkPolicy,
+	ISharedEntityLinkScope,
+	ISharedEntityLinkVisit
+} from './lib/shared-entity/shared-entity.links';

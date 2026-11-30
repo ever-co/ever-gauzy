@@ -1,7 +1,12 @@
 export * from './tenant-setting.controller';
 export * from './tenant-setting.entity';
 export * from './tenant-setting.module';
-export { isListedInstallationOperator, operatorUserIds } from './global-setting-writer';
+export {
+	isListedInstallationOperator,
+	mayWriteGlobalSettings,
+	operatorUserIds,
+	OPERATOR_USER_IDS_ENV
+} from './global-setting-writer';
 export {
 	assertMayWriteTenantSettings,
 	isInstallationOperator,

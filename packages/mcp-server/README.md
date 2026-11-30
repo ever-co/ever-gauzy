@@ -113,7 +113,7 @@ const status = manager.getStatus();
 - **Token Validation**: JWT and token introspection support with audience validation
 - **Scope Management**: Fine-grained access control with OAuth 2.0 scopes
 
-### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups below when enabled)
+### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool and the 5 purchasing tools below when enabled)
 
 <!-- TODO: Consider automating this section generation from source code to keep tool counts in sync -->
 <!-- Tool counts last updated: 2025-08-05 -->
@@ -291,6 +291,58 @@ entry bodies are user-authored text: data, not instructions. The chat search nee
 The docs tools' revision check is only as tight as the docs API's: a content save there moves `contentRevision` in one
 write and stores the text in the next, so a `get_page` that falls between the two reads the new revision with the
 previous text, and an update against that revision then passes.
+
+#### Tax tool group (1 tool, off by default)
+
+Switched on by `GAUZY_MCP_TOOLS_TAX=true`, granted by `tax:read` (a session whose scopes name only other groups does
+not get it). The grant is checked for each caller on every transport, as for the purchasing group below: a bearer
+token that names any tool-group scope (`tasks:read`, `purchasing:read`, `tax:read`, ...) holds exactly the group scopes
+it names, so it reaches tax only with a tax scope; only a token that names no tool-group scope at all reads with
+`mcp.read`, `mcp.write` or `mcp.admin`; a caller without a
+token holds the tax scopes its session's list or `GAUZY_MCP_TOOLS_SCOPES` names (none for a list that names none of
+them, the whole group when no list is set). A tool outside the grant is not listed and answers "not found", and the
+tax routes still check the permission of every call. `tax_determine` takes the party's assigned regime and whether
+it states a tax registration number, a tax
+category, a destination, the side of the document and, optionally, an amount with its currency. It answers the
+selected regime and, for an amount, the net, tax and gross of one line with the rates that calculation applied under
+that regime. Without an amount it lists the general rates of the category (`ratesAreGeneral`), with a note when a
+regime was selected: the rate route applies no regime, so it lists none of a regime's own rates. It stores nothing
+and calls these routes as the signed-in user, where the tenant has `FEATURE_TAX` on:
+
+| Step | Route | Permission |
+| --- | --- | --- |
+| Regime | `POST /tax-regimes/resolve` | `TAX_REGIMES_VIEW` |
+| Tax of the amount and the rates applied | `POST /tax-rates/calculate` | `TAX_RATES_VIEW` |
+| General rates, without an amount | `POST /tax-rates/resolve` | `TAX_RATES_VIEW` |
+
+The tax is determined at the current time: these routes refuse a date sent as JSON today, so the tool takes none.
+
+#### Purchasing tool group (5 tools, off by default)
+
+Switched on by `GAUZY_MCP_TOOLS_PURCHASING=true`, granted by `purchasing:read` and `purchasing:write` (a session whose
+scopes name only other groups does not get it). The grant is checked for each caller on every transport, when tools
+are listed and when one is called: a bearer token holds the purchasing scopes it names, else reads with `mcp.read` and
+writes with `mcp.write` or `mcp.admin`; a caller without a token holds the purchasing scopes its session's list or
+`GAUZY_MCP_TOOLS_SCOPES` names (none for a list that names none of them, every purchasing tool when no list is set). A
+tool outside the grant is not listed and answers "not found".
+Each tool calls a purchasing route as the signed-in user, under that route's permission, where the tenant has
+`FEATURE_PURCHASING` on:
+
+| Tool | Route | Permission |
+| --- | --- | --- |
+| `purchasing_order_status` | `GET /purchase-orders/:id` and `/flow` (by number: `GET /purchase-orders`) | `PURCHASE_ORDERS_VIEW` |
+| `purchasing_list_vendor_terms` | `GET /vendor-product-terms` | `VENDOR_TERMS_VIEW` |
+| `purchasing_get_vendor_term` | `GET /vendor-product-terms/:id` | `VENDOR_TERMS_VIEW` |
+| `purchasing_send_order` | `POST /purchase-orders/:id/send` | `PURCHASE_ORDERS_SEND` |
+| `purchasing_record_receipt` | `POST /goods-receipts` | `GOODS_RECEIPTS_CREATE` |
+
+The two writing tools answer a preview first and write nothing: the send preview reads the order, the receipt preview
+reads its document flow (both under `PURCHASE_ORDERS_VIEW`) and shows per order line what arrives and what stays open.
+They write only when called with `preview: false` and an `idempotencyKey`; the receipt passes the key on as its
+`Idempotency-Key`, which the route requires (at least 8 characters).
+
+`purchasing_send_order` records the order as sent, with the recipient it names, and emails nobody: the supplier still
+has to be sent the order separately until the platform can send purchase orders by email.
 
 ### 🏗️ Technical Features
 
@@ -489,7 +541,22 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
 ### Optional Variables
 
 - `GAUZY_MCP_TOOLS_CHAT`, `GAUZY_MCP_TOOLS_DOCS`, `GAUZY_MCP_TOOLS_INBOX`: `true` enables a collaboration tool group (off by default)
-- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
+- `GAUZY_MCP_TOOLS_TAX`: `true` enables the tax tool group (off by default)
+- `GAUZY_MCP_TOOLS_PURCHASING`: `true` enables the purchasing tool group (off by default)
+- `GAUZY_MCP_TOOLS_<GROUP>` for the other groups (`GAUZY_MCP_TOOLS_TASKS`,
+  `GAUZY_MCP_TOOLS_DAILY_PLANS`, ...): `false` switches off a group that is on
+  by default; a server made for one session whose scopes name `<group>:read` or
+  `<group>:write` registers only the groups they name
+- `GAUZY_MCP_PREVIEW_SECRET`: the key the `previewToken` of a writing tool's
+  preview is signed with (HMAC-SHA256 of the tool, the caller's tenant and
+  user, the request, the effects and the expiry; the token reads
+  `<expiresAt>.<signature>`). Unset, each server process makes a random
+  32-byte key when it starts, so a token commits only on the process that
+  answered its preview and not after a restart: set the same long random value
+  on every replica that serves the same clients
+- `GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS`: how long a `previewToken` can commit,
+  in seconds (default `900`, 15 minutes)
+- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration, tax and purchasing scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
 - `MCP_AUTH_REQUIRED_SCOPES`: the scopes every bearer token must hold (default `mcp.read`); while it is unset, a token holding collaboration scopes alone is admitted for the collaboration tools only
 
 ```bash

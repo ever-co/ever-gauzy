@@ -1,0 +1,23 @@
+/**
+ * Public API Surface of @gauzy/plugin-admin-console
+ */
+export * from './lib/admin-console.plugin';
+export * from './lib/admin-console.module';
+export * from './lib/admin-console.features';
+export * from './lib/admin-console.permissions';
+export * from './lib/admin-console.settings';
+export * from './lib/common/installation-operator.guard';
+export * from './lib/jobs/admin-jobs.types';
+export * from './lib/jobs/admin-job-summary.entity';
+export * from './lib/jobs/admin-job-control.entity';
+export * from './lib/jobs/admin-job-run-request.entity';
+export * from './lib/jobs/job-schedule';
+export * from './lib/jobs/admin-job-ledger.service';
+export * from './lib/jobs/admin-job-summary.service';
+export * from './lib/jobs/admin-job-control.service';
+export * from './lib/jobs/admin-job-run-request.service';
+
+export * from './lib/database/migrations/1791000029100-CreateAdminJobsAndErrorsTables';
+export * from './lib/database/migrations/1791000029170-SeedAdminConsoleFeature';
+export * from './lib/database/migrations/1791000029180-SeedAdminJobsRolePermissions';
+export * from './lib/database/migrations/1791000029190-AddAdminJobRunRequestPendingIndex';

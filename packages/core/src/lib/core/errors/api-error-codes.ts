@@ -405,6 +405,20 @@ export const ApiErrorCode = {
 	JOB_DEAD_LETTER_STATE_INVALID: 'JOB_DEAD_LETTER_STATE_INVALID',
 
 	/* ------------------------------------------------------------------ *
+	 * The administration console: the operator's installation routes and job controls
+	 * ------------------------------------------------------------------ */
+
+	/** A job's schedule override is neither a cron expression the scheduler can run nor `every:<ms>` in bounds. */
+	ADMIN_SCHEDULE_INVALID: 'ADMIN_SCHEDULE_INVALID',
+	/** An installation route was called by someone who does not operate the installation. */
+	ADMIN_OPERATOR_REQUIRED: 'ADMIN_OPERATOR_REQUIRED',
+	/**
+	 * An installation route was called where nobody operates the installation: more than one tenant and no
+	 * `EVER_OPERATOR_USER_IDS`. Nobody may act on its installation pages until that list names someone.
+	 */
+	ADMIN_OPERATOR_NOT_NAMED: 'ADMIN_OPERATOR_NOT_NAMED',
+
+	/* ------------------------------------------------------------------ *
 	 * Screen capture — the monitoring settings of an organization
 	 * ------------------------------------------------------------------ */
 
@@ -446,6 +460,21 @@ export const ApiErrorCode = {
 	 * keys, and the chain of a dependency cycle. Returned with `422`.
 	 */
 	TASK_TEMPLATE_INVALID: 'TASK_TEMPLATE_INVALID',
+
+	/* ------------------------------------------------------------------ *
+	 * Offline sync: the operations a device captured offline
+	 * ------------------------------------------------------------------ */
+
+	/** No feature of this installation registered the operation's kind; nothing was stored. */
+	OFFLINE_KIND_UNKNOWN: 'OFFLINE_KIND_UNKNOWN',
+	/** The client operation id already names another operation of the tenant; nothing was applied. */
+	OFFLINE_OPERATION_ID_REUSED: 'OFFLINE_OPERATION_ID_REUSED',
+	/** The feature that owns the kind answered a decision that cannot be stored; the operation is refused. */
+	OFFLINE_KIND_ANSWER_INVALID: 'OFFLINE_KIND_ANSWER_INVALID',
+	/** The resolution is not one of the exception's choices. `details.choices` lists them. */
+	OFFLINE_EXCEPTION_CHOICE_UNKNOWN: 'OFFLINE_EXCEPTION_CHOICE_UNKNOWN',
+	/** The exception was resolved, or is being resolved, with another choice. `details.resolution` names it. */
+	OFFLINE_EXCEPTION_RESOLVED: 'OFFLINE_EXCEPTION_RESOLVED',
 
 	/* ------------------------------------------------------------------ *
 	 * Platform — the floor every route falls back to
