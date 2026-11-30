@@ -2,7 +2,13 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { DecimalString, ID, IUnitConversion, UnitConversionScopeKey } from '@gauzy/contracts';
 import { TenantOrganizationBaseEntity } from '../core/entities/internal';
-import { ColumnIndex, MultiORMColumn, MultiORMEntity } from '../core/decorators/entity';
+import {
+	ColumnIndex,
+	MultiORMColumn,
+	MultiORMEntity,
+	migrationOwnedTable,
+	migrationOwnedUniqueIndex
+} from '../core/decorators/entity';
 import { ColumnDecimalStringTransformerPipe } from '../shared/pipes';
 import { MikroOrmUnitConversionRepository } from './repository/mikro-orm-unit-conversion.repository';
 
@@ -15,14 +21,15 @@ import { MikroOrmUnitConversionRepository } from './repository/mikro-orm-unit-co
  * one value (`unitConversionScopeKey` of the contracts), written with them, and one live conversion per
  * organization, scope and unit holds on every database.
  */
-@ColumnIndex('UQ_unit_conversion_scope_unit', ['organizationId', 'scopeKey', 'unitId'], {
-	unique: true,
-	where: '"deletedAt" IS NULL'
-})
+@ColumnIndex(
+	'UQ_unit_conversion_scope_unit',
+	['organizationId', 'scopeKey', 'unitId'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
+)
 @ColumnIndex('IDX_unit_conversion_product', ['productId'])
 @ColumnIndex('IDX_unit_conversion_variant', ['variantId'])
 @ColumnIndex('IDX_unit_conversion_unit', ['unitId'])
-@MultiORMEntity('unit_conversion', { mikroOrmRepository: () => MikroOrmUnitConversionRepository })
+@MultiORMEntity('unit_conversion', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmUnitConversionRepository }))
 export class UnitConversion extends TenantOrganizationBaseEntity implements IUnitConversion {
 	@ApiPropertyOptional({ type: () => String })
 	@IsOptional()

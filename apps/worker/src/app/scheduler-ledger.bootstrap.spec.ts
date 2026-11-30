@@ -17,7 +17,10 @@ jest.mock('uuid', () => {
  * and is the one Jest cannot parse; mocking the package keeps the suite about the mapping it is testing
  * rather than about the kernel's module graph.
  */
-jest.mock('@gauzy/core', () => ({ JobExecutionService: class JobExecutionService {} }));
+jest.mock('@gauzy/core', () => ({
+	JobExecutionService: class JobExecutionService {},
+	runInMikroOrmContext: jest.requireActual('@gauzy/core/src/lib/core/context/mikro-orm-context').runInMikroOrmContext
+}));
 
 import { ConflictException } from '@nestjs/common';
 import { JobExecutionStatus, JobTrigger } from '@gauzy/contracts';

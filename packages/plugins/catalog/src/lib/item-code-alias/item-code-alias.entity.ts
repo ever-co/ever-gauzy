@@ -8,20 +8,23 @@ import {
 	MultiORMEntity,
 	MultiORMManyToOne,
 	Product,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemCodeAliasRepository } from './repository/mikro-orm-item-code-alias.repository';
 
 /**
  * A code an item had before, still found by the search and the lookup. The item is part of the key: while item
  * codes need not be unique, two items that shared a code each keep it as an old code.
  */
-@ColumnIndex('UQ_item_code_alias_product_code', ['organizationId', 'productId', 'code'], {
-	unique: true,
-	where: '"deletedAt" IS NULL'
-})
+@ColumnIndex(
+	'UQ_item_code_alias_product_code',
+	['organizationId', 'productId', 'code'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
+)
 @ColumnIndex('IDX_item_code_alias_org_code', ['organizationId', 'code'])
-@MultiORMEntity('item_code_alias', { mikroOrmRepository: () => MikroOrmItemCodeAliasRepository })
+@MultiORMEntity('item_code_alias', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemCodeAliasRepository }))
 export class ItemCodeAlias extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => Product })
 	@MultiORMManyToOne(() => Product, { nullable: false, onDelete: 'CASCADE' })

@@ -9,21 +9,24 @@ import {
 	MultiORMManyToOne,
 	ProductVariant,
 	TenantOrganizationBaseEntity,
-	Unit
+	Unit,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { ItemBarcodeType } from '../item-master.types';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemBarcodeRepository } from './repository/mikro-orm-item-barcode.repository';
 
 /**
  * One scannable code of a variant. A code is held once per organization, and a variant has at most one primary
  * code: the one copied into the variant's own `barcode`, which the existing forms and reads use.
  */
-@ColumnIndex('UQ_item_barcode_org_code', ['organizationId', 'code'], { unique: true, where: '"deletedAt" IS NULL' })
-@ColumnIndex('UQ_item_barcode_primary', ['variantId'], {
-	unique: true,
-	where: '"isPrimary" = true AND "deletedAt" IS NULL'
-})
-@MultiORMEntity('item_barcode', { mikroOrmRepository: () => MikroOrmItemBarcodeRepository })
+@ColumnIndex('UQ_item_barcode_org_code', ['organizationId', 'code'], migrationOwnedUniqueIndex('"deletedAt" IS NULL'))
+@ColumnIndex(
+	'UQ_item_barcode_primary',
+	['variantId'],
+	migrationOwnedUniqueIndex('"isPrimary" = true AND "deletedAt" IS NULL')
+)
+@MultiORMEntity('item_barcode', migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemBarcodeRepository }))
 export class ItemBarcode extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => ProductVariant })
 	@MultiORMManyToOne(() => ProductVariant, { nullable: false, onDelete: 'CASCADE' })

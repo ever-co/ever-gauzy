@@ -8,24 +8,31 @@ import {
 	MultiORMEntity,
 	MultiORMManyToOne,
 	ProductVariant,
-	TenantOrganizationBaseEntity
+	TenantOrganizationBaseEntity,
+	migrationOwnedTable
 } from '@gauzy/core';
 import { Manufacturer } from '../manufacturer/manufacturer.entity';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemManufacturerPartRepository } from './repository/mikro-orm-item-manufacturer-part.repository';
 
 /**
  * A manufacturer's part number for a variant. A manufacturer holds a part number once, and a variant has at most one
  * default part, the one documents show.
  */
-@ColumnIndex('UQ_item_manufacturer_part_number', ['organizationId', 'manufacturerId', 'partNumber'], {
-	unique: true,
-	where: '"deletedAt" IS NULL'
-})
-@ColumnIndex('UQ_item_manufacturer_part_default', ['variantId'], {
-	unique: true,
-	where: '"isDefault" = true AND "deletedAt" IS NULL'
-})
-@MultiORMEntity('item_manufacturer_part', { mikroOrmRepository: () => MikroOrmItemManufacturerPartRepository })
+@ColumnIndex(
+	'UQ_item_manufacturer_part_number',
+	['organizationId', 'manufacturerId', 'partNumber'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
+)
+@ColumnIndex(
+	'UQ_item_manufacturer_part_default',
+	['variantId'],
+	migrationOwnedUniqueIndex('"isDefault" = true AND "deletedAt" IS NULL')
+)
+@MultiORMEntity(
+	'item_manufacturer_part',
+	migrationOwnedTable({ mikroOrmRepository: () => MikroOrmItemManufacturerPartRepository })
+)
 export class ItemManufacturerPart extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => ProductVariant })
 	@MultiORMManyToOne(() => ProductVariant, { nullable: false, onDelete: 'CASCADE' })
