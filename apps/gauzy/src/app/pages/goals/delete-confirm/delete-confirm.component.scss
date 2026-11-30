@@ -56,4 +56,29 @@
       margin: 0;
     }
   }
+
+  // The goal settings' scale: the text of their tables and panels.
+  .is-compact {
+    .icon {
+      width: 1rem;
+      height: 1rem;
+      font-size: 1rem;
+    }
+
+    .title {
+      font-size: 0.8125rem;
+      line-height: 1.25rem;
+    }
+
+    .message {
+      padding-inline-start: 1.625rem;
+      font-size: 0.75rem;
+      line-height: 1.125rem;
+    }
+
+    nb-card-footer button[nbButton] {
+      font-size: 0.6875rem;
+      line-height: 1rem;
+    }
+  }
 }

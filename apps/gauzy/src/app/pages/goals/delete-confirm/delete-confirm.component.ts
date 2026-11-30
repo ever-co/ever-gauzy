@@ -19,6 +19,8 @@ let nextId = 0;
 export class GoalDeleteConfirmComponent {
 	/** `archive` asks before an archive, which can be undone: a warning, and Archive in place of Delete. */
 	@Input() data: { title?: string; message?: string; action?: 'delete' | 'archive' };
+	/** Draws its text a step smaller. */
+	@Input() compact = false;
 
 	readonly titleId = `ga-goal-delete-confirm-title-${++nextId}`;
 	readonly messageId = `ga-goal-delete-confirm-message-${nextId}`;
