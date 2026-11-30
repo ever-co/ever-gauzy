@@ -86,6 +86,42 @@ describe('AdminJobsService', () => {
 		expect((await service.listRuns(INVOICES, {})).total).toBe(1);
 	});
 
+	it('names the operator on a manual run their request started, and nobody on the other runs', async () => {
+		const { service, ledgerRows, requestRows } = installation();
+		const [scheduled, manual] = ledgerRows.seed(
+			{
+				jobId: INVOICES,
+				jobName: INVOICES,
+				status: JobExecutionStatus.SUCCEEDED,
+				trigger: JobTrigger.SCHEDULED,
+				startedAt: new Date(Date.now() - 60_000),
+				tenantId: null
+			},
+			{
+				jobId: INVOICES,
+				jobName: INVOICES,
+				status: JobExecutionStatus.SUCCEEDED,
+				trigger: JobTrigger.MANUAL,
+				startedAt: new Date(),
+				tenantId: null
+			}
+		);
+		requestRows.seed({
+			jobId: INVOICES,
+			requestedById: MARIE,
+			status: AdminJobRunRequestStatus.DONE,
+			executionId: manual.id as string,
+			tenantId: null
+		});
+
+		const page = await service.listRuns(INVOICES, {});
+
+		expect(page.items.map((run) => [run.id, run.requestedById])).toEqual([
+			[manual.id, MARIE],
+			[scheduled.id, null]
+		]);
+	});
+
 	it('answers 404 for a job the installation knows nothing of, and writes nothing for it', async () => {
 		const { service, controlRows, requestRows } = installation();
 

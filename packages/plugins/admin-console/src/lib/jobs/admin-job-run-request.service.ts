@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { FindOptionsOrder, IsNull } from 'typeorm';
+import { FindOptionsOrder, In, IsNull } from 'typeorm';
 import { AdminJobRunRequestStatus, ID } from '@gauzy/contracts';
 import { ApiErrorCode, ApiException, CrudService } from '@gauzy/core';
 import { oneRowWritten } from '../common/one-row-written';
@@ -98,6 +98,20 @@ export class AdminJobRunRequestService extends CrudService<AdminJobRunRequest> {
 		await this.assertNothingLive(jobId, now);
 		const written = await this.writePending(jobId, requestedById);
 		return toAdminJobRunRequestView(written);
+	}
+
+	/**
+	 * Who asked for each of the runs: the operator of the request that started it.
+	 *
+	 * @param executionIds The ledger rows.
+	 * @returns The requester of each row a request started; a row no request started is absent.
+	 */
+	async requestersOf(executionIds: ID[]): Promise<Map<ID, ID | null>> {
+		if (executionIds.length === 0) {
+			return new Map();
+		}
+		const rows = await this.find({ where: { executionId: In(executionIds), tenantId: IsNull() } });
+		return new Map(rows.map((row) => [row.executionId, row.requestedById ?? null]));
 	}
 
 	/**

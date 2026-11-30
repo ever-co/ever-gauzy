@@ -8,22 +8,31 @@ import {
 	IJobExecutionFindInput
 } from '@gauzy/contracts';
 
-/** One attempt of a job, as the jobs pages read the ledger: the run's own fields, without its scope columns. */
-export type IAdminJobRun = Pick<
-	IJobExecution,
-	| 'id'
-	| 'jobId'
-	| 'jobName'
-	| 'trigger'
-	| 'status'
-	| 'attemptCount'
-	| 'startedAt'
-	| 'finishedAt'
-	| 'durationMs'
-	| 'nodeId'
-	| 'lastError'
-	| 'metadata'
->;
+/** Who asked for a run: the operator of the run request that started it, none for a run nobody asked for. */
+export interface IAdminJobRunRequester {
+	requestedById?: ID | null;
+}
+
+/**
+ * One attempt of a job, as the jobs pages read the ledger: the run's own fields, without its scope columns, and the
+ * operator whose run request started it, for the first attempt of a manual run.
+ */
+export type IAdminJobRun = IAdminJobRunRequester &
+	Pick<
+		IJobExecution,
+		| 'id'
+		| 'jobId'
+		| 'jobName'
+		| 'trigger'
+		| 'status'
+		| 'attemptCount'
+		| 'startedAt'
+		| 'finishedAt'
+		| 'durationMs'
+		| 'nodeId'
+		| 'lastError'
+		| 'metadata'
+	>;
 
 /** How a read of a job's runs is narrowed: by status, trigger and start, newest first, a page at a time. */
 export type IAdminJobRunsFilter = Pick<
