@@ -34,6 +34,8 @@ import { EditKpiComponent } from './edit-kpi/edit-kpi.component';
 import { EditGoalTemplateComponent } from './edit-goal-template/edit-goal-template.component';
 import { EditKpiTemplateComponent } from './edit-kpi-template/edit-kpi-template.component';
 import { ActionsFitDirective } from './actions-fit.directive';
+import { GoalTemplateViewPageComponent } from './goal-template-view/goal-template-view-page.component';
+import { GoalTemplateSelectModule } from '../goals/goal-template-select/goal-template-select.module';
 import { GoalSettingsGuideComponent } from './goal-settings-guide/goal-settings-guide.component';
 
 @NgModule({
@@ -44,6 +46,7 @@ import { GoalSettingsGuideComponent } from './goal-settings-guide/goal-settings-
 		EditGoalTemplateComponent,
 		EditKpiTemplateComponent,
 		GoalSettingsGuideComponent,
+		GoalTemplateViewPageComponent,
 		ActionsFitDirective
 	],
 	imports: [
@@ -67,6 +70,7 @@ import { GoalSettingsGuideComponent } from './goal-settings-guide/goal-settings-
 		NbToggleModule,
 		GoalCustomUnitModule,
 		GoalTemplatesModule,
+		GoalTemplateSelectModule,
 		RecordViewModule,
 		NbFormFieldModule,
 		NbSpinnerModule,
