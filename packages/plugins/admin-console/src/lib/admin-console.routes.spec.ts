@@ -146,6 +146,8 @@ describe('console routes with FEATURE_ADMIN_CONSOLE off', () => {
 		expect(controllersOf(AdminConsoleModule).map((controller) => controller.name)).toEqual([
 			'AdminJobsController',
 			'AdminDeadLettersController',
+			'AdminWorkersController',
+			'AdminPluginsController',
 			'SettingsHubController',
 			'DeploymentSwitchesController',
 			'InstallationSettingsController'

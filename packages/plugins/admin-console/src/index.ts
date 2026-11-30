@@ -25,6 +25,11 @@ export * from './lib/dead-letters/admin-dead-letters.service';
 export * from './lib/workers/admin-worker-heartbeat.entity';
 export * from './lib/workers/admin-worker-heartbeat.service';
 export * from './lib/workers/admin-workers-data.module';
+export * from './lib/workers/admin-workers.types';
+export * from './lib/workers/worker-liveness';
+export * from './lib/workers/admin-queue-reader.service';
+export * from './lib/workers/backlog-cards.service';
+export * from './lib/workers/admin-workers.service';
 
 export * from './lib/database/migrations/1791000029100-CreateAdminJobsAndErrorsTables';
 export * from './lib/database/migrations/1791000029170-SeedAdminConsoleFeature';
