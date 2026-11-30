@@ -81,10 +81,13 @@ export class KpiViewPageComponent extends GoalSettingsRecordPage<IKpiWithUses> {
 		}
 	}
 
-	/** Archives the KPI, unless key results measure it, and goes back to the list, whose archived records bring it back. */
+	/**
+	 * Archives the KPI, once confirmed and unless key results measure it, and goes back to the list, whose archived
+	 * records bring it back.
+	 */
 	async archive(): Promise<void> {
 		const { record } = this;
-		if (!record || this.busy) {
+		if (!record || this.busy || !(await this.confirmArchive('GOALS_PAGE.SETTINGS.ARCHIVE_KPI_TITLE'))) {
 			return;
 		}
 		await this.remove(async () => {
