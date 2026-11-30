@@ -359,7 +359,7 @@ The bundled OAuth server registers and lists `timesheets:read`, so an OAuth clie
 `IN REVIEW`, `DENIED`, `APPROVED`), up to 20 employees (the most the API's query parser reads as a list), and a page (`limit` from 1 to 100, 20 by default): with
 `status: ["PENDING"]` it lists the timesheets that wait for approval. The route answers the whole range, so the tool
 pages it. An end date without a time (`2026-03-31`) includes that whole day, and a range given only one end takes the
-current month's start or end (UTC) as the other. A user without the right to change the selected employee (`CHANGE_SELECTED_EMPLOYEE`) sees only their own timesheets, as in the app: the API replaces any `employeeIds` they send with their own employee, so the answer can hold their timesheets rather than those asked for.
+current month's start or end (UTC) as the other. A user with an employee profile but without the right to change the selected employee (`CHANGE_SELECTED_EMPLOYEE`) sees only their own timesheets, as in the app: the API replaces any `employeeIds` they send with their own employee, so the answer can hold their timesheets rather than those asked for. A user with no employee profile keeps the filter they send.
 Approving, denying and submitting timesheets are not offered by these tools yet.
 
 ### 🏗️ Technical Features
