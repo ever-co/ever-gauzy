@@ -38,12 +38,26 @@ async function withinMs<T>(work: Promise<T>, boundMs: number): Promise<T> {
 	}
 }
 
-async function oldestWaitingMsOf(queue: Queue, now: Date): Promise<number | null> {
+/** What the queue store answers for one queue, before any age is measured from it. */
+interface IQueueObservation {
+	counts: Record<string, number>;
+	/** When the oldest waiting job was added; none when nothing waits. */
+	oldestWaitingSince: number | null;
+	completedMetrics: Metrics;
+}
+
+async function observe(queue: Queue): Promise<IQueueObservation> {
+	const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'completed', 'failed');
 	const [oldest] = await queue.getWaiting(0, 0);
-	if (!oldest) {
+	const completedMetrics = await queue.getMetrics('completed', 0, 0);
+	return { counts, oldestWaitingSince: oldest?.timestamp ?? null, completedMetrics };
+}
+
+function waitedMs(since: number | null, now: Date): number | null {
+	if (since === null) {
 		return null;
 	}
-	return Math.max(now.getTime() - oldest.timestamp, 0);
+	return Math.max(now.getTime() - since, 0);
 }
 
 function minuteOf(instantMs: number): number {
@@ -80,9 +94,17 @@ function completedLastMinute(metrics: Metrics, now: Date): number | null {
 	return null;
 }
 
-async function perMinuteOf(queue: Queue, now: Date): Promise<number | null> {
-	const metrics = await queue.getMetrics('completed', 0, 0);
-	return completedLastMinute(metrics, now);
+/** The observation's counts, with its ages measured from `now`. */
+function countsAt(observation: IQueueObservation, now: Date): IAdminQueueCounts {
+	return {
+		waiting: observation.counts.waiting,
+		active: observation.counts.active,
+		delayed: observation.counts.delayed,
+		completed: observation.counts.completed,
+		failed: observation.counts.failed,
+		oldestWaitingMs: waitedMs(observation.oldestWaitingSince, now),
+		perMinute: completedLastMinute(observation.completedMetrics, now)
+	};
 }
 
 /**
@@ -95,7 +117,7 @@ async function perMinuteOf(queue: Queue, now: Date): Promise<number | null> {
 @Injectable()
 export class AdminQueueReader {
 	private readonly logger = new Logger(AdminQueueReader.name);
-	private readonly readsInFlight = new Map<string, Promise<IAdminQueueCounts>>();
+	private readonly readsInFlight = new Map<string, Promise<IQueueObservation>>();
 
 	constructor(private readonly discovery: DiscoveryService) {}
 
@@ -113,8 +135,8 @@ export class AdminQueueReader {
 	 */
 	async read(queue: Queue, now: Date): Promise<IAdminQueueReading> {
 		try {
-			const counts = await withinMs(this.sharedCountsOf(queue, now), QUEUE_READ_TIMEOUT_MS);
-			return { state: AdminQueueCountsState.COUNTED, counts };
+			const observation = await withinMs(this.sharedObservationOf(queue), QUEUE_READ_TIMEOUT_MS);
+			return { state: AdminQueueCountsState.COUNTED, counts: countsAt(observation, now) };
 		} catch (error) {
 			this.logger.warn(`Could not read the counts of queue "${queue.name}": ${messageOf(error)}`);
 			return { state: AdminQueueCountsState.UNREACHABLE, counts: null };
@@ -123,28 +145,16 @@ export class AdminQueueReader {
 
 	/**
 	 * The read of the queue still in flight, or a new one. A read the bound gave up on keeps running against the
-	 * store, so while the store stalls each queue holds one read, never one more per refresh.
+	 * store, so while the store stalls each queue holds one read, never one more per refresh. Only what the store
+	 * answers is shared: each caller measures the ages from its own instant.
 	 */
-	private sharedCountsOf(queue: Queue, now: Date): Promise<IAdminQueueCounts> {
+	private sharedObservationOf(queue: Queue): Promise<IQueueObservation> {
 		const inFlight = this.readsInFlight.get(queue.name);
 		if (inFlight) {
 			return inFlight;
 		}
-		const read = this.countsOf(queue, now).finally(() => this.readsInFlight.delete(queue.name));
+		const read = observe(queue).finally(() => this.readsInFlight.delete(queue.name));
 		this.readsInFlight.set(queue.name, read);
 		return read;
-	}
-
-	private async countsOf(queue: Queue, now: Date): Promise<IAdminQueueCounts> {
-		const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'completed', 'failed');
-		return {
-			waiting: counts.waiting,
-			active: counts.active,
-			delayed: counts.delayed,
-			completed: counts.completed,
-			failed: counts.failed,
-			oldestWaitingMs: await oldestWaitingMsOf(queue, now),
-			perMinute: await perMinuteOf(queue, now)
-		};
 	}
 }

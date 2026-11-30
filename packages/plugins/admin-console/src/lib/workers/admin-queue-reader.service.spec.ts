@@ -128,6 +128,29 @@ describe('AdminQueueReader', () => {
 		expect(reading.counts?.perMinute).toBeNull();
 	});
 
+	it('measures the ages of a shared read from the instant of each caller that joins it', async () => {
+		const queue = queueOf('webhooks', {
+			oldestWaitingAt: new Date('2026-11-30T08:59:00.000Z'),
+			metrics: { meta: { count: 300, prevTS: NOW.getTime() - 50_000, prevCount: 280 }, data: [17], count: 9 }
+		});
+		let answerRead: (counts: Record<string, number>) => void = () => undefined;
+		const stalled = new Promise<Record<string, number>>((resolve) => {
+			answerRead = resolve;
+		});
+		jest.mocked(queue.getJobCounts).mockReturnValueOnce(stalled as never);
+		const reader = readerOver(queue);
+		const fiveMinutesLater = new Date(NOW.getTime() + 5 * 60_000);
+
+		const first = reader.read(queue, NOW);
+		const joining = reader.read(queue, fiveMinutesLater);
+		answerRead({ waiting: 1, active: 0, delayed: 0, completed: 0, failed: 0 });
+		const [firstReading, joiningReading] = await Promise.all([first, joining]);
+
+		expect(queue.getJobCounts).toHaveBeenCalledTimes(1);
+		expect(firstReading.counts).toEqual(expect.objectContaining({ oldestWaitingMs: 60_000, perMinute: 20 }));
+		expect(joiningReading.counts).toEqual(expect.objectContaining({ oldestWaitingMs: 360_000, perMinute: 0 }));
+	});
+
 	it('answers zero completions a minute once the newest metric point is older than two minutes', async () => {
 		const metrics = { meta: { count: 300, prevTS: NOW.getTime() - 120_001, prevCount: 300 }, data: [17], count: 9 };
 		const queue = queueOf('webhooks', { metrics });
