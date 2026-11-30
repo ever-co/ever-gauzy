@@ -368,9 +368,11 @@ an `idempotencyKey`; `subscriptions_create` passes the key on as its `Idempotenc
 the plan and warns where the route would refuse (a plan that is not active, a currency other than the plan's).
 
 `subscriptions_billing_run` charges customers, and the billing run route has no dry run, so its preview is read from
-the routes only (`GET /subscriptions`, `GET /subscription-plans/:id`, `GET /subscriptions/:id/upcoming-billing`, under
-`SUBSCRIPTIONS_VIEW`): the subscriptions due by the run's instant, selected and ordered as the run selects them, at most
-200, and for each the cycle the run would bill (amount, period, setup fee, carried credit) or why it would bill none.
+the routes only (`GET /subscriptions`, `GET /subscription-billings`, `GET /subscription-plans/:id`,
+`GET /subscriptions/:id/upcoming-billing`, under `SUBSCRIPTIONS_VIEW`): the subscriptions due by the run's instant,
+selected and ordered as the run selects them (those an unpaid invoice holds left out first), at most 200, and for each
+the cycle the run would bill (its plan after a change scheduled for the period, amount, period, setup fee, carried
+credit) or why it would bill none.
 It does not show the unfinished plan changes the run settles first, and it reads the periods of paused subscriptions as
 of now.
 
