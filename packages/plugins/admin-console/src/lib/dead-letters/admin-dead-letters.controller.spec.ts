@@ -123,7 +123,17 @@ describe('AdminDeadLettersController', () => {
 		expect(await refusedFields(AdminDeadLetterSelectionDTO, { ids: [] })).toEqual(['ids']);
 		expect(await refusedFields(AdminDeadLetterSelectionDTO, { ids: [LETTER, LETTER] })).toEqual(['ids']);
 		expect(await refusedFields(AdminDeadLetterSelectionDTO, { ids: ['not-an-id'] })).toEqual(['ids']);
-		expect(await refusedFields(AdminDeadLetterSelectionDTO, { ids: [...page, LETTER] })).toEqual(['ids']);
+	});
+
+	it('refuses a selection of more distinct letters than a page holds, by its size alone', async () => {
+		const overPage = Array.from(
+			{ length: DEAD_LETTER_SELECTION_MAX + 1 },
+			(_value, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+		);
+		const errors = await validate(plainToInstance(AdminDeadLetterSelectionDTO, { ids: overPage }));
+
+		expect(new Set(overPage).size).toBe(DEAD_LETTER_SELECTION_MAX + 1);
+		expect(errors.map((error) => Object.keys(error.constraints))).toEqual([['arrayMaxSize']]);
 	});
 
 	it('refuses a discard without a reason, or with one longer than the store keeps', async () => {
