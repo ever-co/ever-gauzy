@@ -35,6 +35,7 @@ const PLUGIN_LIST: McpToolRoute = { method: 'GET', path: '/api/admin/plugins' };
 const SETTINGS_HUB: McpToolRoute = { method: 'GET', path: '/api/admin/settings-hub' };
 const DEPLOYMENT_SWITCHES: McpToolRoute = { method: 'GET', path: '/api/admin/deployment-switches' };
 const INSTALLATION_SETTINGS: McpToolRoute = { method: 'GET', path: '/api/admin/installation/settings' };
+const INSTALLATION_SETTINGS_UPDATE: McpToolRoute = { method: 'PUT', path: '/api/admin/installation/settings' };
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -52,6 +53,24 @@ const MOST_SELECTED_LETTERS = 100;
 const LONGEST_DISCARD_REASON = 255;
 /** The longest search the settings hub takes. */
 const LONGEST_SETTINGS_SEARCH = 100;
+/** The longest address an installation setting takes here. */
+const LONGEST_ADDRESS = 2_048;
+
+/**
+ * The installation values the console changes: those the platform reads from the installation's global settings,
+ * secrets aside. The tool takes no other key, so a secret, such as a write key, never reaches the route.
+ */
+const CHANGEABLE_SETTINGS = [
+	'posthogEnabled',
+	'posthogHost',
+	'posthogFlushInterval',
+	'sentryEnabled',
+	'jitsuEnabled',
+	'jitsuHost'
+] as const;
+
+/** The changeable values that are addresses, which the route stores only without credentials, query or fragment. */
+const ADDRESS_SETTINGS: ReadonlySet<string> = new Set(['posthogHost', 'jitsuHost']);
 
 const RUN_STATUSES = ['RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED', 'SKIPPED_OVERLAP', 'SKIPPED_PAUSED'] as const;
 const RUN_TRIGGERS = ['SCHEDULED', 'MANUAL', 'RETRY', 'FAN_OUT'] as const;
@@ -125,6 +144,32 @@ interface SelectedLetter extends Partial<DeadLetterRow> {
 
 interface SettingsHubArgs extends ToolArgs {
 	q?: string;
+}
+
+type InstallationValue = boolean | number | string;
+
+interface InstallationSettingsArgs extends ToolArgs {
+	posthogEnabled?: boolean;
+	posthogHost?: string;
+	posthogFlushInterval?: number;
+	sentryEnabled?: boolean;
+	jitsuEnabled?: boolean;
+	jitsuHost?: string;
+}
+
+/** An installation value as the settings route answers it: what the preview reads. */
+interface InstallationSettingRow {
+	key: string;
+	environmentVariable: string | null;
+	source: string;
+	value: InstallationValue | null;
+	writable: boolean;
+}
+
+/** A value a call changes, by its setting key. */
+interface SettingChange {
+	key: string;
+	value: InstallationValue;
 }
 
 interface ListPage {
@@ -366,6 +411,77 @@ function replayDeadLetters({ deadLetterIds }: DeadLetterSelectionArgs) {
 
 function discardDeadLetters({ deadLetterIds, reason }: DeadLetterDiscardArgs) {
 	return apiClient.post(`${DEAD_LETTERS_PATH}/discard`, { ids: deadLetterIds, reason });
+}
+
+/** The values a call states, in the order of the settings page. */
+function statedChangesOf(args: InstallationSettingsArgs): SettingChange[] {
+	const changes: SettingChange[] = [];
+	for (const key of CHANGEABLE_SETTINGS) {
+		const value = args[key];
+		if (value !== undefined) {
+			changes.push({ key, value });
+		}
+	}
+	return changes;
+}
+
+/** Whether the route stores an address as given: an http or https address without credentials, query or fragment. */
+function isStorableAddress(address: string): boolean {
+	let url: URL;
+	try {
+		url = new URL(address.trim());
+	} catch {
+		return false;
+	}
+	const isWeb = url.protocol === 'http:' || url.protocol === 'https:';
+	const isAnonymous = url.username === '' && url.password === '';
+	const isPlain = url.search === '' && url.hash === '';
+	return isWeb && isAnonymous && isPlain;
+}
+
+function changeEffectOf({ key, value }: SettingChange, setting: InstallationSettingRow | undefined) {
+	return { key, before: setting?.value ?? null, source: setting?.source ?? null, after: value };
+}
+
+function changeWarningsOf({ key, value }: SettingChange, setting: InstallationSettingRow | undefined): string[] {
+	if (!setting?.writable) {
+		return [`${key} is not a value the console may change here: the route will refuse the change.`];
+	}
+	const isRefusedAddress = ADDRESS_SETTINGS.has(key) && !isStorableAddress(String(value));
+	if (isRefusedAddress) {
+		return [
+			`${key} must be an http or https address without credentials, query or fragment: the route will refuse ` +
+				'the change.'
+		];
+	}
+	if (setting.value === value) {
+		return [`${key} is already ${value}.`];
+	}
+	if (setting.source === 'ENVIRONMENT') {
+		return [
+			`${key} is read from ${setting.environmentVariable} today: the setting takes its place for every tenant ` +
+				'without a value of its own.'
+		];
+	}
+	return [];
+}
+
+async function previewInstallationSettings(args: InstallationSettingsArgs): Promise<WritePreview> {
+	const changes = statedChangesOf(args);
+	const settings = await apiClient.get<InstallationSettingRow[]>(INSTALLATION_SETTINGS_PATH);
+	const byKey = new Map((settings ?? []).map((setting) => [setting.key, setting]));
+	const effects = { changes: changes.map((change) => changeEffectOf(change, byKey.get(change.key))) };
+	const warnings = changes.flatMap((change) => changeWarningsOf(change, byKey.get(change.key)));
+	if (changes.length === 0) {
+		warnings.push('The call states no setting: nothing is written.');
+	}
+	return { effects, warnings };
+}
+
+/** The body of `PUT /admin/installation/settings`: the stated values, by setting key. */
+function updateInstallationSettings(args: InstallationSettingsArgs) {
+	const entries = statedChangesOf(args).map(({ key, value }): [string, InstallationValue] => [key, value]);
+	return apiClient.put(INSTALLATION_SETTINGS_PATH, { values: Object.fromEntries(entries) });
 }
 
 /** An instant a console route reads as a date. */
@@ -695,6 +811,63 @@ function registerInstallationSettingsTool(server: McpServer): void {
 	});
 }
 
+/** An address an installation setting takes. */
+function address(description: string) {
+	return z.string().url().max(LONGEST_ADDRESS).describe(description);
+}
+
+function registerInstallationSettingsUpdateTool(server: McpServer): void {
+	registerWriteTool<InstallationSettingsArgs>(server, {
+		name: 'admin_installation_settings_update',
+		description:
+			"Changes installation values the platform reads from the installation's global settings, above the " +
+			'environment, for every tenant without a value of its own: whether product analytics, error tracking and ' +
+			'event collection are on, the addresses analytics and events are sent to, and how often analytics are ' +
+			'sent. It takes no secret: a write key or an error tracking address keeps being set where it is set today, ' +
+			'and a key the tool does not offer never reaches the route. Its arguments are never logged. The preview ' +
+			'reads the settings and shows each value before and after, with a warning where the route would refuse ' +
+			'it or where the value takes the place of one read from the environment. Calls ' +
+			'PUT /admin/installation/settings under GLOBAL_SETTING, its preview GET /admin/installation/settings, ' +
+			`${OPERATOR_ONLY}.`,
+		schema: {
+			posthogEnabled: z.boolean().optional().describe('Product analytics on (true) or off (false)'),
+			posthogHost: address(
+				'The address product analytics are sent to, for example https://analytics.acme.example'
+			).optional(),
+			posthogFlushInterval: z
+				.number()
+				.int()
+				.positive()
+				.optional()
+				.describe('How often product analytics are sent, in milliseconds, for example 10000'),
+			sentryEnabled: z
+				.boolean()
+				.optional()
+				.describe('Error tracking on (true) or off (false), while its address is configured'),
+			jitsuEnabled: z
+				.boolean()
+				.optional()
+				.describe('Event collection on (true) or off (false), while its address and write key are configured'),
+			jitsuHost: address(
+				'The address events are collected at, for example https://events.acme.example'
+			).optional()
+		},
+		metadata: {
+			...ADMIN_CONSOLE,
+			permissions: ['GLOBAL_SETTING'],
+			route: INSTALLATION_SETTINGS_UPDATE,
+			reads: [INSTALLATION_SETTINGS],
+			derivedEffects: false,
+			privateArguments: true
+		},
+		annotations: TOOL_HINTS.destructive,
+		preview: (args) =>
+			explained('Could not preview the installation settings', () => previewInstallationSettings(args)),
+		commit: (args) =>
+			explained('Could not change the installation settings', () => updateInstallationSettings(args))
+	});
+}
+
 /**
  * The administration console tools, over the console routes: each call runs as the signed-in user, under the route's
  * own permission and feature code, and the installation routes for the operator of the installation only. No tool
@@ -716,4 +889,5 @@ export function registerAdminConsoleTools(server: McpServer): void {
 	registerSettingsHubTool(server);
 	registerDeploymentSwitchesTool(server);
 	registerInstallationSettingsTool(server);
+	registerInstallationSettingsUpdateTool(server);
 }
