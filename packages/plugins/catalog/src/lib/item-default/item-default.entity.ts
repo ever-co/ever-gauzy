@@ -3,6 +3,7 @@ import { IsEnum, IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator
 import { ID } from '@gauzy/contracts';
 import { ColumnIndex, MultiORMColumn, MultiORMEntity, TenantOrganizationBaseEntity } from '@gauzy/core';
 import { ItemDefaultField, ItemDefaultOwnerType } from '../item-master.types';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemDefaultRepository } from './repository/mikro-orm-item-default.repository';
 
 /**
@@ -10,10 +11,11 @@ import { MikroOrmItemDefaultRepository } from './repository/mikro-orm-item-defau
  * settings, so this table holds only those two levels, one value per owner and field. `ownerId` names a brand or a
  * product category, by `ownerType`.
  */
-@ColumnIndex('UQ_item_default_owner_field', ['organizationId', 'ownerType', 'ownerId', 'field'], {
-	unique: true,
-	where: '"deletedAt" IS NULL'
-})
+@ColumnIndex(
+	'UQ_item_default_owner_field',
+	['organizationId', 'ownerType', 'ownerId', 'field'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
+)
 @MultiORMEntity('item_default', { mikroOrmRepository: () => MikroOrmItemDefaultRepository })
 export class ItemDefault extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => String, enum: ItemDefaultOwnerType })

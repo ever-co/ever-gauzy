@@ -11,6 +11,7 @@ import {
 	TranslatableBase
 } from '@gauzy/core';
 import { ItemAttribute } from '../item-attribute/item-attribute.entity';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { ItemAttributeValueTranslation } from './item-attribute-value-translation.entity';
 import { MikroOrmItemAttributeValueRepository } from './repository/mikro-orm-item-attribute-value.repository';
 
@@ -18,11 +19,16 @@ import { MikroOrmItemAttributeValueRepository } from './repository/mikro-orm-ite
  * An allowed value of a list attribute. The abbreviation is joined to the template code to build a variant code,
  * so an attribute holds a value, and an abbreviation, once.
  */
-@ColumnIndex('UQ_item_attribute_value_value', ['attributeId', 'value'], { unique: true, where: '"deletedAt" IS NULL' })
-@ColumnIndex('UQ_item_attribute_value_abbreviation', ['attributeId', 'abbreviation'], {
-	unique: true,
-	where: '"deletedAt" IS NULL AND "abbreviation" IS NOT NULL'
-})
+@ColumnIndex(
+	'UQ_item_attribute_value_value',
+	['attributeId', 'value'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
+)
+@ColumnIndex(
+	'UQ_item_attribute_value_abbreviation',
+	['attributeId', 'abbreviation'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL AND "abbreviation" IS NOT NULL')
+)
 @MultiORMEntity('item_attribute_value', { mikroOrmRepository: () => MikroOrmItemAttributeValueRepository })
 export class ItemAttributeValue extends TranslatableBase {
 	@ApiProperty({ type: () => ItemAttribute })

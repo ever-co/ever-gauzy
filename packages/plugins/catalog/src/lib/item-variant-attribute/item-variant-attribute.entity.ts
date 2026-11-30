@@ -12,13 +12,18 @@ import {
 	TenantOrganizationBaseEntity
 } from '@gauzy/core';
 import { ItemAttribute } from '../item-attribute/item-attribute.entity';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemVariantAttributeRepository } from './repository/mikro-orm-item-variant-attribute.repository';
 
 /**
  * The value of a range or a text attribute on a variant, exactly one of the two. The values of a list attribute are
  * the variant's options, never rows here.
  */
-@ColumnIndex('UQ_item_variant_attribute', ['variantId', 'attributeId'], { unique: true, where: '"deletedAt" IS NULL' })
+@ColumnIndex(
+	'UQ_item_variant_attribute',
+	['variantId', 'attributeId'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
+)
 @MultiORMEntity('item_variant_attribute', { mikroOrmRepository: () => MikroOrmItemVariantAttributeRepository })
 export class ItemVariantAttribute extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => ProductVariant })

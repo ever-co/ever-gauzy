@@ -10,6 +10,7 @@ import {
 } from '@gauzy/core';
 import { ItemAttributeValue } from '../item-attribute-value/item-attribute-value.entity';
 import { ItemAttributeKind } from '../item-master.types';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { ItemAttributeTranslation } from './item-attribute-translation.entity';
 import { MikroOrmItemAttributeRepository } from './repository/mikro-orm-item-attribute.repository';
 
@@ -17,7 +18,7 @@ import { MikroOrmItemAttributeRepository } from './repository/mikro-orm-item-att
  * An organization-wide property variants differ by: a list of values, a numeric range with a step, or free text.
  * The range bounds and step apply to a range attribute only.
  */
-@ColumnIndex('UQ_item_attribute_org_code', ['organizationId', 'code'], { unique: true, where: '"deletedAt" IS NULL' })
+@ColumnIndex('UQ_item_attribute_org_code', ['organizationId', 'code'], migrationOwnedUniqueIndex('"deletedAt" IS NULL'))
 @MultiORMEntity('item_attribute', { mikroOrmRepository: () => MikroOrmItemAttributeRepository })
 export class ItemAttribute extends TranslatableBase {
 	@ApiProperty({ type: () => String, maxLength: 64 })

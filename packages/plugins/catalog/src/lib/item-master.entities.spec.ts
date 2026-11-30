@@ -44,15 +44,16 @@ import { join } from 'node:path';
 import { EntityProperty, MetadataStorage, ReferenceKind } from '@mikro-orm/core';
 import { validate } from 'class-validator';
 import { QueryRunner, getMetadataArgsStorage } from 'typeorm';
+import { CreateItemMasterTables1791000022110 } from './database/migrations/1791000022110-CreateItemMasterTables';
 import { CreateItemCompletenessAndTranslationDraftTables1791000022160 } from './database/migrations/1791000022160-CreateItemCompletenessAndTranslationDraftTables';
 
 type EntityClass = abstract new (...args: never[]) => object;
 
-/** The migrations whose unique rules the entities below declare. */
-const MIGRATIONS = [new CreateItemCompletenessAndTranslationDraftTables1791000022160()];
-
-/** The entities of the tables those migrations create. */
-const MIGRATED_ENTITIES: readonly string[] = ['ItemCompleteness', 'ItemTranslationDraft'];
+/** The migrations that create the tables of the entities below, with their unique rules. */
+const MIGRATIONS = [
+	new CreateItemMasterTables1791000022110(),
+	new CreateItemCompletenessAndTranslationDraftTables1791000022160()
+];
 
 /** The unique indexes the migrations create on a database, by name, with their columns, recorded without a server. */
 async function migrationUniqueIndexes(type: string) {
@@ -455,6 +456,8 @@ describe('the item master entities', () => {
 		];
 	});
 
+	const entityNames = () => expected.map(([name]) => name);
+
 	afterAll(() => {
 		if (previousOrm === undefined) {
 			delete process.env.DB_ORM;
@@ -549,7 +552,7 @@ describe('the item master entities', () => {
 
 	it('leaves to the migration each unique rule MySQL holds through a key column the entity does not map', async () => {
 		const mysqlIndexes = await migrationUniqueIndexes('mysql');
-		const declared = declaredUniqueIndexes(await loadEntitiesOnMySql(), MIGRATED_ENTITIES);
+		const declared = declaredUniqueIndexes(await loadEntitiesOnMySql(), entityNames());
 
 		expect(declared.map((index) => index.name).sort()).toEqual([...mysqlIndexes.keys()].sort());
 		for (const index of declared) {
@@ -560,10 +563,14 @@ describe('the item master entities', () => {
 	});
 
 	it('leaves each unique rule to synchronization on PostgreSQL and SQLite, whose migration indexes its columns', async () => {
-		const declared = declaredUniqueIndexes(entities, MIGRATED_ENTITIES);
+		const declared = declaredUniqueIndexes(entities, entityNames());
 
 		for (const type of ['postgres', 'better-sqlite3']) {
 			const indexes = await migrationUniqueIndexes(type);
+			expect({ type, names: declared.map((index) => index.name).sort() }).toEqual({
+				type,
+				names: [...indexes.keys()].sort()
+			});
 			for (const index of declared) {
 				const columns = indexes.get(String(index.name));
 				const synchronized = index.synchronize;

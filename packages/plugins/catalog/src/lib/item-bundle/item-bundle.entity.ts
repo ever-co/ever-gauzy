@@ -13,16 +13,18 @@ import {
 } from '@gauzy/core';
 import { ItemBundleComponent } from '../item-bundle-component/item-bundle-component.entity';
 import { ItemBundleKind } from '../item-master.types';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemBundleRepository } from './repository/mikro-orm-item-bundle.repository';
 
 /**
  * A named version of an item's sales bundle or kit. An item keeps every version of a kind and exactly one of them
  * active: `isActive` of the base entity.
  */
-@ColumnIndex('UQ_item_bundle_active', ['productId', 'kind'], {
-	unique: true,
-	where: '"isActive" = true AND "deletedAt" IS NULL'
-})
+@ColumnIndex(
+	'UQ_item_bundle_active',
+	['productId', 'kind'],
+	migrationOwnedUniqueIndex('"isActive" = true AND "deletedAt" IS NULL')
+)
 @MultiORMEntity('item_bundle', { mikroOrmRepository: () => MikroOrmItemBundleRepository })
 export class ItemBundle extends TenantOrganizationBaseEntity {
 	@ApiProperty({ type: () => Product })

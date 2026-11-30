@@ -3,14 +3,16 @@ import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-valid
 import { JoinColumn, RelationId } from 'typeorm';
 import { ID } from '@gauzy/contracts';
 import { ColumnIndex, MultiORMColumn, MultiORMEntity, MultiORMManyToOne, TranslationBase } from '@gauzy/core';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { Brand } from './brand.entity';
 import { MikroOrmBrandTranslationRepository } from './repository/mikro-orm-brand-translation.repository';
 
 /** A brand's name and description in one language; a language without one falls back to the brand's own. */
-@ColumnIndex('UQ_brand_translation_language', ['referenceId', 'languageCode'], {
-	unique: true,
-	where: '"deletedAt" IS NULL'
-})
+@ColumnIndex(
+	'UQ_brand_translation_language',
+	['referenceId', 'languageCode'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
+)
 @MultiORMEntity('brand_translation', { mikroOrmRepository: () => MikroOrmBrandTranslationRepository })
 export class BrandTranslation extends TranslationBase {
 	@ApiProperty({ type: () => String, maxLength: 8 })

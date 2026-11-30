@@ -11,6 +11,7 @@ import {
 	MultiORMOneToMany,
 	TranslatableBase
 } from '@gauzy/core';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { BrandTranslation } from './brand-translation.entity';
 import { MikroOrmBrandRepository } from './repository/mikro-orm-brand.repository';
 
@@ -18,7 +19,7 @@ import { MikroOrmBrandRepository } from './repository/mikro-orm-brand.repository
  * A trade name items are sold under. An item has at most one brand, and brands filter pricing rules, reports and
  * item search.
  */
-@ColumnIndex('UQ_brand_org_code', ['organizationId', 'code'], { unique: true, where: '"deletedAt" IS NULL' })
+@ColumnIndex('UQ_brand_org_code', ['organizationId', 'code'], migrationOwnedUniqueIndex('"deletedAt" IS NULL'))
 @MultiORMEntity('brand', { mikroOrmRepository: () => MikroOrmBrandRepository })
 export class Brand extends TranslatableBase {
 	@ApiProperty({ type: () => String, maxLength: 64 })

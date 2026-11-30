@@ -13,6 +13,7 @@ import {
 	ProductVariant,
 	TenantOrganizationBaseEntity
 } from '@gauzy/core';
+import { migrationOwnedUniqueIndex } from '../shared/migration-owned-unique-index';
 import { MikroOrmItemCustomerCodeRepository } from './repository/mikro-orm-item-customer-code.repository';
 
 /**
@@ -21,10 +22,11 @@ import { MikroOrmItemCustomerCodeRepository } from './repository/mikro-orm-item-
  * `ItemCustomerCodeSubscriber` derives from the owner on every create and update, so an owner holds a code once on
  * every database.
  */
-@ColumnIndex('UQ_item_customer_code_owner_code', ['organizationId', 'ownerKey', 'code'], {
-	unique: true,
-	where: '"deletedAt" IS NULL'
-})
+@ColumnIndex(
+	'UQ_item_customer_code_owner_code',
+	['organizationId', 'ownerKey', 'code'],
+	migrationOwnedUniqueIndex('"deletedAt" IS NULL')
+)
 @ColumnIndex('IDX_item_customer_code_org_code', ['organizationId', 'code'])
 @MultiORMEntity('item_customer_code', { mikroOrmRepository: () => MikroOrmItemCustomerCodeRepository })
 export class ItemCustomerCode extends TenantOrganizationBaseEntity {
