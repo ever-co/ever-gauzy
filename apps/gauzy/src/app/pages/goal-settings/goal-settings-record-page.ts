@@ -7,12 +7,8 @@ import { combineLatest, firstValueFrom } from 'rxjs';
 import { distinctUntilChanged, filter, map } from 'rxjs/operators';
 import { ID, IOrganization, PermissionsEnum } from '@gauzy/contracts';
 import { Store, ToastrService } from '@gauzy/ui-core/core';
-import {
-	AlertModalComponent,
-	IRecordViewScope,
-	RecordViewPageState,
-	recordViewPageStateOf
-} from '@gauzy/ui-core/shared';
+import { IRecordViewScope, RecordViewPageState, recordViewPageStateOf } from '@gauzy/ui-core/shared';
+import { GoalDeleteConfirmComponent } from '../goals/delete-confirm/delete-confirm.component';
 
 /** Where the goal settings are listed. */
 export const GOAL_SETTINGS_LINK = '/pages/goals/settings';
@@ -244,15 +240,14 @@ export abstract class GoalSettingsRecordPage<T extends { id?: ID; name: string }
 	/** Asks before a delete. False too when the page was left meanwhile: the answer was about a record that is gone. */
 	protected async confirmDelete(title: string, message: string): Promise<boolean> {
 		const isCurrent = this.currentLoad();
-		const dialog = this.dialogService.open(AlertModalComponent, {
+		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
 				data: {
 					title: this.translateService.instant(title),
-					message: this.translateService.instant(message),
-					status: 'danger'
+					message: this.translateService.instant(message)
 				}
 			},
-			closeOnBackdropClick: false
+			closeOnBackdropClick: true
 		});
 		return (await firstValueFrom(dialog.onClose)) === 'yes' && isCurrent();
 	}
