@@ -184,18 +184,16 @@
 
 ## Phase 4 — MCP, SDKs, integrations, docs
 
-- [x] **T29**. MCP read tools and `subscriptions_create`,
+- [ ] **T29**. MCP read tools and `subscriptions_create`,
   `subscriptions_billing_run` (preview default) in
       `packages/mcp-server/src/lib/tools/subscriptions.ts`. Test: input-schema spec; preview writes nothing.
-  T29 done in PR #12301 over the routes that exist: plans, search, get with next
-  billing, billings list, create and billing run (preview from reads; the route
-  has no dry run and takes no idempotency key). Left for later with their
-  routes: preview and apply change, explain invoice, usage, metrics, churn
-  risks; plan and customer filters need T15. Plan §7 should list
-  subscription_billings_list.
-  `subscriptions_billing_run` was taken out of #12301: the run route has no dry
-  run and takes no selection, so its preview cannot match what the run charges;
-  it returns with T15.
+  Reads and subscriptions_create done in PR #12301 over the routes that exist
+  (plans, search, get with next billing, billings list). subscriptions_billing_run
+  is not built: the run route has no dry run and takes no selection, so a
+  preview built from reads cannot match what the run charges; it comes with
+  T15. Left for later with their routes: preview and apply change, explain
+  invoice, usage, metrics, churn risks; plan and customer filters need T15.
+  Plan §7 should list subscription_billings_list.
 - [ ] **T30** (parallel). Import of subscriptions (`POST /subscriptions/import`, import template). Files:
       `sub/import/subscription-import.service.ts`, `sub/import/subscription.import-template.ts`,
       `sub/subscription/subscription.controller.ts`. Test: per-row
