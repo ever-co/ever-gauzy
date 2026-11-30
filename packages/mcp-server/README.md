@@ -113,7 +113,7 @@ const status = manager.getStatus();
 - **Token Validation**: JWT and token introspection support with audience validation
 - **Scope Management**: Fine-grained access control with OAuth 2.0 scopes
 
-### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool and the 5 purchasing tools below when enabled)
+### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool, the 5 purchasing tools and the 6 subscription tools below when enabled)
 
 <!-- TODO: Consider automating this section generation from source code to keep tool counts in sync -->
 <!-- Tool counts last updated: 2025-08-05 -->
@@ -344,6 +344,36 @@ They write only when called with `preview: false` and an `idempotencyKey`; the r
 `purchasing_send_order` records the order as sent, with the recipient it names, and emails nobody: the supplier still
 has to be sent the order separately until the platform can send purchase orders by email.
 
+#### Subscriptions tool group (6 tools, off by default)
+
+Switched on by `GAUZY_MCP_TOOLS_SUBSCRIPTIONS=true`, granted by `subscriptions:read` and `subscriptions:write`, and
+checked for each caller on every transport as the purchasing group is: a caller granted `subscriptions:read` only is
+not listed the two writing tools, and a call of one answers "not found". Each tool calls a subscription route as the
+signed-in user, in the organization the user is signed in to, under that route's permission, where the tenant has
+`FEATURE_SUBSCRIPTION` on:
+
+| Tool | Route | Permission |
+| --- | --- | --- |
+| `subscription_plans_list` | `GET /subscription-plans` | `SUBSCRIPTIONS_VIEW` |
+| `subscriptions_search` | `GET /subscriptions` | `SUBSCRIPTIONS_VIEW` |
+| `subscriptions_get` | `GET /subscriptions/:id` and `/upcoming-billing` | `SUBSCRIPTIONS_VIEW` |
+| `subscription_billings_list` | `GET /subscription-billings` | `SUBSCRIPTIONS_VIEW` |
+| `subscriptions_create` | `POST /subscriptions` | `SUBSCRIPTIONS_CREATE` |
+| `subscriptions_billing_run` | `POST /subscriptions/billing-run` | `SUBSCRIPTIONS_BILL` |
+
+The two writing tools answer a preview first and write nothing. They write only when called with `preview: false` and
+an `idempotencyKey`; `subscriptions_create` passes the key on as its `Idempotency-Key` (at least 8 characters).
+
+`subscriptions_create` charges nothing: the subscription it creates is billed by a later billing run. Its preview reads
+the plan and warns where the route would refuse (a plan that is not active, a currency other than the plan's).
+
+`subscriptions_billing_run` charges customers, and the billing run route has no dry run, so its preview is read from
+the routes only (`GET /subscriptions`, `GET /subscription-plans/:id`, `GET /subscriptions/:id/upcoming-billing`, under
+`SUBSCRIPTIONS_VIEW`): the subscriptions due by the run's instant, selected and ordered as the run selects them, at most
+200, and for each the cycle the run would bill (amount, period, setup fee, carried credit) or why it would bill none.
+It does not show the unfinished plan changes the run settles first, and it reads the periods of paused subscriptions as
+of now.
+
 ### 🏗️ Technical Features
 
 - **📝 Schema Validation**: Comprehensive Zod schemas with TypeScript support
@@ -543,6 +573,7 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
 - `GAUZY_MCP_TOOLS_CHAT`, `GAUZY_MCP_TOOLS_DOCS`, `GAUZY_MCP_TOOLS_INBOX`: `true` enables a collaboration tool group (off by default)
 - `GAUZY_MCP_TOOLS_TAX`: `true` enables the tax tool group (off by default)
 - `GAUZY_MCP_TOOLS_PURCHASING`: `true` enables the purchasing tool group (off by default)
+- `GAUZY_MCP_TOOLS_SUBSCRIPTIONS`: `true` enables the subscriptions tool group (off by default)
 - `GAUZY_MCP_TOOLS_<GROUP>` for the other groups (`GAUZY_MCP_TOOLS_TASKS`,
   `GAUZY_MCP_TOOLS_DAILY_PLANS`, ...): `false` switches off a group that is on
   by default; a server made for one session whose scopes name `<group>:read` or
@@ -556,7 +587,7 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
   on every replica that serves the same clients
 - `GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS`: how long a `previewToken` can commit,
   in seconds (default `900`, 15 minutes)
-- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration, tax and purchasing scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
+- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration, tax, purchasing and subscriptions scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
 - `MCP_AUTH_REQUIRED_SCOPES`: the scopes every bearer token must hold (default `mcp.read`); while it is unset, a token holding collaboration scopes alone is admitted for the collaboration tools only
 
 ```bash
