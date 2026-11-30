@@ -195,3 +195,66 @@ describe('ExtendedMcpServer — the subscriptions grant on an SDK transport', ()
 		post.mockRestore();
 	});
 });
+
+describe('ExtendedMcpServer — the admin console grant on an SDK transport', () => {
+	const isConsoleTool = (name: string) => name.startsWith('admin_');
+	const saved = { ...process.env };
+
+	beforeEach(() => {
+		process.env['GAUZY_MCP_TOOLS_ADMIN_CONSOLE'] = 'true';
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'admin-console:read';
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('lists the console reads only under admin-console:read', async () => {
+		const listed = await overSdkTransport(listedNames);
+
+		expect(listed.filter(isConsoleTool)).toEqual([
+			'admin_dead_letter_get',
+			'admin_dead_letters',
+			'admin_deployment_switches',
+			'admin_installation_settings',
+			'admin_job_get',
+			'admin_job_runs',
+			'admin_jobs_list',
+			'admin_plugins',
+			'admin_queues',
+			'admin_settings_hub',
+			'admin_workers'
+		]);
+	});
+
+	it('answers a call of a console write as not found under admin-console:read, and writes nothing', async () => {
+		const post = jest.spyOn(apiClient, 'post').mockResolvedValue({} as never);
+		const put = jest.spyOn(apiClient, 'put').mockResolvedValue({} as never);
+
+		try {
+			const answer = await overSdkTransport((client) =>
+				client.callTool({
+					name: 'admin_job_run_now',
+					arguments: { jobId: 'acme.invoice-reminders', preview: false, idempotencyKey: 'run-acme-1' }
+				})
+			);
+
+			expect(answer.isError).toBe(true);
+			expect(JSON.stringify(answer.content)).toContain('admin_job_run_now not found');
+			expect(post).not.toHaveBeenCalled();
+			expect(put).not.toHaveBeenCalled();
+		} finally {
+			post.mockRestore();
+			put.mockRestore();
+		}
+	});
+
+	it('lists no console tool while the group is switched off, even under admin-console:write', async () => {
+		delete process.env['GAUZY_MCP_TOOLS_ADMIN_CONSOLE'];
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = 'admin-console:write';
+
+		const listed = await overSdkTransport(listedNames);
+
+		expect(listed.filter(isConsoleTool)).toEqual([]);
+	});
+});

@@ -113,7 +113,7 @@ const status = manager.getStatus();
 - **Token Validation**: JWT and token introspection support with audience validation
 - **Scope Management**: Fine-grained access control with OAuth 2.0 scopes
 
-### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool, the 5 purchasing tools, the 2 timesheet tools, the 4 pricing and promotions tools and the 5 subscription tools below when enabled)
+### 🛠️ Comprehensive Tool Suite (323 tools across 22 categories, plus the 14 collaboration tools in 3 groups, the tax tool, the 5 purchasing tools, the 2 timesheet tools, the 4 pricing and promotions tools, the 5 subscription tools and the 16 admin console tools below when enabled)
 
 <!-- TODO: Consider automating this section generation from source code to keep tool counts in sync -->
 <!-- Tool counts last updated: 2025-08-05 -->
@@ -420,6 +420,48 @@ route.
 No tool runs a billing yet: the billing run route has no dry run and takes no selection, so a preview built from
 the other routes cannot match what a run charges. A billing run tool comes with the route's own dry run.
 
+#### Admin console tool group (16 tools, off by default)
+
+Switched on by `GAUZY_MCP_TOOLS_ADMIN_CONSOLE=true`, granted by `admin-console:read` and `admin-console:write`, and
+checked for each caller on every transport as the subscriptions group is: a caller granted `admin-console:read` only
+is not listed the five writing tools, and a call of one answers "not found". A bearer token that names no group scope
+reads the console with `mcp.read`, `mcp.write` or `mcp.admin`, but reaches the writing tools only with
+`admin-console:write`: they act on the whole installation, so a general scope never runs, pauses or replays anything.
+The bundled OAuth server registers and lists both scopes, so an OAuth client can ask for them. Each tool calls a
+console route as the signed-in user and takes no tenant or organization; the route's own guards decide, where the
+tenant has `FEATURE_ADMIN_CONSOLE` on. Every route but the settings hub is also kept for the operator of the
+installation (a super admin named in `EVER_OPERATOR_USER_IDS`, or the super admin of its only tenant):
+
+| Tool | Route | Permission |
+| --- | --- | --- |
+| `admin_jobs_list` | `GET /admin/jobs` | `ADMIN_JOBS_VIEW` |
+| `admin_job_get` | `GET /admin/jobs/:jobId` | `ADMIN_JOBS_VIEW` |
+| `admin_job_runs` | `GET /admin/jobs/:jobId/runs` | `ADMIN_JOBS_VIEW` |
+| `admin_job_run_now` | `POST /admin/jobs/:jobId/run` | `ADMIN_JOBS_MANAGE` |
+| `admin_job_control` | `PUT /admin/jobs/:jobId/control` | `ADMIN_JOBS_MANAGE` |
+| `admin_dead_letters` | `GET /admin/dead-letters` | `ADMIN_JOBS_MANAGE` |
+| `admin_dead_letter_get` | `GET /admin/dead-letters/:id` | `ADMIN_JOBS_MANAGE` |
+| `admin_dead_letter_replay` | `POST /admin/dead-letters/replay` | `ADMIN_JOBS_MANAGE` |
+| `admin_dead_letter_discard` | `POST /admin/dead-letters/discard` | `ADMIN_JOBS_MANAGE` |
+| `admin_workers` | `GET /admin/workers` | `ADMIN_JOBS_VIEW` |
+| `admin_queues` | `GET /admin/queues` | `ADMIN_JOBS_VIEW` |
+| `admin_plugins` | `GET /admin/plugins` | `ADMIN_JOBS_VIEW` |
+| `admin_settings_hub` | `GET /admin/settings-hub` | none (each page filtered by its own) |
+| `admin_deployment_switches` | `GET /admin/deployment-switches` | `TENANT_SETTING` |
+| `admin_installation_settings` | `GET /admin/installation/settings` | `GLOBAL_SETTING` |
+| `admin_installation_settings_update` | `PUT /admin/installation/settings` | `GLOBAL_SETTING` |
+
+The five writing tools answer a preview first and write nothing: the job previews read the job, the dead-letter
+previews read each selected letter without its payload, and the settings preview reads the settings page. They write
+only when called with `preview: false` and an `idempotencyKey`. `admin_job_control` states the version of the control
+it read, and the route refuses it once the control moved on. `admin_dead_letter_discard` requires its reason.
+`admin_installation_settings_update` offers only the values the console may change, never a secret: a write key it is
+given is dropped before the route, and its arguments and answer are never logged. The answers carry what the routes
+return, and the routes mask every secret.
+
+The other console tools of the plan (errors, health, backups, restores, the assistant's explanations, onboarding
+progress, translations and configuration snapshots) come with their routes.
+
 ### 🏗️ Technical Features
 
 - **📝 Schema Validation**: Comprehensive Zod schemas with TypeScript support
@@ -621,6 +663,7 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
 - `GAUZY_MCP_TOOLS_PURCHASING`: `true` enables the purchasing tool group (off by default)
 - `GAUZY_MCP_TOOLS_TIMESHEETS`: `true` enables the timesheets tool group (off by default)
 - `GAUZY_MCP_TOOLS_SUBSCRIPTIONS`: `true` enables the subscriptions tool group (off by default)
+- `GAUZY_MCP_TOOLS_ADMIN_CONSOLE`: `true` enables the admin console tool group (off by default)
 - `GAUZY_MCP_TOOLS_<GROUP>` for the other groups (`GAUZY_MCP_TOOLS_TASKS`,
   `GAUZY_MCP_TOOLS_DAILY_PLANS`, ...): `false` switches off a group that is on
   by default; a server made for one session whose scopes name `<group>:read` or

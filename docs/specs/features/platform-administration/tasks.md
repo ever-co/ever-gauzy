@@ -350,8 +350,15 @@
 
 ## Phase 4 — MCP, SDKs, integrations, docs
 
-- [ ] **T48**. MCP tools `packages/mcp-server/src/lib/tools/admin-console.ts` (plan §7) with `preview` defaults,
+- [x] **T48**. MCP tools `packages/mcp-server/src/lib/tools/admin-console.ts`
+  (plan §7) with `preview` defaults,
       registered in `register-all-tools.ts`. Test: input-schema spec; preview tools write nothing.
+  T48 done in PR #12305 over the routes merged so far (16 tools: jobs, dead
+  letters, workers, queues, plugins, settings hub, deployment switches,
+  installation settings). Writes need admin-console:write explicitly. Plan §7
+  needs rows for these tools; the console routes take no Idempotency-Key. Left
+  for later with their routes: errors, health, backups, restore, explain (T53),
+  onboarding, translations, configuration snapshots.
 - [ ] **T49**. OpenAPI document regenerated; SDK regeneration noted for release; webhook event catalogue entries. Files: `packages/core/src/lib/bootstrap/swagger.ts`. Test: OpenAPI diff is additive; the webhook catalogue lists the new events.
 - [ ] **T50**. User docs (docs site: operator guide, tenant administrator guide) and `docs/specs/README.md` index row. Test: docs build.
 
