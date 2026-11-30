@@ -10,7 +10,13 @@ import {
 	TypeOrmJobExecutionRepository
 } from '@gauzy/core';
 import { IAdminJobRun, IAdminJobRunsFilter } from './admin-jobs.types';
-import { ATTEMPT_STATUSES, failedRunsOf, FINISHED_STATUSES, FIRST_ATTEMPT_TRIGGERS } from './job-run-history';
+import {
+	ATTEMPT_STATUSES,
+	failedRunsOf,
+	FINISHED_STATUSES,
+	FIRST_ATTEMPT_TRIGGERS,
+	SKIPPED_STATUSES
+} from './job-run-history';
 
 const NEWEST_FIRST = { startedAt: 'DESC' } as FindOptionsOrder<JobExecution>;
 const OLDEST_FIRST = { startedAt: 'ASC' } as FindOptionsOrder<JobExecution>;
@@ -198,6 +204,41 @@ export class AdminJobLedgerService extends CrudService<JobExecution> {
 			take: 1
 		});
 		return live ?? null;
+	}
+
+	/**
+	 * The first attempt of a manual run of the job that a process started at or after the instant: the run a
+	 * request that process took started.
+	 *
+	 * @param jobId The job.
+	 * @param nodeId The process, as its runs name it.
+	 * @param since When the process took the request.
+	 */
+	async findManualRunSince(jobId: string, nodeId: string, since: Date): Promise<IJobExecution | null> {
+		return this.findFirstManualSince(since, { jobId, nodeId, status: In([...ATTEMPT_STATUSES]) });
+	}
+
+	/**
+	 * The first manual tick of the job refused at or after the instant, because another run held the job: what a
+	 * request whose run never started left in the ledger. A refused tick names no process.
+	 *
+	 * @param jobId The job.
+	 * @param since When the request was taken.
+	 */
+	async findManualSkipSince(jobId: string, since: Date): Promise<IJobExecution | null> {
+		return this.findFirstManualSince(since, { jobId, status: In([...SKIPPED_STATUSES]) });
+	}
+
+	private async findFirstManualSince(
+		since: Date,
+		narrowing: FindOptionsWhere<JobExecution>
+	): Promise<IJobExecution | null> {
+		const [first] = await this.find({
+			where: { ...narrowing, trigger: JobTrigger.MANUAL, startedAt: MoreThanOrEqual(since) },
+			order: OLDEST_FIRST,
+			take: 1
+		});
+		return first ?? null;
 	}
 
 	private async countSince(jobId: string, since: Date, narrowing: FindOptionsWhere<JobExecution>): Promise<number> {
