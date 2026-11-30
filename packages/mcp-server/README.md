@@ -372,7 +372,10 @@ the routes only (`GET /subscriptions`, `GET /subscription-billings`, `GET /subsc
 `GET /subscriptions/:id/upcoming-billing`, under `SUBSCRIPTIONS_VIEW`): the subscriptions due by the run's instant,
 selected and ordered as the run selects them (those an unpaid invoice holds left out first), at most 200, and for each
 the cycle the run would bill (its plan after a change scheduled for the period, amount, period, setup fee, carried
-credit) or why it would bill none.
+credit) or why it would bill none. A scheduled plan change that passes what the routes show keeps the current plan
+beside it (`ifChangeRefused`), since the run also refuses a change on grounds no route shows. The run orders paused
+subscriptions by the end of their pause only; the preview breaks a tie by id and warns when tied subscriptions straddle
+the cut of a pass.
 It does not show the unfinished plan changes the run settles first. The next billings are read as of now, so the tool
 refuses, in its preview and its commit, a run as of an instant already past, and a run as of a later instant that
 takes a paused subscription. The billing run route takes no idempotency key and receives `asOf` only: the tool's
