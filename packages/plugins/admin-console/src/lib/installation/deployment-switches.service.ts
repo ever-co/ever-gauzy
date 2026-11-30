@@ -9,7 +9,8 @@ import {
 	DeploymentSwitchSetting,
 	deploymentSwitchSettingOf,
 	IDeploymentSwitch,
-	isAskedFor
+	isAskedFor,
+	sharesItsPlugins
 } from './deployment-switches';
 import { INSTALLATION_PROCESS, IInstallationProcess } from './installation-process';
 import { IDeploymentSwitchView } from './installation.types';
@@ -30,6 +31,21 @@ function loadedPluginsOf(entry: IDeploymentSwitch, loaded: LoadedPlugins): Array
 
 function isLoaded(entry: IDeploymentSwitch, loaded: LoadedPlugins): boolean {
 	return entry.plugins.every((name) => loaded.has(name));
+}
+
+/**
+ * Whether the switch is on in this process. A switch whose plugins no other switch loads is on exactly when they are
+ * loaded, whatever the console makes of its variable; where two switches load one plugin, the switch's own setting
+ * tells them apart.
+ */
+function isOn(entry: IDeploymentSwitch, setting: DeploymentSwitchSetting, loaded: LoadedPlugins): boolean {
+	if (!isLoaded(entry, loaded)) {
+		return false;
+	}
+	if (!sharesItsPlugins(entry)) {
+		return true;
+	}
+	return isAskedFor(entry, setting);
 }
 
 /**
@@ -68,8 +84,8 @@ export class DeploymentSwitchesService {
 		codes: string[],
 		catalogue: ReadonlySet<string>
 	): IDeploymentSwitchView {
-		const setting = deploymentSwitchSettingOf(this.installation.env[entry.environmentVariable]);
-		const enabled = isAskedFor(entry, setting) && isLoaded(entry, loaded);
+		const setting = deploymentSwitchSettingOf(this.installation.env[entry.environmentVariable], entry.rule);
+		const enabled = isOn(entry, setting, loaded);
 		return {
 			environmentVariable: entry.environmentVariable,
 			plugins: [...entry.plugins],

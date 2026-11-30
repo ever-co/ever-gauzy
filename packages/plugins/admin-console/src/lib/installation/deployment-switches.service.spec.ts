@@ -16,6 +16,7 @@ class ChatPlugin {}
 class EverStatsPlugin {}
 class InboxPlugin {}
 class InboxDeliveryPlugin {}
+class DocsLivePlugin {}
 
 @GauzyCorePlugin({
 	features: [
@@ -124,6 +125,57 @@ describe('DeploymentSwitchesService', () => {
 
 		expect(switchOf(views, 'GAUZY_INBOX_NOTIFICATION_EMAIL_ENABLED').enabled).toBe(true);
 		expect(switchOf(views, 'GAUZY_INBOX_WEB_PUSH_ENABLED').enabled).toBe(false);
+	});
+
+	it('reads each switch by the rule its plugin reads it with: blanks around the value count for live docs only', async () => {
+		const { service } = serviceOver({ GAUZY_DOCS_LIVE_ENABLED: ' true ', GAUZY_CHAT_ENABLED: ' true ' }, [
+			DocsLivePlugin
+		]);
+
+		const views = await service.list();
+
+		expect(switchOf(views, 'GAUZY_DOCS_LIVE_ENABLED')).toMatchObject({
+			setting: DeploymentSwitchSetting.ON,
+			source: 'ENVIRONMENT',
+			enabled: true
+		});
+		expect(switchOf(views, 'GAUZY_CHAT_ENABLED')).toMatchObject({
+			setting: DeploymentSwitchSetting.UNRECOGNIZED,
+			source: 'DEFAULT',
+			enabled: false
+		});
+	});
+
+	describe('a switch whose plugins no other switch loads', () => {
+		const sharedPlugins = new Set(
+			DEPLOYMENT_SWITCHES.flatMap((entry) => entry.plugins).filter(
+				(name, index, all) => all.indexOf(name) !== index
+			)
+		);
+		const ownSwitches = DEPLOYMENT_SWITCHES.filter((entry) =>
+			entry.plugins.every((name) => !sharedPlugins.has(name))
+		);
+		const values = [undefined, '', 'true', 'false', ' true ', ' false ', 'TRUE', 'yes'];
+		const cases = ownSwitches.flatMap((entry) =>
+			values.flatMap((value) => [true, false].map((loaded) => ({ entry, value, loaded })))
+		);
+
+		/** A plugin class under the name the API loads it by. */
+		function pluginNamed(name: string): Type<unknown> {
+			return { [name]: class {} }[name];
+		}
+
+		it.each(cases)(
+			'never reads $entry.environmentVariable=$value differently from whether its plugin loaded ($loaded)',
+			async ({ entry, value, loaded }) => {
+				const plugins = loaded ? entry.plugins.map(pluginNamed) : [];
+				const { service } = serviceOver({ [entry.environmentVariable]: value }, plugins);
+
+				const views = await service.list();
+
+				expect(switchOf(views, entry.environmentVariable).enabled).toBe(loaded);
+			}
+		);
 	});
 
 	it('says whether the catalogue holds the rows of the features each switch brings', async () => {
