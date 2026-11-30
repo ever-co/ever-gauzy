@@ -14,6 +14,9 @@ import { GoalDeleteConfirmComponent } from '../goals/delete-confirm/delete-confi
 /** Where the goal settings are listed. */
 export const GOAL_SETTINGS_LINK = '/pages/goals/settings';
 
+/** The `data` key a page's route states the i18n key of its tab title under. */
+export const TITLE_KEY = 'titleKey';
+
 /** The records either side of one, in the order they are listed. */
 export function neighboursOf<T extends { id?: ID }>(id: ID, records: T[]): { previous: T | null; next: T | null } {
 	const index = records.findIndex((record) => record.id === id);
@@ -106,8 +109,12 @@ export abstract class GoalSettingsRecordPage<T extends { id?: ID; name: string }
 				this.organization = organization;
 				void this.load();
 			});
-		// The values are written in the viewer's number format.
+		// The values are written in the viewer's number format, and the router sets the title on a navigation only.
 		this.translateService.onLangChange.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+			const titleKey = this.route.snapshot.data[TITLE_KEY];
+			if (titleKey) {
+				this.titleService.setTitle(this.translateService.instant(titleKey));
+			}
 			this.show(this.record, this.records);
 			this.cdr.markForCheck();
 		});
