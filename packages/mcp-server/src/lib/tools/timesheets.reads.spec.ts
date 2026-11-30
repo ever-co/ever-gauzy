@@ -35,7 +35,7 @@ function timesheetTools(): Map<string, RegisteredTool> {
 /** Calls a tool with the arguments its schema parses them to, as the server does, and reads its answer. */
 async function call(name: string, args: Record<string, unknown>) {
 	const tool = timesheetTools().get(name) as RegisteredTool;
-	const result = await tool.callback(tool.inputSchema.parse(args));
+	const result = await tool.callback(tool.inputSchema.parse(args) as Record<string, unknown>);
 	return JSON.parse(result.content[0].text);
 }
 
@@ -178,6 +178,44 @@ describe('the timesheet tools', () => {
 			expect(Date.parse(startDate)).toBeLessThan(Date.parse(endDate));
 		});
 
+		describe('a range with one end', () => {
+			beforeEach(() => jest.useFakeTimers({ now: new Date('2026-03-15T12:00:00Z'), doNotFake: ['nextTick'] }));
+			afterEach(() => jest.useRealTimers());
+
+			const sentRange = (get: jest.SpyInstance) => {
+				const { startDate, endDate } = (get.mock.calls[0][1] as { params: Record<string, string> }).params;
+				return { startDate, endDate };
+			};
+
+			it('sends a lone start with the end of this month, never alone', async () => {
+				const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+				await call('timesheets_list', { startDate: '2026-02-01' });
+
+				expect(sentRange(get)).toEqual({ startDate: '2026-02-01', endDate: '2026-03-31T23:59:59.999Z' });
+			});
+
+			it('sends a lone end with the start of this month, never alone', async () => {
+				const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+				await call('timesheets_list', { endDate: '2026-03-20' });
+
+				expect(sentRange(get)).toEqual({ startDate: '2026-03-01T00:00:00.000Z', endDate: '2026-03-20T23:59:59.999Z' });
+			});
+
+			it('refuses a lone start after this month and a lone end before it, before any call', async () => {
+				const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+				await expect(call('timesheets_list', { startDate: '2026-04-02' })).rejects.toThrow(
+					'startDate must be before endDate'
+				);
+				await expect(call('timesheets_list', { endDate: '2026-02-10' })).rejects.toThrow(
+					'startDate must be before endDate'
+				);
+				expect(get).not.toHaveBeenCalled();
+			});
+		});
+
 		it('needs an organization, and says so before any call', async () => {
 			jest.spyOn(authManager, 'getDefaultParams').mockReturnValue({} as never);
 			const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
@@ -211,7 +249,9 @@ describe('the timesheet tools', () => {
 			expect(accepts({ status: ['SUBMITTED'] })).toBe(false);
 			expect(accepts({ employeeIds: [EMPLOYEE] })).toBe(true);
 			expect(accepts({ employeeIds: ['everyone'] })).toBe(false);
-			expect(accepts({ employeeIds: Array.from({ length: 51 }, () => EMPLOYEE) })).toBe(false);
+			// The API's query parser turns a list of more than 20 into an object, which the route refuses.
+			expect(accepts({ employeeIds: Array.from({ length: 20 }, () => EMPLOYEE) })).toBe(true);
+			expect(accepts({ employeeIds: Array.from({ length: 21 }, () => EMPLOYEE) })).toBe(false);
 		});
 	});
 

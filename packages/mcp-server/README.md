@@ -356,9 +356,10 @@ The bundled OAuth server registers and lists `timesheets:read`, so an OAuth clie
 | `timesheets_get` | `GET /timesheet/:id` | `CAN_APPROVE_TIMESHEET` |
 
 `timesheets_list` takes an optional date range (the current month when none is given), statuses (`DRAFT`, `PENDING`,
-`IN REVIEW`, `DENIED`, `APPROVED`), up to 50 employees, and a page (`limit` from 1 to 100, 20 by default): with
+`IN REVIEW`, `DENIED`, `APPROVED`), up to 20 employees (the most the API's query parser reads as a list), and a page (`limit` from 1 to 100, 20 by default): with
 `status: ["PENDING"]` it lists the timesheets that wait for approval. The route answers the whole range, so the tool
-pages it. An end date without a time (`2026-03-31`) includes that whole day. A user without the right to change the selected employee sees only their own timesheets, as in the app.
+pages it. An end date without a time (`2026-03-31`) includes that whole day, and a range given only one end takes the
+current month's start or end (UTC) as the other. A user without the right to change the selected employee sees only their own timesheets, as in the app.
 Approving, denying and submitting timesheets are not offered by these tools yet.
 
 ### 🏗️ Technical Features

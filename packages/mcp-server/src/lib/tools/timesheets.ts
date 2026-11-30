@@ -28,7 +28,11 @@ const TIMESHEET: McpToolRoute = { method: 'GET', path: `${TIMESHEETS_PATH}/:id` 
 export const TIMESHEET_STATUSES = ['DRAFT', 'PENDING', 'IN REVIEW', 'DENIED', 'APPROVED'] as const;
 
 const DEFAULT_PAGE_SIZE = 20;
-const MOST_EMPLOYEES = 50;
+/**
+ * The API reads `employeeIds[]=…` with Express's extended query parser, whose `qs` turns a list of more than 20 items
+ * into an object that the route's `@IsArray()` refuses, so 20 is the most one call can filter on.
+ */
+const MOST_EMPLOYEES = 20;
 
 /** An ISO 8601 date (`2026-03-01`) or date and time (`2026-03-01T09:00:00Z`) the route's date check accepts. */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -65,6 +69,29 @@ export function endOfRange(endDate: string): string {
 	return endDate;
 }
 
+/** The first and last millisecond of the current month (UTC), the range the route reads when it is given no dates. */
+export function currentMonth(now: Date = new Date()): { start: string; end: string } {
+	const year = now.getUTCFullYear();
+	const month = now.getUTCMonth();
+	return {
+		start: new Date(Date.UTC(year, month, 1)).toISOString(),
+		end: new Date(Date.UTC(year, month + 1, 1) - 1).toISOString()
+	};
+}
+
+/**
+ * The range the list route is sent: none when no date is given (the route reads the current month), otherwise both
+ * ends, the missing one filled in with the current month's start or end. The route reads a lone start against "now"
+ * and fails a lone end before this month, so one end is never sent alone.
+ */
+export function rangeOf({ startDate, endDate }: Pick<TimesheetListArgs, 'startDate' | 'endDate'>) {
+	if (!startDate && !endDate) {
+		return undefined;
+	}
+	const month = currentMonth();
+	return { startDate: startDate ?? month.start, endDate: endDate ? endOfRange(endDate) : month.end };
+}
+
 /** A date the route accepts, so a malformed or impossible one is refused before any call. */
 function isoDate(description: string) {
 	const date = z.string().refine(isCalendarDate, 'An ISO 8601 date that exists, for example 2026-03-01');
@@ -81,13 +108,13 @@ async function explained<T>(failure: string, call: () => Promise<T>): Promise<T>
 }
 
 /** The query the list route reads: the organization, and each filter only when it is given. */
-function queryOf({ startDate, endDate, status, employeeIds }: TimesheetListArgs) {
+function queryOf(args: TimesheetListArgs) {
+	const { status, employeeIds } = args;
 	const { organizationId, tenantId } = validateOrganizationContext();
 	return {
 		organizationId,
 		...(tenantId && { tenantId }),
-		...(startDate && { startDate }),
-		...(endDate && { endDate: endOfRange(endDate) }),
+		...rangeOf(args),
 		...(status && status.length > 0 && { status }),
 		...(employeeIds && employeeIds.length > 0 && { employeeIds })
 	};
@@ -98,11 +125,15 @@ function queryOf({ startDate, endDate, status, employeeIds }: TimesheetListArgs)
  * date range is given, and of the signed-in employee only unless the user may change the selected employee.
  */
 async function listTimesheets(args: TimesheetListArgs) {
-	const { startDate, endDate, page = 1, limit = DEFAULT_PAGE_SIZE } = args;
+	const { page = 1, limit = DEFAULT_PAGE_SIZE } = args;
 	// The route refuses a start that is not strictly before the end (`IsBeforeDate`), so a range of one instant too;
-	// a date-only end is its last millisecond, which keeps a one-day range (`2026-03-31` to `2026-03-31`) valid.
-	if (startDate && endDate && Date.parse(startDate) >= Date.parse(endOfRange(endDate))) {
-		throw new Error('startDate must be before endDate. Nothing was read.');
+	// a date-only end is its last millisecond, which keeps a one-day range (`2026-03-31` to `2026-03-31`) valid. A
+	// missing end is this month's, so a lone start after this month or a lone end before it is refused here too.
+	const range = rangeOf(args);
+	if (range && Date.parse(range.startDate) >= Date.parse(range.endDate)) {
+		throw new Error(
+			`startDate must be before endDate (a missing end is this month's: ${range.startDate} to ${range.endDate}). Nothing was read.`
+		);
 	}
 	const timesheets = await apiClient.get<unknown>(TIMESHEETS_PATH, { params: queryOf(args) });
 	const rows = Array.isArray(timesheets) ? timesheets : [];
