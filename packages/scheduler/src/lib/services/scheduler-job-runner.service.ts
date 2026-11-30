@@ -12,6 +12,7 @@ import {
 } from '../interfaces/scheduler-run-recorder.interface';
 import { ResolvedSchedulerModuleOptions } from '../interfaces/scheduler-module-options.interface';
 import { SchedulerRunOptions, SchedulerRunStartTrigger } from '../interfaces/scheduler-run-options.interface';
+import { schedulerNodeId } from '../utils/scheduler-node-id';
 import { SchedulerQueueService } from './scheduler-queue.service';
 
 /** The reason a paused job's skipped tick is recorded with, as operators read it in the ledger. */
@@ -314,7 +315,7 @@ export class SchedulerJobRunnerService {
 				jobName: job.id,
 				trigger: this.triggerOf(attempt, run),
 				attemptCount: attempt,
-				nodeId: this.nodeId(),
+				nodeId: schedulerNodeId(),
 				startedAt,
 				...requesterOf(run)
 			});
@@ -419,11 +420,6 @@ export class SchedulerJobRunnerService {
 		}
 
 		return startTriggerOf(run);
-	}
-
-	/** This instance, as far as the process can name itself. */
-	private nodeId(): string {
-		return `${process.env['HOSTNAME'] ?? process.env['COMPUTERNAME'] ?? 'unknown-host'}:${process.pid}`;
 	}
 }
 
