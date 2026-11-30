@@ -5561,6 +5561,7 @@
 		"GLOBAL_SEARCH": "Глобальный поиск",
 		"BUSINESS_DOCUMENTS": "Деловые документы",
 		"ORGANIZATION_STRUCTURE": "Структура организаций",
+		"ADVANCED_ACCESS_CONTROL": "Расширенный контроль доступа",
 		"MULTI-CURRENCY_PRICING": "Мультивалютные цены",
 		"MULTI-REGION_PRICING": "Цены по нескольким регионам",
 		"MULTI-LOCATION_ALLOCATION": "Распределение по нескольким складам",
@@ -5580,6 +5581,9 @@
 		"SCHEDULED_SELLER_PAYOUTS": "Плановые выплаты продавцам",
 		"ITEM_MASTER": "Справочник товаров",
 		"PRICING_RULES": "Правила ценообразования",
+		"RECORD_ACCESS_RULES": "Правила доступа к записям",
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "Вход через каталог и подготовка пользователей",
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "Запросы персональных данных и хранение",
 		"DOCUMENTS": "Документы"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5745,6 +5749,9 @@
 		"ORGANIZATION_STRUCTURE": {
 			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Профили компаний, деревья групп, наследуемые значения по умолчанию и записи, общие для нескольких организаций."
 		},
+		"ADVANCED_ACCESS_CONTROL": {
+			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Пакеты ролей, профили доступа, правила полей, совместный доступ, типы пользователей, политики входа и ключей и журнал аудита."
+		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Несколько валют в канале: использование курсов, переопределение валют и конвертация."
 		},
@@ -5801,6 +5808,15 @@
 		},
 		"PRICING_RULES": {
 			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Правила ценообразования, цепочки прайс-листов, контроль цен и расчёт корзины в документах продажи и закупки."
+		},
+		"RECORD_ACCESS_RULES": {
+			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "Правила о том, какие записи типа каждая аудитория читает и изменяет, и ограничения пользователей."
+		},
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": {
+			"IDENTITY_PROVIDERS_OF_THE_TENANT_DIRECTORY_SYNC_AND_THE_PROVISIONING_OF_USERS_FROM_THEM.": "Поставщики удостоверений арендатора, синхронизация каталога и создание пользователей из них."
+		},
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": {
+			"DATA_COPY_AND_ERASURE_REQUESTS_RETENTION_POLICIES_LEGAL_HOLDS_AND_DATA_RESIDENCY.": "Запросы на копию и удаление данных, политики хранения, юридические блокировки и размещение данных."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Единый центр документов компании: загрузки, вики-страницы, проверка и знания для ИИ"

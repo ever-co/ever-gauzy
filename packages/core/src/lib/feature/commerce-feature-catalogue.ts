@@ -299,6 +299,17 @@ export const MODULE_FEATURES: IFeatureCatalogueEntry[] = [
 		status: 'info',
 		icon: 'layers-outline',
 		defaultEnabled: false
+	},
+	{
+		name: 'Advanced access control',
+		code: 'FEATURE_ADVANCED_ACCESS',
+		description:
+			'Role bundles, access profiles, field rules, sharing, user types, sign-in and key policies and the audit trail.',
+		image: null,
+		link: 'pages/settings/security',
+		status: 'info',
+		icon: 'shield-outline',
+		defaultEnabled: false
 	}
 ];
 
@@ -499,10 +510,40 @@ export const DETAIL_FEATURES: IFeatureCatalogueEntry[] = [
 		status: 'info',
 		icon: 'options-2-outline',
 		defaultEnabled: false
+	},
+	{
+		name: 'Record access rules',
+		code: 'FEATURE_ACCESS_RECORD_RULES',
+		description: 'Rules on which records of a type each audience reads and changes, and user restrictions.',
+		image: null,
+		link: 'pages/settings/security/record-rules',
+		status: 'info',
+		icon: 'lock-outline',
+		defaultEnabled: false
+	},
+	{
+		name: 'Directory sign-in and provisioning',
+		code: 'FEATURE_ACCESS_DIRECTORY',
+		description: 'Identity providers of the tenant, directory sync and the provisioning of users from them.',
+		image: null,
+		link: 'pages/settings/security/identity-providers',
+		status: 'info',
+		icon: 'people-outline',
+		defaultEnabled: false
+	},
+	{
+		name: 'Personal data requests and retention',
+		code: 'FEATURE_ACCESS_PRIVACY',
+		description: 'Data copy and erasure requests, retention policies, legal holds and data residency.',
+		image: null,
+		link: 'pages/settings/security/privacy',
+		status: 'info',
+		icon: 'eye-off-outline',
+		defaultEnabled: false
 	}
 ];
 
-/** The 41 codes this programme introduces: the module flags and the finer-grained flags. */
+/** The 45 codes this programme introduces: the module flags and the finer-grained flags. */
 export const COMMERCE_CATALOGUE: IFeatureCatalogueEntry[] = [...MODULE_FEATURES, ...DETAIL_FEATURES];
 
 /** The features a tenant provisioned from scratch gets an **enabled** toggle row for. */

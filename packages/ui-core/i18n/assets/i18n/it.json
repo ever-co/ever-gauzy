@@ -5536,6 +5536,7 @@
 		"GLOBAL_SEARCH": "Ricerca globale",
 		"BUSINESS_DOCUMENTS": "Documenti commerciali",
 		"ORGANIZATION_STRUCTURE": "Struttura organizzativa",
+		"ADVANCED_ACCESS_CONTROL": "Controllo degli accessi avanzato",
 		"MULTI-CURRENCY_PRICING": "Prezzi multivaluta",
 		"MULTI-REGION_PRICING": "Prezzi multiregione",
 		"MULTI-LOCATION_ALLOCATION": "Allocazione multisede",
@@ -5555,6 +5556,9 @@
 		"SCHEDULED_SELLER_PAYOUTS": "Pagamenti programmati ai venditori",
 		"ITEM_MASTER": "Anagrafica articoli",
 		"PRICING_RULES": "Regole di prezzo",
+		"RECORD_ACCESS_RULES": "Regole di accesso ai record",
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": "Accesso tramite directory e provisioning",
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": "Richieste sui dati personali e conservazione",
 		"DOCUMENTS": "Documenti"
 	},
 	"SETTINGS_FEATURES_DESCRIPTION": {
@@ -5720,6 +5724,9 @@
 		"ORGANIZATION_STRUCTURE": {
 			"COMPANY_PROFILES_GROUP_TREES_INHERITED_DEFAULTS_AND_RECORDS_SHARED_ACROSS_ORGANIZATIONS.": "Profili aziendali, alberi di gruppo, valori predefiniti ereditati e record condivisi tra organizzazioni."
 		},
+		"ADVANCED_ACCESS_CONTROL": {
+			"ROLE_BUNDLES_ACCESS_PROFILES_FIELD_RULES_SHARING_USER_TYPES_SIGN-IN_AND_KEY_POLICIES_AND_THE_AUDIT_TRAIL.": "Pacchetti di ruoli, profili di accesso, regole sui campi, condivisione, tipi di utente, criteri di accesso e delle chiavi e registro di controllo."
+		},
 		"MULTI-CURRENCY_PRICING": {
 			"MORE_THAN_ONE_CURRENCY_ON_A_CHANNEL_EXCHANGE-RATE_USE_CURRENCY_OVERRIDES_AND_FX_CONVERSION.": "Più valute per canale: uso dei tassi di cambio, valute forzate e conversione valutaria."
 		},
@@ -5776,6 +5783,15 @@
 		},
 		"PRICING_RULES": {
 			"PRICING_RULES_LIST_CHAINS_PRICE_GUARDS_AND_THE_BASKET_QUOTE_ON_SELLING_AND_BUYING_DOCUMENTS.": "Regole di prezzo, catene di listini, controlli dei prezzi e il preventivo del carrello sui documenti di vendita e di acquisto."
+		},
+		"RECORD_ACCESS_RULES": {
+			"RULES_ON_WHICH_RECORDS_OF_A_TYPE_EACH_AUDIENCE_READS_AND_CHANGES_AND_USER_RESTRICTIONS.": "Regole su quali record di un tipo ogni pubblico legge e modifica, e restrizioni degli utenti."
+		},
+		"DIRECTORY_SIGN-IN_AND_PROVISIONING": {
+			"IDENTITY_PROVIDERS_OF_THE_TENANT_DIRECTORY_SYNC_AND_THE_PROVISIONING_OF_USERS_FROM_THEM.": "Provider di identità del tenant, sincronizzazione della directory e provisioning degli utenti da essi."
+		},
+		"PERSONAL_DATA_REQUESTS_AND_RETENTION": {
+			"DATA_COPY_AND_ERASURE_REQUESTS_RETENTION_POLICIES_LEGAL_HOLDS_AND_DATA_RESIDENCY.": "Richieste di copia e cancellazione dei dati, criteri di conservazione, blocchi legali e residenza dei dati."
 		},
 		"DOCUMENTS": {
 			"CENTRAL_HUB_FOR_COMPANY_DOCUMENTS_UPLOADS_WIKI_PAGES_REVIEW_AND_AI_KNOWLEDGE": "Hub centrale per i documenti aziendali: caricamenti, pagine wiki, revisione e conoscenza IA"
