@@ -193,6 +193,9 @@
   routes: preview and apply change, explain invoice, usage, metrics, churn
   risks; plan and customer filters need T15. Plan §7 should list
   subscription_billings_list.
+  `subscriptions_billing_run` was taken out of #12301: the run route has no dry
+  run and takes no selection, so its preview cannot match what the run charges;
+  it returns with T15.
 - [ ] **T30** (parallel). Import of subscriptions (`POST /subscriptions/import`, import template). Files:
       `sub/import/subscription-import.service.ts`, `sub/import/subscription.import-template.ts`,
       `sub/subscription/subscription.controller.ts`. Test: per-row
