@@ -12,11 +12,64 @@ import {
 	Entity,
 	getMetadataArgsStorage,
 	PrimaryColumn,
+	QueryRunner,
 	ValueTransformer
 } from 'typeorm';
 import { parseMikroOrmColumnOptions } from '../core/decorators/entity/column.helper';
 import { coreEntities } from '../core/entities';
+import { ExtendItemMasterColumns1791000022900 } from '../database/migrations/1791000022900-ExtendItemMasterColumns';
 import { UnitConversion } from './unit-conversion.entity';
+
+const SCOPE_INDEX = 'UQ_unit_conversion_scope_unit';
+
+/** The columns of the unique indexes the migration creates on a database, by name, recorded without a server. */
+async function migrationUniqueIndexes(type: string): Promise<Map<string, string[]>> {
+	const statements: string[] = [];
+	const queryRunner = {
+		connection: { options: { type } },
+		isTransactionActive: false,
+		hasTable: async () => true,
+		query: async (sql: string) => {
+			statements.push(sql);
+			return [];
+		}
+	} as unknown as QueryRunner;
+	jest.spyOn(console, 'log').mockImplementation(() => undefined);
+	await new ExtendItemMasterColumns1791000022900().up(queryRunner);
+
+	const indexes = new Map<string, string[]>();
+	for (const sql of statements) {
+		const [, name, tuple] = /^CREATE UNIQUE INDEX [`"](\w+)[`"] ON [`"]\w+[`"] \(([^)]*)\)/.exec(sql) ?? [];
+		if (name) {
+			indexes.set(name, tuple.replace(/[`"]/g, '').split(', '));
+		}
+	}
+	return indexes;
+}
+
+/** The entity as a MySQL installation decorates it: the dialect is read when the class is defined. */
+async function unitConversionOnMySql(): Promise<typeof UnitConversion> {
+	const previousType = process.env.DB_TYPE;
+	process.env.DB_TYPE = 'mysql';
+	let entity: typeof UnitConversion | undefined;
+	try {
+		await jest.isolateModulesAsync(async () => {
+			require('../core/entities/internal');
+			entity = require('./unit-conversion.entity').UnitConversion;
+		});
+	} finally {
+		restoreDatabaseType(previousType);
+	}
+	return entity as typeof UnitConversion;
+}
+
+function restoreDatabaseType(previousType: string | undefined): void {
+	if (previousType === undefined) {
+		delete process.env.DB_TYPE;
+		return;
+	}
+	process.env.DB_TYPE = previousType;
+}
 
 /**
  * The item and organization unit conversions: the table `ExtendItemMasterColumns1791000022900` creates, mapped for
@@ -76,6 +129,33 @@ describe('UnitConversion', () => {
 		expect(index?.columns).toEqual(['organizationId', 'scopeKey', 'unitId']);
 		expect(index?.unique).toBe(true);
 		expect(index?.where).toBe('"deletedAt" IS NULL');
+	});
+
+	describe('the unique rule under schema synchronization', () => {
+		const scopeIndexOf = (entity: typeof UnitConversion) =>
+			getMetadataArgsStorage().indices.find((entry) => entry.target === entity && entry.name === SCOPE_INDEX);
+
+		it('is kept and created off MySQL, where the migration indexes the declared columns', async () => {
+			const index = scopeIndexOf(UnitConversion);
+
+			for (const type of ['postgres', 'better-sqlite3']) {
+				const columns = (await migrationUniqueIndexes(type)).get(SCOPE_INDEX);
+				expect({ type, columns }).toEqual({ type, columns: index?.columns });
+			}
+			expect(index?.synchronize).toBe(true);
+		});
+
+		it('is left to the migration on MySQL, which holds it through a key column the entity does not map', async () => {
+			const index = scopeIndexOf(await unitConversionOnMySql());
+			const columns = (await migrationUniqueIndexes('mysql')).get(SCOPE_INDEX);
+			const sameColumns = JSON.stringify(columns) === JSON.stringify(index?.columns);
+
+			expect(columns).toEqual(['organizationId', 'scopeKey', 'unitId', 'deletedKey']);
+			expect({ sameColumns, synchronize: index?.synchronize }).toEqual({
+				sameColumns: false,
+				synchronize: false
+			});
+		});
 	});
 
 	/**
