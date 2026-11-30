@@ -47,10 +47,10 @@ async function migrationUniqueIndexes(type: string): Promise<Map<string, string[
 	return indexes;
 }
 
-/** The entity as a MySQL installation decorates it: the dialect is read when the class is defined. */
-async function unitConversionOnMySql(): Promise<typeof UnitConversion> {
+/** The entity as an installation on `type` decorates it: the database type is read when the class is defined. */
+async function unitConversionOn(type: string): Promise<typeof UnitConversion> {
 	const previousType = process.env.DB_TYPE;
-	process.env.DB_TYPE = 'mysql';
+	process.env.DB_TYPE = type;
 	let entity: typeof UnitConversion | undefined;
 	try {
 		await jest.isolateModulesAsync(async () => {
@@ -136,17 +136,19 @@ describe('UnitConversion', () => {
 			getMetadataArgsStorage().indices.find((entry) => entry.target === entity && entry.name === SCOPE_INDEX);
 
 		it('is kept and created off MySQL, where the migration indexes the declared columns', async () => {
-			const index = scopeIndexOf(UnitConversion);
-
 			for (const type of ['postgres', 'better-sqlite3']) {
+				const index = scopeIndexOf(await unitConversionOn(type));
 				const columns = (await migrationUniqueIndexes(type)).get(SCOPE_INDEX);
-				expect({ type, columns }).toEqual({ type, columns: index?.columns });
+				expect({ type, columns, synchronize: index?.synchronize }).toEqual({
+					type,
+					columns: index?.columns,
+					synchronize: true
+				});
 			}
-			expect(index?.synchronize).toBe(true);
 		});
 
 		it('is left to the migration on MySQL, which holds it through a key column the entity does not map', async () => {
-			const index = scopeIndexOf(await unitConversionOnMySql());
+			const index = scopeIndexOf(await unitConversionOn('mysql'));
 			const columns = (await migrationUniqueIndexes('mysql')).get(SCOPE_INDEX);
 			const sameColumns = JSON.stringify(columns) === JSON.stringify(index?.columns);
 
