@@ -2,7 +2,14 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiClient } from '../common/api-client';
 import { explained, sanitizeErrorMessage } from '../common/error-utils';
-import { registerReadTool, registerWriteTool, WriteCommitContext, WritePreview } from './tool-conventions';
+import {
+	previewTokenRefusal,
+	registerReadTool,
+	registerWriteTool,
+	WriteCommitContext,
+	WriteConventionArgs,
+	WritePreview
+} from './tool-conventions';
 import { ToolArgs } from './tool-helper';
 import { TOOL_HINTS } from './tool-hints';
 import { McpToolRoute } from './tool-metadata';
@@ -12,6 +19,8 @@ const PLANS_PATH = '/api/subscription-plans';
 const SUBSCRIPTIONS_PATH = '/api/subscriptions';
 const BILLINGS_PATH = '/api/subscription-billings';
 const BILLING_RUN_PATH = '/api/subscriptions/billing-run';
+
+const BILLING_RUN_TOOL = 'subscriptions_billing_run';
 
 /** What every subscription tool declares: its group and the feature code its routes are gated by. */
 const SUBSCRIPTIONS = { group: 'subscriptions', feature: 'FEATURE_SUBSCRIPTION' };
@@ -79,6 +88,15 @@ const RECOVERY_WARNING =
 const PAST_INSTANT_REFUSAL =
 	'The next billings are read as of now, so a run as of an instant already past can be neither previewed nor run ' +
 	'here. Omit asOf to run as of now. Nothing was billed.';
+const PREVIEW_TOKEN_REQUIRED =
+	'The billing run commits only the run a preview showed: preview it, then commit with its previewToken. ' +
+	'Nothing was billed.';
+const SELECTION_CHANGED_REFUSAL =
+	'The selection changed since the preview: a subscription fell due or left the run, or a cycle shown moved its ' +
+	'period or its amount. Preview again. Nothing was billed.';
+const PREVIEW_UNUSABLE_REFUSAL =
+	'The previewToken cannot commit this run any more: it expired, or this server did not answer it. Preview again. ' +
+	'Nothing was billed.';
 const FUTURE_INSTANT_REFUSAL =
 	'The run bills at once every period due by its instant, so a run as of a later instant would charge periods ' +
 	'before they are due. Omit asOf to run as of now. Nothing was billed.';
@@ -152,7 +170,7 @@ interface PlanRow {
 	variantId?: string | null;
 }
 
-interface BillingRunArgs extends ToolArgs {
+interface BillingRunArgs extends ToolArgs, WriteConventionArgs {
 	asOf?: string;
 }
 
@@ -967,6 +985,14 @@ function refuseFutureInstant(asOf: number, now: number): void {
 	}
 }
 
+/** The instant of a run the next billings can price, refused before any read when they cannot. */
+function refuseUnpricedInstant(args: BillingRunArgs, now: number): number {
+	const asOf = runInstantOf(args, now);
+	refusePastInstant(asOf, now);
+	refuseFutureInstant(asOf, now);
+	return asOf;
+}
+
 /** A run resumes a paused subscription at its own instant, which the next billing route prices as of now only. */
 function refusePausedAfterNow(taken: SubscriptionRow[], asOf: number, now: number): void {
 	if (asOf <= now) {
@@ -998,9 +1024,7 @@ interface RunSelection {
 /** The subscriptions a run as of the call's instant takes, refused where the next billings cannot price that run. */
 async function selectRun(args: BillingRunArgs): Promise<RunSelection> {
 	const now = Date.now();
-	const asOf = runInstantOf(args, now);
-	refusePastInstant(asOf, now);
-	refuseFutureInstant(asOf, now);
+	const asOf = refuseUnpricedInstant(args, now);
 	const candidates = await readRunCandidates();
 	const invoiced = await readOpenInvoiceCycles();
 	const context: RunContext = { asOf, held: heldInstantsOf(invoiced) };
@@ -1064,13 +1088,28 @@ function runBillingBodyOf(args: BillingRunArgs) {
 }
 
 /**
- * Runs the billing only as a preview could price it: as of now, or as of a later instant that takes no paused
- * subscription, so a commit made without a preview token is held to the same cases.
+ * The route takes no selection and bills what is due when it runs, so a run is made only from its preview, and only
+ * when, read again just before it is made, it is the run that preview showed: the same subscriptions, each with the
+ * same period and amount. A subscription that falls due between this read and the route's own is still billed.
  */
-async function runBilling(args: BillingRunArgs) {
-	if (args.asOf) {
-		await selectRun(args);
+async function refuseChangedSelection(args: BillingRunArgs): Promise<void> {
+	refuseUnpricedInstant(args, Date.now());
+	const token = args.previewToken;
+	if (!token) {
+		throw new Error(PREVIEW_TOKEN_REQUIRED);
 	}
+	const preview = await previewBillingRun(args);
+	const refusal = previewTokenRefusal(token, BILLING_RUN_TOOL, args, preview.effects);
+	if (refusal === 'mismatch') {
+		throw new Error(SELECTION_CHANGED_REFUSAL);
+	}
+	if (refusal) {
+		throw new Error(PREVIEW_UNUSABLE_REFUSAL);
+	}
+}
+
+async function runBilling(args: BillingRunArgs) {
+	await refuseChangedSelection(args);
 	const body = runBillingBodyOf(args);
 	return apiClient.post(BILLING_RUN_PATH, body);
 }
@@ -1248,7 +1287,7 @@ function registerCreateSubscriptionTool(server: McpServer): void {
 
 function registerBillingRunTool(server: McpServer): void {
 	registerWriteTool<BillingRunArgs>(server, {
-		name: 'subscriptions_billing_run',
+		name: BILLING_RUN_TOOL,
 		description:
 			"Runs a billing pass over the organization's subscriptions due by asOf (now when omitted), oldest first and " +
 			`at most ${RUN_PASS_SIZE} per run: each active subscription whose billing instant has come, each paused one ` +
@@ -1261,7 +1300,9 @@ function registerBillingRunTool(server: McpServer): void {
 			'change, amount, period, setup fee, carried credit) or why it would bill none; ' +
 			'it bills nothing. The run is made as of now: an asOf already past is refused, since the next billings are ' +
 			'read as of now, and so is one more than a minute ahead, which would bill periods before they are due, or ' +
-			'one ahead at all that takes a paused subscription. Calls POST ' +
+			'one ahead at all that takes a paused subscription. A commit needs the previewToken of its preview, and reads ' +
+			'the run again just before it is made: it is refused when the subscriptions, periods or amounts changed. A ' +
+			'subscription falling due between that read and the run itself is still billed. Calls POST ' +
 			'/subscriptions/billing-run under SUBSCRIPTIONS_BILL, which takes no idempotency key (each period is billed ' +
 			'once, however many runs), its preview GET /subscriptions, GET /subscription-billings, ' +
 			'GET /subscription-plans/:id and GET /subscriptions/:id/upcoming-billing under SUBSCRIPTIONS_VIEW, where ' +

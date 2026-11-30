@@ -681,7 +681,8 @@ describe('subscriptions_billing_run', () => {
 		bench.upcoming = { [dueTwentyEighth.id]: upcoming(dueTwentyEighth.id, '2026-11-28T00:00:00.000Z') };
 
 		const commit = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-early' });
-		const now = await call({ preview: false, idempotencyKey: 'run-2026-11-25-now' });
+		const { previewToken } = parsed(await call({}));
+		const now = await call({ preview: false, idempotencyKey: 'run-2026-11-25-now', previewToken });
 
 		expect(commit.isError).toBe(true);
 		expect(commit.content[0].text).toContain('a run as of a later instant');
@@ -740,7 +741,8 @@ describe('subscriptions_billing_run', () => {
 		const { previewToken } = parsed(await call({ asOf: AS_OF }));
 
 		const answer = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01', previewToken });
-		const now = await call({ preview: false, idempotencyKey: 'run-now' });
+		const asOfNow = parsed(await call({}));
+		const now = await call({ preview: false, idempotencyKey: 'run-now', previewToken: asOfNow.previewToken });
 
 		expect(parsed(answer)).toEqual({
 			preview: false,
@@ -755,7 +757,8 @@ describe('subscriptions_billing_run', () => {
 	});
 
 	it('runs once for a repeated key, and refuses a commit without a key', async () => {
-		const commit = { asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-again' };
+		const { previewToken } = parsed(await call({ asOf: AS_OF }));
+		const commit = { asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-again', previewToken };
 
 		await call(commit);
 		await call(commit);
@@ -785,10 +788,69 @@ describe('subscriptions_billing_run', () => {
 		expect(post).not.toHaveBeenCalled();
 	});
 
+	it('reads the run again just before it is made, and refuses it once its selection changed', async () => {
+		const shown = row('y1', { nextBillingAt: '2026-11-30T00:00:00.000Z' });
+		const fallsDueLate = row('y2', { nextBillingAt: '2026-11-30T06:00:00.000Z' });
+		bench.rows = [shown];
+		bench.upcoming = {
+			[shown.id]: upcoming(shown.id, '2026-11-30T00:00:00.000Z'),
+			[fallsDueLate.id]: upcoming(fallsDueLate.id, '2026-11-30T06:00:00.000Z')
+		};
+		const { previewToken } = parsed(await call({ asOf: AS_OF }));
+		let invoiceReads = 0;
+		get.mockImplementation(async (path: string, config?: { params?: unknown }) => {
+			if (path === '/api/subscription-billings') {
+				invoiceReads += 1;
+			}
+			const lateInTheCommit = path === '/api/subscription-billings' && invoiceReads === 1;
+			if (lateInTheCommit) {
+				bench.rows.push(fallsDueLate);
+			}
+			return answerFor(path, config);
+		});
+
+		const answer = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-late', previewToken });
+
+		expect(answer.isError).toBe(true);
+		expect(answer.content[0].text).toContain('The selection changed since the preview');
+		expect(invoiceReads).toBe(2);
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('runs the selection it read again when it is the one the preview showed', async () => {
+		const shown = row('z1', { nextBillingAt: '2026-11-30T00:00:00.000Z' });
+		bench.rows = [shown];
+		bench.upcoming = { [shown.id]: upcoming(shown.id, '2026-11-30T00:00:00.000Z') };
+		const { previewToken } = parsed(await call({ asOf: AS_OF }));
+
+		const answer = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-same', previewToken });
+
+		expect(parsed(answer).committed).toBe(true);
+		expect(post).toHaveBeenCalledTimes(1);
+	});
+
+	it('refuses a commit made without the previewToken of its preview, and runs nothing', async () => {
+		bench.rows = [row('z2', { nextBillingAt: '2026-11-30T00:00:00.000Z' })];
+
+		const answer = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-blind' });
+		const now = await call({ preview: false, idempotencyKey: 'run-now-blind' });
+
+		expect(answer.isError).toBe(true);
+		expect(answer.content[0].text).toContain('commit with its previewToken');
+		expect(now.isError).toBe(true);
+		expect(post).not.toHaveBeenCalled();
+	});
+
 	it("answers a refusal of the run route with the API's reason only, never the request or its token", async () => {
 		post.mockRejectedValueOnce(refusalOf(403, 'You do not have the SUBSCRIPTIONS_BILL permission.'));
+		const { previewToken } = parsed(await call({ asOf: AS_OF }));
 
-		const answer = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-refused' });
+		const answer = await call({
+			asOf: AS_OF,
+			preview: false,
+			idempotencyKey: 'run-2026-12-01-refused',
+			previewToken
+		});
 
 		expect(answer.isError).toBe(true);
 		expect(answer.content[0].text).toContain('Could not run the billing');

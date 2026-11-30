@@ -428,6 +428,13 @@ no idempotency key and receives `asOf` only: the tool's
 a retry that reaches another process, or the same one after a restart, sends a new run. The route still bills each
 period of a subscription once, whatever the number of runs.
 
+The route takes no selection: it bills what is due when it runs. So a commit needs the `previewToken` of its preview,
+and reads the run again, as the preview does, just before it is made: when the subscriptions, their periods or their
+amounts differ from what the preview showed, the commit is refused and the run must be previewed again. A
+subscription that falls due in the moment between that read and the route's own is still billed; only a selection the
+route itself takes would close that gap. The preview reads every list in id order, each page from a few rows before
+where the last ended, so a subscription cancelled between two pages moves no other one past the read.
+
 ### 🏗️ Technical Features
 
 - **📝 Schema Validation**: Comprehensive Zod schemas with TypeScript support
