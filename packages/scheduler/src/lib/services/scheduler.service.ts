@@ -54,6 +54,17 @@ export class SchedulerService {
 		return this.jobRunner.hasJobGate();
 	}
 
+	/**
+	 * Whether this process runs its scheduled jobs.
+	 *
+	 * Every process discovers and lists the jobs its providers declare, but only one whose scheduler root is
+	 * registered enabled ticks them and runs them on `triggerNow`; elsewhere (the API, a worker started with its
+	 * scheduler off) a run asked for is a no-op. A host that runs jobs on someone's behalf asks this first.
+	 */
+	isEnabled(): boolean {
+		return this.jobRunner.isEnabled();
+	}
+
 	listJobs(): SchedulerJobDescriptor[] {
 		return this.jobRegistry.getAll().map((job) => ({
 			id: job.id,

@@ -14,5 +14,6 @@ export * from './lib/interfaces/scheduler-job-gate.interface';
 export * from './lib/hosts/queue-worker.host';
 export * from './lib/utils/is-queue-root-enabled';
 export * from './lib/utils/resolve-bull-connection';
+export * from './lib/utils/scheduler-node-id';
 export * from './lib/services/scheduler-queue.service';
 export * from './lib/services/scheduler.service';

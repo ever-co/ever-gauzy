@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { ID } from '@gauzy/contracts';
 import { ApiErrorCode, ApiException, bumpVersion, CrudService } from '@gauzy/core';
+import { oneRowWritten } from '../common/one-row-written';
 import { AdminJobControl } from './admin-job-control.entity';
 import { IAdminJobControlView } from './admin-jobs.types';
 import { scheduleOverrideOf } from './job-schedule';
@@ -182,8 +183,7 @@ export class AdminJobControlService extends CrudService<AdminJobControl> {
 			throw versionConflict(stored.jobId, version, stored.version);
 		}
 		const result = await this.update({ id: stored.id, version }, { ...patch, version: bumpVersion(version) });
-		const written = 'affected' in result && result.affected === 1;
-		if (written) {
+		if (oneRowWritten(result)) {
 			return;
 		}
 		const current = await this.findRow(stored.jobId);

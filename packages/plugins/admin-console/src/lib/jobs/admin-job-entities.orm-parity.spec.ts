@@ -1,6 +1,6 @@
 /**
- * The job summary, control and run request entities map, on both ORMs, exactly the columns the jobs and errors
- * migration creates, with the same nullability.
+ * The job summary, control, run request and worker heartbeat entities map, on both ORMs, exactly the columns the
+ * jobs and errors migration creates, with the same nullability.
  *
  * The kernel barrel boots the whole application graph; the entities read only the entity graph, the decorators, the
  * version column and the MikroORM repository base, and the migration only the migration helpers.
@@ -18,7 +18,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
 
-type EntityName = 'AdminJobSummary' | 'AdminJobControl' | 'AdminJobRunRequest';
+type EntityName = 'AdminJobSummary' | 'AdminJobControl' | 'AdminJobRunRequest' | 'AdminWorkerHeartbeat';
 type EntityClass = abstract new (...args: never[]) => unknown;
 
 /** The two members of MikroORM's `MetadataStorage` this spec reads. */
@@ -38,7 +38,8 @@ type ColumnShape = [name: string, nullable: boolean];
 const ENTITIES: Record<EntityName, { file: string; table: string }> = {
 	AdminJobSummary: { file: './admin-job-summary.entity', table: 'admin_job_summary' },
 	AdminJobControl: { file: './admin-job-control.entity', table: 'admin_job_control' },
-	AdminJobRunRequest: { file: './admin-job-run-request.entity', table: 'admin_job_run_request' }
+	AdminJobRunRequest: { file: './admin-job-run-request.entity', table: 'admin_job_run_request' },
+	AdminWorkerHeartbeat: { file: '../workers/admin-worker-heartbeat.entity', table: 'admin_worker_heartbeat' }
 };
 
 const NAMES = Object.keys(ENTITIES) as EntityName[];

@@ -1,12 +1,13 @@
 import { ConflictException, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { MikroORM } from '@mikro-orm/core';
-import { JobExecutionStatus, JobTrigger } from '@gauzy/contracts';
+import { JobExecutionSkipStatus, JobExecutionStatus, JobTrigger } from '@gauzy/contracts';
 import { JobExecutionService, runInMikroOrmContext } from '@gauzy/core';
 import {
 	SchedulerRunHandle,
 	SchedulerRunOutcome,
 	SchedulerRunRecorder,
 	SchedulerRunSkip,
+	SchedulerRunSkipCause,
 	SchedulerRunStart,
 	SchedulerRunStatus,
 	SchedulerRunTrigger,
@@ -84,6 +85,8 @@ class JobExecutionRunRecorder implements SchedulerRunRecorder {
 	 * one refusal the runner has to act on, and the reason this method answers instead of throwing.
 	 */
 	public async beginRun(run: SchedulerRunStart): Promise<SchedulerRunHandle | null> {
+		// `run.requestedBy` has no ledger column: an operator's "run now" is the console's run request row, which
+		// names the operator and links to the run this opens.
 		try {
 			const opened = await runInMikroOrmContext(this.orm, () =>
 				this.runs.beginRun({
@@ -128,7 +131,7 @@ class JobExecutionRunRecorder implements SchedulerRunRecorder {
 	}
 
 	/**
-	 * Records a tick that could not start.
+	 * Records a tick that could not start: an overlap, or a tick an operator's pause refused.
 	 *
 	 * @param skip The job whose tick was refused, and why.
 	 */
@@ -139,10 +142,27 @@ class JobExecutionRunRecorder implements SchedulerRunRecorder {
 				jobName: skip.jobName,
 				trigger: toJobTrigger(skip.trigger),
 				attemptCount: skip.attemptCount,
-				reason: skip.reason
+				reason: skip.reason,
+				...pausedSkipOf(skip.cause)
 			})
 		);
 	}
+}
+
+/**
+ * The status a paused job's refused tick is recorded with, as a field of the skip write.
+ *
+ * An overlap states nothing, so the ledger records it as `SKIPPED_OVERLAP` exactly as before the cause existed.
+ *
+ * @param cause The port's value.
+ * @returns `{ status: SKIPPED_PAUSED }` for a paused job, nothing otherwise.
+ */
+function pausedSkipOf(cause?: SchedulerRunSkipCause): { status?: JobExecutionSkipStatus } {
+	if (cause === 'PAUSED') {
+		return { status: JobExecutionStatus.SKIPPED_PAUSED };
+	}
+
+	return {};
 }
 
 /**

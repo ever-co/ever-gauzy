@@ -94,9 +94,16 @@
   since the core VersionGuard adds the caller's tenant to the UPDATE and cannot
   write installation rows (T60 needs the same). Overrides are stored, not
   applied yet; requestedBy has no ledger column (T10).
-- [ ] **T10**. Worker wiring: `AdminConsoleSchedulePlugin` in `apps/worker/src/plugins.ts` with heartbeat, run-request
+- [x] **T10**. Worker wiring: `AdminConsoleSchedulePlugin` in
+  `apps/worker/src/plugins.ts` with heartbeat, run-request
       taker and gate adapter next to `scheduler-ledger.bootstrap.ts`. Test: worker plugin spec; run request taken once
       across two nodes.
+  T10 done in PR #12294. The gate adapter lives in the plugin (it needs the
+  console services); the worker does nothing of the console until a live tenant
+  has FEATURE_ADMIN_CONSOLE on (checked once a minute). The operator of a manual
+  run stays on the request row (the plan changes no existing table). Still open:
+  applying a schedule override (no task re-arms a timer), heartbeat row cleanup,
+  and refusing requests no process holds (T11).
 - [ ] **T11** (parallel). Workers and queues reads (`/admin/workers`, `/admin/queues`), lost-worker rule; outbox and
       webhook backlog cards; plugins loaded per process (`/admin/plugins`, from the heartbeat). Files:
       `packages/plugins/admin-console/src/lib/workers/admin-workers.service.ts`, `workers/admin-workers.controller.ts`,
