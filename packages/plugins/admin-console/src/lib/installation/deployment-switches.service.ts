@@ -5,11 +5,15 @@ import { FeatureService, SettingSource } from '@gauzy/core';
 import { getFeaturesFromPlugins } from '@gauzy/plugin';
 import { pluginClassName } from '../common/plugin-class-name';
 import {
+	CORE_DEPLOYMENT_SWITCHES,
+	coreSwitchDefaultOf,
 	DEPLOYMENT_SWITCHES,
 	DeploymentSwitchSetting,
 	deploymentSwitchSettingOf,
+	ICoreDeploymentSwitch,
 	IDeploymentSwitch,
 	isAskedFor,
+	readCoreSwitch,
 	sharesItsPlugins
 } from './deployment-switches';
 import { INSTALLATION_PROCESS, IInstallationProcess } from './installation-process';
@@ -61,7 +65,8 @@ function featureCodesOf(entry: IDeploymentSwitch, loaded: LoadedPlugins): string
 /**
  * The deployment switches of this process, for the section of the features page: for each, its variable, how the
  * variable is set (never its value), whether this process loaded its plugins, and whether the feature catalogue
- * holds the rows of the features they bring. Nothing here changes a switch: it is set in the environment.
+ * holds the rows of the features they bring. Then the switches of the core's own code paths, each read by the function
+ * its code path asks. Nothing here changes a switch: it is set in the environment.
  */
 @Injectable()
 export class DeploymentSwitchesService {
@@ -70,12 +75,30 @@ export class DeploymentSwitchesService {
 		@Inject(INSTALLATION_PROCESS) private readonly installation: IInstallationProcess
 	) {}
 
-	/** Every switch, in the order the API loads its plugins. */
+	/** Every plugin switch, in the order the API loads its plugins, then every core switch. */
 	async list(): Promise<IDeploymentSwitchView[]> {
 		const loaded = this.loadedPlugins();
 		const codes = DEPLOYMENT_SWITCHES.map((entry) => featureCodesOf(entry, loaded));
 		const catalogue = await this.catalogueCodes(codes.flat());
-		return DEPLOYMENT_SWITCHES.map((entry, index) => this.viewOf(entry, loaded, codes[index], catalogue));
+		const pluginSwitches = DEPLOYMENT_SWITCHES.map((entry, index) =>
+			this.viewOf(entry, loaded, codes[index], catalogue)
+		);
+		const coreSwitches = CORE_DEPLOYMENT_SWITCHES.map((entry) => this.coreViewOf(entry));
+		return [...pluginSwitches, ...coreSwitches];
+	}
+
+	private coreViewOf(entry: ICoreDeploymentSwitch): IDeploymentSwitchView {
+		const { setting, enabled } = readCoreSwitch(entry, this.installation.env);
+		return {
+			environmentVariable: entry.environmentVariable,
+			codePath: entry.codePath,
+			plugins: [],
+			defaultEnabled: coreSwitchDefaultOf(entry),
+			setting,
+			source: sourceOf(setting),
+			enabled,
+			features: []
+		};
 	}
 
 	private viewOf(

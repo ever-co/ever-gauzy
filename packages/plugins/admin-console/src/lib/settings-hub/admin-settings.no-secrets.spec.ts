@@ -14,6 +14,7 @@ jest.mock('@gauzy/config', () => ({
 }));
 jest.mock('@gauzy/scheduler', () => ({ isSchedulerQueueRootEnabled: () => false }));
 jest.mock('@gauzy/core', () => ({
+	...jest.requireActual('../testing/core-switch-readings').coreSwitchReadings(),
 	...jest.requireActual('@gauzy/core/src/lib/core/errors/api-error-codes'),
 	...jest.requireActual('@gauzy/core/src/lib/core/errors/api-exception'),
 	...jest.requireActual('@gauzy/core/src/lib/bootstrap/body-parsers'),
@@ -87,6 +88,8 @@ const ENV: Record<string, string> = {
 	JITSU_SERVER_WRITE_KEY: PLANTED.jitsuWriteKey,
 	GAUZY_CHAT_ENABLED: PLANTED.switchValue,
 	EVER_STATS_ENABLED: PLANTED.switchValue,
+	GAUZY_TASK_VIEWS_ENABLED: PLANTED.switchValue,
+	API_CALL_LOG_ENABLED: PLANTED.switchValue,
 	JWT_SECRET: PLANTED.jwtSecret,
 	MAIL_PASSWORD: PLANTED.mailPassword
 };

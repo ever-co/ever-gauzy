@@ -1,5 +1,5 @@
 import { SettingSource } from '@gauzy/core';
-import { DeploymentSwitchSetting } from './deployment-switches';
+import { CoreCodePath, DeploymentSwitchSetting } from './deployment-switches';
 import { InstallationValueKind } from './installation-value-mask';
 
 /** Where an installation value comes from: the environment, the installation's global setting, or the default. */
@@ -14,12 +14,14 @@ export interface IDeploymentSwitchFeature {
 /** One deployment switch as the features page reads it; read-only, since a switch is set in the environment. */
 export interface IDeploymentSwitchView {
 	environmentVariable: string;
-	/** The plugins it loads, by class name. */
+	/** The code path of the core the switch turns on or off; left out for a switch that loads plugins. */
+	codePath?: CoreCodePath;
+	/** The plugins it loads, by class name; none for a switch of a core code path. */
 	plugins: string[];
 	defaultEnabled: boolean;
 	setting: DeploymentSwitchSetting;
 	source: SettingSource.ENVIRONMENT | SettingSource.DEFAULT;
-	/** Whether this process loaded the switch's plugins. */
+	/** Whether this process applies the switch: it loaded the switch's plugins, or runs its core code path. */
 	enabled: boolean;
 	features: IDeploymentSwitchFeature[];
 }
