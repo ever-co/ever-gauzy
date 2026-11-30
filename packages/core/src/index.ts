@@ -400,6 +400,13 @@ export {
 	TaskDueReminderScheduleModule,
 	TaskDueReminderService
 } from './lib/tasks/due-reminder';
+// How the core reads the switches of its other code paths, for the administration console, which shows each switch
+// read by the same function its code path asks (the reminder and follower switches above are exported already).
+export { isTaskTrashEnabled } from './lib/tasks/task-trash-enabled';
+export { isTaskViewsEnabled } from './lib/tasks/task-views-enabled';
+export { isUserApiTokensEnabled, USER_API_TOKENS_ENV } from './lib/auth/user-api-token/user-api-token.utils';
+export { EMBED_TOKENS_ENV, isEmbedEnabled } from './lib/embed/embed.utils';
+export { resolveApiCallLogEnabled } from './lib/api-call-log/api-call-log.settings';
 // A team's defaults under its members' own notification preferences, which the Inbox delivery reads too.
 export {
 	teamNotificationDefaultsByEmployee,
