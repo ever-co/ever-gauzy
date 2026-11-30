@@ -3093,6 +3093,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Tem certeza de que deseja excluir este modelo de objetivo e seus resultados-chave? Esta ação não pode ser desfeita.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Excluir modelo de KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Tem certeza de que deseja excluir este modelo de KPI? Esta ação não pode ser desfeita.",
+			"ARCHIVE_KPI_TITLE": "Arquivar KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Arquivar modelo de objetivo",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Arquivar modelo de KPI",
+			"ARCHIVE_CONFIRMATION": "Tem certeza de que deseja arquivar '{{ name }}'? Você poderá restaurá-lo na lista de arquivados.",
 			"NO_KPI_TEMPLATE_HINT": "Adicione primeiro um modelo de KPI na aba Modelos de KPI.",
 			"ARCHIVED": "Arquivados",
 			"GUIDE": {

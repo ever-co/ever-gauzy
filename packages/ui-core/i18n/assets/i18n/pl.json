@@ -2608,6 +2608,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Czy na pewno chcesz usunąć ten szablon celu i jego kluczowe rezultaty? Tej operacji nie można cofnąć.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Usuń szablon KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Czy na pewno chcesz usunąć ten szablon KPI? Tej operacji nie można cofnąć.",
+			"ARCHIVE_KPI_TITLE": "Archiwizuj wskaźnik KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Archiwizuj szablon celu",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Archiwizuj szablon KPI",
+			"ARCHIVE_CONFIRMATION": "Czy na pewno chcesz zarchiwizować '{{ name }}'? Możesz przywrócić ten element z listy zarchiwizowanych.",
 			"NO_KPI_TEMPLATE_HINT": "Najpierw dodaj szablon KPI na karcie Szablony KPI.",
 			"ARCHIVED": "Zarchiwizowane",
 			"GUIDE": {

@@ -2610,6 +2610,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Voulez-vous vraiment supprimer ce modèle d'objectif et ses résultats clés ? Cette action est irréversible.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Supprimer le modèle de KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Voulez-vous vraiment supprimer ce modèle de KPI ? Cette action est irréversible.",
+			"ARCHIVE_KPI_TITLE": "Archiver le KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Archiver le modèle d'objectif",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Archiver le modèle de KPI",
+			"ARCHIVE_CONFIRMATION": "Voulez-vous vraiment archiver '{{ name }}' ? Vous pourrez le restaurer depuis la liste des archivés.",
 			"NO_KPI_TEMPLATE_HINT": "Ajoutez d'abord un modèle de KPI dans l'onglet Modèles de KPI.",
 			"ARCHIVED": "Archivés",
 			"GUIDE": {

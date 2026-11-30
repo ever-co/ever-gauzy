@@ -2649,6 +2649,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "האם למחוק את תבנית המטרה ואת תוצאות המפתח שלה? לא ניתן לבטל פעולה זו.",
 			"DELETE_KPI_TEMPLATE_TITLE": "מחיקת תבנית KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "האם למחוק את תבנית ה-KPI? לא ניתן לבטל פעולה זו.",
+			"ARCHIVE_KPI_TITLE": "העברת KPI לארכיון",
+			"ARCHIVE_TEMPLATE_TITLE": "העברת תבנית מטרה לארכיון",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "העברת תבנית KPI לארכיון",
+			"ARCHIVE_CONFIRMATION": "להעביר את '{{ name }}' לארכיון? ניתן לשחזר מרשימת הפריטים שבארכיון.",
 			"NO_KPI_TEMPLATE_HINT": "הוסיפו תחילה תבנית KPI בלשונית תבניות KPI.",
 			"ARCHIVED": "בארכיון",
 			"GUIDE": {

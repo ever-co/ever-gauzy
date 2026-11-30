@@ -2681,6 +2681,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Сигурни ли сте, че искате да изтриете този шаблон за цел и ключовите му резултати? Действието е необратимо.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Изтриване на шаблон за KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Сигурни ли сте, че искате да изтриете този шаблон за KPI? Действието е необратимо.",
+			"ARCHIVE_KPI_TITLE": "Архивиране на KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Архивиране на шаблон за цел",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Архивиране на шаблон за KPI",
+			"ARCHIVE_CONFIRMATION": "Сигурни ли сте, че искате да архивирате '{{ name }}'? Можете да възстановите записа от списъка с архивирани.",
 			"NO_KPI_TEMPLATE_HINT": "Първо добавете шаблон за KPI в раздела „Шаблони за KPI“.",
 			"ARCHIVED": "Архивирани",
 			"GUIDE": {

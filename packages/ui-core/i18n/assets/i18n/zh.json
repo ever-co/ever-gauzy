@@ -3095,6 +3095,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "确定要删除此目标模板及其关键结果吗?此操作无法撤销。",
 			"DELETE_KPI_TEMPLATE_TITLE": "删除KPI模板",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "确定要删除此KPI模板吗?此操作无法撤销。",
+			"ARCHIVE_KPI_TITLE": "归档 KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "归档目标模板",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "归档 KPI 模板",
+			"ARCHIVE_CONFIRMATION": "确定要归档 '{{ name }}' 吗?您可以从已归档列表中恢复。",
 			"NO_KPI_TEMPLATE_HINT": "请先在“KPI模板”选项卡中添加KPI模板。",
 			"ARCHIVED": "已归档",
 			"GUIDE": {

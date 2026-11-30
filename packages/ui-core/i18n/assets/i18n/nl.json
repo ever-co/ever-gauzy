@@ -2609,6 +2609,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Weet u zeker dat u dit doelsjabloon en de bijbehorende kernresultaten wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
 			"DELETE_KPI_TEMPLATE_TITLE": "KPI-sjabloon verwijderen",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Weet u zeker dat u dit KPI-sjabloon wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+			"ARCHIVE_KPI_TITLE": "KPI archiveren",
+			"ARCHIVE_TEMPLATE_TITLE": "Doelsjabloon archiveren",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "KPI-sjabloon archiveren",
+			"ARCHIVE_CONFIRMATION": "Weet u zeker dat u '{{ name }}' wilt archiveren? U kunt dit herstellen vanuit de lijst met gearchiveerde items.",
 			"NO_KPI_TEMPLATE_HINT": "Voeg eerst een KPI-sjabloon toe op het tabblad KPI-sjablonen.",
 			"ARCHIVED": "Gearchiveerd",
 			"GUIDE": {
