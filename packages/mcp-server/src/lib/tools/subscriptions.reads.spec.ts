@@ -80,6 +80,21 @@ function refusalOf(status: number, message: string): Error {
 /** A write no spec expects: refused, so it never reaches the HTTP client while the spec reports the call. */
 const unexpectedWrite = () => Promise.reject(new Error('An unexpected write reached the API client'));
 
+/** What a spec opened before its setup ended: nothing, the server, or the server and its client. */
+interface Opened {
+	server?: McpServer;
+	client?: Client;
+}
+
+/** Closes whatever a spec opened, then restores the mocks, whatever the closing does. */
+async function closeOpened({ server, client }: Opened): Promise<void> {
+	try {
+		await Promise.allSettled([client?.close(), server?.close()]);
+	} finally {
+		jest.restoreAllMocks();
+	}
+}
+
 async function connectedClient(server: McpServer): Promise<Client> {
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 	const client = new Client({ name: 'Acme assistant', version: '0.0.0' });
@@ -90,6 +105,7 @@ async function connectedClient(server: McpServer): Promise<Client> {
 describe('the subscription tools that read', () => {
 	let server: McpServer;
 	let client: Client;
+	let opened: Opened;
 	let get: jest.SpyInstance;
 	let writes: jest.SpyInstance[];
 
@@ -105,9 +121,12 @@ describe('the subscription tools that read', () => {
 			jest.spyOn(apiClient, 'patch').mockImplementation(unexpectedWrite),
 			jest.spyOn(apiClient, 'delete').mockImplementation(unexpectedWrite)
 		];
+		opened = {};
 		server = new McpServer({ name: 'subscription-reads-spec', version: '0.0.0' }, { capabilities: { tools: {} } });
+		opened.server = server;
 		registerSubscriptionTools(server);
 		client = await connectedClient(server);
+		opened.client = client;
 	});
 
 	afterEach(async () => {
@@ -116,8 +135,7 @@ describe('the subscription tools that read', () => {
 				expect(write).not.toHaveBeenCalled();
 			}
 		} finally {
-			await Promise.allSettled([client.close(), server.close()]);
-			jest.restoreAllMocks();
+			await closeOpened(opened);
 		}
 	});
 
@@ -300,5 +318,31 @@ describe('the subscription tools that read', () => {
 		expect(answer.isError).toBe(true);
 		expect(filtered.isError).toBe(true);
 		expect(get).not.toHaveBeenCalled();
+	});
+});
+
+describe('the teardown of the subscription read specs', () => {
+	it('closes what was opened and restores the mocks when the client never connected', async () => {
+		jest.spyOn(apiClient, 'get').mockResolvedValue({} as never);
+		jest.spyOn(authManager, 'getDefaultParams').mockReturnValue({ tenantId: TENANT, organizationId: ORGANIZATION });
+		const server = new McpServer({ name: 'never-connected', version: '0.0.0' }, { capabilities: { tools: {} } });
+		const closed: string[] = [];
+		server.close = async () => {
+			closed.push('server');
+		};
+
+		await closeOpened({ server });
+
+		expect(closed).toEqual(['server']);
+		expect(jest.isMockFunction(apiClient.get)).toBe(false);
+		expect(jest.isMockFunction(authManager.getDefaultParams)).toBe(false);
+	});
+
+	it('restores the mocks when nothing was opened', async () => {
+		jest.spyOn(apiClient, 'post').mockImplementation(unexpectedWrite);
+
+		await closeOpened({});
+
+		expect(jest.isMockFunction(apiClient.post)).toBe(false);
 	});
 });

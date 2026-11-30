@@ -52,6 +52,21 @@ const request = { planId: PLAN, customerId: CUSTOMER, quantity: '2', activate: t
 /** A write no spec expects: refused, so it never reaches the HTTP client while the spec reports the call. */
 const unexpectedWrite = () => Promise.reject(new Error('An unexpected write reached the API client'));
 
+/** What a spec opened before its setup ended: nothing, the server, or the server and its client. */
+interface Opened {
+	server?: McpServer;
+	client?: Client;
+}
+
+/** Closes whatever a spec opened, then restores the mocks, whatever the closing does. */
+async function closeOpened({ server, client }: Opened): Promise<void> {
+	try {
+		await Promise.allSettled([client?.close(), server?.close()]);
+	} finally {
+		jest.restoreAllMocks();
+	}
+}
+
 async function connectedClient(server: McpServer): Promise<Client> {
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 	const client = new Client({ name: 'Acme assistant', version: '0.0.0' });
@@ -62,6 +77,7 @@ async function connectedClient(server: McpServer): Promise<Client> {
 describe('subscriptions_create', () => {
 	let server: McpServer;
 	let client: Client;
+	let opened: Opened;
 	let plan: Record<string, unknown>;
 	let get: jest.SpyInstance;
 	let post: jest.SpyInstance;
@@ -86,9 +102,12 @@ describe('subscriptions_create', () => {
 			jest.spyOn(apiClient, 'patch').mockImplementation(unexpectedWrite),
 			jest.spyOn(apiClient, 'delete').mockImplementation(unexpectedWrite)
 		];
+		opened = {};
 		server = new McpServer({ name: 'subscription-create-spec', version: '0.0.0' }, { capabilities: { tools: {} } });
+		opened.server = server;
 		registerSubscriptionTools(server);
 		client = await connectedClient(server);
+		opened.client = client;
 	});
 
 	afterEach(async () => {
@@ -97,8 +116,7 @@ describe('subscriptions_create', () => {
 				expect(write).not.toHaveBeenCalled();
 			}
 		} finally {
-			await Promise.allSettled([client.close(), server.close()]);
-			jest.restoreAllMocks();
+			await closeOpened(opened);
 		}
 	});
 
