@@ -489,10 +489,11 @@ const DELIBERATELY_OPEN: ReadonlyArray<string> = Object.freeze([
 	'ReactionController.softRemove',
 	'ReactionController.update',
 	// SharedEntityController: author-owned: creating a share checks the caller may read what it shares
-	// (shared-entity.access.ts assertCallerMayShare), and the edit, removal, withdrawal and restoration of a share
-	// are refused to anyone but its author or an ALL_ORG_EDIT holder (shared-entity.service.ts assertCallerManages)
+	// (shared-entity.access.ts assertCallerMayShare), and the edit, removal, withdrawal, restoration and revocation of a
+	// share are refused to anyone but its author or an ALL_ORG_EDIT holder (shared-entity.service.ts assertCallerManages)
 	'SharedEntityController.create',
 	'SharedEntityController.delete',
+	'SharedEntityController.revoke',
 	'SharedEntityController.softRecover',
 	'SharedEntityController.softRemove',
 	'SharedEntityController.update',

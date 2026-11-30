@@ -75,13 +75,21 @@
   `packages/core/src/lib/core/crud/` with its `ACCESS_SCOPE` kind applied by `TenantAwareCrudService` on reads and on
   update and delete lookups, and the `RecordAccessFilter` export (`RECORD_ACCESS_FILTER`). Files: `packages/core/src/lib/core/crud/{list-query-extension.ts,record-access-filter.ts,tenant-aware-crud.service.ts,index.ts}`. Test: `packages/core/src/lib/core/crud/list-query-extension.spec.ts`: extension unbound
   changes nothing; bound applies on `findAll`, `paginate`, `count`, `findOneBy*`, `update`, `delete`.
-- [ ] **T69**. Core web-view links on `shared_entity` (`packages/core/src/lib/shared-entity/shared-entity.service.ts`,
+- [x] **T69**. Core web-view links on `shared_entity`
+  (`packages/core/src/lib/shared-entity/shared-entity.service.ts`,
   `shared-entity.controller.ts`): for links created while the feature is on, a hashed token beside the kept token through
   the core helper of `automation-and-notifications` T58; links created before keep their token, get no hash and resolve
   by token as today; optional expiry, revocation, recipient code, view count; the public
   `GET /shared-entities/token/:token` checks them; links created before keep working. Files: `packages/core/src/lib/shared-entity/{shared-entity.entity.ts,shared-entity.service.ts,shared-entity.controller.ts,dto/}`. Test: `packages/core/src/lib/shared-entity/shared-entity.links.spec.ts`: a link created before the
   change still opens by its token, has no hash and is copied again by its author and managers; a hashed row resolves only by its token; a revoked link answers not found; a new link without
   expiry never expires.
+  Note (2026-11-29, #12282): T69 is built with the core part of T5. The core
+  migration is 1791000094200-ExtendSharedEntitySocialAccountAndApiCallLog
+  (1791000039900 sorts before the newest core migration on develop);
+  createdByUserId already exists on shared_entity, and token stays not nullable
+  until a link type needs it. New links are hashed only when the optional
+  SHARED_ENTITY_LINK_POLICY slot says so (bound by T20); the six advanced-access
+  migrations of T5 follow T2 to T4.
 - [ ] **T70**. Core privacy contracts: `RETENTION_SOURCES` (kinds with declared defaults) and the personal-data handler
   contract `registerPersonalDataHandlers` / `PERSONAL_DATA_HANDLERS` in `packages/contracts/src/lib/privacy.model.ts`
   and `packages/core/src/lib/privacy/`, no dependency on this plugin or its flag. Files: `packages/contracts/src/lib/privacy.model.ts`, `packages/core/src/lib/privacy/{retention-sources.ts,personal-data-handlers.ts,index.ts}`. Test: `packages/core/src/lib/privacy/privacy-contracts.spec.ts`: contract spec; a fake owner
