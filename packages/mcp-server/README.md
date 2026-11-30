@@ -296,7 +296,9 @@ previous text, and an update against that revision then passes.
 
 Switched on by `GAUZY_MCP_TOOLS_TAX=true`, granted by `tax:read` (a session whose scopes name only other groups does
 not get it). The grant is checked for each caller on every transport, as for the purchasing group below: a bearer
-token holds the tax scopes it names, else reads with `mcp.read`, `mcp.write` or `mcp.admin`; a caller without a
+token that names any tool-group scope (`tasks:read`, `purchasing:read`, `tax:read`, ...) holds exactly the group scopes
+it names, so it reaches tax only with a tax scope; only a token that names no tool-group scope at all reads with
+`mcp.read`, `mcp.write` or `mcp.admin`; a caller without a
 token holds the tax scopes its session's list or `GAUZY_MCP_TOOLS_SCOPES` names (none for a list that names none of
 them, the whole group when no list is set). A tool outside the grant is not listed and answers "not found", and the
 tax routes still check the permission of every call. `tax_determine` takes the party's assigned regime and whether
