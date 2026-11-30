@@ -111,6 +111,7 @@ describe('the timesheet tools', () => {
 		it('refuses a day the calendar does not have, which a lenient parser would roll over', () => {
 			expect(isCalendarDate('2026-02-28')).toBe(true);
 			expect(isCalendarDate('2028-02-29')).toBe(true);
+			expect(isCalendarDate('2026-02-29')).toBe(false);
 			expect(isCalendarDate('2026-02-30')).toBe(false);
 			expect(isCalendarDate('2026-04-31')).toBe(false);
 			expect(isCalendarDate('2026-00-10')).toBe(false);
@@ -153,9 +154,28 @@ describe('the timesheet tools', () => {
 			const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
 
 			await expect(call('timesheets_list', { startDate: '2026-04-01', endDate: '2026-03-01' })).rejects.toThrow(
-				'startDate must not be after endDate'
+				'startDate must be before endDate'
 			);
 			expect(get).not.toHaveBeenCalled();
+		});
+
+		it('refuses a range of one instant, which the route refuses as a start not before its end', async () => {
+			const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+			const instant = '2026-03-31T10:00:00Z';
+
+			await expect(call('timesheets_list', { startDate: instant, endDate: instant })).rejects.toThrow(
+				'startDate must be before endDate'
+			);
+			expect(get).not.toHaveBeenCalled();
+		});
+
+		it('sends a one-day range whose start is strictly before its end, as the route requires', async () => {
+			const get = jest.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+
+			await call('timesheets_list', { startDate: '2026-03-31', endDate: '2026-03-31' });
+
+			const { startDate, endDate } = (get.mock.calls[0][1] as { params: Record<string, string> }).params;
+			expect(Date.parse(startDate)).toBeLessThan(Date.parse(endDate));
 		});
 
 		it('needs an organization, and says so before any call', async () => {

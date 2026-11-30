@@ -99,8 +99,10 @@ function queryOf({ startDate, endDate, status, employeeIds }: TimesheetListArgs)
  */
 async function listTimesheets(args: TimesheetListArgs) {
 	const { startDate, endDate, page = 1, limit = DEFAULT_PAGE_SIZE } = args;
-	if (startDate && endDate && Date.parse(startDate) > Date.parse(endOfRange(endDate))) {
-		throw new Error('startDate must not be after endDate. Nothing was read.');
+	// The route refuses a start that is not strictly before the end (`IsBeforeDate`), so a range of one instant too;
+	// a date-only end is its last millisecond, which keeps a one-day range (`2026-03-31` to `2026-03-31`) valid.
+	if (startDate && endDate && Date.parse(startDate) >= Date.parse(endOfRange(endDate))) {
+		throw new Error('startDate must be before endDate. Nothing was read.');
 	}
 	const timesheets = await apiClient.get<unknown>(TIMESHEETS_PATH, { params: queryOf(args) });
 	const rows = Array.isArray(timesheets) ? timesheets : [];
