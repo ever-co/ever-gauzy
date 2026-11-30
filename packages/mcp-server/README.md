@@ -373,8 +373,9 @@ the routes only (`GET /subscriptions`, `GET /subscription-billings`, `GET /subsc
 selected and ordered as the run selects them (those an unpaid invoice holds left out first), at most 200, and for each
 the cycle the run would bill (its plan after a change scheduled for the period, amount, period, setup fee, carried
 credit) or why it would bill none.
-It does not show the unfinished plan changes the run settles first, and it reads the periods of paused subscriptions as
-of now.
+It does not show the unfinished plan changes the run settles first. The next billings are read as of now, so the tool
+refuses, in its preview and its commit, a run as of an instant already past, and a run as of a later instant that
+takes a paused subscription.
 
 ### 🏗️ Technical Features
 
