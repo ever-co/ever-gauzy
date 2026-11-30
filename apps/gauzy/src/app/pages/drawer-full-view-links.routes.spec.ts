@@ -25,6 +25,7 @@ import { JOB_PROPOSAL_TEMPLATE_PAGE_ROUTE } from '../../../../../packages/plugin
 import { ExpenseViewPageComponent } from './expenses/expense-view/expense-view-page.component';
 import { RecurringExpenseViewPageComponent } from './expense-recurring/recurring-expense-view/recurring-expense-view-page.component';
 import { IncomeViewPageComponent } from './income/income-view/income-view-page.component';
+import { GoalTemplateViewPageComponent } from './goal-settings/goal-template-view/goal-template-view-page.component';
 import { VendorViewPageComponent } from './vendors/vendor-view/vendor-view-page.component';
 import { getPagesRoutes } from './pages.routes';
 import { resolvePagesLink } from './testing/route-matcher';
@@ -47,7 +48,7 @@ const DRAWER_LINKS: Array<[string, string, boolean]> = [
 	['employee recurring expenses', `/pages/employees/recurring-expenses/view/${ID}`, true],
 	['goal KPIs', `/pages/goals/settings/kpi/${ID}`, true],
 	['goal time frames', `/pages/goals/settings/time-frame/${ID}`, true],
-	['goal templates', `/pages/goals/settings/template/${ID}`, true],
+	['goal templates', `/pages/goals/settings/template/${ID}`, false],
 	['goal KPI templates', `/pages/goals/settings/kpi-template/${ID}`, true],
 	['inventory merchants', `/pages/organization/inventory/merchants/view/${ID}`, true],
 	['vendors', `/pages/organization/vendors/view/${ID}`, false],
@@ -119,6 +120,17 @@ describe('drawer "expand to full width" links resolve to real pages', () => {
 			const chain = await resolvePagesLink(routes, `/pages/accounting/income/view/${ID}`, registry);
 			const page = chain[chain.length - 1];
 			expect(page.component).toBe(IncomeViewPageComponent);
+			expect(page.data?.['recordView']).toBeUndefined();
+		},
+		120_000
+	);
+
+	it(
+		'goal templates open their own page, not the generic record page',
+		async () => {
+			const chain = await resolvePagesLink(routes, `/pages/goals/settings/template/${ID}`, registry);
+			const page = chain[chain.length - 1];
+			expect(page.component).toBe(GoalTemplateViewPageComponent);
 			expect(page.data?.['recordView']).toBeUndefined();
 		},
 		120_000

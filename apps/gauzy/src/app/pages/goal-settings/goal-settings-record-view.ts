@@ -296,20 +296,6 @@ export const TIME_FRAME_RECORD_VIEW: IRecordViewRouteData<ITimeFrameWithGoals> =
 	subtitle: (timeFrame) => timeFrame.name
 };
 
-/** `/pages/goals/settings/template/:id` — one goal template, full width. */
-export const GOAL_TEMPLATE_RECORD_VIEW: IRecordViewRouteData<IGoalTemplate> = {
-	heading: 'GOALS_PAGE.SETTINGS.TEMPLATE',
-	backLink: '/pages/goals/settings',
-	load: async (id: string, injector: Injector, { organizationId, tenantId }: IRecordViewScope) => {
-		const { items } = await injector
-			.get(GoalTemplatesService)
-			.getAllGoalTemplates({ id, organizationId, tenantId });
-		return items?.find((item) => item.id === id) ?? null;
-	},
-	sections: (template, injector) => buildGoalTemplateViewSections(template, translatorOf(injector)),
-	subtitle: (template) => template.name
-};
-
 /** `/pages/goals/settings/kpi-template/:id` — one KPI template, full width. */
 export const KPI_TEMPLATE_RECORD_VIEW: IRecordViewRouteData<IGoalKPITemplate> = {
 	heading: 'GOALS_PAGE.SETTINGS.KPI_TEMPLATE',

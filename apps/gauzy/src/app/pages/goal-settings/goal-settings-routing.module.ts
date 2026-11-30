@@ -2,8 +2,8 @@ import { NgModule } from '@angular/core';
 import { Routes, RouterModule } from '@angular/router';
 import { GoalSettingsComponent } from './goal-settings.component';
 import { RecordViewRoutePageComponent } from '@gauzy/ui-core/shared';
+import { GoalTemplateViewPageComponent } from './goal-template-view/goal-template-view-page.component';
 import {
-	GOAL_TEMPLATE_RECORD_VIEW,
 	KPI_RECORD_VIEW,
 	KPI_TEMPLATE_RECORD_VIEW,
 	TIME_FRAME_RECORD_VIEW
@@ -27,11 +27,8 @@ const routes: Routes = [
 	},
 	{
 		path: 'template/:id',
-		component: RecordViewRoutePageComponent,
-		data: {
-			selectors: { project: false, team: false, employee: false, date: false },
-			recordView: GOAL_TEMPLATE_RECORD_VIEW
-		}
+		component: GoalTemplateViewPageComponent,
+		data: { selectors: { project: false, team: false, employee: false, date: false } }
 	},
 	{
 		path: 'kpi-template/:id',
