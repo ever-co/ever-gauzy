@@ -20,6 +20,7 @@ export function jobServicesCore(): Record<string, unknown> {
 		JobExecutionService: { DEFAULT_PAGE_SIZE: 50, MAX_PAGE_SIZE: 500, STALE_RUN_TTL_MS: 60_000 },
 		TenantOrganizationBaseEntity,
 		ColumnIndex: decorator,
+		JsonColumn: decorator,
 		MultiORMColumn: decorator,
 		MultiORMEntity: decorator,
 		VersionedColumn: decorator
