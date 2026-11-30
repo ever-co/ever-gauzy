@@ -16,6 +16,7 @@ import { RequestContext } from '../core/context/request-context';
 import { ApiErrorCode } from '../core/errors/api-error-codes';
 import { JobDeadLetter } from './job-dead-letter.entity';
 import { jobDeadLetterWhere } from './job-dead-letter.filter';
+import { jobDeadLetterDiscarded, jobDeadLetterJsonObject, jobDeadLetterReplayed } from './job-dead-letter.transition';
 import { TypeOrmJobDeadLetterRepository } from './repository/type-orm-job-dead-letter.repository';
 import { MikroOrmJobDeadLetterRepository } from './repository/mikro-orm-job-dead-letter.repository';
 
@@ -256,18 +257,10 @@ export class JobDeadLetterService extends TenantAwareCrudService<JobDeadLetter> 
 		const replayedByUserId = this.normalizeName(input?.replayedByUserId) ?? this.currentUserId();
 		const replayedJobId = this.normalizeName(input?.replayedJobId);
 
-		await this.update(id, {
-			status: DeadLetterStatus.REPLAYED,
-			replayedAt: new Date(),
-			...(replayedByUserId ? { replayedByUserId } : {}),
-			// `jobId` keeps the id of the job that FAILED — it is half of the tuple that makes one
-			// failure one row, and rewriting it would collide with the dead letter of the retry itself.
-			// The id the replay enqueued is therefore recorded here, beside the rest of the detail.
-			metadata: {
-				...this.metadataOf(deadLetter.metadata),
-				...(replayedJobId ? { replayedJobId } : {})
-			}
-		} as never);
+		await this.update(
+			id,
+			jobDeadLetterReplayed(deadLetter, { replayedAt: new Date(), replayedByUserId, replayedJobId }) as never
+		);
 
 		return this.findDeadLetterOrFail(id);
 	}
@@ -305,21 +298,10 @@ export class JobDeadLetterService extends TenantAwareCrudService<JobDeadLetter> 
 
 		const discardedByUserId = this.normalizeName(input?.discardedByUserId) ?? this.currentUserId();
 
-		await this.update(id, {
-			status: DeadLetterStatus.DISCARDED,
-			discardedAt: new Date(),
-			discardedReason: reason.slice(0, 255),
-			// §3.22 declares no column for who discarded a row, and a name is not worth a second
-			// column: the decision and its reason are the record, and the actor is kept beside them.
-			...(discardedByUserId
-				? {
-						metadata: {
-							...this.metadataOf(deadLetter.metadata),
-							discardedByUserId
-						}
-					}
-				: {})
-		} as never);
+		await this.update(
+			id,
+			jobDeadLetterDiscarded(deadLetter, { discardedAt: new Date(), reason, discardedByUserId }) as never
+		);
 
 		return this.findDeadLetterOrFail(id);
 	}
@@ -359,42 +341,12 @@ export class JobDeadLetterService extends TenantAwareCrudService<JobDeadLetter> 
 			return fromContext;
 		}
 
-		const source = this.metadataOf(payload);
+		const source = jobDeadLetterJsonObject(payload);
 
 		return {
 			tenantId: this.normalizeName(source.tenantId as string) ?? null,
 			organizationId: this.normalizeName(source.organizationId as string) ?? null
 		};
-	}
-
-	/**
-	 * A JSON column read as an object, whatever shape it arrived in.
-	 *
-	 * A JSON column is read whole and may come back as a string on a dialect that stores it as text.
-	 * Treating that as "no metadata" would drop the detail a row already carries on the next write, so
-	 * it is parsed here rather than assumed.
-	 *
-	 * @param value The stored value.
-	 * @returns The object it holds, or an empty one.
-	 */
-	private metadataOf(value: JsonData | undefined): Record<string, unknown> {
-		if (value && typeof value === 'object' && !Array.isArray(value)) {
-			return value as Record<string, unknown>;
-		}
-
-		if (typeof value === 'string' && value.trim().length > 0) {
-			try {
-				const parsed = JSON.parse(value);
-
-				return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-					? (parsed as Record<string, unknown>)
-					: {};
-			} catch {
-				return {};
-			}
-		}
-
-		return {};
 	}
 
 	/**
