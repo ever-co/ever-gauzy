@@ -71,4 +71,16 @@ describe('AdminWorkerHeartbeatService', () => {
 			expect.objectContaining({ lastSeenAt: new Date('2026-11-30T07:00:00.000Z') })
 		);
 	});
+
+	it("lists every process's installation row, the most recent report first", async () => {
+		const { service } = heartbeatsOver(
+			{ ...reportAt(new Date('2026-11-30T07:00:00.000Z'), { nodeId: 'worker-b:42' }), tenantId: null },
+			{ ...reportAt(new Date('2026-11-30T08:00:30.000Z')), tenantId: null },
+			{ ...reportAt(new Date('2026-11-30T08:01:00.000Z'), { nodeId: 'acme-row' }), tenantId: 'acme-tenant' }
+		);
+
+		const reports = await service.listReports();
+
+		expect(reports.map((report) => report.nodeId)).toEqual([NODE, 'worker-b:42']);
+	});
 });

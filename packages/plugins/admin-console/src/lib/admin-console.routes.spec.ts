@@ -145,7 +145,9 @@ describe('console routes with FEATURE_ADMIN_CONSOLE off', () => {
 	it("checks the console's own controllers, and none of the kernel modules it imports", () => {
 		expect(controllersOf(AdminConsoleModule).map((controller) => controller.name)).toEqual([
 			'AdminJobsController',
-			'AdminDeadLettersController'
+			'AdminDeadLettersController',
+			'AdminWorkersController',
+			'AdminPluginsController'
 		]);
 	});
 

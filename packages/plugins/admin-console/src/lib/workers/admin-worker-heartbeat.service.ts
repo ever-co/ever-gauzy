@@ -40,4 +40,9 @@ export class AdminWorkerHeartbeatService extends CrudService<AdminWorkerHeartbea
 		}
 		await this.create({ ...report, tenantId: null, organizationId: null });
 	}
+
+	/** Every process's latest report, the most recent first. */
+	async listReports(): Promise<AdminWorkerHeartbeat[]> {
+		return this.find({ where: { tenantId: IsNull() }, order: { lastSeenAt: 'DESC' } });
+	}
 }
