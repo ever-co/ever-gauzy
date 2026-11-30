@@ -1,5 +1,3 @@
-import { Injector } from '@angular/core';
-import { TranslateService } from '@ngx-translate/core';
 import { differenceInCalendarDays } from 'date-fns';
 import {
 	GoalLevelEnum,
@@ -14,14 +12,7 @@ import {
 	KpiMetricEnum,
 	KpiOperatorEnum
 } from '@gauzy/contracts';
-import { GoalTemplatesService } from '@gauzy/ui-core/core';
-import {
-	IRecordViewField,
-	IRecordViewRouteData,
-	IRecordViewScope,
-	IRecordViewSection,
-	IRecordViewStatus
-} from '@gauzy/ui-core/shared';
+import { IRecordViewField, IRecordViewSection, IRecordViewStatus } from '@gauzy/ui-core/shared';
 import { clampPercent, elapsedPercent, kpiProgress, progressStatus, summarizeGoals } from '../goals/goal-rows';
 import { dueInWords } from '../projects/components/project-view/project-view.utils';
 import { inCreationOrder } from './goal-template-key-results';
@@ -247,22 +238,3 @@ export function buildTimeFrameViewSections(
 		{ variant: 'meta', fields: [CREATED, UPDATED] }
 	];
 }
-
-const translatorOf = (injector: Injector) => {
-	const translateService = injector.get(TranslateService);
-	return (key: string, params?: Record<string, unknown>): string => translateService.instant(key, params);
-};
-
-/** `/pages/goals/settings/kpi-template/:id` — one KPI template, full width. */
-export const KPI_TEMPLATE_RECORD_VIEW: IRecordViewRouteData<IGoalKPITemplate> = {
-	heading: 'GOALS_PAGE.SETTINGS.KPI_TEMPLATE',
-	backLink: '/pages/goals/settings',
-	load: async (id: string, injector: Injector, { organizationId, tenantId }: IRecordViewScope) => {
-		const { items } = await injector
-			.get(GoalTemplatesService)
-			.getAllGoalKpiTemplates({ id, organizationId, tenantId });
-		return items?.find((item) => item.id === id) ?? null;
-	},
-	sections: (kpiTemplate, injector) => buildKpiTemplateViewSections(kpiTemplate, translatorOf(injector)),
-	subtitle: (kpiTemplate) => kpiTemplate.name
-};
