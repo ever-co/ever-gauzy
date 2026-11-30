@@ -874,15 +874,14 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		}
 		// The one to confirm: another row may be selected by the time it is deleted.
 		const timeFrame = this.selectedTimeFrame;
-		const dialog = this.dialogService.open(AlertModalComponent, {
+		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
 				data: {
 					title: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_TIME_FRAME_TITLE'),
-					message: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_TIME_FRAME_CONFIRMATION'),
-					status: 'danger'
+					message: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_TIME_FRAME_CONFIRMATION')
 				}
 			},
-			closeOnBackdropClick: false
+			closeOnBackdropClick: true
 		});
 		const response = await firstValueFrom(dialog.onClose);
 		if (!!response) {
