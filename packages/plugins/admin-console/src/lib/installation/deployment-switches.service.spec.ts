@@ -1,13 +1,27 @@
 jest.mock('@gauzy/config', () => ({ environment: {}, getConfig: () => ({ plugins: [] }) }));
 jest.mock('@gauzy/core', () => ({
+	...jest.requireActual('../testing/core-switch-readings').coreSwitchReadings(),
 	SettingSource: jest.requireActual('@gauzy/core/src/lib/tenant/tenant-setting/setting-resolution').SettingSource,
 	FeatureService: class FeatureService {}
 }));
 
-import { DynamicModule, Type } from '@nestjs/common';
+import { DynamicModule, NotFoundException, Type } from '@nestjs/common';
 import { GauzyCorePlugin } from '@gauzy/plugin';
-import { FeatureService } from '@gauzy/core';
-import { DEPLOYMENT_SWITCHES, DeploymentSwitchSetting } from './deployment-switches';
+import {
+	FeatureService,
+	isEmbedEnabled,
+	isMeetingRemindersEnabled,
+	isNotificationFanOutEnabled,
+	isTaskDueRemindersEnabled,
+	isTimerRemindersEnabled,
+	resolveApiCallLogEnabled
+} from '@gauzy/core';
+import {
+	CORE_DEPLOYMENT_SWITCHES,
+	CoreCodePath,
+	DEPLOYMENT_SWITCHES,
+	DeploymentSwitchSetting
+} from './deployment-switches';
 import { DeploymentSwitchesService } from './deployment-switches.service';
 import { IInstallationProcess } from './installation-process';
 import { IDeploymentSwitchView } from './installation.types';
@@ -43,6 +57,59 @@ function switchOf(views: IDeploymentSwitchView[], variable: string): IDeployment
 	return views.find((view) => view.environmentVariable === variable);
 }
 
+interface IRouteGuard {
+	canActivate(): boolean;
+}
+
+type RouteGuardClass = new () => IRouteGuard;
+
+const { TaskTrashEnabledGuard } = jest.requireActual<{ TaskTrashEnabledGuard: RouteGuardClass }>(
+	'@gauzy/core/src/lib/tasks/task-trash-enabled'
+);
+const { TaskViewsEnabledGuard } = jest.requireActual<{ TaskViewsEnabledGuard: RouteGuardClass }>(
+	'@gauzy/core/src/lib/tasks/task-views-enabled'
+);
+const { UserApiTokensEnabledGuard } = jest.requireActual<{ UserApiTokensEnabledGuard: RouteGuardClass }>(
+	'@gauzy/core/src/lib/auth/user-api-token/user-api-tokens-enabled.guard'
+);
+
+/** Whether a guard lets its routes answer: a route whose switch is off answers 404. */
+function letsThrough(guard: IRouteGuard): boolean {
+	try {
+		return guard.canActivate();
+	} catch (error) {
+		if (error instanceof NotFoundException) {
+			return false;
+		}
+		throw error;
+	}
+}
+
+/**
+ * What each core code path asks before it runs, asked as the code path asks it, on this process's variables: the
+ * guards of the trash, views and token routes, the module list of the API for the reminders, the follower service,
+ * the embed guard and the call log middleware.
+ */
+const CODE_PATH_GATES: Record<string, () => boolean> = {
+	GAUZY_TASK_TRASH_ENABLED: () => letsThrough(new TaskTrashEnabledGuard()),
+	GAUZY_USER_API_TOKENS_ENABLED: () => letsThrough(new UserApiTokensEnabledGuard()),
+	GAUZY_TIMER_REMINDERS_ENABLED: () => isTimerRemindersEnabled(process.env),
+	GAUZY_MEETING_REMINDERS_ENABLED: () => isMeetingRemindersEnabled(process.env),
+	GAUZY_TASK_DUE_REMINDERS_ENABLED: () => isTaskDueRemindersEnabled(process.env),
+	GAUZY_EMBED_TOKENS_ENABLED: () => isEmbedEnabled(),
+	GAUZY_TASK_VIEWS_ENABLED: () => letsThrough(new TaskViewsEnabledGuard()),
+	GAUZY_NOTIFICATION_FANOUT_ENABLED: () => isNotificationFanOutEnabled(process.env),
+	API_CALL_LOG_ENABLED: () => resolveApiCallLogEnabled(process.env)
+};
+
+function setProcessVariable(name: string, value: string | undefined): void {
+	if (value === undefined) {
+		delete process.env[name];
+		return;
+	}
+	process.env[name] = value;
+}
+
 describe('DeploymentSwitchesService', () => {
 	it('lists every switch the API reads at boot, in its order', async () => {
 		const { service } = serviceOver({}, []);
@@ -50,7 +117,7 @@ describe('DeploymentSwitchesService', () => {
 		const views = await service.list();
 
 		expect(views.map((view) => view.environmentVariable)).toEqual(
-			DEPLOYMENT_SWITCHES.map((entry) => entry.environmentVariable)
+			[...DEPLOYMENT_SWITCHES, ...CORE_DEPLOYMENT_SWITCHES].map((entry) => entry.environmentVariable)
 		);
 	});
 
@@ -199,5 +266,160 @@ describe('DeploymentSwitchesService', () => {
 			{ code: 'FEATURE_ACCESS_PRIVACY', inCatalogue: false }
 		]);
 		expect(features.find).toHaveBeenCalledTimes(1);
+	});
+
+	describe('a switch of a core code path', () => {
+		const values = [
+			undefined,
+			'',
+			'  ',
+			'true',
+			'false',
+			' true ',
+			'TRUE',
+			'yes',
+			'1',
+			'on',
+			'no',
+			'0',
+			'off',
+			'maybe'
+		];
+		const cases = CORE_DEPLOYMENT_SWITCHES.flatMap((entry) => values.map((value) => ({ entry, value })));
+		const processValues = CORE_DEPLOYMENT_SWITCHES.map((entry) => ({
+			name: entry.environmentVariable,
+			value: process.env[entry.environmentVariable]
+		}));
+		let warn: jest.SpyInstance;
+
+		beforeEach(() => {
+			warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		});
+
+		afterEach(() => {
+			warn.mockRestore();
+			for (const { name, value } of processValues) {
+				setProcessVariable(name, value);
+			}
+		});
+
+		it('covers each core code path the core turns on by a variable', () => {
+			expect(CORE_DEPLOYMENT_SWITCHES.map((entry) => entry.environmentVariable)).toEqual(
+				Object.keys(CODE_PATH_GATES)
+			);
+		});
+
+		it.each(CORE_DEPLOYMENT_SWITCHES)(
+			'names $environmentVariable, the variable its code path reads',
+			({ environmentVariable }) => {
+				const gate = CODE_PATH_GATES[environmentVariable];
+
+				setProcessVariable(environmentVariable, 'true');
+				const onWhenTrue = gate();
+				setProcessVariable(environmentVariable, 'false');
+				const onWhenFalse = gate();
+
+				expect(onWhenTrue).toBe(true);
+				expect(onWhenFalse).toBe(false);
+			}
+		);
+
+		it.each(cases)(
+			'reads $entry.environmentVariable=$value on exactly when its code path is on',
+			async ({ entry, value }) => {
+				setProcessVariable(entry.environmentVariable, value);
+				const { service } = serviceOver({ [entry.environmentVariable]: value }, []);
+
+				const views = await service.list();
+
+				const codePathIsOn = CODE_PATH_GATES[entry.environmentVariable]();
+				expect(switchOf(views, entry.environmentVariable).enabled).toBe(codePathIsOn);
+			}
+		);
+
+		it('says how each variable is set as its core function reads it, and where the answer comes from', async () => {
+			const { service } = serviceOver(
+				{
+					GAUZY_TASK_TRASH_ENABLED: 'true',
+					GAUZY_NOTIFICATION_FANOUT_ENABLED: 'false',
+					GAUZY_TASK_VIEWS_ENABLED: 'yes',
+					GAUZY_USER_API_TOKENS_ENABLED: ' Yes ',
+					GAUZY_EMBED_TOKENS_ENABLED: '   ',
+					API_CALL_LOG_ENABLED: 'off'
+				},
+				[]
+			);
+
+			const views = await service.list();
+
+			expect(switchOf(views, 'GAUZY_TASK_TRASH_ENABLED')).toEqual({
+				environmentVariable: 'GAUZY_TASK_TRASH_ENABLED',
+				codePath: CoreCodePath.TASK_TRASH,
+				plugins: [],
+				defaultEnabled: false,
+				setting: DeploymentSwitchSetting.ON,
+				source: 'ENVIRONMENT',
+				enabled: true,
+				features: []
+			});
+			expect(switchOf(views, 'GAUZY_NOTIFICATION_FANOUT_ENABLED')).toMatchObject({
+				setting: DeploymentSwitchSetting.OFF,
+				source: 'ENVIRONMENT',
+				enabled: false
+			});
+			expect(switchOf(views, 'GAUZY_TASK_VIEWS_ENABLED')).toMatchObject({
+				setting: DeploymentSwitchSetting.UNRECOGNIZED,
+				source: 'DEFAULT',
+				enabled: false
+			});
+			expect(switchOf(views, 'GAUZY_USER_API_TOKENS_ENABLED')).toMatchObject({
+				setting: DeploymentSwitchSetting.ON,
+				source: 'ENVIRONMENT',
+				enabled: true
+			});
+			expect(switchOf(views, 'GAUZY_EMBED_TOKENS_ENABLED')).toMatchObject({
+				setting: DeploymentSwitchSetting.UNSET,
+				source: 'DEFAULT',
+				enabled: false
+			});
+			expect(switchOf(views, 'API_CALL_LOG_ENABLED')).toMatchObject({
+				defaultEnabled: true,
+				setting: DeploymentSwitchSetting.OFF,
+				source: 'ENVIRONMENT',
+				enabled: false
+			});
+			expect(switchOf(views, 'GAUZY_TIMER_REMINDERS_ENABLED')).toMatchObject({
+				setting: DeploymentSwitchSetting.UNSET,
+				source: 'DEFAULT',
+				enabled: false
+			});
+		});
+
+		it('keeps the API call log on while its variable is unset, as it always was', async () => {
+			const { service } = serviceOver({}, []);
+
+			const views = await service.list();
+
+			expect(switchOf(views, 'API_CALL_LOG_ENABLED')).toMatchObject({
+				codePath: CoreCodePath.API_CALL_LOG,
+				defaultEnabled: true,
+				setting: DeploymentSwitchSetting.UNSET,
+				source: 'DEFAULT',
+				enabled: true
+			});
+		});
+
+		it('never repeats the value of a core variable, nor logs anything', async () => {
+			const planted = 'planted-core-switch-value-4b9e';
+			const env = Object.fromEntries(
+				CORE_DEPLOYMENT_SWITCHES.map((entry) => [entry.environmentVariable, planted])
+			);
+			const { service } = serviceOver(env, []);
+
+			const views = await service.list();
+
+			expect(JSON.stringify(views)).not.toContain(planted);
+			expect(warn).not.toHaveBeenCalled();
+		});
 	});
 });
