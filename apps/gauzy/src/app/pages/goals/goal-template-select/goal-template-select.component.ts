@@ -48,6 +48,8 @@ import { GoalPresetRollback } from './goal-preset-rollback';
 export class GoalTemplateSelectComponent extends TranslationBaseComponent implements OnInit, OnDestroy {
 	goalTemplates: IGoalTemplate[];
 	selectedGoalTemplate: IGoalTemplate;
+	/** The preset to create from, when it was picked before the dialog opened: it then starts on its second step. */
+	preset: IGoalTemplate;
 	timeFrames: IGoalTimeFrame[] = [];
 	timeFrameStatusEnum = TimeFrameStatusEnum;
 	employees: IEmployee[] = [];
@@ -91,6 +93,7 @@ export class GoalTemplateSelectComponent extends TranslationBaseComponent implem
 	}
 
 	async ngOnInit() {
+		this.selectedGoalTemplate = this.preset;
 		this.store.selectedOrganization$
 			.pipe(
 				filter((organization: IOrganization) => !!organization),
