@@ -1,7 +1,9 @@
 import {
+	AdminJobRunRequestStatus,
 	IAdminJobControl,
 	IAdminJobRunRequest,
 	IAdminJobSummary,
+	ID,
 	IJobExecution,
 	IJobExecutionFindInput
 } from '@gauzy/contracts';
@@ -60,6 +62,15 @@ export type IAdminJobRunRequestView = Pick<
 	IAdminJobRunRequest,
 	'id' | 'jobId' | 'status' | 'requestedById' | 'takenByNode' | 'executionId' | 'createdAt' | 'updatedAt'
 >;
+
+/**
+ * What became of a request a process took: the run it started is in the ledger (`DONE`), or the tick it asked for
+ * was refused because another run held the job (`REFUSED`). Either way the ledger row is named.
+ */
+export interface IAdminJobRunRequestOutcome {
+	status: AdminJobRunRequestStatus.DONE | AdminJobRunRequestStatus.REFUSED;
+	executionId: ID;
+}
 
 /** What the console states about a job a process declares, when it refreshes the job's summary. */
 export interface IAdminDeclaredJob {
