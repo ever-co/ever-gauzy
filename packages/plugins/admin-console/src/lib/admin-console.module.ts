@@ -3,6 +3,7 @@ import { FeatureModule, RolePermissionModule, TenantSettingModule } from '@gauzy
 import { ADMIN_JOB_ENTITIES, AdminJobsDataModule } from './jobs/admin-jobs-data.module';
 import { AdminJobsController } from './jobs/admin-jobs.controller';
 import { AdminJobsService } from './jobs/admin-jobs.service';
+import { AdminSettingsModule } from './settings-hub/admin-settings.module';
 
 /** The tables the console maps, in both ORMs. */
 export const ADMIN_CONSOLE_ENTITIES = ADMIN_JOB_ENTITIES;
@@ -16,7 +17,7 @@ export const ADMIN_CONSOLE_ENTITIES = ADMIN_JOB_ENTITIES;
  * guard reads.
  */
 @Module({
-	imports: [AdminJobsDataModule, FeatureModule, RolePermissionModule, TenantSettingModule],
+	imports: [AdminJobsDataModule, FeatureModule, RolePermissionModule, TenantSettingModule, AdminSettingsModule],
 	controllers: [AdminJobsController],
 	providers: [AdminJobsService],
 	exports: [AdminJobsDataModule]
