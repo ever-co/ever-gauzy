@@ -179,11 +179,26 @@ interface BilledCycle {
 	carriedCredit: string | null;
 	/** The cycle bills on the plan a scheduled change moves the subscription to. */
 	scheduledPlanChange: boolean;
+	/** The plan the cycle bills on instead when the run refuses that change on grounds no route shows. */
+	ifChangeRefused: BillingPlanSummary | null;
+}
+
+interface BillingPlanSummary {
+	planId: string;
+	plan: string | null;
+	setupFee: string | null;
+}
+
+/** The plan a cycle bills on, and the current plan when the run may still refuse a change to that one. */
+interface BillingPlans {
+	plan: PlanRow;
+	ifChangeRefused: PlanRow | null;
 }
 
 interface RunOutcome {
 	billed?: BilledCycle;
 	unbilled?: UnbilledSubscription;
+	warning?: string;
 }
 
 /** Reads a plan by id, each plan once per preview. */
@@ -749,29 +764,42 @@ async function scheduledPlanOf(planId: string, planOf: PlanReader): Promise<Plan
 /**
  * The plan a cycle bills on: the run applies a change scheduled for the period before it prices the period and its
  * setup fee, so the plan the change moves to, unless the run refuses the change; else the subscription's own plan.
+ * The run also refuses a change on what no route shows (the plan's product no longer sold, its lines not priced, the
+ * change's record not verified), so a change that passes what the routes show keeps the current plan beside it.
  */
-async function billingPlanOf(
+async function billingPlansOf(
 	row: SubscriptionRow,
 	plan: PlanRow,
 	billing: UpcomingBilling,
 	planOf: PlanReader
-): Promise<PlanRow> {
+): Promise<BillingPlans> {
+	const current = { plan, ifChangeRefused: null };
 	const scheduledPlanId = scheduledPlanIdOf(row, billing.periodStart);
 	if (!scheduledPlanId) {
-		return plan;
+		return current;
 	}
 	const target = await scheduledPlanOf(scheduledPlanId, planOf);
 	if (!target) {
-		return plan;
+		return current;
 	}
 	if (refusesPlanChange(row, target)) {
-		return plan;
+		return current;
 	}
-	return target;
+	return { plan: target, ifChangeRefused: plan };
 }
 
-/** The cycle a run bills, on the plan that bills it. */
-function billedCycleOf(row: SubscriptionRow, billingPlan: PlanRow, billing: UpcomingBilling): BilledCycle {
+/** A plan a cycle may bill on, as the preview shows it: its id, its code and the setup fee it would carry. */
+function billingPlanSummaryOf(row: SubscriptionRow, plan: PlanRow) {
+	return { planId: plan.id, plan: plan.code ?? null, setupFee: setupFeeOf(row, plan) };
+}
+
+/** The cycle a run bills, on the plan that bills it, and on the current plan should the run refuse the change. */
+function billedCycleOf(row: SubscriptionRow, plans: BillingPlans, billing: UpcomingBilling): BilledCycle {
+	const billingPlan = plans.plan;
+	let ifChangeRefused: BillingPlanSummary | null = null;
+	if (plans.ifChangeRefused) {
+		ifChangeRefused = billingPlanSummaryOf(row, plans.ifChangeRefused);
+	}
 	return {
 		subscriptionId: row.id,
 		customerId: row.customerId,
@@ -784,8 +812,24 @@ function billedCycleOf(row: SubscriptionRow, billingPlan: PlanRow, billing: Upco
 		periodEnd: billing.periodEnd,
 		setupFee: setupFeeOf(row, billingPlan),
 		carriedCredit: carriedCreditOf(row),
-		scheduledPlanChange: billingPlan.id !== row.planId
+		scheduledPlanChange: billingPlan.id !== row.planId,
+		ifChangeRefused
 	};
+}
+
+/** Says that a scheduled change the routes cannot confirm may leave the cycle on the current plan. */
+function unconfirmedChangeWarningOf(row: SubscriptionRow, plans: BillingPlans): string | undefined {
+	if (!plans.ifChangeRefused) {
+		return undefined;
+	}
+	const target = plans.plan.code ?? plans.plan.id;
+	const current = plans.ifChangeRefused.code ?? plans.ifChangeRefused.id;
+	return (
+		`Subscription ${row.id} moves to plan ${target} by a scheduled change that passes what the routes show, but ` +
+		"the run also refuses it when the plan's product is no longer sold, its lines cannot be priced or the " +
+		`change's record does not verify, and then bills plan ${current} as ifChangeRefused shows. The amount shown ` +
+		"is the route's own either way."
+	);
 }
 
 function unbilled(row: SubscriptionRow, outcome: UnbilledOutcome, reason: string): RunOutcome {
@@ -824,8 +868,10 @@ async function upcomingOutcomeOf(
 			`A failed charge of its period is retried at ${billing.nextBillingAt}: the run bills nothing before.`
 		);
 	}
-	const billingPlan = await billingPlanOf(row, plan, billing, planOf);
-	return { billed: billedCycleOf(row, billingPlan, billing) };
+	const plans = await billingPlansOf(row, plan, billing, planOf);
+	const billed = billedCycleOf(row, plans, billing);
+	const warning = unconfirmedChangeWarningOf(row, plans);
+	return { billed, warning };
 }
 
 /** What a run does with one due subscription, read in the order the run decides it. */
@@ -902,7 +948,7 @@ async function selectRun(args: BillingRunArgs): Promise<RunSelection> {
 	return { asOf, due, taken, pausedTieWarning };
 }
 
-function runWarningsOf(selection: RunSelection, billed: number): string[] {
+function runWarningsOf(selection: RunSelection, billed: number, cycleWarnings: string[]): string[] {
 	const due = selection.due.length;
 	const warnings: string[] = [];
 	if (due > RUN_PASS_SIZE) {
@@ -916,6 +962,7 @@ function runWarningsOf(selection: RunSelection, billed: number): string[] {
 	if (billed > 0) {
 		warnings.push(CHARGE_WARNING);
 	}
+	warnings.push(...cycleWarnings);
 	warnings.push(RECOVERY_WARNING);
 	return warnings;
 }
@@ -930,6 +977,7 @@ async function previewBillingRun(args: BillingRunArgs): Promise<WritePreview> {
 	const planOf = planReader();
 	const billed: BilledCycle[] = [];
 	const notBilled: UnbilledSubscription[] = [];
+	const cycleWarnings: string[] = [];
 	for (const row of taken) {
 		const outcome = await runOutcomeOf(row, asOf, planOf);
 		if (outcome.billed) {
@@ -938,9 +986,12 @@ async function previewBillingRun(args: BillingRunArgs): Promise<WritePreview> {
 		if (outcome.unbilled) {
 			notBilled.push(outcome.unbilled);
 		}
+		if (outcome.warning) {
+			cycleWarnings.push(outcome.warning);
+		}
 	}
 	const effects = { asOf: args.asOf ?? null, due: due.length, billed, notBilled };
-	const warnings = runWarningsOf(selection, billed.length);
+	const warnings = runWarningsOf(selection, billed.length, cycleWarnings);
 	return { effects, warnings };
 }
 
@@ -1143,7 +1194,8 @@ function registerBillingRunTool(server: McpServer): void {
 			'subscription where one is set; one cancelled at the end of a period that is over is cancelled instead, and ' +
 			'one at the cycle limit of its plan expired. The preview reads the due subscriptions, the unpaid invoices, ' +
 			'the plans and the next billings, and shows per subscription the cycle the run would bill (its plan, after ' +
-			'a change scheduled for the period, amount, period, setup fee, carried credit) or why it would bill none; ' +
+			'a change scheduled for the period, with the current plan beside it where the routes cannot confirm the ' +
+			'change, amount, period, setup fee, carried credit) or why it would bill none; ' +
 			'it bills nothing. The next billings are read as of now, so a run as of an instant already past is refused, ' +
 			'and so is a run as of a later instant that takes a paused subscription. Calls POST ' +
 			'/subscriptions/billing-run under SUBSCRIPTIONS_BILL, which takes no idempotency key (each period is billed ' +

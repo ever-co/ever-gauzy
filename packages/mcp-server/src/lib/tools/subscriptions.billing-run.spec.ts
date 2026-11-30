@@ -246,7 +246,8 @@ describe('subscriptions_billing_run', () => {
 			periodEnd: '2026-12-30T00:00:00.000Z',
 			setupFee: '25.000000',
 			carriedCredit: '10.000000',
-			scheduledPlanChange: false
+			scheduledPlanChange: false,
+			ifChangeRefused: null
 		});
 		expect(effects.billed[2]).toEqual(expect.objectContaining({ setupFee: null, carriedCredit: null }));
 		expect(effects.billed[3]).toEqual(expect.objectContaining({ status: 'PENDING', setupFee: null }));
@@ -467,6 +468,51 @@ describe('subscriptions_billing_run', () => {
 			{ planId: BASIC, plan: 'BASIC-MONTHLY', setupFee: null, scheduledPlanChange: false }
 		]);
 		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('shows the current plan beside a scheduled change the routes cannot confirm, and says the run may bill it', async () => {
+		const trialSwitching = row('n1', {
+			status: 'PENDING',
+			planId: BASIC,
+			currency: 'EUR',
+			billingCycleCount: 0,
+			nextBillingAt: '2026-11-30T00:00:00.000Z',
+			metadata: {
+				trialEndsAt: '2026-11-30T00:00:00.000Z',
+				scheduledPlanChange: { planId: PRO, effectiveAt: '2026-11-30T00:00:00.000Z', signature: 'signed' }
+			}
+		});
+		const toRetiredPlan = row('n2', {
+			planId: BASIC,
+			currency: 'EUR',
+			billingCycleCount: 0,
+			nextBillingAt: '2026-11-30T01:00:00.000Z',
+			metadata: { scheduledPlanChange: { planId: RETIRED, effectiveAt: null } }
+		});
+		bench.rows = [trialSwitching, toRetiredPlan];
+		bench.upcoming = {
+			[trialSwitching.id]: upcoming(trialSwitching.id, '2026-11-30T00:00:00.000Z'),
+			[toRetiredPlan.id]: upcoming(toRetiredPlan.id, '2026-11-30T01:00:00.000Z')
+		};
+
+		const { effects, warnings } = parsed(await call({ asOf: AS_OF }));
+
+		expect(effects.billed[0]).toEqual(
+			expect.objectContaining({
+				planId: PRO,
+				setupFee: '25.000000',
+				scheduledPlanChange: true,
+				ifChangeRefused: { planId: BASIC, plan: 'BASIC-MONTHLY', setupFee: null }
+			})
+		);
+		expect(effects.billed[1]).toEqual(expect.objectContaining({ planId: BASIC, ifChangeRefused: null }));
+		expect(warnings).toContain(
+			`Subscription ${trialSwitching.id} moves to plan PRO-MONTHLY by a scheduled change that passes what the ` +
+				"routes show, but the run also refuses it when the plan's product is no longer sold, its lines cannot " +
+				"be priced or the change's record does not verify, and then bills plan BASIC-MONTHLY as ifChangeRefused " +
+				"shows. The amount shown is the route's own either way."
+		);
+		expect(warnings.filter((warning: string) => warning.includes(toRetiredPlan.id))).toEqual([]);
 	});
 
 	it('orders paused subscriptions ending their pause together by id, and warns when they straddle the pass', async () => {
