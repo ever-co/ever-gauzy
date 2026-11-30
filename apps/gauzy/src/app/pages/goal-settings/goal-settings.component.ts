@@ -9,7 +9,6 @@ import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import { GoalService, GoalSettingsService, GoalTemplatesService, Store, ToastrService } from '@gauzy/ui-core/core';
 import { ComponentEnum, distinctUntilChange } from '@gauzy/ui-core/common';
 import {
-	AlertModalComponent,
 	DateViewComponent,
 	GoalTemplatesComponent,
 	IRecordViewSection,
@@ -906,15 +905,14 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 		}
 		// The one to confirm: another row may be selected while its use is checked.
 		const kpi = this.selectedKPI;
-		const dialog = this.dialogService.open(AlertModalComponent, {
+		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
 				data: {
 					title: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_KPI_TITLE'),
-					message: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_KPI_CONFIRMATION'),
-					status: 'danger'
+					message: this.translateService.instant('GOALS_PAGE.SETTINGS.DELETE_KPI_CONFIRMATION')
 				}
 			},
-			closeOnBackdropClick: false
+			closeOnBackdropClick: true
 		});
 		const response = await firstValueFrom(dialog.onClose);
 		if (!!response) {
