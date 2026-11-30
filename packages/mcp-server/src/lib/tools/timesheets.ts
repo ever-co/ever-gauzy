@@ -147,7 +147,8 @@ function registerTimesheetListTool(server: McpServer): void {
 			'The timesheets of the organization, for a date range, filtered by status (DRAFT, PENDING, IN REVIEW, ' +
 			'DENIED, APPROVED) or by employee, a page at a time: the way to find the timesheets that wait for approval. ' +
 			'Without dates the timesheets of the current month. A user without the right to change the selected ' +
-			'employee sees only their own. Reads GET /timesheet under CAN_APPROVE_TIMESHEET; changes nothing.',
+			'employee sees only their own (the API replaces the employeeIds filter with their own employee). ' +
+			'Reads GET /timesheet under CAN_APPROVE_TIMESHEET; changes nothing.',
 		schema: {
 			startDate: isoDate('The start of the range, for example 2026-03-01 (default: the start of this month)'),
 			endDate: isoDate(
