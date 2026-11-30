@@ -385,13 +385,18 @@
       `translations/admin-translations.controller.ts` (`/suggest`). Test: suggestions stay proposals; hidden without a
       provider.
 - [ ] **T57**. Trial period on a tenant with the flag on; spec status `Implemented`. Test: every acceptance criterion of `spec.md` §7 demonstrated on the trial tenant.
-- [ ] **T63**. Core code-path switches in the deployment switches route (FR-41, beside the plugin switches of T26):
+- [x] **T63**. Core code-path switches in the deployment switches route (FR-41,
+  beside the plugin switches of T26):
       task trash, user API tokens, the reminders, embed tokens, task views, notification fan-out and
       `API_CALL_LOG_ENABLED`, each with its variable, how it is set (never the raw value) and whether this process
       applies it, read through the same parse the core code uses. Files:
       `packages/plugins/admin-console/src/lib/installation/deployment-switches.ts`,
       `installation/deployment-switches.service.ts`. Test: `installation/deployment-switches.service.spec.ts`: each
       core switch reads on exactly when its code path is on.
+  T63 done in PR #12306: nine core switches, each read by the core function its
+  code path asks (exported from core where it was not). The token and call log
+  readers accept more than true and false, so they never read as not understood;
+  with a queue the reminders also need the worker's own switch.
 
 ## Requirement Coverage
 
