@@ -125,6 +125,14 @@ export const TOOLS_REGISTRY: ToolRegistry = {
 	// The pricing and promotions groups: registered only where enabled (GAUZY_MCP_TOOLS_PRICING / _PROMOTIONS=true).
 	pricing: ['simulate_price_list'],
 	promotions: ['list_promotions', 'validate_coupon', 'get_gift_card_balance'],
+	// The subscriptions group: registered only where enabled (GAUZY_MCP_TOOLS_SUBSCRIPTIONS=true).
+	subscriptions: [
+		'subscription_plans_list',
+		'subscriptions_search',
+		'subscriptions_get',
+		'subscription_billings_list',
+		'subscriptions_create'
+	],
 	test: ['test_api_connection', 'get_server_info', 'test_mcp_capabilities']
 };
 
