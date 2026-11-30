@@ -43,10 +43,11 @@ function serviceOver(
 	globals: Record<string, string | null> = {},
 	environment: IEnvironment = ENVIRONMENT
 ) {
+	const stored: Record<string, string | null> = { ...globals };
 	const tenantSettings = {
-		getGlobalSettings: jest.fn(async () => ({ ...globals })),
+		getGlobalSettings: jest.fn(async () => ({ ...stored })),
 		assertMayWriteGlobalSettings: jest.fn(async () => undefined),
-		saveGlobalSettings: jest.fn(async (rows: Record<string, string>) => rows)
+		saveGlobalSettings: jest.fn(async (rows: Record<string, string>) => Object.assign(stored, rows))
 	};
 	const installation: IInstallationProcess = { env, environment, plugins: () => [] };
 	const service = new InstallationSettingsService(tenantSettings as unknown as TenantSettingService, installation);
@@ -210,7 +211,7 @@ describe('InstallationSettingsService', () => {
 			const views = await service.update({ sentryEnabled: false });
 
 			expect(tenantSettings.getGlobalSettings).toHaveBeenCalledTimes(1);
-			expect(views.length).toBeGreaterThan(0);
+			expect(settingOf(views, 'sentryEnabled')).toMatchObject({ source: 'GLOBAL', value: false });
 		});
 
 		it.each([
