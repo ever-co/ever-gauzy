@@ -151,6 +151,8 @@ describe('subscriptions_billing_run', () => {
 	beforeEach(async () => {
 		jest.spyOn(authManager, 'getDefaultParams').mockReturnValue({ tenantId: TENANT, organizationId: ORGANIZATION });
 		jest.spyOn(authManager, 'getUserId').mockReturnValue('marie');
+		// The current time: the instant the runs of these specs are made as of, unless a spec moves it.
+		jest.spyOn(Date, 'now').mockReturnValue(Date.parse(AS_OF));
 		bench = { rows: [], invoiced: [], upcoming: {} };
 		get = jest.spyOn(apiClient, 'get').mockImplementation(answerFor as never);
 		post = jest.spyOn(apiClient, 'post').mockResolvedValue({ examined: 1, billed: 1, failed: 0 } as never);
@@ -250,7 +252,6 @@ describe('subscriptions_billing_run', () => {
 		expect(effects.billed[3]).toEqual(expect.objectContaining({ status: 'PENDING', setupFee: null }));
 		expect(warnings).toEqual([
 			'Each billed cycle raises an order for its amount, with the setup fee and less the carried credit shown, and charges it to the stored payment method of the subscription where one is set.',
-			'The periods of paused subscriptions are read as of now: a run as of another instant may resume them into another period.',
 			'Before billing, the run also settles the plan changes of the organization left unfinished, which this preview does not show.'
 		]);
 		expect(pathsRead().filter((path) => path.endsWith('/upcoming-billing'))).toHaveLength(4);
@@ -466,6 +467,63 @@ describe('subscriptions_billing_run', () => {
 			{ planId: BASIC, plan: 'BASIC-MONTHLY', setupFee: null, scheduledPlanChange: false }
 		]);
 		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('refuses a run as of an instant already past, which the next billings read as of now cannot price', async () => {
+		jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-10T00:00:00.000Z'));
+		const endsDecemberFifth = row('q1', {
+			nextBillingAt: '2026-11-30T00:00:00.000Z',
+			currentPeriodEnd: '2026-12-05T00:00:00.000Z',
+			metadata: { cancelAtPeriodEnd: true }
+		});
+		bench.rows = [endsDecemberFifth];
+
+		const preview = await call({ asOf: AS_OF });
+		const commit = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-late' });
+
+		expect(preview.isError).toBe(true);
+		expect(preview.content[0].text).toContain('an instant already past');
+		expect(preview.content[0].text).not.toContain('NOTHING_DUE');
+		expect(commit.isError).toBe(true);
+		expect(commit.content[0].text).toContain('an instant already past');
+		expect(pathsRead().filter((path) => path.endsWith('/upcoming-billing'))).toEqual([]);
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('prices a run as of a later instant, cancelling what ends by then and billing what falls due', async () => {
+		jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-25T00:00:00.000Z'));
+		const fallsDue = row('r1', { nextBillingAt: '2026-11-28T00:00:00.000Z' });
+		const endsBefore = row('r2', {
+			nextBillingAt: '2026-11-29T00:00:00.000Z',
+			currentPeriodEnd: '2026-11-29T00:00:00.000Z',
+			metadata: { cancelAtPeriodEnd: true }
+		});
+		bench.rows = [fallsDue, endsBefore];
+		bench.upcoming = { [fallsDue.id]: upcoming(fallsDue.id, '2026-11-28T00:00:00.000Z') };
+
+		const { effects } = parsed(await call({ asOf: AS_OF }));
+
+		expect(effects.billed.map((cycle: { subscriptionId: string }) => cycle.subscriptionId)).toEqual([fallsDue.id]);
+		expect(effects.notBilled).toEqual([
+			expect.objectContaining({ subscriptionId: endsBefore.id, outcome: 'CANCELED' })
+		]);
+	});
+
+	it('refuses a run as of a later instant that takes a paused subscription, whose resume is priced as of now only', async () => {
+		jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-25T00:00:00.000Z'));
+		const pauseEnds = row('s1', { status: 'PAUSED', pausedUntil: '2026-11-28T00:00:00.000Z' });
+		bench.rows = [pauseEnds];
+		bench.upcoming = { [pauseEnds.id]: upcoming(pauseEnds.id, '2026-11-28T00:00:00.000Z') };
+
+		const preview = await call({ asOf: AS_OF });
+		const commit = await call({ asOf: AS_OF, preview: false, idempotencyKey: 'run-2026-12-01-paused' });
+		const now = await call({});
+
+		expect(preview.isError).toBe(true);
+		expect(preview.content[0].text).toContain('1 paused subscription is due by asOf');
+		expect(commit.isError).toBe(true);
+		expect(post).not.toHaveBeenCalled();
+		expect(now.isError).toBeFalsy();
 	});
 
 	it('runs as of now without an instant, and says so with no instant in its effects', async () => {

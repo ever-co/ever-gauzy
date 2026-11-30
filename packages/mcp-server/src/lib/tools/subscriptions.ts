@@ -66,9 +66,9 @@ const CHARGE_WARNING =
 const RECOVERY_WARNING =
 	'Before billing, the run also settles the plan changes of the organization left unfinished, which this preview ' +
 	'does not show.';
-const PAUSED_AS_OF_WARNING =
-	'The periods of paused subscriptions are read as of now: a run as of another instant may resume them into ' +
-	'another period.';
+const PAST_INSTANT_REFUSAL =
+	'The next billings are read as of now, so a run as of an instant already past can be neither previewed nor run ' +
+	'here. Omit asOf to run as of now. Nothing was billed.';
 
 interface PageArgs extends ToolArgs {
 	page?: number;
@@ -810,14 +810,64 @@ async function runOutcomeOf(row: SubscriptionRow, asOf: number, planOf: PlanRead
 }
 
 /** The instant a run treats as now: the one the call states, else the current time. */
-function runInstantOf(args: BillingRunArgs): number {
+function runInstantOf(args: BillingRunArgs, now: number): number {
 	if (args.asOf) {
 		return Date.parse(args.asOf);
 	}
-	return Date.now();
+	return now;
 }
 
-function runWarningsOf(args: BillingRunArgs, due: number, taken: SubscriptionRow[], billed: number): string[] {
+/**
+ * The next billing route decides as of the current time (a cancellation over, a retry due), so it answers for a run
+ * as of now or later only: an earlier instant is refused rather than previewed as of the wrong time.
+ */
+function refusePastInstant(asOf: number, now: number): void {
+	if (asOf < now) {
+		throw new Error(PAST_INSTANT_REFUSAL);
+	}
+}
+
+/** A run resumes a paused subscription at its own instant, which the next billing route prices as of now only. */
+function refusePausedAfterNow(taken: SubscriptionRow[], asOf: number, now: number): void {
+	if (asOf <= now) {
+		return;
+	}
+	const paused = taken.filter((row) => row.status === 'PAUSED').length;
+	if (paused === 0) {
+		return;
+	}
+	let subject = `${paused} paused subscriptions are`;
+	if (paused === 1) {
+		subject = '1 paused subscription is';
+	}
+	throw new Error(
+		`${subject} due by asOf, and a resumed period is priced as of now only. Omit asOf to preview and run ` +
+			'them. Nothing was billed.'
+	);
+}
+
+/** What one run would take: every subscription due by its instant, and those it bills, as the run selects them. */
+interface RunSelection {
+	asOf: number;
+	due: SubscriptionRow[];
+	taken: SubscriptionRow[];
+}
+
+/** The subscriptions a run as of the call's instant takes, refused where the next billings cannot price that run. */
+async function selectRun(args: BillingRunArgs): Promise<RunSelection> {
+	const now = Date.now();
+	const asOf = runInstantOf(args, now);
+	refusePastInstant(asOf, now);
+	const candidates = await readRunCandidates();
+	const invoiced = await readOpenInvoiceCycles();
+	const context: RunContext = { asOf, held: heldInstantsOf(invoiced) };
+	const due = candidates.filter((row) => isDueForAnyRun(row, context));
+	const taken = runSelectionOf(candidates, context);
+	refusePausedAfterNow(taken, asOf, now);
+	return { asOf, due, taken };
+}
+
+function runWarningsOf(due: number, billed: number): string[] {
 	const warnings: string[] = [];
 	if (due > RUN_PASS_SIZE) {
 		warnings.push(
@@ -826,11 +876,6 @@ function runWarningsOf(args: BillingRunArgs, due: number, taken: SubscriptionRow
 	}
 	if (billed > 0) {
 		warnings.push(CHARGE_WARNING);
-	}
-	const takesPaused = taken.some((row) => row.status === 'PAUSED');
-	const pausedAsOf = !!args.asOf && takesPaused;
-	if (pausedAsOf) {
-		warnings.push(PAUSED_AS_OF_WARNING);
 	}
 	warnings.push(RECOVERY_WARNING);
 	return warnings;
@@ -841,12 +886,7 @@ function runWarningsOf(args: BillingRunArgs, due: number, taken: SubscriptionRow
  * selects them, at most a pass of them, and for each the cycle it would bill or why it would bill none.
  */
 async function previewBillingRun(args: BillingRunArgs): Promise<WritePreview> {
-	const asOf = runInstantOf(args);
-	const candidates = await readRunCandidates();
-	const invoiced = await readOpenInvoiceCycles();
-	const context: RunContext = { asOf, held: heldInstantsOf(invoiced) };
-	const due = candidates.filter((row) => isDueForAnyRun(row, context));
-	const taken = runSelectionOf(candidates, context);
+	const { asOf, due, taken } = await selectRun(args);
 	const planOf = planReader();
 	const billed: BilledCycle[] = [];
 	const notBilled: UnbilledSubscription[] = [];
@@ -860,7 +900,7 @@ async function previewBillingRun(args: BillingRunArgs): Promise<WritePreview> {
 		}
 	}
 	const effects = { asOf: args.asOf ?? null, due: due.length, billed, notBilled };
-	const warnings = runWarningsOf(args, due.length, taken, billed.length);
+	const warnings = runWarningsOf(due.length, billed.length);
 	return { effects, warnings };
 }
 
@@ -869,7 +909,14 @@ function runBillingBodyOf(args: BillingRunArgs) {
 	return { asOf: args.asOf };
 }
 
-function runBilling(args: BillingRunArgs) {
+/**
+ * Runs the billing only as a preview could price it: as of now, or as of a later instant that takes no paused
+ * subscription, so a commit made without a preview token is held to the same cases.
+ */
+async function runBilling(args: BillingRunArgs) {
+	if (args.asOf) {
+		await selectRun(args);
+	}
 	const body = runBillingBodyOf(args);
 	return apiClient.post(BILLING_RUN_PATH, body);
 }
@@ -1057,16 +1104,21 @@ function registerBillingRunTool(server: McpServer): void {
 			'one at the cycle limit of its plan expired. The preview reads the due subscriptions, the unpaid invoices, ' +
 			'the plans and the next billings, and shows per subscription the cycle the run would bill (its plan, after ' +
 			'a change scheduled for the period, amount, period, setup fee, carried credit) or why it would bill none; ' +
-			'it bills nothing. Calls POST /subscriptions/billing-run ' +
-			'under SUBSCRIPTIONS_BILL, which takes no idempotency key (each period is billed once, however many runs), ' +
-			'its preview GET /subscriptions, GET /subscription-billings, GET /subscription-plans/:id and ' +
-			'GET /subscriptions/:id/upcoming-billing under SUBSCRIPTIONS_VIEW, where FEATURE_SUBSCRIPTION is on.',
+			'it bills nothing. The next billings are read as of now, so a run as of an instant already past is refused, ' +
+			'and so is a run as of a later instant that takes a paused subscription. Calls POST ' +
+			'/subscriptions/billing-run under SUBSCRIPTIONS_BILL, which takes no idempotency key (each period is billed ' +
+			'once, however many runs), its preview GET /subscriptions, GET /subscription-billings, ' +
+			'GET /subscription-plans/:id and GET /subscriptions/:id/upcoming-billing under SUBSCRIPTIONS_VIEW, where ' +
+			'FEATURE_SUBSCRIPTION is on.',
 		schema: {
 			asOf: z
 				.string()
 				.datetime({ offset: true })
 				.optional()
-				.describe('The instant the run treats as now, for example 2026-12-01T00:00:00Z; now when omitted')
+				.describe(
+					'The instant the run treats as now, not before the current time, for example 2026-12-01T00:00:00Z; ' +
+						'now when omitted'
+				)
 		},
 		metadata: {
 			...SUBSCRIPTIONS,
