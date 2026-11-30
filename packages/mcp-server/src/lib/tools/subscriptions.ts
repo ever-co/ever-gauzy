@@ -123,6 +123,9 @@ interface PlanRow {
 	trialDays?: number | null;
 	setupFee?: string | null;
 	maxBillingCycles?: number | null;
+	discountPercentage?: string | null;
+	productId?: string | null;
+	variantId?: string | null;
 }
 
 interface BillingRunArgs extends ToolArgs {
@@ -310,6 +313,10 @@ function firstBillingOf(status: string, trialDays: number): string {
 	return 'ON_ACTIVATION';
 }
 
+/**
+ * The terms of the plan a new subscription bills on, all of them in the signed effects: a plan whose price terms or
+ * delivered goods changed since the preview refuses its commit.
+ */
 function planSummaryOf(plan: PlanRow) {
 	return {
 		id: plan.id,
@@ -318,7 +325,11 @@ function planSummaryOf(plan: PlanRow) {
 		billingPeriod: plan.billingPeriod ?? null,
 		billingInterval: plan.billingInterval ?? null,
 		currency: plan.currency ?? null,
-		setupFee: plan.setupFee ?? null
+		setupFee: plan.setupFee ?? null,
+		discountPercentage: plan.discountPercentage ?? null,
+		maxBillingCycles: plan.maxBillingCycles ?? null,
+		productId: plan.productId ?? null,
+		variantId: plan.variantId ?? null
 	};
 }
 

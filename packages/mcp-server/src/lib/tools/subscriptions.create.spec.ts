@@ -20,6 +20,8 @@ const PLAN = '00000000-0000-4000-8000-000000000010';
 const CUSTOMER = '00000000-0000-4000-8000-000000000030';
 const VARIANT = '00000000-0000-4000-8000-000000000040';
 const ORDER = '00000000-0000-4000-8000-000000000050';
+const PRODUCT = '00000000-0000-4000-8000-000000000060';
+const OTHER_VARIANT = '00000000-0000-4000-8000-000000000041';
 
 type CallAnswer = { isError?: boolean; content: Array<{ type: string; text: string }> };
 
@@ -37,7 +39,10 @@ function proPlan(): Record<string, unknown> {
 		currency: 'EUR',
 		trialDays: 14,
 		setupFee: '25.000000',
-		maxBillingCycles: null
+		maxBillingCycles: null,
+		discountPercentage: '0.100000',
+		productId: PRODUCT,
+		variantId: VARIANT
 	};
 }
 
@@ -138,7 +143,11 @@ describe('subscriptions_create', () => {
 					billingPeriod: 'MONTHLY',
 					billingInterval: 1,
 					currency: 'EUR',
-					setupFee: '25.000000'
+					setupFee: '25.000000',
+					discountPercentage: '0.100000',
+					maxBillingCycles: null,
+					productId: PRODUCT,
+					variantId: VARIANT
 				}
 			},
 			warnings: [],
@@ -234,6 +243,22 @@ describe('subscriptions_create', () => {
 		plan = { ...proPlan(), currency: 'USD' };
 
 		const answer = await call({ ...request, preview: false, idempotencyKey: 'acme-pro-marie-3', previewToken });
+
+		expect(answer.isError).toBe(true);
+		expect(answer.content[0].text).toContain('the effects changed since the preview');
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['its discount', { discountPercentage: '0.250000' }],
+		['the variant it delivers', { variantId: OTHER_VARIANT }],
+		['the product it delivers', { productId: null, variantId: null }],
+		['its cycle limit', { maxBillingCycles: 6 }]
+	])('refuses a commit once %s changed since the preview, and writes nothing', async (_term, change) => {
+		const { previewToken } = parsed(await call(request));
+		plan = { ...proPlan(), ...change };
+
+		const answer = await call({ ...request, preview: false, idempotencyKey: 'acme-pro-marie-5', previewToken });
 
 		expect(answer.isError).toBe(true);
 		expect(answer.content[0].text).toContain('the effects changed since the preview');
