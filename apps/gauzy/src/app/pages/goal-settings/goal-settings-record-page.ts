@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, DestroyRef, Directive, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NbDialogService } from '@nebular/theme';
 import { TranslateService } from '@ngx-translate/core';
@@ -42,6 +43,12 @@ export abstract class GoalSettingsRecordPage<T extends { id?: ID; name: string }
 	protected readonly store = inject(Store);
 	protected readonly cdr = inject(ChangeDetectorRef);
 	private readonly destroyRef = inject(DestroyRef);
+	private readonly titleService = inject(Title);
+	/**
+	 * The tab title of the page the viewer came from: the route's own is set after this page is created, and a page
+	 * without a title of its own would leave it there.
+	 */
+	private readonly previousTitle = this.titleService.getTitle();
 
 	readonly backLink = GOAL_SETTINGS_LINK;
 
@@ -108,6 +115,7 @@ export abstract class GoalSettingsRecordPage<T extends { id?: ID; name: string }
 
 	ngOnDestroy(): void {
 		this.loadSequence++;
+		this.titleService.setTitle(this.previousTitle);
 	}
 
 	/**
