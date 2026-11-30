@@ -83,7 +83,13 @@ describe('the switch of a tool group', () => {
 	});
 
 	it('keeps every group added since off by default, purchasing switched by GAUZY_MCP_TOOLS_PURCHASING', () => {
-		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual(['tax', 'purchasing', 'pricing', 'promotions']);
+		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual([
+			'tax',
+			'purchasing',
+			'timesheets',
+			'pricing',
+			'promotions'
+		]);
 		expect(OPT_IN_TOOL_GROUPS.some((group) => isToolGroupEnabled(group, {}))).toBe(false);
 		expect(toolGroupSwitch('purchasing')).toBe('GAUZY_MCP_TOOLS_PURCHASING');
 	});

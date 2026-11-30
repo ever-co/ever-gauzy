@@ -29,6 +29,7 @@ import { registerPipelineTools } from './pipelines';
 import { registerSkillTools } from './skills';
 import { registerTaxTools } from './tax';
 import { registerPurchasingTools } from './purchasing';
+import { registerTimesheetTools } from './timesheets';
 import { registerPricingTools } from './pricing';
 import { registerPromotionTools } from './promotions';
 import { registerCollaborationTools } from './collaboration';
@@ -83,6 +84,7 @@ const REGISTER_EXISTING_GROUP: Readonly<Record<ExistingToolGroupKey, RegisterGro
 const REGISTER_OPT_IN_GROUP: Readonly<Record<OptInToolGroupKey, RegisterGroup>> = {
 	tax: registerTaxTools,
 	purchasing: registerPurchasingTools,
+	timesheets: registerTimesheetTools,
 	pricing: registerPricingTools,
 	promotions: registerPromotionTools
 };
