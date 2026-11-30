@@ -907,7 +907,7 @@ export class OAuth2AuthorizationServer {
 				`${this.config.baseUrl}${this.config.introspectionEndpoint}` : undefined,
 			userinfo_endpoint: this.config.userInfoEndpoint ?
 				`${this.config.baseUrl}${this.config.userInfoEndpoint}` : undefined,
-			scopes_supported: ['openid', 'profile', 'email', 'roles', 'mcp.read', 'mcp.write', 'mcp.admin', 'chat:read', 'chat:write', 'docs:read', 'docs:write', 'inbox:read', 'inbox:write', 'timesheets:read', 'tax:read', 'purchasing:read', 'purchasing:write', 'pricing:read', 'promotions:read', 'subscriptions:read', 'subscriptions:write'],
+			scopes_supported: ['openid', 'profile', 'email', 'roles', 'mcp.read', 'mcp.write', 'mcp.admin', 'chat:read', 'chat:write', 'docs:read', 'docs:write', 'inbox:read', 'inbox:write', 'timesheets:read', 'tax:read', 'purchasing:read', 'purchasing:write', 'pricing:read', 'promotions:read', 'subscriptions:read', 'subscriptions:write', 'admin-console:read', 'admin-console:write'],
 			response_types_supported: ['code'],
 			grant_types_supported: ['authorization_code', 'refresh_token', 'client_credentials'],
 			code_challenge_methods_supported: ['S256', 'plain'],
@@ -2081,6 +2081,8 @@ export class OAuth2AuthorizationServer {
 			'promotions:read': 'Read promotions, validate coupons and check gift card balances',
 			'subscriptions:read': 'Read subscriptions, their plans and their billing cycles',
 			'subscriptions:write': 'Create subscriptions in your name, which later billing runs charge your customers for',
+			'admin-console:read': 'Read the jobs, dead letters, workers, queues and settings of the installation you operate',
+			'admin-console:write': 'Run, pause and reschedule jobs, replay or discard dead letters and change installation settings in your name',
 			'openid': 'Access to your identity information',
 			'profile': 'Access to your basic profile information',
 			'email': 'Access to your email address',
