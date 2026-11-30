@@ -39,6 +39,11 @@ type ReceiptSchema = {
 	};
 };
 
+type CommerceSchema = {
+	required?: string[];
+	properties?: Record<string, { type?: string; format?: string; enum?: string[] }>;
+};
+
 type TaxDetermineSchema = {
 	required?: string[];
 	properties?: {
@@ -210,6 +215,36 @@ describe('MCP tool input schemas JSON Schema conversion', () => {
 		expect(receipt.required).toEqual(['purchaseOrderId', 'lines']);
 		expect(receipt.properties?.lines?.items?.required).toEqual(['purchaseOrderLineId', 'quantity']);
 		expect(receipt.properties?.lines?.items?.properties?.quantity?.pattern).toBeDefined();
+	});
+
+	it('converts the input schemas of the pricing and promotions groups once they are switched on', () => {
+		const saved = { ...process.env };
+		process.env.GAUZY_MCP_TOOLS_PRICING = 'true';
+		process.env.GAUZY_MCP_TOOLS_PROMOTIONS = 'true';
+		const { server, tools } = createCapturingServer();
+		try {
+			registerAllMcpTools(server);
+		} finally {
+			process.env = saved;
+		}
+		const names = ['get_gift_card_balance', 'list_promotions', 'simulate_price_list', 'validate_coupon'];
+		const commerce = tools.filter((tool) => names.includes(tool.name));
+		const schemaOf = (tool: CapturedTool) => z.toJSONSchema(tool.inputSchema ?? z.object({}), { io: 'input' });
+		const schemas = new Map(commerce.map((tool) => [tool.name, schemaOf(tool) as CommerceSchema]));
+		const simulation = schemas.get('simulate_price_list');
+
+		expect([...schemas.keys()].sort()).toEqual(names);
+		expect(simulation?.required).toEqual(['priceListId', 'variantIds', 'currency']);
+		expect(simulation?.properties?.quantity?.type).toBe('string');
+		expect(simulation?.properties?.date?.format).toBe('date-time');
+		expect(schemas.get('list_promotions')?.properties?.status?.enum).toEqual([
+			'DRAFT',
+			'ACTIVE',
+			'INACTIVE',
+			'EXPIRED'
+		]);
+		expect(schemas.get('validate_coupon')?.required).toEqual(['code']);
+		expect(schemas.get('get_gift_card_balance')?.required).toEqual(['code']);
 	});
 
 	it('converts get_working_employees_count forRange schema (ISO datetime, not Date)', () => {
