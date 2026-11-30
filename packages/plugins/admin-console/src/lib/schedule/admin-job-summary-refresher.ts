@@ -45,10 +45,10 @@ export class AdminJobSummaryRefresher {
 		if (this.ran.size === 0) {
 			return;
 		}
-		const registered = new Map(this.scheduler.listJobs().map((job) => [job.id, job]));
 		const failures: string[] = [];
 		for (const jobId of [...this.ran]) {
-			const job = registered.get(jobId);
+			// Read as each job is reached, not once for all: a job may start while an earlier summary is rebuilt.
+			const job = this.registeredJob(jobId);
 			if (job?.running) {
 				continue;
 			}
@@ -66,6 +66,11 @@ export class AdminJobSummaryRefresher {
 	async refreshAll(): Promise<void> {
 		const declared = this.scheduler.listJobs().map(toDeclaredJob);
 		await this.summaries.refreshAll(declared);
+	}
+
+	/** The job as this process's scheduler has it now, or none for a job it does not register. */
+	private registeredJob(jobId: string): SchedulerJobDescriptor | undefined {
+		return this.scheduler.listJobs().find((job) => job.id === jobId);
 	}
 
 	/** @returns Why the job's summary was not rebuilt, or null when it was. */

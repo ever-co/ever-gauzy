@@ -128,4 +128,43 @@ describe('AdminJobSummaryRefresher', () => {
 		);
 		expect(byJob.get('docs.reconcile')).toEqual(expect.objectContaining({ runs14d: 0 }));
 	});
+
+	it('leaves noted a job whose run starts while another summary is rebuilt, and rebuilds it once that run is over', async () => {
+		let releaseReminders: () => void = () => undefined;
+		const remindersHeld = new Promise<void>((resolve) => {
+			releaseReminders = resolve;
+		});
+		let remindersStarted: () => void = () => undefined;
+		const started = new Promise<void>((resolve) => {
+			remindersStarted = resolve;
+		});
+		const { refresher, scheduler, summaryTable, summaries } = refresherOver([
+			scheduledJob(OUTBOX),
+			scheduledJob(REMINDERS, async () => {
+				remindersStarted();
+				await remindersHeld;
+			})
+		]);
+		await scheduler.triggerNow(OUTBOX);
+		refresher.noteRun(OUTBOX);
+		refresher.noteRun(REMINDERS);
+		let remindersRun: Promise<void> = Promise.resolve();
+		const refresh = summaries.refresh.bind(summaries);
+		jest.spyOn(summaries, 'refresh').mockImplementation(async (jobId, declared) => {
+			if (jobId === OUTBOX) {
+				// The reminders start while the outbox summary is rebuilt.
+				remindersRun = scheduler.triggerNow(REMINDERS);
+				await started;
+			}
+			return refresh(jobId, declared);
+		});
+
+		await refresher.refreshRan();
+		releaseReminders();
+		await remindersRun;
+		await refresher.refreshRan();
+
+		const reminders = summaryTable.rows.find((row) => row.jobId === REMINDERS);
+		expect(reminders).toEqual(expect.objectContaining({ lastStatus: JobExecutionStatus.SUCCEEDED, runs14d: 1 }));
+	});
 });
