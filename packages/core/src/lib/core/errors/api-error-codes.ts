@@ -405,6 +405,20 @@ export const ApiErrorCode = {
 	JOB_DEAD_LETTER_STATE_INVALID: 'JOB_DEAD_LETTER_STATE_INVALID',
 
 	/* ------------------------------------------------------------------ *
+	 * The administration console: the operator's installation routes and job controls
+	 * ------------------------------------------------------------------ */
+
+	/** A job's schedule override is neither a cron expression the scheduler can run nor `every:<ms>` in bounds. */
+	ADMIN_SCHEDULE_INVALID: 'ADMIN_SCHEDULE_INVALID',
+	/** An installation route was called by someone who does not operate the installation. */
+	ADMIN_OPERATOR_REQUIRED: 'ADMIN_OPERATOR_REQUIRED',
+	/**
+	 * An installation route was called where nobody operates the installation: more than one tenant and no
+	 * `EVER_OPERATOR_USER_IDS`. Nobody may act on its installation pages until that list names someone.
+	 */
+	ADMIN_OPERATOR_NOT_NAMED: 'ADMIN_OPERATOR_NOT_NAMED',
+
+	/* ------------------------------------------------------------------ *
 	 * Screen capture — the monitoring settings of an organization
 	 * ------------------------------------------------------------------ */
 

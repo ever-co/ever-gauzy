@@ -66,7 +66,8 @@
       permission seed). Files: `packages/plugins/admin-console/src/lib/database/migrations/1791000029160-SeedAdminDefaultThresholds.ts`,
       `admin-console.permissions.ts`. Test: grants for the default roles on a new tenant and after the permission
       reload on an existing one; idempotent; the six default thresholds of spec FR-82 present.
-- [ ] **T7**. `InstallationOperatorGuard` in the plugin reusing `mayWriteGlobalSettings` /
+- [x] **T7**. `InstallationOperatorGuard` in the plugin reusing
+  `mayWriteGlobalSettings` /
       `isListedInstallationOperator` from `tenant-setting/global-setting-writer.ts`. Test: single-tenant super admin
       passes, multi-tenant without list refused, listed user passes.
 - [x] **T8**. Scheduler seam: `SchedulerJobGate` interface and `attachJobGate()`
@@ -82,9 +83,17 @@
 
 ## Phase 2 — Services, endpoints, events
 
-- [ ] **T9**. Job summary and monitor services (`jobs/`): summary maintenance from `job_execution`, list, ledger
+- [x] **T9**. Job summary and monitor services (`jobs/`): summary maintenance
+  from `job_execution`, list, ledger
       reads, control (pause, override with schedule validation), run requests; controllers under `/admin/jobs`. Test:
       unit; `409` on live run and stale version.
+  T7 and T9 done in PR #12290. The operator guard follows the global settings
+  rule. Existing tenants get the jobs keys from the grant step 1791000029180
+  (SUPER_ADMIN only): the permission reload reads the core defaults only, so
+  plan §9 and T6 need correcting. Versions are checked on the body's version,
+  since the core VersionGuard adds the caller's tenant to the UPDATE and cannot
+  write installation rows (T60 needs the same). Overrides are stored, not
+  applied yet; requestedBy has no ledger column (T10).
 - [ ] **T10**. Worker wiring: `AdminConsoleSchedulePlugin` in `apps/worker/src/plugins.ts` with heartbeat, run-request
       taker and gate adapter next to `scheduler-ledger.bootstrap.ts`. Test: worker plugin spec; run request taken once
       across two nodes.
