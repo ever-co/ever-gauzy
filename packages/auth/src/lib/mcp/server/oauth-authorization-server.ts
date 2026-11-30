@@ -2080,7 +2080,7 @@ export class OAuth2AuthorizationServer {
 			'pricing:read': 'Simulate the prices of your price lists',
 			'promotions:read': 'Read promotions, validate coupons and check gift card balances',
 			'subscriptions:read': 'Read subscriptions, their plans and their billing cycles',
-			'subscriptions:write': 'Create subscriptions and run billing, which charges your customers, in your name',
+			'subscriptions:write': 'Create subscriptions in your name, which later billing runs charge your customers for',
 			'openid': 'Access to your identity information',
 			'profile': 'Access to your basic profile information',
 			'email': 'Access to your email address',

@@ -273,13 +273,11 @@ describe('MCP tool input schemas JSON Schema conversion', () => {
 			return z.toJSONSchema(tool.inputSchema ?? z.object({}), { io: 'input' }) as SubscriptionWriteSchema;
 		};
 		const create = schemaOf('subscriptions_create');
-		const run = schemaOf('subscriptions_billing_run');
 		const get = schemaOf('subscriptions_get');
 
 		expect(subscriptions.map((tool) => tool.name).sort()).toEqual([
 			'subscription_billings_list',
 			'subscription_plans_list',
-			'subscriptions_billing_run',
 			'subscriptions_create',
 			'subscriptions_get',
 			'subscriptions_search'
@@ -289,10 +287,6 @@ describe('MCP tool input schemas JSON Schema conversion', () => {
 		expect(create.properties?.quantity?.pattern).toBeDefined();
 		expect(create.properties?.items?.items?.required).toEqual(['variantId']);
 		expect(create.properties?.preview?.default).toBe(true);
-		expect(run.required ?? []).toEqual([]);
-		expect(Object.keys(run.properties ?? {}).sort()).toEqual(['asOf', 'idempotencyKey', 'preview', 'previewToken']);
-		expect(run.properties?.asOf?.format).toBe('date-time');
-		expect(run.properties?.preview?.default).toBe(true);
 		expect(get.required).toEqual(['subscriptionId']);
 		expect(get.properties?.subscriptionId?.format).toBe('uuid');
 	});

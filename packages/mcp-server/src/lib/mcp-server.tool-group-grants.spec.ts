@@ -174,18 +174,23 @@ describe('ExtendedMcpServer — the subscriptions grant on an SDK transport', ()
 		expect(listed.filter(isSubscriptionTool)).toEqual(SUBSCRIPTION_READS);
 	});
 
-	it('answers a call of the billing run as not found under subscriptions:read, and runs nothing', async () => {
+	it('answers a call of subscriptions_create as not found under subscriptions:read, and writes nothing', async () => {
 		const post = jest.spyOn(apiClient, 'post').mockResolvedValue({} as never);
 
 		const answer = await overSdkTransport((client) =>
 			client.callTool({
-				name: 'subscriptions_billing_run',
-				arguments: { preview: false, idempotencyKey: 'run-1' }
+				name: 'subscriptions_create',
+				arguments: {
+					planId: '00000000-0000-4000-8000-000000000010',
+					customerId: '00000000-0000-4000-8000-000000000030',
+					preview: false,
+					idempotencyKey: 'create-acme-1'
+				}
 			})
 		);
 
 		expect(answer.isError).toBe(true);
-		expect(JSON.stringify(answer.content)).toContain('subscriptions_billing_run not found');
+		expect(JSON.stringify(answer.content)).toContain('subscriptions_create not found');
 		expect(post).not.toHaveBeenCalled();
 		post.mockRestore();
 	});

@@ -131,8 +131,7 @@ export const TOOLS_REGISTRY: ToolRegistry = {
 		'subscriptions_search',
 		'subscriptions_get',
 		'subscription_billings_list',
-		'subscriptions_create',
-		'subscriptions_billing_run'
+		'subscriptions_create'
 	],
 	test: ['test_api_connection', 'get_server_info', 'test_mcp_capabilities']
 };
