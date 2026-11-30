@@ -178,6 +178,7 @@ describe('AdminUserFactsReader', () => {
 		const options = optionsOf(employeeService.find);
 		expect(inValuesOf(options.where.userId)).toEqual([ZOE, ROBOT]);
 		expect(options.where.kind).toBe(EmployeeKindEnum.AGENT);
+		expect(options.select).toBeUndefined();
 		expect(agents).toEqual([ROBOT]);
 	});
 

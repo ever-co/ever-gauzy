@@ -41,10 +41,13 @@ export class AdminUserFactsReader implements IAdminUserFactsReader {
 		return users.map(toFactsUser);
 	}
 
+	/**
+	 * Whole rows of the agent employees only: on MikroORM `userId` mirrors the `user` relation (`persist: false`) and
+	 * is filled only when the row is selected, never when a load names it in its fields.
+	 */
 	async agentUserIds(userIds: ID[]): Promise<ID[]> {
 		const agents = await this.employeeService.find({
-			where: { userId: In(userIds), kind: EmployeeKindEnum.AGENT },
-			select: { id: true, userId: true }
+			where: { userId: In(userIds), kind: EmployeeKindEnum.AGENT }
 		});
 		return agents.map((employee) => employee.userId);
 	}
