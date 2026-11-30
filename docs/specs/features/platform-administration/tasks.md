@@ -385,6 +385,13 @@
       `translations/admin-translations.controller.ts` (`/suggest`). Test: suggestions stay proposals; hidden without a
       provider.
 - [ ] **T57**. Trial period on a tenant with the flag on; spec status `Implemented`. Test: every acceptance criterion of `spec.md` §7 demonstrated on the trial tenant.
+- [ ] **T63**. Core code-path switches in the deployment switches route (FR-41, beside the plugin switches of T26):
+      task trash, user API tokens, the reminders, embed tokens, task views, notification fan-out and
+      `API_CALL_LOG_ENABLED`, each with its variable, how it is set (never the raw value) and whether this process
+      applies it, read through the same parse the core code uses. Files:
+      `packages/plugins/admin-console/src/lib/installation/deployment-switches.ts`,
+      `installation/deployment-switches.service.ts`. Test: `installation/deployment-switches.service.spec.ts`: each
+      core switch reads on exactly when its code path is on.
 
 ## Requirement Coverage
 
@@ -423,7 +430,7 @@ Every functional requirement of `spec.md` §3 and the tasks that implement it; e
 | FR-36–FR-38 | §3.5 Navigation, home and counts | T24 |
 | FR-39 | §3.5 Navigation, home and counts | T25 |
 | FR-40 | §3.6 Settings hub and installation configuration | T26, T44 |
-| FR-41 | §3.6 Settings hub and installation configuration | T26, T44 |
+| FR-41 | §3.6 Settings hub and installation configuration | T26, T44, T63 |
 | FR-42 | §3.6 Settings hub and installation configuration | T7, T26 |
 | FR-43 | §3.6 Settings hub and installation configuration | T26 |
 | FR-44 | §3.6 Settings hub and installation configuration | T41, T46 |
