@@ -180,9 +180,9 @@
 															</span>
 														}
 													</td>
-													<td class="is-number">{{ use.from ?? '—' }}</td>
-													<td class="is-number is-target">{{ use.to ?? '—' }}</td>
-													<td class="gt-muted">{{ use.deadlineKey ? (use.deadlineKey | translate) : '—' }}</td>
+													<td class="is-number" [attr.data-label]="'KEY_RESULT_PAGE.FORM.LABELS.INITIAL_VALUE' | translate">{{ use.from ?? '—' }}</td>
+													<td class="is-number is-target" [attr.data-label]="'KEY_RESULT_PAGE.FORM.LABELS.TARGET_VALUE' | translate">{{ use.to ?? '—' }}</td>
+													<td class="gt-muted" [attr.data-label]="'KEY_RESULT_PAGE.FORM.LABELS.DEADLINE' | translate">{{ use.deadlineKey ? (use.deadlineKey | translate) : '—' }}</td>
 												</tr>
 											}
 										</tbody>
@@ -224,9 +224,9 @@
 												<td class="is-name">
 													<a class="gt-link" [routerLink]="recordLink(item.id)">{{ item.name }}</a>
 												</td>
-												<td>{{ item.metricKey ? (item.metricKey | translate) : '—' }}</td>
-												<td class="is-number">{{ item.current ?? '—' }}</td>
-												<td class="is-number is-target">{{ item.target ?? '—' }}</td>
+												<td [attr.data-label]="'GOALS_PAGE.FORM.LABELS.KPI_METRIC' | translate">{{ item.metricKey ? (item.metricKey | translate) : '—' }}</td>
+												<td class="is-number" [attr.data-label]="'SM_TABLE.CURRENT_VALUE' | translate">{{ item.current ?? '—' }}</td>
+												<td class="is-number is-target" [attr.data-label]="'SM_TABLE.TARGET_VALUE' | translate">{{ item.target ?? '—' }}</td>
 											</tr>
 										}
 									</tbody>
