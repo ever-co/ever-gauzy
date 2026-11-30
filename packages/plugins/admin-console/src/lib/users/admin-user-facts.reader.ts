@@ -1,0 +1,59 @@
+import { Injectable } from '@nestjs/common';
+import { In } from 'typeorm';
+import { EmployeeKindEnum, ID, IInvite, InviteStatusEnum, IUser } from '@gauzy/contracts';
+import { EmployeeService, InviteService, UserService } from '@gauzy/core';
+import { IAdminAcceptedInvite, IAdminFactsUser, IAdminUserFactsReader } from './admin-user-facts.types';
+
+function toFactsUser(user: IUser): IAdminFactsUser {
+	return { id: user.id, firstName: user.firstName, lastName: user.lastName, lastLoginAt: user.lastLoginAt };
+}
+
+function toAcceptedInvite(invite: IInvite): IAdminAcceptedInvite {
+	return {
+		id: invite.id,
+		userId: invite.userId,
+		invitedByUserId: invite.invitedByUserId,
+		organizationId: invite.organizationId,
+		createdAt: invite.createdAt
+	};
+}
+
+/**
+ * The reads of the sign-in facts, through the core services of the user, employee and invitation tables: each read
+ * is scoped to the caller's tenant, and the employee and invitation reads to the organization of the caller's token
+ * when they are not a tenant administrator, as those services scope every read. Only the columns the facts show are
+ * selected: no credential column of a user is read.
+ */
+@Injectable()
+export class AdminUserFactsReader implements IAdminUserFactsReader {
+	constructor(
+		private readonly userService: UserService,
+		private readonly employeeService: EmployeeService,
+		private readonly inviteService: InviteService
+	) {}
+
+	async usersByIds(ids: ID[]): Promise<IAdminFactsUser[]> {
+		const users = await this.userService.find({
+			where: { id: In(ids) },
+			select: { id: true, firstName: true, lastName: true, lastLoginAt: true }
+		});
+		return users.map(toFactsUser);
+	}
+
+	async agentUserIds(userIds: ID[]): Promise<ID[]> {
+		const agents = await this.employeeService.find({
+			where: { userId: In(userIds), kind: EmployeeKindEnum.AGENT },
+			select: { id: true, userId: true }
+		});
+		return agents.map((employee) => employee.userId);
+	}
+
+	async acceptedInvites(userIds: ID[]): Promise<IAdminAcceptedInvite[]> {
+		const invites = await this.inviteService.find({
+			where: { userId: In(userIds), status: InviteStatusEnum.ACCEPTED },
+			select: { id: true, userId: true, invitedByUserId: true, organizationId: true, createdAt: true },
+			order: { createdAt: 'ASC' }
+		});
+		return invites.map(toAcceptedInvite);
+	}
+}
