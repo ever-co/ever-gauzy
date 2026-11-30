@@ -33,6 +33,7 @@ import {
 	IOrganization,
 	PermissionsEnum
 } from '@gauzy/contracts';
+import { GoalDeleteConfirmComponent } from '../goals/delete-confirm/delete-confirm.component';
 import { GoalProgressComponent } from '../goals/goal-progress/goal-progress.component';
 import { elapsedPercent, kpiProgress, summarizeGoals } from '../goals/goal-rows';
 import { EditTimeFrameComponent } from './edit-time-frame/edit-time-frame.component';
@@ -764,11 +765,11 @@ export class GoalSettingsComponent extends PaginationFilterBaseComponent impleme
 	}
 
 	private async _confirm(title: string, message: string): Promise<boolean> {
-		const dialog = this.dialogService.open(AlertModalComponent, {
+		const dialog = this.dialogService.open(GoalDeleteConfirmComponent, {
 			context: {
-				data: { title: this.getTranslation(title), message: this.getTranslation(message), status: 'danger' }
+				data: { title: this.getTranslation(title), message: this.getTranslation(message) }
 			},
-			closeOnBackdropClick: false
+			closeOnBackdropClick: true
 		});
 		return (await firstValueFrom(dialog.onClose)) === 'yes';
 	}
