@@ -184,12 +184,17 @@
 - [ ] **T25**. Session-start endpoint aggregating features, display settings, preferences, layers, counts and
       announcements. Files: `packages/plugins/admin-console/src/lib/session-start/session-start.service.ts`,
       `session-start/session-start.controller.ts`. Test: performance spec under 250 ms on seeded data.
-- [ ] **T26** (parallel). Settings hub registry, deployment switches route for the existing features page, installation
+- [x] **T26** (parallel). Settings hub registry, deployment switches route for
+  the existing features page, installation
       settings with sources (secrets masked). Files:
       `packages/plugins/admin-console/src/lib/settings-hub/settings-hub.registry.ts`,
       `settings-hub/settings-hub.controller.ts`, `installation/deployment-switches.controller.ts`,
       `installation/installation-settings.service.ts`, `installation/installation-settings.controller.ts`. Test: no
       secret value in any response.
+  T26 done in PR #12303. The deployment switches route is operator-only
+  (TENANT_SETTING plus the operator guard), installation settings use
+  GLOBAL_SETTING plus the operator guard; switch values read ON, OFF, UNSET or
+  UNRECOGNIZED, never raw. Core code-path switches (FR-41) need their own task.
 - [ ] **T27**. Translations: tenant languages, overrides with placeholder and markup checks, override map with ETag,
       export and import with preview, proposals. Files:
       `packages/plugins/admin-console/src/lib/translations/admin-languages.controller.ts`,
@@ -380,6 +385,13 @@
       `translations/admin-translations.controller.ts` (`/suggest`). Test: suggestions stay proposals; hidden without a
       provider.
 - [ ] **T57**. Trial period on a tenant with the flag on; spec status `Implemented`. Test: every acceptance criterion of `spec.md` §7 demonstrated on the trial tenant.
+- [ ] **T63**. Core code-path switches in the deployment switches route (FR-41, beside the plugin switches of T26):
+      task trash, user API tokens, the reminders, embed tokens, task views, notification fan-out and
+      `API_CALL_LOG_ENABLED`, each with its variable, how it is set (never the raw value) and whether this process
+      applies it, read through the same parse the core code uses. Files:
+      `packages/plugins/admin-console/src/lib/installation/deployment-switches.ts`,
+      `installation/deployment-switches.service.ts`. Test: `installation/deployment-switches.service.spec.ts`: each
+      core switch reads on exactly when its code path is on.
 
 ## Requirement Coverage
 
@@ -418,7 +430,7 @@ Every functional requirement of `spec.md` §3 and the tasks that implement it; e
 | FR-36–FR-38 | §3.5 Navigation, home and counts | T24 |
 | FR-39 | §3.5 Navigation, home and counts | T25 |
 | FR-40 | §3.6 Settings hub and installation configuration | T26, T44 |
-| FR-41 | §3.6 Settings hub and installation configuration | T26, T44 |
+| FR-41 | §3.6 Settings hub and installation configuration | T26, T44, T63 |
 | FR-42 | §3.6 Settings hub and installation configuration | T7, T26 |
 | FR-43 | §3.6 Settings hub and installation configuration | T26 |
 | FR-44 | §3.6 Settings hub and installation configuration | T41, T46 |

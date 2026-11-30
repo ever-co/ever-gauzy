@@ -1,7 +1,8 @@
-import { DynamicModule, Inject, Injectable, Type } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { getConfig } from '@gauzy/config';
 import { AdminProcessKind, IAdminHeartbeatPlugin } from '@gauzy/contracts';
 import { SchedulerService } from '@gauzy/scheduler';
+import { pluginClassName } from '../common/plugin-class-name';
 import { AdminWorkerHeartbeatService } from '../workers/admin-worker-heartbeat.service';
 import { ADMIN_CONSOLE_NODE_ID } from './admin-console-node';
 import { toHeartbeatJob } from './scheduled-jobs';
@@ -18,17 +19,10 @@ function releaseOf(env: NodeJS.ProcessEnv): string | null {
 	return release.slice(0, RELEASE_LENGTH);
 }
 
-function pluginNameOf(plugin: DynamicModule | Type<unknown>): string {
-	if ('module' in plugin) {
-		return plugin.module.name;
-	}
-	return plugin.name;
-}
-
 /** The plugins this process loaded, by class name. */
 function loadedPlugins(): IAdminHeartbeatPlugin[] {
 	const plugins = getConfig().plugins ?? [];
-	return plugins.map((plugin) => ({ name: pluginNameOf(plugin), enabled: true }));
+	return plugins.map((plugin) => ({ name: pluginClassName(plugin), enabled: true }));
 }
 
 /** When this process started. */

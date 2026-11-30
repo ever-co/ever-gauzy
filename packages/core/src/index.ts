@@ -2,6 +2,7 @@
  * Public API Surface of @gauzy/core
  */
 export { bootstrap, registerPluginConfig } from './lib/bootstrap';
+export { GRAPHQL_MAX_BODY_BYTES_ENV, resolveGraphqlBodyLimit } from './lib/bootstrap/body-parsers';
 export * from './lib/core';
 export {
 	ALLOWED_ARCHIVE_EXTENSIONS,

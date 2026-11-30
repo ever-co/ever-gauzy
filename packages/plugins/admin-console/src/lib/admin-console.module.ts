@@ -7,6 +7,7 @@ import { AdminDeadLettersService } from './dead-letters/admin-dead-letters.servi
 import { ADMIN_JOB_ENTITIES, AdminJobsDataModule } from './jobs/admin-jobs-data.module';
 import { AdminJobsController } from './jobs/admin-jobs.controller';
 import { AdminJobsService } from './jobs/admin-jobs.service';
+import { AdminSettingsModule } from './settings-hub/admin-settings.module';
 import { AdminPluginsController } from './workers/admin-plugins.controller';
 import { AdminQueueReader } from './workers/admin-queue-reader.service';
 import { ADMIN_WORKER_ENTITIES, AdminWorkersDataModule } from './workers/admin-workers-data.module';
@@ -24,7 +25,8 @@ export const ADMIN_CONSOLE_ENTITIES = [...ADMIN_JOB_ENTITIES, ...ADMIN_WORKER_EN
  * `AdminJobsDataModule` provides the jobs tables and the run ledger reads, `AdminWorkersDataModule` the heartbeats,
  * `JobExecutionModule` the dead-letter store's repositories, `DiscoveryModule` the providers the queue reader finds
  * this process's queues among, `FeatureModule` and `RolePermissionModule` the services the feature and permission
- * guards resolve, and `TenantSettingModule` the tenant count the operator guard reads.
+ * guards resolve, `TenantSettingModule` the tenant count the operator guard reads, and `AdminSettingsModule` the
+ * settings hub, deployment switches and installation settings routes.
  */
 @Module({
 	imports: [
@@ -34,7 +36,8 @@ export const ADMIN_CONSOLE_ENTITIES = [...ADMIN_JOB_ENTITIES, ...ADMIN_WORKER_EN
 		DiscoveryModule,
 		FeatureModule,
 		RolePermissionModule,
-		TenantSettingModule
+		TenantSettingModule,
+		AdminSettingsModule
 	],
 	controllers: [AdminJobsController, AdminDeadLettersController, AdminWorkersController, AdminPluginsController],
 	providers: [

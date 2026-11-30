@@ -147,7 +147,10 @@ describe('console routes with FEATURE_ADMIN_CONSOLE off', () => {
 			'AdminJobsController',
 			'AdminDeadLettersController',
 			'AdminWorkersController',
-			'AdminPluginsController'
+			'AdminPluginsController',
+			'SettingsHubController',
+			'DeploymentSwitchesController',
+			'InstallationSettingsController'
 		]);
 	});
 
