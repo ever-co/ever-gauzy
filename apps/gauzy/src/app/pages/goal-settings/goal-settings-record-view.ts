@@ -14,7 +14,7 @@ import {
 	KpiMetricEnum,
 	KpiOperatorEnum
 } from '@gauzy/contracts';
-import { GoalSettingsService, GoalTemplatesService } from '@gauzy/ui-core/core';
+import { GoalTemplatesService } from '@gauzy/ui-core/core';
 import {
 	IRecordViewField,
 	IRecordViewRouteData,
@@ -74,7 +74,7 @@ export function translateKpiEnum(
 	return key ? translate(`${i18nPrefix}.${key}`) : value;
 }
 
-/** A KPI, described for `ngx-record-view`. Shared by the goal settings drawer and the KPI's full page. */
+/** A KPI, described for `ngx-record-view`. */
 export function buildKpiViewSections(kpi: IKPI, translate: Translate): IRecordViewSection[] {
 	return kpiSections(kpi, translate, [
 		{ label: 'GOALS_PAGE.PROGRESS', type: 'status', value: progressValue(kpiProgress(kpi)) }
@@ -251,21 +251,6 @@ export function buildTimeFrameViewSections(
 const translatorOf = (injector: Injector) => {
 	const translateService = injector.get(TranslateService);
 	return (key: string, params?: Record<string, unknown>): string => translateService.instant(key, params);
-};
-
-const settingsScope = (id: string, scope: IRecordViewScope) =>
-	({ id, organization: { id: scope.organizationId }, tenantId: scope.tenantId }) as any;
-
-/** `/pages/goals/settings/kpi/:id` — one KPI, full width. */
-export const KPI_RECORD_VIEW: IRecordViewRouteData<IKPI> = {
-	heading: 'GOALS_PAGE.SETTINGS.KPI',
-	backLink: '/pages/goals/settings',
-	load: async (id: string, injector: Injector, scope: IRecordViewScope) => {
-		const { items } = await injector.get(GoalSettingsService).getAllKPI(settingsScope(id, scope));
-		return items?.find((item) => item.id === id) ?? null;
-	},
-	sections: (kpi, injector) => buildKpiViewSections(kpi, translatorOf(injector)),
-	subtitle: (kpi) => kpi.name
 };
 
 /** `/pages/goals/settings/kpi-template/:id` — one KPI template, full width. */

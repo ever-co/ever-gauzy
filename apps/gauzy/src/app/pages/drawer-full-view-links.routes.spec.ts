@@ -26,6 +26,7 @@ import { ExpenseViewPageComponent } from './expenses/expense-view/expense-view-p
 import { RecurringExpenseViewPageComponent } from './expense-recurring/recurring-expense-view/recurring-expense-view-page.component';
 import { IncomeViewPageComponent } from './income/income-view/income-view-page.component';
 import { GoalTemplateViewPageComponent } from './goal-settings/goal-template-view/goal-template-view-page.component';
+import { KpiViewPageComponent } from './goal-settings/kpi-view/kpi-view-page.component';
 import { TimeFrameViewPageComponent } from './goal-settings/time-frame-view/time-frame-view-page.component';
 import { VendorViewPageComponent } from './vendors/vendor-view/vendor-view-page.component';
 import { getPagesRoutes } from './pages.routes';
@@ -47,7 +48,7 @@ const DRAWER_LINKS: Array<[string, string, boolean]> = [
 	['approval requests', `/pages/employees/approvals/view/${ID}`, true],
 	['organization recurring expenses', `/pages/accounting/expense-recurring/view/${ID}`, false],
 	['employee recurring expenses', `/pages/employees/recurring-expenses/view/${ID}`, true],
-	['goal KPIs', `/pages/goals/settings/kpi/${ID}`, true],
+	['goal KPIs', `/pages/goals/settings/kpi/${ID}`, false],
 	['goal time frames', `/pages/goals/settings/time-frame/${ID}`, false],
 	['goal templates', `/pages/goals/settings/template/${ID}`, false],
 	['goal KPI templates', `/pages/goals/settings/kpi-template/${ID}`, true],
@@ -143,6 +144,17 @@ describe('drawer "expand to full width" links resolve to real pages', () => {
 			const chain = await resolvePagesLink(routes, `/pages/goals/settings/time-frame/${ID}`, registry);
 			const page = chain[chain.length - 1];
 			expect(page.component).toBe(TimeFrameViewPageComponent);
+			expect(page.data?.['recordView']).toBeUndefined();
+		},
+		120_000
+	);
+
+	it(
+		'goal KPIs open their own page, not the generic record page',
+		async () => {
+			const chain = await resolvePagesLink(routes, `/pages/goals/settings/kpi/${ID}`, registry);
+			const page = chain[chain.length - 1];
+			expect(page.component).toBe(KpiViewPageComponent);
 			expect(page.data?.['recordView']).toBeUndefined();
 		},
 		120_000
