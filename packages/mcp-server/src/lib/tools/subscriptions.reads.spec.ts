@@ -77,6 +77,9 @@ function refusalOf(status: number, message: string): Error {
 	});
 }
 
+/** A write no spec expects: refused, so it never reaches the HTTP client while the spec reports the call. */
+const unexpectedWrite = () => Promise.reject(new Error('An unexpected write reached the API client'));
+
 async function connectedClient(server: McpServer): Promise<Client> {
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 	const client = new Client({ name: 'Acme assistant', version: '0.0.0' });
@@ -97,10 +100,10 @@ describe('the subscription tools that read', () => {
 		jest.spyOn(authManager, 'getDefaultParams').mockReturnValue({ tenantId: TENANT, organizationId: ORGANIZATION });
 		get = jest.spyOn(apiClient, 'get').mockImplementation(async (path: string) => answerFor(path) as never);
 		writes = [
-			jest.spyOn(apiClient, 'post'),
-			jest.spyOn(apiClient, 'put'),
-			jest.spyOn(apiClient, 'patch'),
-			jest.spyOn(apiClient, 'delete')
+			jest.spyOn(apiClient, 'post').mockImplementation(unexpectedWrite),
+			jest.spyOn(apiClient, 'put').mockImplementation(unexpectedWrite),
+			jest.spyOn(apiClient, 'patch').mockImplementation(unexpectedWrite),
+			jest.spyOn(apiClient, 'delete').mockImplementation(unexpectedWrite)
 		];
 		server = new McpServer({ name: 'subscription-reads-spec', version: '0.0.0' }, { capabilities: { tools: {} } });
 		registerSubscriptionTools(server);
@@ -108,12 +111,14 @@ describe('the subscription tools that read', () => {
 	});
 
 	afterEach(async () => {
-		for (const write of writes) {
-			expect(write).not.toHaveBeenCalled();
+		try {
+			for (const write of writes) {
+				expect(write).not.toHaveBeenCalled();
+			}
+		} finally {
+			await Promise.allSettled([client.close(), server.close()]);
+			jest.restoreAllMocks();
 		}
-		await client.close();
-		await server.close();
-		jest.restoreAllMocks();
 	});
 
 	it('are listed with read-only hints and declare their subscription route, permission and feature', async () => {

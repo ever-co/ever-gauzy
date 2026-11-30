@@ -49,6 +49,9 @@ function proPlan(): Record<string, unknown> {
 /** Marie puts the customer on the Pro plan, two seats, started now. */
 const request = { planId: PLAN, customerId: CUSTOMER, quantity: '2', activate: true };
 
+/** A write no spec expects: refused, so it never reaches the HTTP client while the spec reports the call. */
+const unexpectedWrite = () => Promise.reject(new Error('An unexpected write reached the API client'));
+
 async function connectedClient(server: McpServer): Promise<Client> {
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 	const client = new Client({ name: 'Acme assistant', version: '0.0.0' });
@@ -78,19 +81,25 @@ describe('subscriptions_create', () => {
 			throw new Error(`No answer for ${path}`);
 		});
 		post = jest.spyOn(apiClient, 'post').mockResolvedValue({ id: 'created' } as never);
-		otherWrites = [jest.spyOn(apiClient, 'put'), jest.spyOn(apiClient, 'patch'), jest.spyOn(apiClient, 'delete')];
+		otherWrites = [
+			jest.spyOn(apiClient, 'put').mockImplementation(unexpectedWrite),
+			jest.spyOn(apiClient, 'patch').mockImplementation(unexpectedWrite),
+			jest.spyOn(apiClient, 'delete').mockImplementation(unexpectedWrite)
+		];
 		server = new McpServer({ name: 'subscription-create-spec', version: '0.0.0' }, { capabilities: { tools: {} } });
 		registerSubscriptionTools(server);
 		client = await connectedClient(server);
 	});
 
 	afterEach(async () => {
-		for (const write of otherWrites) {
-			expect(write).not.toHaveBeenCalled();
+		try {
+			for (const write of otherWrites) {
+				expect(write).not.toHaveBeenCalled();
+			}
+		} finally {
+			await Promise.allSettled([client.close(), server.close()]);
+			jest.restoreAllMocks();
 		}
-		await client.close();
-		await server.close();
-		jest.restoreAllMocks();
 	});
 
 	it('is listed with preview true by default and declares a domain preview over the subscription route', async () => {
