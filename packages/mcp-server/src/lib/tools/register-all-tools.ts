@@ -27,7 +27,7 @@ import { registerActivityLogTools } from './activity-logs';
 import { registerWarehouseTools } from './warehouses';
 import { registerPipelineTools } from './pipelines';
 import { registerSkillTools } from './skills';
-import { registerTaxTools, TAX_TOOL_GROUP } from './tax';
+import { registerTaxTools } from './tax';
 import { registerPurchasingTools } from './purchasing';
 import { registerCollaborationTools } from './collaboration';
 import { collaborationScopesOf } from './collaboration/scopes';
@@ -79,14 +79,9 @@ const REGISTER_EXISTING_GROUP: Readonly<Record<ExistingToolGroupKey, RegisterGro
 
 /** The function that registers each group added since, off unless switched on. */
 const REGISTER_OPT_IN_GROUP: Readonly<Record<OptInToolGroupKey, RegisterGroup>> = {
+	tax: registerTaxTools,
 	purchasing: registerPurchasingTools
 };
-
-/**
- * The groups the tax group is granted among: a session whose scopes name only groups of today does not get it, and
- * the groups of today are granted as before whatever a tax scope says.
- */
-const GROUPS_GRANTED_WITH_TAX: readonly McpToolGroup[] = [...EXISTING_TOOL_GROUPS, TAX_TOOL_GROUP];
 
 /**
  * The scopes the groups are granted under: a server made for one session registers under that session's scopes, the
@@ -138,9 +133,6 @@ export function registerAllMcpTools(server: McpServer, sessionId?: string): void
 	registerGroups(server, EXISTING_TOOL_GROUPS, REGISTER_EXISTING_GROUP, existingAccessOf, sessionId);
 	// The collaboration groups (chat, docs, inbox): each enabled per deployment, each under the session's scopes.
 	registerCollaborationTools(server, sessionId);
-	// The tax group: off unless its switch (GAUZY_MCP_TOOLS_TAX) is exactly `true`.
-	const taxAccess = toolGroupAccess(TAX_TOOL_GROUP, scopes, GROUPS_GRANTED_WITH_TAX);
-	registerToolGroup(server, TAX_TOOL_GROUP, registerTaxTools, taxAccess);
 	// The groups added since: each registered only once its switch is exactly `true`, for a session as its configured
 	// scope list grants them (a list naming none of their scopes, none). The groups of today are granted as before.
 	registerGroups(server, OPT_IN_TOOL_GROUPS, REGISTER_OPT_IN_GROUP, addedGroupGrantOf(sessionId), sessionId);
