@@ -16,7 +16,12 @@ import { InMemoryTypeOrmRepository } from '../testing/in-memory-typeorm.reposito
 import { processScheduler, runnerOf, scheduledJob } from '../testing/scheduler-harness';
 import { AdminWorkerHeartbeat } from '../workers/admin-worker-heartbeat.entity';
 import { AdminWorkerHeartbeatService } from '../workers/admin-worker-heartbeat.service';
-import { ADMIN_CONSOLE_HEARTBEAT_MS, AdminConsoleScheduleBootstrap } from './admin-console-schedule.bootstrap';
+import {
+	ADMIN_CONSOLE_HEARTBEAT_MS,
+	ADMIN_CONSOLE_POLL_MS,
+	ADMIN_CONSOLE_USAGE_CHECK_MS,
+	AdminConsoleScheduleBootstrap
+} from './admin-console-schedule.bootstrap';
 import { AdminJobGate } from './admin-job-gate';
 import { AdminJobSummaryRefresher } from './admin-job-summary-refresher';
 import { AdminRunRequestTaker } from './admin-run-request-taker';
@@ -27,6 +32,24 @@ const REMINDERS = 'invoice-reminders.sweep';
 const RETRIES = 'email-retry.sweep';
 const NODE = 'worker-a:41';
 const MARIE = '6f1c2a40-0000-4000-8000-000000000001';
+
+/** Whether a tenant uses the console, as the case states it, with its reads counted. */
+class StatedUsage {
+	reads = 0;
+	private lastRead = false;
+
+	constructor(public answer: boolean) {}
+
+	isOn(): boolean {
+		return this.lastRead;
+	}
+
+	async refresh(): Promise<boolean> {
+		this.reads += 1;
+		this.lastRead = this.answer;
+		return this.lastRead;
+	}
+}
 
 /** The console's tables of an installation, empty unless the case seeds them. */
 function consoleTables() {
@@ -42,7 +65,8 @@ function consoleTables() {
 function consoleOn(
 	scheduler: SchedulerService,
 	ledger: InMemoryTypeOrmRepository<IJobExecution>,
-	tables: ReturnType<typeof consoleTables>
+	tables: ReturnType<typeof consoleTables>,
+	usage = new StatedUsage(true)
 ) {
 	const ledgerReads = new AdminJobLedgerService(ledger as never, {} as never);
 	const gate = new AdminJobGate(new AdminJobControlService(tables.controls as never, {} as never));
@@ -52,8 +76,8 @@ function consoleOn(
 	const refresher = new AdminJobSummaryRefresher(scheduler, summaries);
 	const heartbeats = new AdminWorkerHeartbeatService(tables.heartbeats as never, {} as never);
 	const writer = new AdminWorkerHeartbeatWriter(scheduler, heartbeats, NODE);
-	const bootstrap = new AdminConsoleScheduleBootstrap(scheduler, gate, refresher, taker, writer);
-	return { bootstrap, taker, gate };
+	const bootstrap = new AdminConsoleScheduleBootstrap(scheduler, gate, refresher, usage as never, taker, writer);
+	return { bootstrap, taker, gate, usage };
 }
 
 /** The jobs of a worker: one that succeeds, one that fails and retries once, one still running when it ticks again. */
@@ -112,6 +136,8 @@ async function workerRun(withConsole: boolean) {
 		adminConsole = consoleOn(scheduler, ledger, tables);
 		adminConsole.bootstrap.onModuleInit();
 		adminConsole.bootstrap.onApplicationBootstrap();
+		// The first reads at boot end before the ticks: what is counted next is what the runs read.
+		await new Promise((resolve) => setImmediate(resolve));
 	}
 	const readsBeforeTicks = controlReads.mock.calls.length;
 	await tickAll(scheduler, jobs, release);
@@ -132,7 +158,7 @@ describe('AdminConsoleScheduleBootstrap', () => {
 		jest.restoreAllMocks();
 	});
 
-	describe('with no tenant using the console: no control, no request, no summary', () => {
+	describe('with the console on and no control, no request, no summary', () => {
 		it('schedules and runs every job exactly as a worker without it, recording the same rows', async () => {
 			const without = await workerRun(false);
 			const withIt = await workerRun(true);
@@ -262,5 +288,117 @@ describe('AdminConsoleScheduleBootstrap', () => {
 
 		expect(tables.heartbeats.rows).toEqual([expect.objectContaining({ nodeId: NODE })]);
 		expect(tables.summaries.rows).toEqual([expect.objectContaining({ jobId: OUTBOX, runs14d: 0 })]);
+	});
+
+	describe('with no tenant having the console on', () => {
+		/** Every read and write of the console's tables, and the console's reads of the ledger. */
+		function consoleCalls(
+			tables: ReturnType<typeof consoleTables>,
+			ledger: InMemoryTypeOrmRepository<IJobExecution>
+		): jest.SpyInstance[] {
+			const spies: jest.SpyInstance[] = [];
+			for (const table of Object.values(tables)) {
+				for (const method of ['find', 'count', 'update', 'save'] as const) {
+					spies.push(jest.spyOn(table as InMemoryTypeOrmRepository<object>, method));
+				}
+			}
+			spies.push(jest.spyOn(ledger, 'find'), jest.spyOn(ledger, 'count'));
+			return spies;
+		}
+
+		function pausedAndRequested() {
+			const ledger = new InMemoryTypeOrmRepository<IJobExecution>();
+			const handler = jest.fn(async () => undefined);
+			const reminders = scheduledJob(REMINDERS, handler);
+			const scheduler = processScheduler([reminders], ledger, NODE);
+			const tables = consoleTables();
+			tables.controls.seed({ jobId: REMINDERS, paused: true, version: 1, tenantId: null });
+			tables.requests.seed({
+				jobId: REMINDERS,
+				requestedById: MARIE,
+				status: AdminJobRunRequestStatus.PENDING,
+				tenantId: null
+			});
+			return { ledger, handler, reminders, scheduler, tables };
+		}
+
+		it('issues no console query beyond the once-a-minute check, and every job runs as without it', async () => {
+			jest.useFakeTimers({
+				doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'nextTick', 'queueMicrotask']
+			});
+			const { ledger, handler, reminders, scheduler, tables } = pausedAndRequested();
+			const calls = consoleCalls(tables, ledger);
+			const usage = new StatedUsage(false);
+			const { bootstrap } = consoleOn(scheduler, ledger, tables, usage);
+
+			bootstrap.onModuleInit();
+			bootstrap.onApplicationBootstrap();
+			await runnerOf(scheduler).execute(reminders);
+			await jest.advanceTimersByTimeAsync(2 * ADMIN_CONSOLE_USAGE_CHECK_MS);
+			await runnerOf(scheduler).execute(reminders);
+			await bootstrap.onModuleDestroy();
+
+			expect(calls.filter((spy) => spy.mock.calls.length > 0)).toEqual([]);
+			expect(usage.reads).toBe(3);
+			expect(handler).toHaveBeenCalledTimes(2);
+			expect(recorded(ledger)).toEqual([
+				[REMINDERS, JobTrigger.SCHEDULED, JobExecutionStatus.SUCCEEDED, 1],
+				[REMINDERS, JobTrigger.SCHEDULED, JobExecutionStatus.SUCCEEDED, 1]
+			]);
+			expect(tables.requests.rows[0].status).toBe(AdminJobRunRequestStatus.PENDING);
+			expect(tables.heartbeats.rows).toEqual([]);
+			expect(tables.summaries.rows).toEqual([]);
+		});
+
+		it('starts every pass within a minute once a tenant switches the console on', async () => {
+			jest.useFakeTimers({
+				doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'nextTick', 'queueMicrotask']
+			});
+			const { ledger, handler, reminders, scheduler, tables } = pausedAndRequested();
+			const usage = new StatedUsage(false);
+			const { bootstrap, taker } = consoleOn(scheduler, ledger, tables, usage);
+			bootstrap.onModuleInit();
+			bootstrap.onApplicationBootstrap();
+			await jest.advanceTimersByTimeAsync(ADMIN_CONSOLE_POLL_MS);
+
+			usage.answer = true;
+			await jest.advanceTimersByTimeAsync(ADMIN_CONSOLE_USAGE_CHECK_MS + ADMIN_CONSOLE_POLL_MS);
+			await taker.idle();
+			await runnerOf(scheduler).execute(reminders);
+			await bootstrap.onModuleDestroy();
+
+			expect(handler).toHaveBeenCalledTimes(1);
+			expect(recorded(ledger)).toEqual([
+				[REMINDERS, JobTrigger.MANUAL, JobExecutionStatus.SUCCEEDED, 1],
+				[REMINDERS, JobTrigger.SCHEDULED, JobExecutionStatus.SKIPPED_PAUSED, 1]
+			]);
+			expect(tables.requests.rows[0].status).toBe(AdminJobRunRequestStatus.DONE);
+			expect(tables.heartbeats.rows).toEqual([expect.objectContaining({ nodeId: NODE })]);
+			expect(tables.summaries.rows).toEqual([expect.objectContaining({ jobId: REMINDERS })]);
+		});
+
+		it('lets a paused job run again once no tenant has the console on', async () => {
+			jest.useFakeTimers({
+				doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'nextTick', 'queueMicrotask']
+			});
+			const { ledger, handler, reminders, scheduler, tables } = pausedAndRequested();
+			tables.requests.rows[0].status = AdminJobRunRequestStatus.DONE;
+			const usage = new StatedUsage(true);
+			const { bootstrap } = consoleOn(scheduler, ledger, tables, usage);
+			bootstrap.onModuleInit();
+			bootstrap.onApplicationBootstrap();
+			await runnerOf(scheduler).execute(reminders);
+
+			usage.answer = false;
+			await jest.advanceTimersByTimeAsync(ADMIN_CONSOLE_USAGE_CHECK_MS + ADMIN_CONSOLE_POLL_MS);
+			await runnerOf(scheduler).execute(reminders);
+			await bootstrap.onModuleDestroy();
+
+			expect(handler).toHaveBeenCalledTimes(1);
+			expect(recorded(ledger)).toEqual([
+				[REMINDERS, JobTrigger.SCHEDULED, JobExecutionStatus.SKIPPED_PAUSED, 1],
+				[REMINDERS, JobTrigger.SCHEDULED, JobExecutionStatus.SUCCEEDED, 1]
+			]);
+		});
 	});
 });

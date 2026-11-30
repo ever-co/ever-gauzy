@@ -135,8 +135,9 @@ export const plugins = resolvePluginLoadOrder([
 	 * It attaches the scheduler's job gate, takes the pending run requests of the jobs registered here, writes this
 	 * worker's heartbeat and keeps the job summaries. It owns no queue, no route and no migration.
 	 *
-	 * With no tenant using the console there is no pause and no run request, and every job is scheduled and run as
-	 * before; a heartbeat or summary that cannot be written is logged and tried again, and never holds a job.
+	 * While no tenant has the console on it reads and writes nothing but a once-a-minute check of whether one does, and
+	 * every job is scheduled and run as before; a heartbeat or summary that cannot be written is logged and tried again,
+	 * and never holds a job.
 	 */
 	AdminConsoleSchedulePlugin,
 	/**

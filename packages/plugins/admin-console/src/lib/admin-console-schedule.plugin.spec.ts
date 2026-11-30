@@ -37,6 +37,7 @@ describe('AdminConsoleSchedulePlugin', () => {
 		]);
 		expect(names).toEqual([
 			'ADMIN_CONSOLE_NODE_ID',
+			'AdminConsoleUsage',
 			'AdminJobGate',
 			'AdminRunRequestTaker',
 			'AdminWorkerHeartbeatWriter',

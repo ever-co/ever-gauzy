@@ -34,6 +34,11 @@ export class AdminJobGate implements SchedulerJobGate {
 		this.pausedJobIds = new Set(paused);
 	}
 
+	/** Forgets every pause, so every run goes through: while no tenant uses the console. */
+	clear(): void {
+		this.pausedJobIds = new Set();
+	}
+
 	/**
 	 * Holds the runs asked about before the first read of the pauses ends, so a job paused before this process
 	 * started is not run by a tick that fires while it boots. The runner bounds that wait; the read never rejects.

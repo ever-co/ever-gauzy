@@ -1,5 +1,6 @@
 import { Injectable, OnApplicationBootstrap, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { SchedulerService } from '@gauzy/scheduler';
+import { AdminConsoleUsage } from './admin-console-usage';
 import { AdminJobGate } from './admin-job-gate';
 import { AdminJobSummaryRefresher } from './admin-job-summary-refresher';
 import { AdminRunRequestTaker } from './admin-run-request-taker';
@@ -15,62 +16,120 @@ export const ADMIN_CONSOLE_HEARTBEAT_MS = 30_000;
 /** How often every job summary is rebuilt from the ledger. */
 export const ADMIN_CONSOLE_SUMMARY_SWEEP_MS = 60 * 60_000;
 
+/** How often the worker reads whether a tenant uses the console. */
+export const ADMIN_CONSOLE_USAGE_CHECK_MS = 60_000;
+
 /**
  * The console's worker half, wired into this process's scheduler.
  *
+ * Nothing of it runs while no tenant uses the console: whether one does is read at boot and once a minute, and until
+ * one does, every pass is a no-op that reads and writes nothing, and the job gate holds nothing, so every job runs as
+ * without the console. Once a tenant switches it on, the passes act from their next tick, and the heartbeat and the
+ * summary sweep run at once; once none does, the gate lets every job through again.
+ *
  * The job gate is attached when the module starts, before the scheduler's start-up pass, and the runs it is asked
- * about wait for the first read of the pauses. The passes start once the application is up: the pauses, the run
- * requests and the summaries of finished runs every ten seconds, the heartbeat every thirty seconds, every summary
- * hourly; the heartbeat and the summary sweep also run once at start. Each pass runs on its own timer and logs its
- * own failures, so none of them stops, holds or changes a job's run.
+ * about wait for the first reads. The passes run on timers of their own: the pauses, the run requests and the
+ * summaries of finished runs every ten seconds, the heartbeat every thirty seconds, every summary hourly. Each logs
+ * its own failures, so none of them stops, holds or changes a job's run.
  */
 @Injectable()
 export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
+	private readonly usageCheck: RepeatingPass;
 	private readonly controls: RepeatingPass;
 	private readonly heartbeat: RepeatingPass;
 	private readonly summarySweep: RepeatingPass;
 	private readonly passes: RepeatingPass[];
+	private started = false;
 
 	constructor(
 		private readonly scheduler: SchedulerService,
 		private readonly gate: AdminJobGate,
 		private readonly refresher: AdminJobSummaryRefresher,
+		private readonly usage: AdminConsoleUsage,
 		taker: AdminRunRequestTaker,
 		heartbeatWriter: AdminWorkerHeartbeatWriter
 	) {
-		this.controls = new RepeatingPass('job controls', ADMIN_CONSOLE_POLL_MS, () => gate.refresh());
-		this.heartbeat = new RepeatingPass('heartbeat', ADMIN_CONSOLE_HEARTBEAT_MS, () => heartbeatWriter.beat());
+		this.usageCheck = new RepeatingPass('console usage', ADMIN_CONSOLE_USAGE_CHECK_MS, () => this.checkUsage());
+		this.controls = new RepeatingPass('job controls', ADMIN_CONSOLE_POLL_MS, () => this.readControls());
+		this.heartbeat = new RepeatingPass('heartbeat', ADMIN_CONSOLE_HEARTBEAT_MS, () =>
+			this.whileInUse(() => heartbeatWriter.beat())
+		);
 		this.summarySweep = new RepeatingPass('job summary sweep', ADMIN_CONSOLE_SUMMARY_SWEEP_MS, () =>
-			refresher.refreshAll()
+			this.whileInUse(() => refresher.refreshAll())
 		);
 		this.passes = [
+			this.usageCheck,
 			this.controls,
-			new RepeatingPass('run requests', ADMIN_CONSOLE_POLL_MS, () => taker.takePending()),
-			new RepeatingPass('job summaries', ADMIN_CONSOLE_POLL_MS, () => refresher.refreshRan()),
+			new RepeatingPass('run requests', ADMIN_CONSOLE_POLL_MS, () => this.whileInUse(() => taker.takePending())),
+			new RepeatingPass('job summaries', ADMIN_CONSOLE_POLL_MS, () =>
+				this.whileInUse(() => refresher.refreshRan())
+			),
 			this.heartbeat,
 			this.summarySweep
 		];
 	}
 
-	/** Attaches the job gate, holding the runs it is asked about until the first read of the pauses ends. */
+	/** Attaches the job gate, holding the runs it is asked about until the first reads end. */
 	onModuleInit(): void {
 		this.gate.onRun((jobId) => this.refresher.noteRun(jobId));
-		this.gate.holdRunsUntil(this.controls.runOnce());
+		this.gate.holdRunsUntil(this.firstReads());
 		this.scheduler.attachJobGate(this.gate);
 	}
 
-	/** Starts every pass, and reports this worker and rebuilds the summaries once now. */
+	/** Starts every pass, and reports this worker and rebuilds the summaries now when a tenant uses the console. */
 	onApplicationBootstrap(): void {
+		this.started = true;
 		for (const pass of this.passes) {
 			pass.start();
 		}
-		void this.heartbeat.runOnce();
-		void this.summarySweep.runOnce();
+		this.startConsoleWork();
 	}
 
 	/** Detaches the gate, so every job runs as without the console, and stops the passes. */
 	async onModuleDestroy(): Promise<void> {
 		this.scheduler.attachJobGate(null);
 		await Promise.all(this.passes.map((pass) => pass.stop()));
+	}
+
+	/** Whether a tenant uses the console, then the pauses: never rejects. */
+	private async firstReads(): Promise<void> {
+		await this.usageCheck.runOnce();
+		await this.controls.runOnce();
+	}
+
+	private async checkUsage(): Promise<void> {
+		const wasOn = this.usage.isOn();
+		const isOn = await this.usage.refresh();
+		const turnedOn = isOn && !wasOn;
+		if (!turnedOn) {
+			return;
+		}
+		if (this.started) {
+			this.startConsoleWork();
+		}
+	}
+
+	/** The pauses while a tenant uses the console; none otherwise, so the gate lets every job run. */
+	private async readControls(): Promise<void> {
+		if (!this.usage.isOn()) {
+			this.gate.clear();
+			return;
+		}
+		await this.gate.refresh();
+	}
+
+	private async whileInUse(work: () => Promise<void>): Promise<void> {
+		if (!this.usage.isOn()) {
+			return;
+		}
+		await work();
+	}
+
+	private startConsoleWork(): void {
+		if (!this.usage.isOn()) {
+			return;
+		}
+		void this.heartbeat.runOnce();
+		void this.summarySweep.runOnce();
 	}
 }

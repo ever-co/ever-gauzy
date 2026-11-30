@@ -7,8 +7,8 @@ import { ADMIN_CONSOLE_SCHEDULE_ENTITIES, AdminConsoleScheduleModule } from './s
  * taker of the operators' run requests, this worker's heartbeat and the job summaries. No route, no migration, no
  * contribution: the API's `AdminConsolePlugin` owns those, and its migrations create the tables this half writes.
  *
- * With no tenant using the console there is no pause, no run request and nothing for the gate to hold, so every job
- * is scheduled and run as without it.
+ * While no tenant uses the console it reads and writes nothing but the once-a-minute check of whether one does, and
+ * every job is scheduled and run as without it.
  */
 @Plugin({
 	imports: [AdminConsoleScheduleModule],
