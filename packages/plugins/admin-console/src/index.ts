@@ -8,6 +8,7 @@ export * from './lib/admin-console.permissions';
 export * from './lib/admin-console.settings';
 export * from './lib/common/installation-operator.guard';
 export * from './lib/jobs/admin-jobs.types';
+export * from './lib/jobs/admin-jobs-data.module';
 export * from './lib/jobs/admin-job-summary.entity';
 export * from './lib/jobs/admin-job-control.entity';
 export * from './lib/jobs/admin-job-run-request.entity';
