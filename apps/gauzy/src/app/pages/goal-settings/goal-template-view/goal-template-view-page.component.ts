@@ -81,10 +81,14 @@ export class GoalTemplateViewPageComponent extends GoalSettingsRecordPage<IGoalT
 		}
 	}
 
-	/** Archives the template, and goes back to the list, whose archived records bring it back. */
+	/** Archives the template, once confirmed, and goes back to the list, whose archived records bring it back. */
 	async archive(): Promise<void> {
 		const { record } = this;
-		if (!record || this.busy) {
+		if (
+			!record ||
+			this.busy ||
+			!(await this.confirmArchive('GOALS_PAGE.SETTINGS.ARCHIVE_TEMPLATE_TITLE'))
+		) {
 			return;
 		}
 		await this.remove(async () => {
