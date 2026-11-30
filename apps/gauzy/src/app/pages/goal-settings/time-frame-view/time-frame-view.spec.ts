@@ -136,6 +136,23 @@ describe('time frame page', () => {
 		]);
 	});
 
+	it('counts an objective by its progress before it is rounded, as the average does', () => {
+		const rows = buildGoalRows(
+			timeFrame({
+				goals: [
+					{ id: '1', progress: 99.6 },
+					{ id: '2', progress: 0.4 }
+				]
+			}),
+			'Acme',
+			'en'
+		);
+
+		expect(rows.map(({ progress }) => progress)).toEqual([100, 0]);
+		expect(countGoalStates(rows).map(({ count }) => count)).toEqual([0, 2, 0]);
+		expect(paceOf(timeFrame({ goals: [{ progress: 99.6 }] })).progress).toBe(99);
+	});
+
 	it('lists the other time frames, the latest first, with their progress', () => {
 		const timeFrames = [
 			timeFrame({ id: 'old', startDate: '2026-01-01', endDate: '2026-03-31', goals: [{ progress: 100 }] }),

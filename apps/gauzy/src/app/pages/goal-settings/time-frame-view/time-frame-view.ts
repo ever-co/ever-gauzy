@@ -10,7 +10,7 @@ import {
 } from '@gauzy/contracts';
 import { GoalService, GoalSettingsService } from '@gauzy/ui-core/core';
 import { IRecordViewScope } from '@gauzy/ui-core/shared';
-import { clampPercent, elapsedPercent, keyResultRow, objectiveRow, summarizeGoals } from '../../goals/goal-rows';
+import { clampPercent, elapsedPercent, isComplete, keyResultRow, objectiveRow, summarizeGoals } from '../../goals/goal-rows';
 import { enumKey, formatValue } from '../goal-settings-format';
 import { goalsOfTimeFrame, ITimeFrameWithGoals } from '../goal-settings-record-view';
 
@@ -47,6 +47,9 @@ export interface ITimeFrameKeyResultRow {
 	expected: number | null;
 }
 
+/** How far along an objective is, by its progress before it is rounded. */
+export type GoalState = 'COMPLETED' | 'IN_PROGRESS' | 'NOT_STARTED';
+
 /** An objective due in the time frame, as the page's table lists it. */
 export interface ITimeFrameGoalRow {
 	id: ID;
@@ -57,6 +60,7 @@ export interface ITimeFrameGoalRow {
 	/** Key results that are complete. */
 	done: number;
 	status: ReportedStatus;
+	state: GoalState;
 	progress: number;
 	expected: number | null;
 	keyResults: ITimeFrameKeyResultRow[];
@@ -151,6 +155,13 @@ export function buildKeyResultRow(
 	};
 }
 
+function goalState(progress: number): GoalState {
+	if (isComplete(progress)) {
+		return 'COMPLETED';
+	}
+	return Number(progress) > 0 ? 'IN_PROGRESS' : 'NOT_STARTED';
+}
+
 /** The objectives due in the time frame, each with its key results. */
 export function buildGoalRows(
 	timeFrame: ITimeFrameWithGoals,
@@ -166,6 +177,7 @@ export function buildGoalRows(
 			levelKey: enumKey(goal.level, GoalLevelEnum, 'GOALS_PAGE.LEVELS'),
 			done: keyResults.done,
 			status: reportedStatus(status),
+			state: goalState(goal.progress),
 			progress: clampPercent(goal.progress),
 			expected,
 			keyResults: (goal.keyResults ?? []).map((keyResult) => buildKeyResultRow(keyResult, timeFrame, locale))
@@ -182,16 +194,12 @@ export function paceOf(timeFrame: ITimeFrameWithGoals, now = new Date()): ITimeF
 }
 
 /** The objectives by how far along they are: complete, under way, not started. */
-export function countGoalStates(rows: ITimeFrameGoalRow[]): ITimeFrameCount[] {
-	const count = (matches: (progress: number) => boolean) => rows.filter(({ progress }) => matches(progress)).length;
-	return [
-		{ labelKey: 'GOALS_PAGE.TIME_FRAME_VIEW.COMPLETED', count: count((progress) => progress === 100) },
-		{
-			labelKey: 'GOALS_PAGE.TIME_FRAME_VIEW.IN_PROGRESS',
-			count: count((progress) => progress > 0 && progress < 100)
-		},
-		{ labelKey: 'GOALS_PAGE.TIME_FRAME_VIEW.NOT_STARTED', count: count((progress) => progress === 0) }
-	];
+export function countGoalStates(rows: Pick<ITimeFrameGoalRow, 'state'>[]): ITimeFrameCount[] {
+	const states: GoalState[] = ['COMPLETED', 'IN_PROGRESS', 'NOT_STARTED'];
+	return states.map((state) => ({
+		labelKey: `GOALS_PAGE.TIME_FRAME_VIEW.${state}`,
+		count: rows.filter((row) => row.state === state).length
+	}));
 }
 
 /** The key results by the status they were last reported with. */

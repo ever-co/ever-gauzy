@@ -60,7 +60,8 @@ function toDate(value: Date | string | null | undefined): Date | null {
 	return date && !Number.isNaN(date.getTime()) ? date : null;
 }
 
-function isComplete(progress: number): boolean {
+/** Whether a progress is complete: one that only rounds to 100 is not. */
+export function isComplete(progress: number): boolean {
 	return (Number(progress) || 0) >= 100;
 }
 
