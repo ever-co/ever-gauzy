@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 import { Metrics, Queue } from 'bullmq';
-import { AdminQueueReader, QUEUE_READ_TIMEOUT_MS } from './admin-queue-reader.service';
+import { AdminQueueReader, QUEUE_READ_RETIRE_MS, QUEUE_READ_TIMEOUT_MS } from './admin-queue-reader.service';
 import { AdminQueueCountsState } from './admin-workers.types';
 
 const NOW = new Date('2026-11-30T09:00:00.000Z');
@@ -225,4 +225,46 @@ describe('AdminQueueReader', () => {
 		expect(reading.state).toBe(AdminQueueCountsState.COUNTED);
 		expect(queue.getJobCounts).toHaveBeenCalledTimes(2);
 	});
+
+	it('retires a read the store never answers, and a late answer leaves the fresh read in place', async () => {
+		jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		const queue = queueOf('webhooks');
+		const counts = { waiting: 1, active: 0, delayed: 0, completed: 0, failed: 0 };
+		const neverAnswered = deferredCounts();
+		const fresh = deferredCounts();
+		jest.mocked(queue.getJobCounts)
+			.mockReturnValueOnce(neverAnswered.promise as never)
+			.mockReturnValueOnce(fresh.promise as never);
+		const reader = readerOver(queue);
+
+		const first = reader.read(queue, NOW);
+		await jest.advanceTimersByTimeAsync(QUEUE_READ_RETIRE_MS - 1);
+		await expect(first).resolves.toEqual({ state: AdminQueueCountsState.UNREACHABLE, counts: null });
+		void reader.read(queue, NOW);
+		expect(queue.getJobCounts).toHaveBeenCalledTimes(1);
+
+		await jest.advanceTimersByTimeAsync(1);
+		const afterRetirement = reader.read(queue, NOW);
+		expect(queue.getJobCounts).toHaveBeenCalledTimes(2);
+
+		neverAnswered.answer(counts);
+		await jest.advanceTimersByTimeAsync(0);
+		const joining = reader.read(queue, NOW);
+		fresh.answer(counts);
+
+		await expect(afterRetirement).resolves.toEqual(
+			expect.objectContaining({ state: AdminQueueCountsState.COUNTED })
+		);
+		await expect(joining).resolves.toEqual(expect.objectContaining({ state: AdminQueueCountsState.COUNTED }));
+		expect(queue.getJobCounts).toHaveBeenCalledTimes(2);
+	});
 });
+
+/** A store answer the case gives when it chooses. */
+function deferredCounts() {
+	let answer: (counts: Record<string, number>) => void = () => undefined;
+	const promise = new Promise<Record<string, number>>((resolve) => {
+		answer = resolve;
+	});
+	return { promise, answer: (counts: Record<string, number>) => answer(counts) };
+}

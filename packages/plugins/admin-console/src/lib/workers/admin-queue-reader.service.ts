@@ -7,6 +7,9 @@ import { AdminQueueCountsState, IAdminQueueCounts, IAdminQueueReading } from './
 /** How long one queue's counts may take before the queue reads as unreachable. */
 export const QUEUE_READ_TIMEOUT_MS = 2_000;
 
+/** How long a shared read may stay unanswered before the next refresh starts a fresh one in its place. */
+export const QUEUE_READ_RETIRE_MS = 5 * QUEUE_READ_TIMEOUT_MS;
+
 const MINUTE_MS = 60_000;
 
 function isQueue(instance: unknown): instance is Queue {
@@ -168,8 +171,32 @@ export class AdminQueueReader {
 		if (inFlight) {
 			return inFlight;
 		}
-		const read = observe(queue).finally(() => this.readsInFlight.delete(queue.name));
+		const read = observe(queue);
 		this.readsInFlight.set(queue.name, read);
+		this.retireOnceDoneOrStale(queue.name, read);
 		return read;
+	}
+
+	/**
+	 * Lets the next refresh start a fresh read once this one settles, or once it has gone unanswered for
+	 * {@link QUEUE_READ_RETIRE_MS}: a store that never answers it would otherwise hold the queue unreachable for the
+	 * life of the process.
+	 */
+	private retireOnceDoneOrStale(name: string, read: Promise<IQueueObservation>): void {
+		const timer = setTimeout(() => this.retire(name, read), QUEUE_READ_RETIRE_MS);
+		timer.unref?.();
+		const settled = () => {
+			clearTimeout(timer);
+			this.retire(name, read);
+		};
+		read.then(settled, settled);
+	}
+
+	/** Forgets the read, unless a fresh read has taken its place. */
+	private retire(name: string, read: Promise<IQueueObservation>): void {
+		const isStillShared = this.readsInFlight.get(name) === read;
+		if (isStillShared) {
+			this.readsInFlight.delete(name);
+		}
 	}
 }
