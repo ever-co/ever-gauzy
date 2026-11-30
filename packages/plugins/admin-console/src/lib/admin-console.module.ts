@@ -8,6 +8,7 @@ import { ADMIN_JOB_ENTITIES, AdminJobsDataModule } from './jobs/admin-jobs-data.
 import { AdminJobsController } from './jobs/admin-jobs.controller';
 import { AdminJobsService } from './jobs/admin-jobs.service';
 import { AdminSettingsModule } from './settings-hub/admin-settings.module';
+import { AdminUsersModule } from './users/admin-users.module';
 import { AdminPluginsController } from './workers/admin-plugins.controller';
 import { AdminQueueReader } from './workers/admin-queue-reader.service';
 import { ADMIN_WORKER_ENTITIES, AdminWorkersDataModule } from './workers/admin-workers-data.module';
@@ -26,7 +27,8 @@ export const ADMIN_CONSOLE_ENTITIES = [...ADMIN_JOB_ENTITIES, ...ADMIN_WORKER_EN
  * `JobExecutionModule` the dead-letter store's repositories, `DiscoveryModule` the providers the queue reader finds
  * this process's queues among, `FeatureModule` and `RolePermissionModule` the services the feature and permission
  * guards resolve, `TenantSettingModule` the tenant count the operator guard reads, and `AdminSettingsModule` the
- * settings hub, deployment switches and installation settings routes.
+ * settings hub, deployment switches and installation settings routes. `AdminUsersModule` declares no route: it
+ * answers the sign-in facts the core user list routes add when asked, and only for a tenant with the feature on.
  */
 @Module({
 	imports: [
@@ -37,7 +39,8 @@ export const ADMIN_CONSOLE_ENTITIES = [...ADMIN_JOB_ENTITIES, ...ADMIN_WORKER_EN
 		FeatureModule,
 		RolePermissionModule,
 		TenantSettingModule,
-		AdminSettingsModule
+		AdminSettingsModule,
+		AdminUsersModule
 	],
 	controllers: [AdminJobsController, AdminDeadLettersController, AdminWorkersController, AdminPluginsController],
 	providers: [

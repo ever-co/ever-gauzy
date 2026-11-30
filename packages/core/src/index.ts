@@ -213,6 +213,10 @@ export { UserModule, UserService } from './lib/user';
 // The command that invites people through the platform's own invite flow (its e-mail, its role rules, its accept
 // path), for a package that invites someone it found elsewhere: the Ever Works integration's "invite to Gauzy".
 export { InviteBulkCreateCommand } from './lib/invite/commands/invite.bulk.create.command';
+// The invitations, read through their own tenant- and organization-scoped service by a package that shows who
+// invited a user: the administration console's sign-in facts of the users page.
+export { InviteModule } from './lib/invite/invite.module';
+export { InviteService } from './lib/invite/invite.service';
 // The commands that create an organization and a team through the platform's own paths (their seeding, their
 // admin memberships), for a package that creates a workspace a person confirmed elsewhere: the Ever ID sign-in
 // plugin's workspace provisioning. `@nestjs/cqrs` dispatches on the constructor, so a copy would reach no handler.

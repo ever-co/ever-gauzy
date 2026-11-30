@@ -156,10 +156,16 @@
       `invite.service.ts`) with a file of addresses, an access profile and a per-row result; add existing user,
       half-life reminders and expiry job over core `invite`. Test: mixed batch; existing callers of `/invite/emails`
       unchanged; reminder once.
-- [ ] **T20** (parallel). Sign-in facts (`user.lastLoginAt`, user type, invitation origin) added to the existing user
+- [ ] **T20** (parallel). Sign-in facts (`user.lastLoginAt`, user type,
+  invitation origin) added to the existing user
       list routes, and bulk actions delegating to access-control routes. Files:
       `packages/core/src/lib/user/user.controller.ts`, `packages/plugins/admin-console/src/lib/users/admin-user-facts.service.ts`,
       `users/admin-user-bulk.controller.ts`. Test: unit with fake ports; existing user list specs unchanged.
+  T20 partly done in PR #12307: sign-in facts on GET /user, /user/pagination and
+  /user-organization behind includeSignInFacts=true, ORG_USERS_VIEW and the
+  console feature. The bulk actions wait for the access-control user state
+  routes; invite.actionDate is never written, so the facts give the sending
+  date.
 - [ ] **T21**. Checklists: contributions, assignment, per-user and shared progress, auto-ticks from outbox events,
       reset. Files: `packages/plugins/admin-console/src/lib/checklists/admin-checklists.service.ts`,
       `checklists/admin-checklists.controller.ts`, `checklists/checklist-autotick.consumer.ts`,
