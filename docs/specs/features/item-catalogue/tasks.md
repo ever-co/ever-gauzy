@@ -62,10 +62,18 @@
   `brand/brand-translation.entity.ts`, `item-attribute/item-attribute-translation.entity.ts`,
   `item-attribute-value/item-attribute-value-translation.entity.ts`), `C/catalog.plugin.ts`. Test:
   `C/item-master.entities.spec.ts` (entity metadata for both ORMs). [2]
-- [ ] **T5** (parallel). Catalog entities `item-completeness`, `item-translation-draft` (duplicate candidates, bulk
+- [x] **T5** (parallel). Catalog entities `item-completeness`,
+  `item-translation-draft` (duplicate candidates, bulk
   change rows and merges are `data-import-export` records; long runs are core operations). Files:
   `C/item-completeness/item-completeness.entity.ts`, `C/item-translation-draft/item-translation-draft.entity.ts`. Test:
   `C/item-master.entities.spec.ts` (entity metadata for both ORMs). [3]
+  T5 done in PR #12288 with its own migration,
+  1791000022160-CreateItemCompletenessAndTranslationDraftTables (1791000022110
+  shipped without these tables). The score over every channel has its own unique
+  rule. The foreign keys of the T6 note are
+  1791000022910-AddItemMasterForeignKeys (PostgreSQL and MySQL; none on SQLite,
+  as tax 1791000000150 and core 1791000000175). createdById on drafts has no key
+  until its target is decided.
 - [x] **T6**. Migrations `1791000022110-CreateItemMasterTables`,
   `1791000022120-ExtendProductRelation`,
   `1791000022130-BackfillItemBarcodes` in `packages/plugins/catalog/src/lib/database/migrations/` with the shared core

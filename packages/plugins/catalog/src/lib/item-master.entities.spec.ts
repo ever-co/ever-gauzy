@@ -12,6 +12,7 @@ jest.mock('@gauzy/core', () => {
 
 	return {
 		...jest.requireActual('@gauzy/core/src/lib/core/decorators/entity'),
+		...jest.requireActual('@gauzy/core/src/lib/database/migration-helpers'),
 		ColumnNumericTransformerPipe: numericPipe.ColumnNumericTransformerPipe,
 		roundToScale: numericPipe.roundToScale,
 		MikroOrmBaseEntityRepository: class {},
@@ -32,9 +33,34 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EntityProperty, MetadataStorage, ReferenceKind } from '@mikro-orm/core';
 import { validate } from 'class-validator';
-import { getMetadataArgsStorage } from 'typeorm';
+import { QueryRunner, getMetadataArgsStorage } from 'typeorm';
+import { CreateItemCompletenessAndTranslationDraftTables1791000022160 } from './database/migrations/1791000022160-CreateItemCompletenessAndTranslationDraftTables';
 
 type EntityClass = abstract new (...args: never[]) => object;
+
+/** The unique indexes a migration creates on MySQL, by name, with their columns, recorded without a server. */
+async function mysqlUniqueIndexes(migration: { up(queryRunner: QueryRunner): Promise<void> }) {
+	const statements: string[] = [];
+	const queryRunner = {
+		connection: { options: { type: 'mysql' } },
+		hasTable: async () => false,
+		query: async (sql: string) => {
+			statements.push(sql);
+			return [];
+		}
+	} as unknown as QueryRunner;
+	jest.spyOn(console, 'log').mockImplementation(() => undefined);
+	await migration.up(queryRunner);
+
+	const indexes = new Map<string, string[]>();
+	for (const sql of statements) {
+		const [, name, tuple] = /^CREATE UNIQUE INDEX `(\w+)` ON `\w+` \((.*)\)$/.exec(sql) ?? [];
+		if (name) {
+			indexes.set(name, tuple.replace(/`/g, '').split(', '));
+		}
+	}
+	return indexes;
+}
 
 /** What the migration creates for one entity, as both ORMs must map it. */
 interface IExpectedEntity {
@@ -68,7 +94,9 @@ async function loadEntities() {
 		...(await import('./item-code-alias/item-code-alias.entity')),
 		...(await import('./item-bundle/item-bundle.entity')),
 		...(await import('./item-bundle-component/item-bundle-component.entity')),
-		...(await import('./item-default/item-default.entity'))
+		...(await import('./item-default/item-default.entity')),
+		...(await import('./item-completeness/item-completeness.entity')),
+		...(await import('./item-translation-draft/item-translation-draft.entity'))
 	};
 }
 
@@ -347,6 +375,40 @@ describe('the item master entities', () => {
 						}
 					}
 				}
+			],
+			[
+				'ItemCompleteness',
+				entities.ItemCompleteness,
+				{
+					table: 'item_completeness',
+					columns: ['productId', 'channelId', 'languageCode', 'score', 'missing', 'computedAt'],
+					references: { product: 'CASCADE' },
+					unique: {
+						UQ_item_completeness_channel: {
+							columns: ['productId', 'channelId', 'languageCode'],
+							where: `"channelId" IS NOT NULL AND ${LIVE}`
+						},
+						UQ_item_completeness_all_channels: {
+							columns: ['productId', 'languageCode'],
+							where: `"channelId" IS NULL AND ${LIVE}`
+						}
+					}
+				}
+			],
+			[
+				'ItemTranslationDraft',
+				entities.ItemTranslationDraft,
+				{
+					table: 'item_translation_draft',
+					columns: ['entityType', 'entityId', 'languageCode', 'field', 'value', 'status', 'createdById'],
+					references: {},
+					unique: {
+						UQ_item_translation_draft_open: {
+							columns: ['entityType', 'entityId', 'languageCode', 'field'],
+							where: `"status" = 'DRAFT' AND ${LIVE}`
+						}
+					}
+				}
 			]
 		];
 	});
@@ -402,6 +464,62 @@ describe('the item master entities', () => {
 		await expect(quantityErrors(0)).resolves.toEqual(['isPositive', 'isPositiveAtScale']);
 		await expect(quantityErrors(0.000001)).resolves.toEqual([]);
 		await expect(quantityErrors(2.5)).resolves.toEqual([]);
+	});
+
+	it('refuses a completeness score outside 0 to 1', async () => {
+		const scoreErrors = async (score: number): Promise<string[]> => {
+			const completeness = Object.assign(new entities.ItemCompleteness(), { score });
+			const errors = await validate(completeness);
+			const scoreError = errors.find((error) => error.property === 'score');
+			return Object.keys(scoreError?.constraints ?? {});
+		};
+
+		await expect(scoreErrors(1.5)).resolves.toEqual(['max']);
+		await expect(scoreErrors(-0.25)).resolves.toEqual(['min']);
+		await expect(scoreErrors(0)).resolves.toEqual([]);
+		await expect(scoreErrors(1)).resolves.toEqual([]);
+	});
+
+	it('keeps the missing fields of a score as JSON text on both ORMs, as the migration creates the column', () => {
+		const typeOrmColumn = getMetadataArgsStorage().columns.find(
+			(column) => column.target === entities.ItemCompleteness && column.propertyName === 'missing'
+		);
+		const mikroOrmProperty = mikroOrmProperties(entities.ItemCompleteness).find(
+			(property) => property.name === 'missing'
+		);
+		const mikroOrmType = mikroOrmProperty?.type as unknown as { getColumnType(): string };
+
+		expect(typeOrmColumn?.options.type).toBe('text');
+		expect(mikroOrmType.getColumnType()).toBe('text');
+	});
+
+	it('stores a new translation as a draft on both ORMs, as the migration defaults the column', () => {
+		const typeOrmStatus = getMetadataArgsStorage().columns.find(
+			(column) => column.target === entities.ItemTranslationDraft && column.propertyName === 'status'
+		);
+		const mikroOrmStatus = mikroOrmProperties(entities.ItemTranslationDraft).find(
+			(property) => property.name === 'status'
+		);
+
+		expect(typeOrmStatus?.options.default).toBe('DRAFT');
+		expect(mikroOrmStatus?.default).toBe('DRAFT');
+	});
+
+	it('leaves to the migration each unique rule MySQL holds through a key column the entity does not map', async () => {
+		const mysqlIndexes = await mysqlUniqueIndexes(
+			new CreateItemCompletenessAndTranslationDraftTables1791000022160()
+		);
+		const targets: EntityClass[] = [entities.ItemCompleteness, entities.ItemTranslationDraft];
+		const declared = getMetadataArgsStorage().indices.filter(
+			(index) => targets.includes(index.target as EntityClass) && index.unique
+		);
+
+		expect(declared.map((index) => index.name).sort()).toEqual([...mysqlIndexes.keys()].sort());
+		for (const index of declared) {
+			const sameColumns = JSON.stringify(mysqlIndexes.get(String(index.name))) === JSON.stringify(index.columns);
+			const leftToMigration = sameColumns || index.synchronize === false;
+			expect({ name: index.name, leftToMigration }).toEqual({ name: index.name, leftToMigration: true });
+		}
 	});
 
 	it('registers every entity with the plugin', () => {
