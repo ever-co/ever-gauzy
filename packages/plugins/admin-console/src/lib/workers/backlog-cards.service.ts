@@ -15,20 +15,49 @@ import {
 export const BACKLOG_ROWS_SHOWN = 50;
 
 /** The statuses of a row still to be handed on, as the dispatch and the retry passes read them. */
-const WAITING_STATUSES = [EventOutboxStatus.PENDING, EventOutboxStatus.FAILED];
+const PENDING_STATUS: string = EventOutboxStatus.PENDING;
+const FAILING_STATUS: string = EventOutboxStatus.FAILED;
 const FAILING_STATUSES = new Set<string>([EventOutboxStatus.FAILED, WebhookDeliveryStatus.FAILED]);
 
 /** A text instant with no zone: how SQLite hands back what TypeORM stored, in UTC. */
 const ZONELESS_INSTANT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/;
 
-/** One group's count, as the database answers it: a count may come back as text, an instant as text. */
-interface IBacklogRow {
+/** A table's waiting rows of one status, as the database answers them: a count may come back as text. */
+interface IStatusRow {
 	status: string;
+	total: number | string;
+	oldestAt: Date | string | null;
+}
+
+/** One consumer's or endpoint's waiting rows, as the database answers them. */
+interface IRankedRow {
+	failing: number | string;
 	total: number | string;
 	oldestAt: Date | string | null;
 	consumerKey?: string;
 	subscriptionId?: string;
 	tenantId?: string | null;
+}
+
+/** How a ranked list is grouped, kept and ordered. */
+interface IRanking {
+	table: string;
+	keyColumns: string[];
+	failingOnly: boolean;
+	orderBy: string;
+}
+
+/** The values of one statement's placeholders, in the order the statement names them. */
+class StatementValues {
+	readonly values: string[] = [];
+
+	constructor(private readonly dataSource: DataSource) {}
+
+	placeholderFor(value: string): string {
+		const index = this.values.length;
+		this.values.push(value);
+		return this.dataSource.driver.createParameter(`p${index}`, index);
+	}
 }
 
 function instantOf(value: Date | string | null): Date | null {
@@ -57,7 +86,7 @@ function earliest(left: Date | null, right: Date | null): Date | null {
 	return left;
 }
 
-function countOf(rows: IBacklogRow[]): IAdminBacklogCount {
+function countOf(rows: IStatusRow[]): IAdminBacklogCount {
 	const count: IAdminBacklogCount = { pending: 0, failing: 0, oldestAt: null };
 	for (const row of rows) {
 		const total = Number(row.total);
@@ -71,41 +100,17 @@ function countOf(rows: IBacklogRow[]): IAdminBacklogCount {
 	return count;
 }
 
-function groupsOf(rows: IBacklogRow[], keyOf: (row: IBacklogRow) => string): IBacklogRow[][] {
-	const groups = new Map<string, IBacklogRow[]>();
-	for (const row of rows) {
-		const key = keyOf(row);
-		const group = groups.get(key) ?? [];
-		group.push(row);
-		groups.set(key, group);
-	}
-	return [...groups.values()];
+function rankedCountOf(row: IRankedRow): IAdminBacklogCount {
+	const failing = Number(row.failing);
+	return { pending: Number(row.total) - failing, failing, oldestAt: instantOf(row.oldestAt) };
 }
 
-function byOldestFirst(left: IAdminBacklogCount, right: IAdminBacklogCount): number {
-	return left.oldestAt.getTime() - right.oldestAt.getTime();
+function toConsumer(row: IRankedRow): IAdminConsumerBacklog {
+	return { consumerKey: row.consumerKey, ...rankedCountOf(row) };
 }
 
-function byMostFailingFirst(left: IAdminBacklogCount, right: IAdminBacklogCount): number {
-	return right.failing - left.failing;
-}
-
-function consumersOf(rows: IBacklogRow[]): IAdminConsumerBacklog[] {
-	const consumers = groupsOf(rows, (row) => row.consumerKey).map((group) => ({
-		consumerKey: group[0].consumerKey,
-		...countOf(group)
-	}));
-	return consumers.sort(byOldestFirst).slice(0, BACKLOG_ROWS_SHOWN);
-}
-
-function failingEndpointsOf(rows: IBacklogRow[]): IAdminEndpointBacklog[] {
-	const endpoints = groupsOf(rows, (row) => row.subscriptionId).map((group) => ({
-		subscriptionId: group[0].subscriptionId,
-		tenantId: group[0].tenantId ?? null,
-		...countOf(group)
-	}));
-	const failing = endpoints.filter((endpoint) => endpoint.failing > 0);
-	return failing.sort(byMostFailingFirst).slice(0, BACKLOG_ROWS_SHOWN);
+function toEndpoint(row: IRankedRow): IAdminEndpointBacklog {
+	return { subscriptionId: row.subscriptionId, tenantId: row.tenantId ?? null, ...rankedCountOf(row) };
 }
 
 /**
@@ -116,7 +121,8 @@ function failingEndpointsOf(rows: IBacklogRow[]): IAdminEndpointBacklog[] {
  * the retry pass still has it to hand on (`PENDING`, or `FAILED` with another attempt scheduled), as those passes
  * read it: soft-deleted rows aside. Terminal rows are the dead letters' concern.
  *
- * Read through the TypeORM connection both ORM modes keep, one grouped query per table.
+ * Read through the TypeORM connection both ORM modes keep. A card's totals are counted per status over the whole
+ * table; its list is ranked and cut by the database, so at most {@link BACKLOG_ROWS_SHOWN} groups reach the API.
  */
 @Injectable()
 export class BacklogCardsService {
@@ -129,32 +135,81 @@ export class BacklogCardsService {
 	}
 
 	private async readOutbox(): Promise<IAdminOutboxBacklog> {
-		const events = await this.waitingRows('event_outbox', []);
-		const deliveries = await this.waitingRows('event_delivery', ['consumerKey']);
-		return { ...countOf(events), consumers: consumersOf(deliveries) };
+		const totals = await this.totalsOf('event_outbox');
+		const consumers = await this.rankedRows({
+			table: 'event_delivery',
+			keyColumns: ['consumerKey'],
+			failingOnly: false,
+			orderBy: `${this.q('oldestAt')} ASC, ${this.q('consumerKey')} ASC`
+		});
+		return { ...totals, consumers: consumers.map(toConsumer) };
 	}
 
 	private async readWebhooks(): Promise<IAdminWebhookBacklog> {
-		const deliveries = await this.waitingRows('webhook_delivery', ['subscriptionId', 'tenantId']);
-		return { ...countOf(deliveries), endpoints: failingEndpointsOf(deliveries) };
+		const totals = await this.totalsOf('webhook_delivery');
+		const endpoints = await this.rankedRows({
+			table: 'webhook_delivery',
+			keyColumns: ['subscriptionId', 'tenantId'],
+			failingOnly: true,
+			orderBy: `${this.q('failing')} DESC, ${this.q('subscriptionId')} ASC`
+		});
+		return { ...totals, endpoints: endpoints.map(toEndpoint) };
 	}
 
-	private waitingRows(table: string, keyColumns: string[]): Promise<IBacklogRow[]> {
-		return this.dataSource.query(this.waitingRowsQuery(table, keyColumns), WAITING_STATUSES);
-	}
-
-	/** The rows still to hand on, counted per key and status, with the oldest instant of each group. */
-	private waitingRowsQuery(table: string, keyColumns: string[]): string {
-		const q = (name: string) => this.dataSource.driver.escape(name);
-		const pending = this.dataSource.driver.createParameter('pending', 0);
-		const failing = this.dataSource.driver.createParameter('failing', 1);
-		const grouped = [...keyColumns, 'status'].map(q).join(', ');
-		return [
-			`SELECT ${grouped}, COUNT(*) AS ${q('total')}, MIN(${q('createdAt')}) AS ${q('oldestAt')}`,
-			`FROM ${q(table)}`,
-			`WHERE ${q('status')} IN (${pending}, ${failing})`,
-			`AND ${q('deletedAt')} IS NULL`,
-			`GROUP BY ${grouped}`
+	/** The table's waiting rows counted per status, with the oldest instant of each. */
+	private async totalsOf(table: string): Promise<IAdminBacklogCount> {
+		const values = new StatementValues(this.dataSource);
+		const status = this.q('status');
+		const statement = [
+			`SELECT ${status}, COUNT(*) AS ${this.q('total')}, MIN(${this.q('createdAt')}) AS ${this.q('oldestAt')}`,
+			`FROM ${this.q(table)}`,
+			this.waitingRowsWhere(values),
+			`GROUP BY ${status}`
 		].join(' ');
+		const rows: IStatusRow[] = await this.dataSource.query(statement, values.values);
+		return countOf(rows);
+	}
+
+	/** The first groups of the ranking, each with its failing and total counts and its oldest instant. */
+	private rankedRows(ranking: IRanking): Promise<IRankedRow[]> {
+		const values = new StatementValues(this.dataSource);
+		const keys = ranking.keyColumns.map((column) => this.q(column)).join(', ');
+		const select = [
+			`SELECT ${keys}, ${this.failingSum(values)} AS ${this.q('failing')}, COUNT(*) AS ${this.q('total')},`,
+			`MIN(${this.q('createdAt')}) AS ${this.q('oldestAt')}`
+		].join(' ');
+		const statement = [
+			select,
+			`FROM ${this.q(ranking.table)}`,
+			this.waitingRowsWhere(values),
+			`GROUP BY ${keys}`,
+			this.failingOnlyHaving(ranking, values),
+			`ORDER BY ${ranking.orderBy}`,
+			`LIMIT ${BACKLOG_ROWS_SHOWN}`
+		];
+		return this.dataSource.query(statement.filter(Boolean).join(' '), values.values);
+	}
+
+	private waitingRowsWhere(values: StatementValues): string {
+		const pending = values.placeholderFor(PENDING_STATUS);
+		const failing = values.placeholderFor(FAILING_STATUS);
+		return `WHERE ${this.q('status')} IN (${pending}, ${failing}) AND ${this.q('deletedAt')} IS NULL`;
+	}
+
+	private failingSum(values: StatementValues): string {
+		const failing = values.placeholderFor(FAILING_STATUS);
+		return `SUM(CASE WHEN ${this.q('status')} = ${failing} THEN 1 ELSE 0 END)`;
+	}
+
+	/** PostgreSQL reads no output name in `HAVING`, so the sum is stated again. */
+	private failingOnlyHaving(ranking: IRanking, values: StatementValues): string {
+		if (!ranking.failingOnly) {
+			return '';
+		}
+		return `HAVING ${this.failingSum(values)} > 0`;
+	}
+
+	private q(name: string): string {
+		return this.dataSource.driver.escape(name);
 	}
 }

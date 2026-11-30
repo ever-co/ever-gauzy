@@ -7,6 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { DataSource } from 'typeorm';
+import { IAdminConsumerBacklog, IAdminEndpointBacklog } from './admin-workers.types';
 import { BACKLOG_ROWS_SHOWN, BacklogCardsService } from './backlog-cards.service';
 
 const ACME = 'tenant-acme';
@@ -210,5 +211,48 @@ describe('BacklogCardsService on SQLite', () => {
 
 		expect(outbox.consumers).toHaveLength(BACKLOG_ROWS_SHOWN);
 		expect(outbox.consumers[0].oldestAt).toEqual(new Date('2026-11-30T08:00:00.000Z'));
+	});
+
+	it(`answers the same first ${BACKLOG_ROWS_SHOWN} endpoints and consumers as ranking every group in memory`, async () => {
+		const groups = BACKLOG_ROWS_SHOWN + 10;
+		const endpoints: IAdminEndpointBacklog[] = [];
+		const consumers: IAdminConsumerBacklog[] = [];
+		for (let index = 0; index < groups; index += 1) {
+			const subscriptionId = `0b7e1c2a-0000-4000-8000-${String(index).padStart(12, '0')}`;
+			const failing = (index * 7) % 5;
+			const pending = index % 3;
+			const second = String(index % 60).padStart(2, '0');
+			const createdAt = `2026-11-30 08:${String(59 - (index % 60)).padStart(2, '0')}:${second}.000`;
+			for (let row = 0; row < failing; row += 1) {
+				await insert('webhook_delivery', { subscriptionId, status: 'FAILED', createdAt });
+			}
+			for (let row = 0; row < pending; row += 1) {
+				await insert('webhook_delivery', { subscriptionId, status: 'PENDING', createdAt });
+			}
+			await insert('event_delivery', { consumerKey: `webhook:${subscriptionId}`, status: 'PENDING', createdAt });
+			const oldestAt = new Date(`${createdAt.replace(' ', 'T')}Z`);
+			endpoints.push({ subscriptionId, tenantId: ACME, pending, failing, oldestAt });
+			consumers.push({ consumerKey: `webhook:${subscriptionId}`, pending: 1, failing: 0, oldestAt });
+		}
+		const expectedEndpoints = endpoints
+			.filter((endpoint) => endpoint.failing > 0)
+			.sort(
+				(left, right) => right.failing - left.failing || left.subscriptionId.localeCompare(right.subscriptionId)
+			)
+			.slice(0, BACKLOG_ROWS_SHOWN);
+		const expectedConsumers = consumers
+			.sort(
+				(left, right) =>
+					left.oldestAt.getTime() - right.oldestAt.getTime() ||
+					left.consumerKey.localeCompare(right.consumerKey)
+			)
+			.slice(0, BACKLOG_ROWS_SHOWN);
+
+		const { outbox, webhooks } = await cards();
+
+		expect(webhooks.endpoints).toEqual(expectedEndpoints);
+		expect(outbox.consumers).toEqual(expectedConsumers);
+		expect(webhooks.failing).toBe(endpoints.reduce((sum, endpoint) => sum + endpoint.failing, 0));
+		expect(webhooks.pending).toBe(endpoints.reduce((sum, endpoint) => sum + endpoint.pending, 0));
 	});
 });
