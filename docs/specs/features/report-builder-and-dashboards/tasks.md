@@ -86,9 +86,10 @@
   T5 done in PR #12291 (1791000037990 seeds the Platform category and the 11
   FR-87 reports by fixed id and slug). The permission reload reads the core
   defaults only, so 1791000037995 grants the plugin's defaults to existing
-  tenant roles; REPORT_SCHEDULE_EXTERNAL goes to no role. Tenants created by
-  sign-up get no plugin grants, and a fresh install's default seed clears the
-  catalogue after the migrations; both need core follow-ups.
+  tenant roles; REPORT_SCHEDULE_EXTERNAL goes to no role. Not met, left to
+  core follow-ups: "grants present on a new tenant" holds only for tenants the
+  seed provisions (a tenant created by sign-up gets no plugin grants), and a
+  fresh install's default seed clears the catalogue after the migrations.
 
 ## Phase 2 — Services, endpoints, events
 
