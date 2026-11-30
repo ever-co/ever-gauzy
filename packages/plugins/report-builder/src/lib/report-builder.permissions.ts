@@ -36,9 +36,10 @@ const AUTHORS: string[] = [...MANAGERS, RolesEnum.EMPLOYEE];
 const READERS: string[] = [...AUTHORS, RolesEnum.DATA_ENTRY, RolesEnum.VIEWER];
 
 /**
- * The permission catalogue entries this plugin contributes. A `defaultFor` role receives the permission when a
- * tenant is provisioned, and an existing tenant through the permission reload, which only inserts missing rows.
- * Sending reports to addresses outside the tenant is granted to no role: an administrator grants it deliberately.
+ * The permission catalogue entries this plugin contributes. A `defaultFor` role receives the permission when the seed
+ * provisions a tenant; the roles of an existing tenant receive it through the plugin's grant step
+ * (`SeedReportBuilderRolePermissions1791000037995`), since the permission reload adds the platform's own permissions
+ * only. Sending reports to addresses outside the tenant is granted to no role: an administrator grants it deliberately.
  */
 export const REPORT_BUILDER_PERMISSION_CONTRIBUTIONS: PluginPermissionContribution[] = [
 	{
