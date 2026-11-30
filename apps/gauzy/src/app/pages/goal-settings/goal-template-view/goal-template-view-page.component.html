@@ -171,22 +171,22 @@
 														</span>
 													}
 												</td>
-												<td>{{ keyResult.typeKey ? (keyResult.typeKey | translate) : '—' }}</td>
-												<td class="is-number">
+												<td [attr.data-label]="'KEY_RESULT_PAGE.FORM.LABELS.TYPE' | translate">{{ keyResult.typeKey ? (keyResult.typeKey | translate) : '—' }}</td>
+												<td class="is-number" [attr.data-label]="'KEY_RESULT_PAGE.FORM.LABELS.INITIAL_VALUE' | translate">
 													@if (keyResult.from !== null) {
 														{{ keyResult.from }}
 													} @else {
 														<span class="gt-muted">—</span>
 													}
 												</td>
-												<td class="is-number is-target">
+												<td class="is-number is-target" [attr.data-label]="'KEY_RESULT_PAGE.FORM.LABELS.TARGET_VALUE' | translate">
 													@if (keyResult.to !== null) {
 														{{ keyResult.to }}
 													} @else {
 														<span class="gt-muted">—</span>
 													}
 												</td>
-												<td class="gt-muted">
+												<td class="gt-muted" [attr.data-label]="'KEY_RESULT_PAGE.FORM.LABELS.DEADLINE' | translate">
 													{{ keyResult.deadlineKey ? (keyResult.deadlineKey | translate) : '—' }}
 												</td>
 											</tr>
@@ -242,8 +242,8 @@
 												<td class="is-name">
 													<a class="gt-link" [routerLink]="recordLink(item.id)">{{ item.name }}</a>
 												</td>
-												<td>{{ item.levelKey ? (item.levelKey | translate) : '—' }}</td>
-												<td class="is-number">{{ item.keyResults }}</td>
+												<td [attr.data-label]="'GOALS_PAGE.FORM.LABELS.LEVEL' | translate">{{ item.levelKey ? (item.levelKey | translate) : '—' }}</td>
+												<td class="is-number" [attr.data-label]="'GOALS_PAGE.KEY_RESULTS' | translate">{{ item.keyResults }}</td>
 											</tr>
 										}
 									</tbody>
