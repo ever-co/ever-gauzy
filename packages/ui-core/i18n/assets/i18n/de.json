@@ -2728,7 +2728,8 @@
 			"MEASURES": "Mit diesem KPI gemessene Schlüsselergebnisse",
 			"MEASURES_NONE": "Mit diesem KPI wird noch kein Schlüsselergebnis gemessen.",
 			"LOAD_FAILED": "Die Schlüsselergebnisse konnten nicht geladen werden.",
-			"OTHERS": "Andere KPIs"
+			"OTHERS": "Andere KPIs",
+			"OTHER_TEMPLATES": "Andere KPI-Vorlagen"
 		}
 	},
 	"KEY_RESULT_PAGE": {

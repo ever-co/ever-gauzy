@@ -2728,7 +2728,8 @@
 			"MEASURES": "Belangrijkste resultaten gemeten met deze KPI",
 			"MEASURES_NONE": "Er wordt nog geen belangrijkste resultaat met deze KPI gemeten.",
 			"LOAD_FAILED": "De belangrijkste resultaten konden niet worden geladen.",
-			"OTHERS": "Andere KPI's"
+			"OTHERS": "Andere KPI's",
+			"OTHER_TEMPLATES": "Andere KPI-sjablonen"
 		}
 	},
 	"KEY_RESULT_PAGE": {

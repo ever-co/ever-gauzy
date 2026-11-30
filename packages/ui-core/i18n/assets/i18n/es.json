@@ -2730,7 +2730,8 @@
 			"MEASURES": "Resultados clave medidos por este KPI",
 			"MEASURES_NONE": "Aún no hay resultados clave medidos por este KPI.",
 			"LOAD_FAILED": "No se pudieron cargar los resultados clave.",
-			"OTHERS": "Otros KPI"
+			"OTHERS": "Otros KPI",
+			"OTHER_TEMPLATES": "Otras plantillas de KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {

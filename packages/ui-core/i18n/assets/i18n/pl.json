@@ -2727,7 +2727,8 @@
 			"MEASURES": "Wyniki kluczowe mierzone tym KPI",
 			"MEASURES_NONE": "Żaden wynik kluczowy nie jest jeszcze mierzony tym KPI.",
 			"LOAD_FAILED": "Nie udało się wczytać wyników kluczowych.",
-			"OTHERS": "Inne KPI"
+			"OTHERS": "Inne KPI",
+			"OTHER_TEMPLATES": "Inne szablony KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {

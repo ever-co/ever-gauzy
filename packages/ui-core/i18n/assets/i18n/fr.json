@@ -2729,7 +2729,8 @@
 			"MEASURES": "Résultats clés mesurés par ce KPI",
 			"MEASURES_NONE": "Aucun résultat clé n'est encore mesuré par ce KPI.",
 			"LOAD_FAILED": "Les résultats clés n'ont pas pu être chargés.",
-			"OTHERS": "Autres KPI"
+			"OTHERS": "Autres KPI",
+			"OTHER_TEMPLATES": "Autres modèles de KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {

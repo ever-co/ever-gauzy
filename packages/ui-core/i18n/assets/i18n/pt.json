@@ -3212,7 +3212,8 @@
 			"MEASURES": "Resultados-chave medidos por este KPI",
 			"MEASURES_NONE": "Nenhum resultado-chave é medido por este KPI ainda.",
 			"LOAD_FAILED": "Não foi possível carregar os resultados-chave.",
-			"OTHERS": "Outros KPIs"
+			"OTHERS": "Outros KPIs",
+			"OTHER_TEMPLATES": "Outros modelos de KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {
