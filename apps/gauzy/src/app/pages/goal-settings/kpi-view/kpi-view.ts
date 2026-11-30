@@ -92,14 +92,20 @@ export async function loadKpis(
 	return kpis.map((kpi) => (kpi.id === id ? { ...kpi, leadName } : kpi));
 }
 
-/** An employee's name, or nothing when they could not be read. */
+/**
+ * An employee's name, or nothing when they could not be read: to a viewer who may not select employees, the API
+ * answers with their own record whichever one is asked for.
+ */
 async function loadEmployeeName(
 	employeesService: Pick<EmployeesService, 'getEmployeeById'>,
 	id: ID
 ): Promise<string | undefined> {
 	try {
 		const employee = await firstValueFrom(employeesService.getEmployeeById(id, ['user']));
-		return employee?.user?.name || employee?.fullName || undefined;
+		if (employee?.id !== id) {
+			return undefined;
+		}
+		return employee.user?.name || employee.fullName || undefined;
 	} catch {
 		return undefined;
 	}

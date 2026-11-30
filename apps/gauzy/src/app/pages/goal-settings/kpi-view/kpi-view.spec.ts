@@ -69,6 +69,16 @@ describe('KPI page', () => {
 		expect(buildUseRows(own, 'en')).toEqual([]);
 	});
 
+	it('does not name the viewer as the lead, whose own record the API may answer with', async () => {
+		const [own] = await loadKpis(
+			services({ employeesService: { getEmployeeById: () => of({ id: 'viewer', user: { name: 'Viewer' } }) } }),
+			SCOPE,
+			'k1'
+		);
+
+		expect(own.leadName).toBeUndefined();
+	});
+
 	it('finds the key results a KPI measures', () => {
 		expect(usesOf('k1', goals).map(({ goal, keyResult }) => [goal.id, keyResult.id])).toEqual([['g1', 'r1']]);
 		expect(usesOf('none', goals)).toEqual([]);
