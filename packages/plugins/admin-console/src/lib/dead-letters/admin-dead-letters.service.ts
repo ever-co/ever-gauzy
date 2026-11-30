@@ -40,6 +40,41 @@ export function replayJobIdOf(deadLetterId: ID): string {
 	return `dead-letter-replay-${deadLetterId}`;
 }
 
+/** One letter of a selection: its id as the store holds it, and where the request first named it. */
+interface ISelectedLetter {
+	index: number;
+	id: ID;
+}
+
+/**
+ * A letter id as the store holds it: trimmed and in lower case. Ids are written in lower case, PostgreSQL answers a
+ * uuid in lower case whatever the case it was asked with, and SQLite compares text case by case, so an id selected in
+ * upper case would otherwise match no row, or a row the selection could not find again.
+ *
+ * @param id The id as the request states it.
+ */
+export function letterIdOf(id: ID): ID {
+	return String(id ?? '')
+		.trim()
+		.toLowerCase();
+}
+
+/**
+ * The letters a selection names, each once, in the order of their first mention.
+ *
+ * @param ids The ids as the request states them.
+ */
+export function selectionOf(ids: ID[]): ISelectedLetter[] {
+	const firstIndexById = new Map<ID, number>();
+	for (const [index, id] of ids.entries()) {
+		const letterId = letterIdOf(id);
+		if (!firstIndexById.has(letterId)) {
+			firstIndexById.set(letterId, index);
+		}
+	}
+	return [...firstIndexById].map(([id, index]) => ({ index, id }));
+}
+
 function textOf(value: unknown): string | null {
 	if (typeof value === 'string') {
 		return value;
@@ -200,7 +235,7 @@ export class AdminDeadLettersService {
 
 	/** @throws ApiException 404 `JOB_DEAD_LETTER_NOT_FOUND` for a letter the store does not hold. */
 	async findOne(id: ID): Promise<IAdminDeadLetterDetail> {
-		const [deadLetter] = await this.store.findByIds([id]);
+		const [deadLetter] = await this.store.findByIds([letterIdOf(id)]);
 		if (!deadLetter) {
 			throw new ApiException(
 				HttpStatus.NOT_FOUND,
@@ -222,12 +257,13 @@ export class AdminDeadLettersService {
 		if (!this.queue) {
 			throw noQueue();
 		}
-		const letters = await this.lettersById(ids);
+		const selection = selectionOf(ids);
+		const letters = await this.lettersById(selection);
 		const outcomes: IDeadLetterOutcome[] = [];
-		for (const [index, id] of ids.entries()) {
+		for (const { index, id } of selection) {
 			outcomes.push(await this.replayOne(index, id, letters.get(id), replayedById));
 		}
-		return settled(ids.length, outcomes);
+		return settled(selection.length, outcomes);
 	}
 
 	/**
@@ -244,17 +280,18 @@ export class AdminDeadLettersService {
 		if (statedReason.length === 0) {
 			throw reasonRequired();
 		}
-		const letters = await this.lettersById(ids);
+		const selection = selectionOf(ids);
+		const letters = await this.lettersById(selection);
 		const outcomes: IDeadLetterOutcome[] = [];
-		for (const [index, id] of ids.entries()) {
+		for (const { index, id } of selection) {
 			outcomes.push(await this.discardOne(index, id, letters.get(id), statedReason, discardedById));
 		}
-		return settled(ids.length, outcomes);
+		return settled(selection.length, outcomes);
 	}
 
-	private async lettersById(ids: ID[]): Promise<Map<ID, JobDeadLetter>> {
-		const rows = await this.store.findByIds(ids);
-		return new Map(rows.map((row) => [row.id, row]));
+	private async lettersById(selection: ISelectedLetter[]): Promise<Map<ID, JobDeadLetter>> {
+		const rows = await this.store.findByIds(selection.map((letter) => letter.id));
+		return new Map(rows.map((row) => [letterIdOf(row.id), row]));
 	}
 
 	private async replayOne(

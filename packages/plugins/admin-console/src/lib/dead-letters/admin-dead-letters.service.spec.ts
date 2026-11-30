@@ -18,6 +18,8 @@ const MARIE = '6f1c2a40-0000-4000-8000-000000000001';
 const ZOE = '6f1c2a40-0000-4000-8000-000000000002';
 const ACME = '11111111-1111-4111-8111-111111111111';
 const UNKNOWN = '99999999-9999-4999-8999-999999999999';
+/** A letter id with letters in it, as the database answers it: lower case. */
+const HEX_LETTER = 'abcdef12-3456-4789-8abc-def123456789';
 const PAYLOAD = { tenantId: ACME, messageId: 'm-1', accessToken: 'tok_live_1' };
 
 interface IRefusal {
@@ -194,9 +196,35 @@ describe('AdminDeadLettersService', () => {
 				expect.objectContaining({ index: 1, id: replayed, code: ApiErrorCode.JOB_DEAD_LETTER_STATE_INVALID })
 			]);
 		});
+
+		it('finds a letter selected by its id in upper case or with spaces, and replays it once', async () => {
+			const { service, queue, letter, rowOf } = world();
+			const id = letter({ id: HEX_LETTER });
+
+			const result = await service.replay([` ${HEX_LETTER.toUpperCase()} `, HEX_LETTER], MARIE);
+
+			expect(result).toMatchObject({
+				succeededCount: 1,
+				failedCount: 0,
+				total: 1,
+				succeeded: [{ index: 0, id }]
+			});
+			expect(queue.enqueue).toHaveBeenCalledTimes(1);
+			expect(rowOf(id).status).toBe(DeadLetterStatus.REPLAYED);
+		});
 	});
 
 	describe('discard', () => {
+		it('finds a letter selected by its id in upper case', async () => {
+			const { service, letter, rowOf } = world();
+			const id = letter({ id: HEX_LETTER });
+
+			const result = await service.discard([HEX_LETTER.toUpperCase()], 'Duplicate', MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 1, succeeded: [{ index: 0, id }] });
+			expect(rowOf(id).status).toBe(DeadLetterStatus.DISCARDED);
+		});
+
 		it('requires a reason: a blank one answers 400 and changes nothing', async () => {
 			const { service, letter, rowOf } = world();
 			const id = letter();
@@ -292,6 +320,15 @@ describe('AdminDeadLettersService', () => {
 				status: HttpStatus.NOT_FOUND,
 				code: ApiErrorCode.JOB_DEAD_LETTER_NOT_FOUND
 			});
+		});
+
+		it('shows a letter asked for by its id in upper case', async () => {
+			const { service, letter } = world();
+			const id = letter({ id: HEX_LETTER });
+
+			const detail = await service.findOne(HEX_LETTER.toUpperCase());
+
+			expect(detail.id).toBe(id);
 		});
 	});
 });
