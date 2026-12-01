@@ -35,6 +35,39 @@
   gap: 0.5rem 0.75rem;
 }
 
+// The whole screen: over the header and the menus (1042 at most), under the task drawer (1043) and the popups, which
+// still open over the page.
+.is-full-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1042;
+  overflow: auto;
+  background-color: var(--gauzy-card-1, var(--card-background-color));
+
+  // No card on the screen: no edge around it, nor under it where it is shorter.
+  ::ng-deep nb-card.record-page {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none !important;
+  }
+}
+
+.is-turning {
+  animation: project-page-turn 0.8s linear infinite;
+}
+
+@keyframes project-page-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-turning {
+    animation: none;
+  }
+}
+
 // Quiet icons, as on a time frame's page.
 .project-page-buttons {
   display: inline-flex;
