@@ -12,9 +12,16 @@
 	<ul class="projects-list-rows">
 		@for (project of projects; track project.id) {
 		<li class="project-row" [class.is-idle]="!project.duration">
+			<!-- Opens the project's own page when it would open (see `canOpenProjects`); plain text otherwise. -->
+			@if (canOpenProjects) {
+			<a class="project-line" [routerLink]="['/pages/organization/projects/view', project.id]">
+				<ng-container [ngTemplateOutlet]="projectLine" [ngTemplateOutletContext]="{ $implicit: project }"></ng-container>
+			</a>
+			} @else {
 			<div class="project-line">
 				<ng-container [ngTemplateOutlet]="projectLine" [ngTemplateOutletContext]="{ $implicit: project }"></ng-container>
 			</div>
+			}
 		</li>
 		}
 	</ul>
