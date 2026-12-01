@@ -369,6 +369,10 @@ Deploy Ever Gauzy instantly with one click on [RepoCloud](https://repocloud.io/d
 [zopday-api]: https://zop.dev/zopday/app/deploy?image=ghcr.io/ever-co/gauzy-api:latest&port=3000&name=gauzy-api
 [zopday-webapp]: https://zop.dev/zopday/app/deploy?image=ghcr.io/ever-co/gauzy-webapp:latest&port=4200&name=gauzy-webapp
 
+#### Deploy on Simafri
+
+[Simafri](https://www.simafri.com) publishes a [step-by-step guide](https://www.simafri.com/en/guides/self-host-ever-gauzy/) to run Gauzy on its managed VPS, based on `docker-compose.caddy.yml`: the API, the worker and the web app with PostgreSQL and Redis, and Caddy serving `/api`, `/graphql`, `/public` and `/swg` from the same HTTPS address as the web app. The guide then covers the first sign-in, backups with `pg_dump` and updates. You keep full access to the server, while Simafri handles its system updates, monitoring and encrypted nightly backups.
+
 ## 💌 Contact Us
 
 <a href="https://cal.com/ever"><img src="https://cal.com/book-with-cal-dark.svg" alt="Book a call with Ever" /></a>
