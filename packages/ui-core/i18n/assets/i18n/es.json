@@ -3225,7 +3225,7 @@
 				"MEMBERS": "Miembros",
 				"FORM": {
 					"DEFAULT_PROJECT": "Proyecto predeterminado",
-					"DEFAULT_PROJECT_HINT": "Las tareas nuevas y el tiempo registrado de los miembros van a este proyecto.",
+					"DEFAULT_PROJECT_HINT": "El tiempo registrado va a este proyecto cuando su organización exige un proyecto y la tarea no tiene ninguno.",
 					"PUBLIC_HINT": "Cualquiera con el enlace puede abrir la página pública del equipo.",
 					"PRIVATE_HINT": "El equipo no tiene página pública.",
 					"COLOR_INVALID": "Introduzca un color como #3E63DD",

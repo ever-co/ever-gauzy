@@ -3726,7 +3726,7 @@
 				"MEMBERS": "成员",
 				"FORM": {
 					"DEFAULT_PROJECT": "默认项目",
-					"DEFAULT_PROJECT_HINT": "成员的新任务和记录的时间会归入此项目。",
+					"DEFAULT_PROJECT_HINT": "当组织要求填写项目而任务没有项目时，记录的时间会归入此项目。",
 					"PUBLIC_HINT": "拥有链接的任何人都可以打开团队的公开页面。",
 					"PRIVATE_HINT": "该团队没有公开页面。",
 					"COLOR_INVALID": "请输入颜色，例如 #3E63DD",

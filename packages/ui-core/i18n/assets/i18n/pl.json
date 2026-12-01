@@ -3222,7 +3222,7 @@
 				"MEMBERS": "Członkowie",
 				"FORM": {
 					"DEFAULT_PROJECT": "Projekt domyślny",
-					"DEFAULT_PROJECT_HINT": "Nowe zadania i zarejestrowany czas członków trafiają do tego projektu.",
+					"DEFAULT_PROJECT_HINT": "Zarejestrowany czas trafia do tego projektu, gdy organizacja wymaga projektu, a zadanie go nie ma.",
 					"PUBLIC_HINT": "Każdy, kto ma link, może otworzyć publiczną stronę zespołu.",
 					"PRIVATE_HINT": "Zespół nie ma publicznej strony.",
 					"COLOR_INVALID": "Wpisz kolor, np. #3E63DD",

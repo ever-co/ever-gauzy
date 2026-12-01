@@ -3723,7 +3723,7 @@
 				"MEMBERS": "Members",
 				"FORM": {
 					"DEFAULT_PROJECT": "Default project",
-					"DEFAULT_PROJECT_HINT": "New tasks and tracked time of the members go to this project.",
+					"DEFAULT_PROJECT_HINT": "Tracked time goes to this project when your organization requires a project and the task has none.",
 					"PUBLIC_HINT": "Anyone with the link can open the team's public page.",
 					"PRIVATE_HINT": "The team has no public page.",
 					"COLOR_INVALID": "Enter a color like #3E63DD",
