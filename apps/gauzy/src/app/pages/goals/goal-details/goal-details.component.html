@@ -67,15 +67,17 @@
 					<dt>{{ 'GOALS_PAGE.FORM.LABELS.LEAD' | translate }}</dt>
 					<dd>
 						@if (goal.lead) {
-						<ng-container
-							*ngTemplateOutlet="
-								person;
-								context: {
-									name: goal.lead.user?.name || goal.lead.fullName,
-									image: goal.lead.user?.imageUrl
-								}
-							"
-						></ng-container>
+						<ga-goal-lead [lead]="goal.lead">
+							<ng-container
+								*ngTemplateOutlet="
+									person;
+									context: {
+										name: goal.lead.user?.name || goal.lead.fullName,
+										image: goal.lead.user?.imageUrl
+									}
+								"
+							></ng-container>
+						</ga-goal-lead>
 						} @else {
 						<span class="none">—</span>
 						}
