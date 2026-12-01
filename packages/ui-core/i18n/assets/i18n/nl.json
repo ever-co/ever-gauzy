@@ -8295,6 +8295,8 @@
 		"EXIT_FULL_SCREEN": "Volledig scherm sluiten",
 		"MAKE_PUBLIC": "Openbaar maken",
 		"MAKE_PRIVATE": "Privé maken",
+		"MAKE_PUBLIC_CONFIRM": "Weet u zeker dat u dit project openbaar wilt maken?",
+		"MAKE_PUBLIC_HINT": "Iedereen in de organisatie kan een openbaar project zien, niet alleen de leden.",
 		"DELETE": {
 			"TITLE": "Project verwijderen",
 			"WARNING": "Het project wordt definitief verwijderd, met zijn taken, sprints, modules en uitgaven. De geregistreerde tijd blijft bewaard, zonder project.",

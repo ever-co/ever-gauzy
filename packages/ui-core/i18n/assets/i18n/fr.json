@@ -8292,6 +8292,8 @@
 		"EXIT_FULL_SCREEN": "Quitter le plein écran",
 		"MAKE_PUBLIC": "Rendre public",
 		"MAKE_PRIVATE": "Rendre privé",
+		"MAKE_PUBLIC_CONFIRM": "Voulez-vous vraiment rendre ce projet public ?",
+		"MAKE_PUBLIC_HINT": "Tous les membres de l'organisation peuvent voir un projet public, pas seulement les membres du projet.",
 		"DELETE": {
 			"TITLE": "Supprimer le projet",
 			"WARNING": "Le projet est supprimé définitivement, avec ses tâches, sprints, modules et dépenses. Son temps suivi est conservé, sans projet.",

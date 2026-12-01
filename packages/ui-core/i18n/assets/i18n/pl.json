@@ -8294,6 +8294,8 @@
 		"EXIT_FULL_SCREEN": "Zamknij pełny ekran",
 		"MAKE_PUBLIC": "Ustaw jako publiczny",
 		"MAKE_PRIVATE": "Ustaw jako prywatny",
+		"MAKE_PUBLIC_CONFIRM": "Czy na pewno chcesz ustawić ten projekt jako publiczny?",
+		"MAKE_PUBLIC_HINT": "Projekt publiczny widzą wszyscy w organizacji, nie tylko jego członkowie.",
 		"DELETE": {
 			"TITLE": "Usuń projekt",
 			"WARNING": "Projekt zostanie trwale usunięty wraz z zadaniami, sprintami, modułami i wydatkami. Zarejestrowany czas zostanie zachowany, bez projektu.",

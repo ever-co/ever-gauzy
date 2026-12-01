@@ -9623,6 +9623,8 @@
 		"EXIT_FULL_SCREEN": "Sair da tela cheia",
 		"MAKE_PUBLIC": "Tornar público",
 		"MAKE_PRIVATE": "Tornar privado",
+		"MAKE_PUBLIC_CONFIRM": "Tem certeza de que deseja tornar este projeto público?",
+		"MAKE_PUBLIC_HINT": "Todos na organização podem ver um projeto público, não apenas os seus membros.",
 		"DELETE": {
 			"TITLE": "Excluir projeto",
 			"WARNING": "O projeto é excluído definitivamente, com suas tarefas, sprints, módulos e despesas. O tempo registrado é mantido, sem projeto.",
