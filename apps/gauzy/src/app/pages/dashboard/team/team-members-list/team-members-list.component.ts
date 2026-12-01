@@ -13,7 +13,7 @@ import { IMemberWorked, formatDuration, formatPercent } from '../team-dashboard.
 	selector: 'gauzy-team-members-list',
 	templateUrl: './team-members-list.component.html',
 	styleUrls: ['../team-projects-list/team-projects-list.component.scss', './team-members-list.component.scss'],
-	changeDetection: ChangeDetectionStrategy.Eager,
+	changeDetection: ChangeDetectionStrategy.OnPush,
 	standalone: false
 })
 export class TeamMembersListComponent {
