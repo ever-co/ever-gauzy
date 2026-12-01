@@ -437,6 +437,81 @@ describe('ProjectBoardComponent', () => {
 			expect(toastr.danger).toHaveBeenCalledWith(error);
 		});
 
+		it("reads the host's reload once a move under way is saved, not before", async () => {
+			const component = await board();
+			const [open] = component.board.value;
+			let saved: () => void;
+			put.mockReturnValue(
+				new Observable((subscriber) => {
+					saved = () => {
+						subscriber.next({});
+						subscriber.complete();
+					};
+				})
+			);
+			pointerOver('done');
+			const dropped = release(component, {
+				previousContainer: { data: open },
+				container: { data: open },
+				item: { data: open.cards[1] },
+				isPointerOverContainer: false
+			});
+
+			http.get.mockClear();
+			component.reloadKey = 1;
+			component.ngOnChanges({ reloadKey: new SimpleChange(0, 1, false) });
+			for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve));
+			expect(http.get).not.toHaveBeenCalled();
+
+			saved();
+			await dropped;
+			for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve));
+			expect(http.get).toHaveBeenCalled();
+			expect(component.board.loading).toBe(false);
+		});
+
+		it("reads the host's reload again when a card is dropped while it is read", async () => {
+			const component = await board();
+			const [open] = component.board.value;
+			const answers: (() => void)[] = [];
+			const subtasks = [
+				// Read before the drop was saved, then after
+				{ items: [task('sub-1', 'open'), task('sub-2', 'done')], total: 2 },
+				{ items: [task('sub-1', 'done'), task('sub-2', 'done')], total: 2 }
+			];
+			http.get.mockImplementation((url: string) => {
+				if (url.endsWith('/task-statuses')) return of({ items: STATUSES });
+				if (url.endsWith(`/tasks/${PARENT_ID}`)) return parent$();
+				const page = subtasks.shift();
+				return new Observable((subscriber) => {
+					answers.push(() => {
+						subscriber.next(page);
+						subscriber.complete();
+					});
+				});
+			});
+			component.reloadKey = 1;
+			component.ngOnChanges({ reloadKey: new SimpleChange(0, 1, false) });
+
+			pointerOver('done');
+			await release(component, {
+				previousContainer: { data: open },
+				container: { data: open },
+				item: { data: open.cards[1] },
+				isPointerOverContainer: false
+			});
+			answers[0]();
+			for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve));
+			// The old answer is not shown: the card stays where it was dropped
+			expect(ids(component.board.value[0])).toEqual([PARENT_ID]);
+
+			answers[1]();
+			for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve));
+			expect(component.board.loading).toBe(false);
+			expect(ids(component.board.value[0])).toEqual([PARENT_ID]);
+			expect(ids(component.board.value[1])).toEqual(expect.arrayContaining(['sub-1', 'sub-2']));
+		});
+
 		it('marks the column that will take the card, not its own, and clears the mark when the drag ends', async () => {
 			const component = await board();
 			const [open] = component.board.value;
