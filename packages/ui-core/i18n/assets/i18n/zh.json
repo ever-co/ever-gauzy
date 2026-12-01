@@ -9623,6 +9623,17 @@
 		"MODULE_TASKS": "{{ count }} 个任务"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "全屏",
+		"EXIT_FULL_SCREEN": "退出全屏",
+		"MAKE_PUBLIC": "设为公开",
+		"MAKE_PRIVATE": "设为私有",
+		"MAKE_PUBLIC_CONFIRM": "确定要将此项目设为公开吗？",
+		"MAKE_PUBLIC_HINT": "组织中的所有人都可以看到公开项目，而不仅仅是项目成员。",
+		"DELETE": {
+			"TITLE": "删除项目",
+			"WARNING": "项目及其任务、冲刺、模块和支出将被永久删除。已记录的时间会保留，但不再归属任何项目。",
+			"ACKNOWLEDGE": "我明白此操作无法撤销"
+		},
 		"TABS": {
 			"OVERVIEW": "概览",
 			"BOARD": "看板",

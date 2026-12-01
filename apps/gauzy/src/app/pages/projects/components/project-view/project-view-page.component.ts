@@ -1,20 +1,43 @@
-import { ChangeDetectionStrategy, Component, OnInit, ViewChild } from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	ChangeDetectorRef,
+	Component,
+	HostListener,
+	OnDestroy,
+	OnInit,
+	ViewChild
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { NbDialogService, NbTooltipDirective } from '@nebular/theme';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import { BehaviorSubject, combineLatest, firstValueFrom } from 'rxjs';
 import { distinctUntilChanged, filter, map } from 'rxjs/operators';
 import { TranslateService } from '@ngx-translate/core';
 import * as moment from 'moment-timezone';
-import { BaseEntityEnum, FeatureEnum, IOrganization, ITask, PermissionsEnum } from '@gauzy/contracts';
+import {
+	BaseEntityEnum,
+	CrudActionEnum,
+	FeatureEnum,
+	ID,
+	IOrganization,
+	IOrganizationProject,
+	ITask,
+	PermissionsEnum
+} from '@gauzy/contracts';
 import {
 	CommentService,
+	ErrorHandlingService,
 	OrganizationProjectsService,
+	OrganizationProjectStore,
 	Store,
 	TasksService,
-	TimesheetStatisticsService
+	TimesheetStatisticsService,
+	ToastrService
 } from '@gauzy/ui-core/core';
 import { TranslationBaseComponent } from '@gauzy/ui-core/i18n';
+import { DocumentLinksPanelComponent } from '@gauzy/plugin-docs-ui';
 import {
+	ArchiveConfirmationComponent,
 	HashNumberPipe,
 	IRecordViewSection,
 	IRecordViewStatus,
@@ -27,6 +50,8 @@ import {
 	TASK_VIEW_RELATIONS
 } from '../../../tasks/components/task-view/task-view-sections';
 import { IProjectQuickLookCard, ProjectQuickLookComponent } from '../project-quick-look/project-quick-look.component';
+import { ProjectDeleteDialogComponent } from './project-delete-dialog/project-delete-dialog.component';
+import { ProjectPublicDialogComponent } from './project-public-dialog/project-public-dialog.component';
 import {
 	initialsOf,
 	ITaskProgress,
@@ -68,7 +93,7 @@ const PERIOD_TABS = new Set<ProjectViewTab>(['overview']);
 	changeDetection: ChangeDetectionStrategy.Eager,
 	standalone: false
 })
-export class ProjectViewPageComponent extends TranslationBaseComponent implements OnInit {
+export class ProjectViewPageComponent extends TranslationBaseComponent implements OnInit, OnDestroy {
 	/** The list a project belongs to, for the page's back button. */
 	readonly backLink = '/pages/organization/projects';
 	readonly periods: ProjectViewPeriod[] = Object.values(ProjectViewPeriod);
@@ -88,6 +113,24 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	isArchived = false;
 	organization: IOrganization | null = null;
 
+	/** An archive or a delete is being confirmed or saved: the header's actions wait for it. */
+	busy = false;
+	/** The page is being read again. */
+	refreshing = false;
+	/** Bumped by a refresh: the board, the activity and the comments read again, keeping what is on screen. */
+	reloadKey = 0;
+	/** The page covers the screen. */
+	isFullScreen = false;
+	/** The project on screen, as read. */
+	private project: IOrganizationProject | null = null;
+	/** The viewer manages the project, which lets them edit, archive and delete it. */
+	private isManager = false;
+	/** The organization's projects by name, to step through. */
+	private projects: IOrganizationProject[] = [];
+	private projectsSequence = 0;
+	/** The page was left: a change still saving must not navigate. */
+	private destroyed = false;
+
 	readonly period$ = new BehaviorSubject<ProjectViewPeriod>(ProjectViewPeriod.THIS_WEEK);
 	get period(): ProjectViewPeriod {
 		return this.period$.getValue();
@@ -95,6 +138,9 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	set period(value: ProjectViewPeriod) {
 		this.period$.next(value);
 	}
+
+	/** The Documents, once opened. */
+	@ViewChild(DocumentLinksPanelComponent) private readonly documentsPanel?: DocumentLinksPanelComponent;
 
 	/** The Overview, once opened. */
 	@ViewChild(ProjectQuickLookComponent) readonly quickLook?: ProjectQuickLookComponent;
@@ -153,7 +199,12 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		private readonly projectsService: OrganizationProjectsService,
 		private readonly tasksService: TasksService,
 		private readonly statisticsService: TimesheetStatisticsService,
-		private readonly commentService: CommentService
+		private readonly commentService: CommentService,
+		private readonly projectStore: OrganizationProjectStore,
+		private readonly dialogService: NbDialogService,
+		private readonly toastrService: ToastrService,
+		private readonly errorHandlingService: ErrorHandlingService,
+		private readonly cdr: ChangeDetectorRef
 	) {
 		super(translateService);
 	}
@@ -173,9 +224,13 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		combineLatest([id$, organization$])
 			.pipe(untilDestroyed(this))
 			.subscribe(([id, organization]) => {
+				const isOtherOrganization = this.organization?.id !== organization.id;
 				this.projectId = id;
 				this.organization = organization;
 				void this.load();
+				if (isOtherOrganization) {
+					void this.loadProjects();
+				}
 			});
 		// The open tab follows the URL, so a tab can be bookmarked, shared and reached with Back. It is checked
 		// again when the feature flags land: they arrive after the page, and gate the Documents tab.
@@ -199,6 +254,11 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 			.subscribe(([taskId]) => void this.loadTask(taskId));
 		// The estimate is spelled out in the viewer's language.
 		this.translateService.onLangChange.pipe(untilDestroyed(this)).subscribe(() => this.showTask(this.viewedTask));
+	}
+
+	ngOnDestroy(): void {
+		this.destroyed = true;
+		this.leaveFullScreen();
 	}
 
 	/** Closes the task drawer, dropping `?task=` from the URL in place. */
@@ -324,20 +384,28 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		return PERIOD_TABS.has(this.tab);
 	}
 
-	/** Loads (or reloads, after an error) the project the URL names. */
-	async load(): Promise<void> {
+	/**
+	 * Loads (or reloads, after an error) the project the URL names.
+	 *
+	 * @param keep Keep the project on screen while it is read again, and if it cannot be.
+	 */
+	async load(keep = false): Promise<void> {
 		const id = this.projectId;
 		const organization = this.organization;
 		if (!id || !organization) return;
 
 		const sequence = ++this.loadSequence;
-		// Nothing of the previous project (or organization) stays on screen.
-		this.card = null;
-		this.isArchived = false;
-		this.commentCount = 0;
-		this.commentCountFromTab = false;
-		this.documentCount = 0;
-		this.state = 'loading';
+		if (!keep) {
+			// Nothing of the previous project (or organization) stays on screen.
+			this.card = null;
+			this.project = null;
+			this.isManager = false;
+			this.isArchived = false;
+			this.commentCount = 0;
+			this.commentCountFromTab = false;
+			this.documentCount = 0;
+			this.state = 'loading';
+		}
 		try {
 			const project = await firstValueFrom(this.projectsService.getById(id, ['image']));
 			if (sequence !== this.loadSequence) return; // a newer navigation or organization switch owns the page
@@ -346,7 +414,8 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 			}
 			// Another project, or organization, starts unopened. Set here and not with the resets above: the first
 			// load starts before the URL has named the tab.
-			this.overviewOpened = this.tab === 'overview';
+			if (!keep) this.overviewOpened = this.tab === 'overview';
+			this.project = project;
 			this.card = {
 				id: project.id,
 				name: project.name,
@@ -356,10 +425,303 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 			this.isArchived = !!project.isArchived;
 			this.state = 'ready';
 			void this.loadCommentCount(project.id, sequence);
+			void this.loadIsManager(project.id, sequence);
 		} catch (error) {
 			if (sequence !== this.loadSequence) return;
+			if (keep) {
+				this.errorHandlingService.handleError(error);
+				return;
+			}
 			this.card = null;
 			this.state = recordViewPageStateOf(error);
+		}
+	}
+
+	/** As on the list: the projects' own permission, the one over the whole organization, or managing the project. */
+	get canEdit(): boolean {
+		return (
+			this.isManager || this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_PROJECT_EDIT)
+		);
+	}
+
+	get canDelete(): boolean {
+		return (
+			this.isManager ||
+			this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_PROJECT_DELETE)
+		);
+	}
+
+	/** Whether the viewer manages the project; a failed read leaves them with their permissions alone. */
+	private async loadIsManager(projectId: ID, sequence: number): Promise<void> {
+		const employeeId = this.store.user?.employee?.id;
+		if (!employeeId) return;
+		try {
+			const isManager = await firstValueFrom(this.projectsService.isManagerOfProject(projectId, employeeId));
+			if (sequence === this.loadSequence) this.isManager = !!isManager;
+		} catch {
+			// The permissions decide.
+		}
+	}
+
+	get previousProject(): IOrganizationProject | null {
+		return this.projectBeside(-1);
+	}
+
+	get nextProject(): IOrganizationProject | null {
+		return this.projectBeside(1);
+	}
+
+	/**
+	 * The project that many places from this one; none when this one is not listed (opened archived). One archived
+	 * here is stepped from, but not to.
+	 */
+	private projectBeside(step: number): IOrganizationProject | null {
+		const projects = this.projects.filter(({ id, isArchived }) => id === this.card?.id || !isArchived);
+		const index = projects.findIndex(({ id }) => id === this.card?.id);
+		return index < 0 ? null : (projects[index + step] ?? null);
+	}
+
+	/** Reads the organization's projects; without them there is nothing to step to. */
+	private async loadProjects(): Promise<void> {
+		const { id: organizationId, tenantId } = this.organization;
+		const sequence = ++this.projectsSequence;
+		// Nothing of the previous organization is stepped to meanwhile.
+		this.projects = [];
+		try {
+			const { items } = await this.projectsService.getAll([], { organizationId, tenantId });
+			if (sequence !== this.projectsSequence) return;
+			this.projects = [...(items ?? [])].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+		} catch {
+			// The page reads without them.
+		}
+	}
+
+	/** Opens another project's page, on the tab this one is on. */
+	openProject(project: IOrganizationProject | null): void {
+		if (project) {
+			void this.router.navigate(this.projectLink(project.id), { queryParams: this.tabParams });
+		}
+	}
+
+	private projectLink(id: ID): string[] {
+		return [this.backLink, 'view', id];
+	}
+
+	/** The open tab, as the URL names it. */
+	private get tabParams(): { tab?: ProjectViewTab } {
+		return this.tab === 'overview' ? {} : { tab: this.tab };
+	}
+
+	/** Copies the page's address, on the open tab, to paste in a chat or a ticket. */
+	async copyLink(): Promise<void> {
+		if (!this.card) return;
+		const path = this.router.serializeUrl(
+			this.router.createUrlTree(this.projectLink(this.card.id), { queryParams: this.tabParams })
+		);
+		const { origin, pathname, hash } = window.location;
+		// The app routes by the hash (`/#/pages/…`); the link keeps to it.
+		const url = hash.startsWith('#/') ? `${origin}${pathname}#${path}` : `${origin}${path}`;
+		try {
+			await navigator.clipboard.writeText(url);
+			this.toastrService.success('EXPENSE_VIEW.LINK_COPIED');
+		} catch (error) {
+			this.toastrService.danger(error);
+		}
+	}
+
+	/** Opens the project's edit page, as the list's Edit does. */
+	edit(): void {
+		if (this.card) {
+			void this.router.navigate([this.backLink, this.card.id, 'edit']);
+		}
+	}
+
+	/** Anyone in the organization may see the project; otherwise its members alone. Unset reads as public, as the server has it. */
+	get isPublic(): boolean {
+		return this.project?.public !== false;
+	}
+
+	/** Makes the project public, once confirmed, or private. */
+	async toggleVisibility(): Promise<void> {
+		const { project } = this;
+		const isPublic = !this.isPublic;
+		await this.change(
+			() => (isPublic ? this.confirmPublic(project) : Promise.resolve(true)),
+			async (isCurrent) => {
+				const { id, organizationId, tenantId } = project;
+				await this.projectsService.edit({ id, organizationId, tenantId, public: isPublic });
+				this.toastrService.success('NOTES.ORGANIZATIONS.EDIT_ORGANIZATIONS_PROJECTS.VISIBILITY', {
+					name: this.getTranslation(isPublic ? 'BUTTONS.PUBLIC' : 'BUTTONS.PRIVATE')
+				});
+				if (isCurrent()) {
+					this.project = { ...this.project, public: isPublic };
+					this.reloadOverview();
+				}
+			}
+		);
+	}
+
+	private confirmPublic({ name }: IOrganizationProject): Promise<unknown> {
+		return firstValueFrom(this.dialogService.open(ProjectPublicDialogComponent, { context: { name } }).onClose);
+	}
+
+	/** Reads the project and the opened tabs again. A comment being written and an upload in flight stay. */
+	async refresh(): Promise<void> {
+		if (!this.card || this.refreshing || this.busy) return;
+		this.refreshing = true;
+		try {
+			this.reloadKey++;
+			this.reloadOverview();
+			void this.loadProjects();
+			if (this.documentsPanel && !this.documentsPanel.uploading) {
+				void this.documentsPanel.load();
+			}
+			await this.load(true);
+		} finally {
+			this.refreshing = false;
+		}
+	}
+
+	/** Builds the Overview anew, now if it is open, else when it is opened next. */
+	private reloadOverview(): void {
+		if (!this.overviewOpened) return;
+		this.overviewOpened = false;
+		this.cdr.detectChanges();
+		this.overviewOpened = this.tab === 'overview';
+	}
+
+	/**
+	 * Shows the page on the whole screen, or puts it back. The browser's own full screen is asked for the document and
+	 * not for the page alone, which would leave the dialogs and menus out; refused, the page still covers the app.
+	 */
+	toggleFullScreen(): void {
+		if (this.isFullScreen) {
+			this.leaveFullScreen();
+			return;
+		}
+		this.isFullScreen = true;
+		document.documentElement.requestFullscreen?.()?.catch(() => undefined);
+	}
+
+	/**
+	 * Hides the tooltip of a button that moved away from the pointer, which is never told to leave it: at once, and
+	 * once its own delay is over if it was still to open.
+	 */
+	hideTooltip(tooltip: NbTooltipDirective): void {
+		tooltip.hide();
+		setTimeout(() => !this.destroyed && tooltip.hide(), 250);
+	}
+
+	private leaveFullScreen(): void {
+		if (!this.isFullScreen) return;
+		this.isFullScreen = false;
+		if (document.fullscreenElement) {
+			document.exitFullscreen().catch(() => undefined);
+		}
+	}
+
+	/** Escape, or the browser, left the full screen. */
+	@HostListener('document:fullscreenchange')
+	onFullScreenChange(): void {
+		if (!document.fullscreenElement) {
+			this.isFullScreen = false;
+		}
+	}
+
+	/** Archives the project, once confirmed as on the list. Its page stays open, to bring it back from. */
+	async archive(): Promise<void> {
+		const { project } = this;
+		await this.change(
+			() =>
+				firstValueFrom(
+					this.dialogService.open(ArchiveConfirmationComponent, { context: { recordType: project.name } })
+						.onClose
+				),
+			async (isCurrent) => {
+				const archived = await this.projectsService.archive(project.id);
+				// The pickers drop it, as they drop a deleted project.
+				this.projectStore.organizationProjectAction = {
+					project: { ...project, ...archived },
+					action: CrudActionEnum.DELETED
+				};
+				this.toastrService.success('NOTES.ORGANIZATIONS.EDIT_ORGANIZATIONS_PROJECTS.ARCHIVE_PROJECT', {
+					name: project.name
+				});
+				// Whatever page is open now: the list no longer offers it.
+				this.projects = this.projects.map((item) =>
+					item.id === project.id ? { ...item, isArchived: true } : item
+				);
+				if (isCurrent()) this.isArchived = true;
+			}
+		);
+	}
+
+	/** Brings the archived project back. */
+	async unarchive(): Promise<void> {
+		const { project } = this;
+		await this.change(
+			async () => true,
+			async (isCurrent) => {
+				const unarchived = await this.projectsService.unarchive(project.id);
+				// The pickers offer it again, as they offer a new project.
+				this.projectStore.organizationProjectAction = {
+					project: { ...project, ...unarchived },
+					action: CrudActionEnum.CREATED
+				};
+				this.toastrService.success('NOTES.ORGANIZATIONS.EDIT_ORGANIZATIONS_PROJECTS.UNARCHIVE_PROJECT', {
+					name: project.name
+				});
+				if (isCurrent()) this.isArchived = false;
+				// Opened archived, it was not among the projects to step through.
+				void this.loadProjects();
+			}
+		);
+	}
+
+	/** Deletes the project, once its name was typed and the loss acknowledged, and goes back to the list. */
+	async delete(): Promise<void> {
+		const { project, card } = this;
+		await this.change(
+			() =>
+				firstValueFrom(
+					this.dialogService.open(ProjectDeleteDialogComponent, {
+						context: { project, card },
+						closeOnBackdropClick: false
+					}).onClose
+				),
+			async (isCurrent) => {
+				await this.projectsService.delete(project.id);
+				this.projectStore.organizationProjectAction = { project, action: CrudActionEnum.DELETED };
+				this.toastrService.success('NOTES.ORGANIZATIONS.EDIT_ORGANIZATIONS_PROJECTS.REMOVE_PROJECT', {
+					name: project.name
+				});
+				if (isCurrent()) await this.router.navigateByUrl(this.backLink);
+			}
+		);
+	}
+
+	/**
+	 * Runs one change of the project at a time, once confirmed.
+	 *
+	 * @param confirm Asks for the change. An answer that comes after another project was opened is dropped.
+	 * @param save Makes the change; it is told whether the page still shows the project.
+	 */
+	private async change(
+		confirm: () => Promise<unknown>,
+		save: (isCurrent: () => boolean) => Promise<void>
+	): Promise<void> {
+		if (!this.project || this.busy) return;
+		const sequence = this.loadSequence;
+		const isCurrent = () => sequence === this.loadSequence && !this.destroyed;
+		this.busy = true;
+		try {
+			if ((await confirm()) && isCurrent()) {
+				await save(isCurrent);
+			}
+		} catch (error) {
+			this.errorHandlingService.handleError(error);
+		} finally {
+			this.busy = false;
 		}
 	}
 

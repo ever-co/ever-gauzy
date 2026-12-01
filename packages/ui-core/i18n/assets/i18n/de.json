@@ -8295,6 +8295,17 @@
 		"MODULE_TASKS": "{{ count }} Aufgaben"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Vollbild",
+		"EXIT_FULL_SCREEN": "Vollbild beenden",
+		"MAKE_PUBLIC": "Öffentlich machen",
+		"MAKE_PRIVATE": "Privat machen",
+		"MAKE_PUBLIC_CONFIRM": "Möchten Sie dieses Projekt wirklich öffentlich machen?",
+		"MAKE_PUBLIC_HINT": "Ein öffentliches Projekt ist für alle in der Organisation sichtbar, nicht nur für seine Mitglieder.",
+		"DELETE": {
+			"TITLE": "Projekt löschen",
+			"WARNING": "Das Projekt wird endgültig gelöscht, samt Aufgaben, Sprints, Modulen und Ausgaben. Die erfasste Zeit bleibt ohne Projekt erhalten.",
+			"ACKNOWLEDGE": "Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann"
+		},
 		"TABS": {
 			"OVERVIEW": "Übersicht",
 			"BOARD": "Board",

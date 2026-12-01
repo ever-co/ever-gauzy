@@ -8301,6 +8301,17 @@
 		"MODULE_TASKS": "{{ count }} tareas"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Pantalla completa",
+		"EXIT_FULL_SCREEN": "Salir de pantalla completa",
+		"MAKE_PUBLIC": "Hacer público",
+		"MAKE_PRIVATE": "Hacer privado",
+		"MAKE_PUBLIC_CONFIRM": "¿Seguro que quiere hacer público este proyecto?",
+		"MAKE_PUBLIC_HINT": "Cualquier persona de la organización puede ver un proyecto público, no solo sus miembros.",
+		"DELETE": {
+			"TITLE": "Eliminar proyecto",
+			"WARNING": "El proyecto se elimina definitivamente, con sus tareas, sprints, módulos y gastos. El tiempo registrado se conserva, sin proyecto.",
+			"ACKNOWLEDGE": "Entiendo que esta acción no se puede deshacer"
+		},
 		"TABS": {
 			"OVERVIEW": "Resumen",
 			"BOARD": "Tablero",

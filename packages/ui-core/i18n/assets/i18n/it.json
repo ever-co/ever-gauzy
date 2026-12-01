@@ -8299,6 +8299,17 @@
 		"MODULE_TASKS": "{{ count }} attività"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Schermo intero",
+		"EXIT_FULL_SCREEN": "Esci da schermo intero",
+		"MAKE_PUBLIC": "Rendi pubblico",
+		"MAKE_PRIVATE": "Rendi privato",
+		"MAKE_PUBLIC_CONFIRM": "Vuoi davvero rendere pubblico questo progetto?",
+		"MAKE_PUBLIC_HINT": "Chiunque nell'organizzazione può vedere un progetto pubblico, non solo i suoi membri.",
+		"DELETE": {
+			"TITLE": "Elimina progetto",
+			"WARNING": "Il progetto viene eliminato definitivamente, con le sue attività, sprint, moduli e spese. Il tempo registrato viene conservato, senza progetto.",
+			"ACKNOWLEDGE": "Capisco che questa operazione non può essere annullata"
+		},
 		"TABS": {
 			"OVERVIEW": "Panoramica",
 			"BOARD": "Bacheca",

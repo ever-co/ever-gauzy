@@ -7297,6 +7297,17 @@
 		"MODULE_TASKS": "{{ count }} tasks"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Full screen",
+		"EXIT_FULL_SCREEN": "Exit full screen",
+		"MAKE_PUBLIC": "Make public",
+		"MAKE_PRIVATE": "Make private",
+		"MAKE_PUBLIC_CONFIRM": "Are you sure you want to make this project public?",
+		"MAKE_PUBLIC_HINT": "Everyone in the organization can see a public project, not only its members.",
+		"DELETE": {
+			"TITLE": "Delete project",
+			"WARNING": "The project is deleted for good, with its tasks, sprints, modules and expenses. Its tracked time is kept, without a project.",
+			"ACKNOWLEDGE": "I understand that this can't be undone"
+		},
 		"TABS": {
 			"OVERVIEW": "Overview",
 			"BOARD": "Board",
