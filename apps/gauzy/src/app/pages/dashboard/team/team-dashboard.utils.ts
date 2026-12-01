@@ -73,8 +73,8 @@ export interface ITeamPerson {
 	isManager: boolean;
 	/** The person's own time zone, for their local time; `null` when unset. */
 	timeZone: string | null;
-	/** Their selected day so far. */
-	day: ITeamPersonDay;
+	/** Their selected day so far; `null` while it is not read, which leaves it off the card. */
+	day: ITeamPersonDay | null;
 	canViewDetails: boolean;
 	canViewProfile: boolean;
 	/**
