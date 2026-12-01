@@ -76,6 +76,7 @@ import {
 	TeamCardComponent,
 	TeamComponent,
 	TeamMemberComponent,
+	TeamMembersListComponent,
 	TeamProjectsListComponent,
 	TeamPersonCardComponent
 } from './team';
@@ -140,6 +141,7 @@ const COMPONENTS = [
 	TeamMemberComponent,
 	ChartComponent,
 	AllTeamComponent,
+	TeamMembersListComponent,
 	TeamProjectsListComponent
 ];
 
