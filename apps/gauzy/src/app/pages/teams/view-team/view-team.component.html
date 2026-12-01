@@ -134,17 +134,17 @@
 					@if (canEdit) {
 					<button
 						nbButton
-						size="small"
-						status="primary"
-						class="team-action team-action-primary"
+						ghost
+						size="tiny"
+						status="basic"
 						type="button"
 						[disabled]="busy"
 						[nbTooltip]="'BUTTONS.EDIT' | translate"
 						nbTooltipPlacement="top"
+						[attr.aria-label]="'BUTTONS.EDIT' | translate"
 						(click)="editTeam()"
 					>
 						<nb-icon icon="edit-outline"></nb-icon>
-						<span>{{ 'BUTTONS.EDIT' | translate }}</span>
 					</button>
 					}
 				</div>

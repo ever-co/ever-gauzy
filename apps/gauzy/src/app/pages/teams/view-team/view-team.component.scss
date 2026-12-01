@@ -28,7 +28,7 @@ $weight-medium: 500;
   margin-inline-start: auto;
 }
 
-/* Header actions, as on a time frame's page: quiet icons, then Edit, the one filled button. */
+/* Header actions, as on a time frame's page: quiet icons. */
 .team-actions {
   display: flex;
   flex-wrap: wrap;
@@ -39,31 +39,6 @@ $weight-medium: 500;
 
 .team-step {
   display: inline-flex;
-}
-
-// Two classes, to outweigh Nebular's own button sizes.
-.team-action.team-action-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: $gap-xs;
-  height: 1.625rem;
-  padding: 0 0.625rem;
-  margin-inline-start: $gap-xs;
-  border: 1px solid transparent;
-  border-radius: 0.375rem;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  font-weight: $weight-medium;
-  text-transform: none;
-  box-shadow: none;
-
-  nb-icon {
-    width: 0.875rem;
-    height: 0.875rem;
-    font-size: 0.875rem;
-    margin: 0;
-    color: inherit;
-  }
 }
 
 // The team's own colour fills the avatar when it has no logo.
