@@ -471,10 +471,14 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		return this.projectBeside(1);
 	}
 
-	/** The project that many places from this one; none when this one is not listed (archived). */
+	/**
+	 * The project that many places from this one; none when this one is not listed (opened archived). One archived
+	 * here is stepped from, but not to.
+	 */
 	private projectBeside(step: number): IOrganizationProject | null {
-		const index = this.projects.findIndex((project) => project.id === this.card?.id);
-		return index < 0 ? null : (this.projects[index + step] ?? null);
+		const projects = this.projects.filter(({ id, isArchived }) => id === this.card?.id || !isArchived);
+		const index = projects.findIndex(({ id }) => id === this.card?.id);
+		return index < 0 ? null : (projects[index + step] ?? null);
 	}
 
 	/** Reads the organization's projects; without them there is nothing to step to. */
@@ -532,9 +536,9 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		}
 	}
 
-	/** Anyone in the organization may see the project; otherwise its members alone. */
+	/** Anyone in the organization may see the project; otherwise its members alone. Unset reads as public, as the server has it. */
 	get isPublic(): boolean {
-		return !!this.project?.public;
+		return this.project?.public !== false;
 	}
 
 	/** Makes the project public, once confirmed, or private. */
@@ -643,6 +647,10 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 				this.toastrService.success('NOTES.ORGANIZATIONS.EDIT_ORGANIZATIONS_PROJECTS.ARCHIVE_PROJECT', {
 					name: project.name
 				});
+				// Whatever page is open now: the list no longer offers it.
+				this.projects = this.projects.map((item) =>
+					item.id === project.id ? { ...item, isArchived: true } : item
+				);
 				if (isCurrent()) this.isArchived = true;
 			}
 		);
