@@ -1,4 +1,5 @@
-import { IEmployee, ITimeSlot } from '@gauzy/contracts';
+import * as moment from 'moment';
+import { IEmployee, IOrganization, ITimeSlot } from '@gauzy/contracts';
 import { NbPopoverDirective, NbPosition } from '@nebular/theme';
 import { AVATAR_DEFAULT_SVG } from '@gauzy/ui-core/common';
 
@@ -189,6 +190,20 @@ export function activityOf(slots: Pick<ITimeSlot, 'id' | 'overall' | 'duration'>
 	}
 	const overall = unique.reduce((total, slot) => total + (Number(slot.overall) || 0), 0);
 	return Math.round(((overall * 100) / duration) * 100) / 100;
+}
+
+/** A day, in seconds. */
+const DAY = 86400;
+
+/** The organization's working day in seconds, past midnight or not; a whole day when its hours are not set. */
+export function workPeriodOf(
+	organization: Pick<IOrganization, 'defaultStartTime' | 'defaultEndTime'> | null | undefined
+): number {
+	const start = moment(organization?.defaultStartTime, 'HH:mm');
+	const end = moment(organization?.defaultEndTime, 'HH:mm');
+	const period = end.diff(start) / 1000;
+	// Unset hours leave no number. An end at or before the start is the next day's.
+	return Number.isNaN(period) ? DAY : period > 0 ? period : period + DAY;
 }
 
 /** Percentage of `value` within `total`, clamped to 0..100. */

@@ -38,7 +38,8 @@ import {
 	formatPercent,
 	initialsOf,
 	presenceOf,
-	toPercentage
+	toPercentage,
+	workPeriodOf
 } from './team-dashboard.utils';
 
 /** Lines of the "Top members today" ranking. */
@@ -159,10 +160,7 @@ export class TeamComponent extends BaseSelectorFilterComponent implements OnInit
 	}
 
 	private get _period() {
-		const endWork = moment(this.organization.defaultEndTime, 'HH:mm');
-		const startWork = moment(this.organization.defaultStartTime, 'HH:mm');
-		const duration = endWork.diff(startWork) / 1000;
-		return isNaN(duration) ? 86400 : duration;
+		return workPeriodOf(this.organization);
 	}
 
 	ngOnDestroy(): void {
