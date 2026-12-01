@@ -155,7 +155,10 @@ export class ActivityMapService {
 	}
 
 	private mapActivitiesPercentage(activity, sum = 0) {
-		activity.duration_percentage = (((parseInt(activity.duration, 10) * 100) / sum).toFixed(2)) || 0;
+		const percentage = (parseInt(activity.duration, 10) * 100) / sum;
+		// `toFixed` answers a string, even for NaN ("NaN" is truthy), so the fallback has to test the number: a group
+		// whose durations add up to 0 divides 0 by 0, and used to report "NaN" instead of 0.
+		activity.duration_percentage = Number.isFinite(percentage) ? percentage.toFixed(2) : 0;
 		return activity;
 	}
 
