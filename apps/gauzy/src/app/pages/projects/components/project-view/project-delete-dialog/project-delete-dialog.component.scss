@@ -134,15 +134,12 @@ $gutter: 1.25rem;
   dt,
   dd {
     margin: 0;
+    color: $text;
     font-weight: 400;
   }
 
-  dt {
-    color: $muted;
-  }
-
   dd {
-    color: $text;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 }
