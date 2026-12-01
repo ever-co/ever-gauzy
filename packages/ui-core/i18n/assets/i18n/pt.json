@@ -3727,7 +3727,7 @@
 					"PUBLIC_HINT": "Qualquer pessoa com o link pode abrir a página pública da equipe.",
 					"PRIVATE_HINT": "A equipe não tem página pública.",
 					"COLOR_INVALID": "Insira uma cor como #3E63DD",
-					"EMOJI_INVALID": "Insira um único emoji"
+					"EMOJI_CHOOSE": "Escolher um emoji"
 				},
 				"VIEW": {
 					"TABS": {

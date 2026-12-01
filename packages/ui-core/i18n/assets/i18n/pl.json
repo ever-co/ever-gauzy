@@ -3226,7 +3226,7 @@
 					"PUBLIC_HINT": "Każdy, kto ma link, może otworzyć publiczną stronę zespołu.",
 					"PRIVATE_HINT": "Zespół nie ma publicznej strony.",
 					"COLOR_INVALID": "Wpisz kolor, np. #3E63DD",
-					"EMOJI_INVALID": "Wpisz jedno emoji"
+					"EMOJI_CHOOSE": "Wybierz emoji"
 				},
 				"VIEW": {
 					"TABS": {

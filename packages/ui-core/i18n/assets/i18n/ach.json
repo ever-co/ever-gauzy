@@ -3063,7 +3063,7 @@
 					"PUBLIC_HINT": "Anyone with the link can open the team's public page.",
 					"PRIVATE_HINT": "The team has no public page.",
 					"COLOR_INVALID": "Enter a color like #3E63DD",
-					"EMOJI_INVALID": "Enter a single emoji"
+					"EMOJI_CHOOSE": "Choose an emoji"
 				},
 				"VIEW": {
 					"TABS": {

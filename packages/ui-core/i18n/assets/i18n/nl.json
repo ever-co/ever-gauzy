@@ -3227,7 +3227,7 @@
 					"PUBLIC_HINT": "Iedereen met de link kan de openbare pagina van het team openen.",
 					"PRIVATE_HINT": "Het team heeft geen openbare pagina.",
 					"COLOR_INVALID": "Voer een kleur in zoals #3E63DD",
-					"EMOJI_INVALID": "Voer één emoji in"
+					"EMOJI_CHOOSE": "Kies een emoji"
 				},
 				"VIEW": {
 					"TABS": {

@@ -3229,7 +3229,7 @@
 					"PUBLIC_HINT": "Cualquiera con el enlace puede abrir la página pública del equipo.",
 					"PRIVATE_HINT": "El equipo no tiene página pública.",
 					"COLOR_INVALID": "Introduzca un color como #3E63DD",
-					"EMOJI_INVALID": "Introduzca un solo emoji"
+					"EMOJI_CHOOSE": "Elegir un emoji"
 				},
 				"VIEW": {
 					"TABS": {

@@ -3223,7 +3223,7 @@
 					"PUBLIC_HINT": "Jeder mit dem Link kann die öffentliche Seite des Teams öffnen.",
 					"PRIVATE_HINT": "Das Team hat keine öffentliche Seite.",
 					"COLOR_INVALID": "Geben Sie eine Farbe wie #3E63DD ein",
-					"EMOJI_INVALID": "Geben Sie ein einzelnes Emoji ein"
+					"EMOJI_CHOOSE": "Emoji auswählen"
 				},
 				"VIEW": {
 					"TABS": {
