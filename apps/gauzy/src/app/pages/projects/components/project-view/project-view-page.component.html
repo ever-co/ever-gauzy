@@ -2,6 +2,7 @@
      Board, Activity and Comments — in the manner of Jira's project pages. -->
 <ngx-record-view-page
 	heading="SM_TABLE.PROJECT"
+	[class.is-full-screen]="isFullScreen"
 	[backLink]="backLink"
 	[state]="state"
 	(retry)="load()"
@@ -75,6 +76,22 @@
 				appearance="ghost"
 				spacing="list"
 			></ngx-favorite-toggle>
+			@if (canEdit) {
+			<button
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[disabled]="busy"
+				[nbTooltip]="(isPublic ? 'PROJECT_VIEW.MAKE_PRIVATE' : 'PROJECT_VIEW.MAKE_PUBLIC') | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="(isPublic ? 'PROJECT_VIEW.MAKE_PRIVATE' : 'PROJECT_VIEW.MAKE_PUBLIC') | translate"
+				(click)="toggleVisibility()"
+			>
+				<nb-icon [icon]="isPublic ? 'globe-2-outline' : 'lock-outline'"></nb-icon>
+			</button>
+			}
 			<button
 				nbButton
 				ghost
@@ -87,6 +104,34 @@
 				(click)="copyLink()"
 			>
 				<nb-icon icon="link-2-outline"></nb-icon>
+			</button>
+			<button
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[disabled]="refreshing || busy"
+				[nbTooltip]="'BUTTONS.REFRESH' | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="'BUTTONS.REFRESH' | translate"
+				(click)="refresh()"
+			>
+				<nb-icon icon="refresh-outline" [class.is-turning]="refreshing"></nb-icon>
+			</button>
+			<button
+				#fullScreenTooltip="nbTooltip"
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[nbTooltip]="(isFullScreen ? 'PROJECT_VIEW.EXIT_FULL_SCREEN' : 'PROJECT_VIEW.FULL_SCREEN') | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="(isFullScreen ? 'PROJECT_VIEW.EXIT_FULL_SCREEN' : 'PROJECT_VIEW.FULL_SCREEN') | translate"
+				(click)="toggleFullScreen(); hideTooltip(fullScreenTooltip)"
+			>
+				<nb-icon [icon]="isFullScreen ? 'collapse-outline' : 'expand-outline'"></nb-icon>
 			</button>
 			@if (canEdit) {
 			@if (isArchived) {
@@ -225,6 +270,7 @@
 				[organizationId]="organization?.id"
 				[tenantId]="organization?.tenantId"
 				[filterable]="true"
+				[reloadKey]="reloadKey"
 				(taskMoved)="quickLook?.reloadTasks()"
 			></ga-project-board>
 		</div>
@@ -245,6 +291,7 @@
 				[entityName]="card.name"
 				[organizationId]="organization?.id"
 				[tenantId]="organization?.tenantId"
+				[reloadKey]="reloadKey"
 				(countChange)="onCommentCount($event)"
 			></ga-entity-comments>
 		</div>
@@ -277,6 +324,7 @@
 				[projectName]="card.name"
 				[organizationId]="organization?.id"
 				[tenantId]="organization?.tenantId"
+				[reloadKey]="reloadKey"
 			></ga-project-activity>
 		</div>
 		}

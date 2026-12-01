@@ -1,6 +1,14 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	ChangeDetectorRef,
+	Component,
+	HostListener,
+	OnDestroy,
+	OnInit,
+	ViewChild
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { NbDialogService } from '@nebular/theme';
+import { NbDialogService, NbTooltipDirective } from '@nebular/theme';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import { BehaviorSubject, combineLatest, firstValueFrom } from 'rxjs';
 import { distinctUntilChanged, filter, map } from 'rxjs/operators';
@@ -27,6 +35,7 @@ import {
 	ToastrService
 } from '@gauzy/ui-core/core';
 import { TranslationBaseComponent } from '@gauzy/ui-core/i18n';
+import { DocumentLinksPanelComponent } from '@gauzy/plugin-docs-ui';
 import {
 	ArchiveConfirmationComponent,
 	HashNumberPipe,
@@ -105,6 +114,12 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 
 	/** An archive or a delete is being confirmed or saved: the header's actions wait for it. */
 	busy = false;
+	/** The page is being read again. */
+	refreshing = false;
+	/** Bumped by a refresh: the board, the activity and the comments read again, keeping what is on screen. */
+	reloadKey = 0;
+	/** The page covers the screen. */
+	isFullScreen = false;
 	/** The project on screen, as read. */
 	private project: IOrganizationProject | null = null;
 	/** The viewer manages the project, which lets them edit, archive and delete it. */
@@ -122,6 +137,9 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	set period(value: ProjectViewPeriod) {
 		this.period$.next(value);
 	}
+
+	/** The Documents, once opened. */
+	@ViewChild(DocumentLinksPanelComponent) private readonly documentsPanel?: DocumentLinksPanelComponent;
 
 	/** The Overview, once opened. */
 	@ViewChild(ProjectQuickLookComponent) readonly quickLook?: ProjectQuickLookComponent;
@@ -184,7 +202,8 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		private readonly projectStore: OrganizationProjectStore,
 		private readonly dialogService: NbDialogService,
 		private readonly toastrService: ToastrService,
-		private readonly errorHandlingService: ErrorHandlingService
+		private readonly errorHandlingService: ErrorHandlingService,
+		private readonly cdr: ChangeDetectorRef
 	) {
 		super(translateService);
 	}
@@ -238,6 +257,7 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 
 	ngOnDestroy(): void {
 		this.destroyed = true;
+		this.leaveFullScreen();
 	}
 
 	/** Closes the task drawer, dropping `?task=` from the URL in place. */
@@ -363,22 +383,28 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		return PERIOD_TABS.has(this.tab);
 	}
 
-	/** Loads (or reloads, after an error) the project the URL names. */
-	async load(): Promise<void> {
+	/**
+	 * Loads (or reloads, after an error) the project the URL names.
+	 *
+	 * @param keep Keep the project on screen while it is read again, and if it cannot be.
+	 */
+	async load(keep = false): Promise<void> {
 		const id = this.projectId;
 		const organization = this.organization;
 		if (!id || !organization) return;
 
 		const sequence = ++this.loadSequence;
-		// Nothing of the previous project (or organization) stays on screen.
-		this.card = null;
-		this.project = null;
-		this.isManager = false;
-		this.isArchived = false;
-		this.commentCount = 0;
-		this.commentCountFromTab = false;
-		this.documentCount = 0;
-		this.state = 'loading';
+		if (!keep) {
+			// Nothing of the previous project (or organization) stays on screen.
+			this.card = null;
+			this.project = null;
+			this.isManager = false;
+			this.isArchived = false;
+			this.commentCount = 0;
+			this.commentCountFromTab = false;
+			this.documentCount = 0;
+			this.state = 'loading';
+		}
 		try {
 			const project = await firstValueFrom(this.projectsService.getById(id, ['image']));
 			if (sequence !== this.loadSequence) return; // a newer navigation or organization switch owns the page
@@ -387,7 +413,7 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 			}
 			// Another project, or organization, starts unopened. Set here and not with the resets above: the first
 			// load starts before the URL has named the tab.
-			this.overviewOpened = this.tab === 'overview';
+			if (!keep) this.overviewOpened = this.tab === 'overview';
 			this.project = project;
 			this.card = {
 				id: project.id,
@@ -401,6 +427,10 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 			void this.loadIsManager(project.id, sequence);
 		} catch (error) {
 			if (sequence !== this.loadSequence) return;
+			if (keep) {
+				this.errorHandlingService.handleError(error);
+				return;
+			}
 			this.card = null;
 			this.state = recordViewPageStateOf(error);
 		}
@@ -498,6 +528,94 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	edit(): void {
 		if (this.card) {
 			void this.router.navigate([this.backLink, this.card.id, 'edit']);
+		}
+	}
+
+	/** Anyone in the organization may see the project; otherwise its members alone. */
+	get isPublic(): boolean {
+		return !!this.project?.public;
+	}
+
+	/** Makes the project public or private, as the list does. */
+	async toggleVisibility(): Promise<void> {
+		const { project } = this;
+		const isPublic = !this.isPublic;
+		await this.change(
+			async () => true,
+			async (isCurrent) => {
+				const { id, organizationId, tenantId } = project;
+				await this.projectsService.edit({ id, organizationId, tenantId, public: isPublic });
+				this.toastrService.success('NOTES.ORGANIZATIONS.EDIT_ORGANIZATIONS_PROJECTS.VISIBILITY', {
+					name: this.getTranslation(isPublic ? 'BUTTONS.PUBLIC' : 'BUTTONS.PRIVATE')
+				});
+				if (isCurrent()) {
+					this.project = { ...this.project, public: isPublic };
+					this.reloadOverview();
+				}
+			}
+		);
+	}
+
+	/** Reads the project and the opened tabs again. A comment being written and an upload in flight stay. */
+	async refresh(): Promise<void> {
+		if (!this.card || this.refreshing || this.busy) return;
+		this.refreshing = true;
+		try {
+			this.reloadKey++;
+			this.reloadOverview();
+			void this.loadProjects();
+			if (this.documentsPanel && !this.documentsPanel.uploading) {
+				void this.documentsPanel.load();
+			}
+			await this.load(true);
+		} finally {
+			this.refreshing = false;
+		}
+	}
+
+	/** Builds the Overview anew, now if it is open, else when it is opened next. */
+	private reloadOverview(): void {
+		if (!this.overviewOpened) return;
+		this.overviewOpened = false;
+		this.cdr.detectChanges();
+		this.overviewOpened = this.tab === 'overview';
+	}
+
+	/**
+	 * Shows the page on the whole screen, or puts it back. The browser's own full screen is asked for the document and
+	 * not for the page alone, which would leave the dialogs and menus out; refused, the page still covers the app.
+	 */
+	toggleFullScreen(): void {
+		if (this.isFullScreen) {
+			this.leaveFullScreen();
+			return;
+		}
+		this.isFullScreen = true;
+		document.documentElement.requestFullscreen?.()?.catch(() => undefined);
+	}
+
+	/**
+	 * Hides the tooltip of a button that moved away from the pointer, which is never told to leave it: at once, and
+	 * once its own delay is over if it was still to open.
+	 */
+	hideTooltip(tooltip: NbTooltipDirective): void {
+		tooltip.hide();
+		setTimeout(() => !this.destroyed && tooltip.hide(), 250);
+	}
+
+	private leaveFullScreen(): void {
+		if (!this.isFullScreen) return;
+		this.isFullScreen = false;
+		if (document.fullscreenElement) {
+			document.exitFullscreen().catch(() => undefined);
+		}
+	}
+
+	/** Escape, or the browser, left the full screen. */
+	@HostListener('document:fullscreenchange')
+	onFullScreenChange(): void {
+		if (!document.fullscreenElement) {
+			this.isFullScreen = false;
 		}
 	}
 
