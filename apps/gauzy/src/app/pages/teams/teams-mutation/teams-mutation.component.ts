@@ -18,7 +18,7 @@ import {
 	ValidatorFn,
 	Validators
 } from '@angular/forms';
-import { NbPopoverDirective } from '@nebular/theme';
+import { NbPopoverDirective, NbSelectComponent } from '@nebular/theme';
 import { filter, tap } from 'rxjs/operators';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import {
@@ -50,6 +50,11 @@ type TeamDetails = Pick<
 >;
 
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/** A detail as it is saved and compared: text without the spaces around it, and none for an empty one. */
+function normalizeDetail(value: unknown): unknown {
+	return typeof value === 'string' ? value.trim() || null : value ?? null;
+}
 
 /**
  * Accepts a value that matches, or none. A value the team was loaded with (the control still pristine) is left
@@ -84,6 +89,16 @@ export class TeamsMutationComponent implements OnChanges, OnInit {
 	public isEmojisOpen = false;
 	@ViewChild('emojiTrigger', { read: NbPopoverDirective }) private readonly emojiPopover: NbPopoverDirective;
 	@ViewChild('emojiTrigger', { read: ElementRef }) private readonly emojiTrigger: ElementRef<HTMLElement>;
+	/**
+	 * nb-select gives its button no name: it is named by the field's label, then by its own text, the choice.
+	 */
+	@ViewChild('visibilitySelect') set visibilitySelect(select: NbSelectComponent | undefined) {
+		const button: HTMLElement | undefined = select?.button?.nativeElement;
+		if (button) {
+			button.id = 'teamVisibility';
+			button.setAttribute('aria-labelledby', 'teamVisibilityLabel teamVisibility');
+		}
+	}
 	/** The projects offered as the team's default one. */
 	public defaultProjectOptions: IOrganizationProject[] = [];
 	/** The details the team was loaded with, to send only what changed. */
@@ -148,27 +163,32 @@ export class TeamsMutationComponent implements OnChanges, OnInit {
 	}
 
 	ngAfterViewInit(): void {
-		const members = <FormControl>this.form.get('memberIds');
-		const managers = <FormControl>this.form.get('managerIds');
-
-		managers.valueChanges.subscribe((value) => {
-			if (isNotEmpty(value)) {
-				members.setValidators(null);
-			} else {
-				members.setValidators([Validators.required]);
-			}
-			members.updateValueAndValidity();
-		});
+		this.form
+			.get('managerIds')
+			.valueChanges.pipe(untilDestroyed(this))
+			.subscribe(() => this.requireMembersWithoutManagers());
 
 		// Set the default manager if the user is an employee and does not have the CHANGE_SELECTED_EMPLOYEE permission
 		this.setDefaultManagerIfEmployee();
 	}
 
+	/** A team needs someone in it: members, unless it has managers. */
+	private requireMembersWithoutManagers(): void {
+		const members = this.form.get('memberIds');
+		members.setValidators(isNotEmpty(this.form.get('managerIds').value) ? null : [Validators.required]);
+		members.updateValueAndValidity();
+	}
+
 	/**
-	 * Automatically sets the current user as a manager if they are an employee
+	 * Automatically sets the current user as a manager of the team they create, if they are an employee
 	 * and do NOT have the CHANGE_SELECTED_EMPLOYEE permission.
 	 */
 	setDefaultManagerIfEmployee(): void {
+		// An existing team keeps its managers: the default would replace them all
+		if (this.team) {
+			return;
+		}
+
 		// Exit early if the user can change the selected employee
 		if (this.store.hasPermission(PermissionsEnum.CHANGE_SELECTED_EMPLOYEE)) {
 			return;
@@ -216,6 +236,7 @@ export class TeamsMutationComponent implements OnChanges, OnInit {
 				imageId: this.team.image?.id,
 				projects: this.team.projects.map((project: IOrganizationProject) => project.id)
 			});
+			this.requireMembersWithoutManagers();
 
 			this.loadedDetails = {
 				prefix: this.team.prefix ?? null,
@@ -263,8 +284,8 @@ export class TeamsMutationComponent implements OnChanges, OnInit {
 	 */
 	private changedDetails(details: TeamDetails): Partial<TeamDetails> {
 		const changed = Object.entries(details)
-			.map(([key, value]) => [key, typeof value === 'string' ? value.trim() || null : (value ?? null)] as const)
-			.filter(([key, value]) => value !== this.loadedDetails[key as keyof TeamDetails]);
+			.map(([key, value]) => [key, normalizeDetail(value)] as const)
+			.filter(([key, value]) => value !== normalizeDetail(this.loadedDetails[key as keyof TeamDetails]));
 		return Object.fromEntries(changed) as Partial<TeamDetails>;
 	}
 

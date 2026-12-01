@@ -135,13 +135,15 @@ $hover-tint: var(--gauzy-hover-tint, rgba(126, 126, 143, 0.12));
 	align-items: start;
 	gap: 1.25rem;
 
-	// The picture is as high as the fields beside it, and as wide as it is high.
+	// The picture is as high as the fields beside it, and at least as high as it is wide.
 	&--edit {
 		grid-template-columns: $picture-size-edit minmax(0, 1fr);
 
 		.picture {
-			width: 100%;
-			height: 100%;
+			align-self: stretch;
+			width: $picture-size-edit;
+			height: auto;
+			min-height: $picture-size-edit;
 		}
 	}
 }
@@ -178,7 +180,10 @@ $hover-tint: var(--gauzy-hover-tint, rgba(126, 126, 143, 0.12));
 	}
 }
 
+// Out of the flow: the file's own proportions must not size the tile.
 .picture-image {
+	position: absolute;
+	inset: 0;
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
@@ -438,6 +443,7 @@ $hover-tint: var(--gauzy-hover-tint, rgba(126, 126, 143, 0.12));
 	.identity--edit .picture {
 		width: $picture-size;
 		height: $picture-size;
+		min-height: 0;
 	}
 
 	.checks {

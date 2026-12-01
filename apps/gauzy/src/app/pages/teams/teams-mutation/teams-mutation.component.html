@@ -235,8 +235,10 @@
 				<h6 class="group-title">{{ 'ORGANIZATIONS_PAGE.EDIT.TEAMS_PAGE.VIEW.SETTINGS' | translate }}</h6>
 				<div class="field-row">
 					<div class="field">
-						<label class="label">{{ 'ORGANIZATIONS_PAGE.EDIT.TEAMS_PAGE.VIEW.VISIBILITY' | translate }}</label>
-						<nb-select fullWidth formControlName="public">
+						<label class="label" id="teamVisibilityLabel" for="teamVisibility">{{
+							'ORGANIZATIONS_PAGE.EDIT.TEAMS_PAGE.VIEW.VISIBILITY' | translate
+						}}</label>
+						<nb-select #visibilitySelect fullWidth formControlName="public">
 							<nb-option [value]="false">{{
 								'ORGANIZATIONS_PAGE.EDIT.TEAMS_PAGE.VIEW.PRIVATE' | translate
 							}}</nb-option>
