@@ -199,8 +199,9 @@ const DAY = 86400;
 export function workPeriodOf(
 	organization: Pick<IOrganization, 'defaultStartTime' | 'defaultEndTime'> | null | undefined
 ): number {
-	const start = moment(organization?.defaultStartTime, 'HH:mm');
-	const end = moment(organization?.defaultEndTime, 'HH:mm');
+	// In UTC, where no clock change on the current day moves the hours.
+	const start = moment.utc(organization?.defaultStartTime, 'HH:mm');
+	const end = moment.utc(organization?.defaultEndTime, 'HH:mm');
 	const period = end.diff(start) / 1000;
 	// Unset hours leave no number. An end at or before the start is the next day's.
 	return Number.isNaN(period) ? DAY : period > 0 ? period : period + DAY;
