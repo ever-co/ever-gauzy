@@ -1,0 +1,167 @@
+import {
+	ChangeDetectionStrategy,
+	ChangeDetectorRef,
+	Component,
+	Input,
+	OnChanges,
+	OnDestroy,
+	type SimpleChanges,
+	ViewChild
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { NbPopoverDirective, NbPopoverModule } from '@nebular/theme';
+import * as moment from 'moment';
+import { ID, IEmployee, IOrganizationTeam, ITimeLog, PermissionsEnum } from '@gauzy/contracts';
+import { toUtcOffset } from '@gauzy/ui-core/common';
+import { OrganizationTeamsService, Store, TimesheetService } from '@gauzy/ui-core/core';
+import { TimeZoneService } from '@gauzy/ui-core/shared';
+import { PersonCardKeyboard, personCardId } from '../../dashboard/team/person-card-keyboard';
+import { TeamPersonCardComponent } from '../../dashboard/team/team-person-card/team-person-card.component';
+import { ITeamPerson } from '../../dashboard/team/team-dashboard.utils';
+import { goalLeadPerson, IGoalLeadReads } from './goal-lead-person';
+
+/** How long a lead's day stays as read before another hover reads it again, in milliseconds. */
+const FRESH_FOR = 60_000;
+
+/** The format the time-log read takes its range in. */
+const RANGE_FORMAT = 'YYYY-MM-DD HH:mm:ss';
+
+/**
+ * An objective's lead: the projected name, with the Teams dashboard's member card on hover or focus.
+ *
+ * The lead's day and team are read as the objective opens, and the card opens once they are: it is placed for its
+ * full height, rather than growing past the edge of the screen or jumping to another side of the name.
+ */
+@Component({
+	selector: 'ga-goal-lead',
+	templateUrl: './goal-lead.component.html',
+	styleUrls: ['./goal-lead.component.scss'],
+	standalone: true,
+	changeDetection: ChangeDetectionStrategy.Eager,
+	imports: [NgTemplateOutlet, NbPopoverModule, TeamPersonCardComponent]
+})
+export class GoalLeadComponent implements OnChanges, OnDestroy {
+	@Input() lead: IEmployee;
+
+	@ViewChild(NbPopoverDirective) private readonly popover?: NbPopoverDirective;
+
+	protected person: ITeamPerson | null = null;
+
+	/** The lead's day was read, or could not be: the card has its full height. */
+	protected ready = false;
+	/** The pointer or focus is on the name: the card is shown as soon as it is ready. */
+	protected wanted = false;
+
+	/** Keyboard access to the card. */
+	protected readonly cardKeyboard = new PersonCardKeyboard();
+	protected readonly cardId = personCardId();
+
+	private reads: IGoalLeadReads = { logs: null, teams: [] };
+	/** Whose day was last asked for, and when. */
+	private asked: { leadId: ID; at: number } | null = null;
+
+	constructor(
+		private readonly store: Store,
+		private readonly timesheetService: TimesheetService,
+		private readonly organizationTeamsService: OrganizationTeamsService,
+		private readonly timeZoneService: TimeZoneService,
+		private readonly cdr: ChangeDetectorRef
+	) {}
+
+	ngOnChanges(changes: SimpleChanges): void {
+		// The page hands in a fresh object for the same lead after every re-read: what was read of them still holds.
+		if (changes['lead']?.previousValue?.id !== this.lead?.id) {
+			this.reads = { logs: null, teams: [] };
+			this.asked = null;
+			this.ready = false;
+			this.popover?.hide();
+		}
+		this.buildPerson();
+		if (this.person?.canViewDetails && !this.ready) {
+			this.load();
+		}
+	}
+
+	ngOnDestroy(): void {
+		// An answer still on its way is dropped.
+		this.asked = null;
+	}
+
+	/** Reads the lead's day and teams, unless they were just read. */
+	protected async load(): Promise<void> {
+		const lead = this.lead;
+		const organization = this.store.selectedOrganization;
+		if (!lead || !organization) {
+			return;
+		}
+		if (this.asked && Date.now() - this.asked.at < FRESH_FOR) {
+			return;
+		}
+		const asked = (this.asked = { leadId: lead.id, at: Date.now() });
+		const { id: organizationId, tenantId } = organization;
+		// Either can fail, or be refused, on its own: the card then leaves that part out.
+		const [logs, teams] = await Promise.all([
+			this.readLogs(lead.id, organizationId, tenantId).catch((): ITimeLog[] | null => null),
+			this.readTeams(organizationId, tenantId).catch((): IOrganizationTeam[] => [])
+		]);
+		// Another lead, or a newer read, has taken over.
+		if (this.asked !== asked) {
+			return;
+		}
+		this.reads = { logs, teams };
+		this.buildPerson();
+		const opens = !this.ready && this.wanted;
+		this.ready = true;
+		this.cdr.detectChanges();
+		if (opens) {
+			this.popover?.show();
+		}
+	}
+
+	private readLogs(employeeId: ID, organizationId: ID, tenantId: ID): Promise<ITimeLog[]> {
+		const timeZone = this.timeZoneService.currentTimeZone;
+		return this.timesheetService.getTimeLogs(
+			{
+				organizationId,
+				tenantId,
+				employeeIds: [employeeId],
+				startDate: toUtcOffset(moment().startOf('day'), timeZone).format(RANGE_FORMAT),
+				endDate: toUtcOffset(moment().endOf('day'), timeZone).format(RANGE_FORMAT),
+				timeZone
+			},
+			['project', 'task', 'timeSlots']
+		);
+	}
+
+	private async readTeams(organizationId: ID, tenantId: ID): Promise<IOrganizationTeam[]> {
+		const { items } = await this.organizationTeamsService.getAll(['members', 'members.role'], {
+			organizationId,
+			tenantId
+		});
+		return items;
+	}
+
+	private buildPerson(): void {
+		if (!this.lead) {
+			this.person = null;
+			return;
+		}
+		// The Teams dashboard's rules: the card for those who may see every employee, and for oneself.
+		const ownEmployeeId = this.store.user?.employee?.id ?? this.store.user?.employeeId;
+		const isSelf = !!ownEmployeeId && ownEmployeeId === this.lead.id;
+		const canViewProfile = this.store.hasPermission(PermissionsEnum.ORG_EMPLOYEES_VIEW);
+		this.person = goalLeadPerson(
+			this.lead,
+			this.reads,
+			{
+				canViewProfile,
+				canViewDetails: canViewProfile || isSelf,
+				canMessage:
+					!isSelf &&
+					this.store.hasPermission(PermissionsEnum.CHAT_VIEW) &&
+					this.store.hasPermission(PermissionsEnum.CHAT_SEND)
+			},
+			this.store.selectedOrganization
+		);
+	}
+}
