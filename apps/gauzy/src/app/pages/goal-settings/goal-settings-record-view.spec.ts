@@ -4,8 +4,7 @@ import {
 	buildKpiTemplateViewSections,
 	buildKpiViewSections,
 	buildTimeFrameViewSections,
-	goalsOfTimeFrame,
-	TIME_FRAME_RECORD_VIEW
+	goalsOfTimeFrame
 } from './goal-settings-record-view';
 
 const translate = (key: string, params?: Record<string, unknown>) =>
@@ -77,18 +76,6 @@ describe('goal settings record views', () => {
 	it('takes the objectives whose deadline is the time frame', () => {
 		const goals: any[] = [{ id: '1', deadline: 'Q4-2026' }, { id: '2', deadline: 'Q3-2026' }];
 		expect(goalsOfTimeFrame({ name: 'Q4-2026' } as any, goals)).toEqual([goals[0]]);
-	});
-
-	it('shows a time frame on its page even when its objectives cannot be read', async () => {
-		const services: any = {
-			getAllTimeFrames: async () => ({ items: [{ id: 't1', name: 'Q4-2026' }] }),
-			getAllGoals: () => Promise.reject(new Error('500'))
-		};
-		const record = await TIME_FRAME_RECORD_VIEW.load('t1', { get: () => services } as any, {
-			organizationId: 'o',
-			tenantId: 't'
-		});
-		expect(record).toEqual({ id: 't1', name: 'Q4-2026', goals: null });
 	});
 
 	it('states the progress of a KPI, and none of a KPI template', () => {

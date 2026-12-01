@@ -3093,6 +3093,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this goal template and its key results? This can't be undone.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Delete KPI Template",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Are you sure you want to delete this KPI template? This can't be undone.",
+			"ARCHIVE_KPI_TITLE": "Archive KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Archive Goal Template",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Archive KPI Template",
+			"ARCHIVE_CONFIRMATION": "Are you sure you want to archive '{{ name }}'? You can restore it from the archived list.",
 			"NO_KPI_TEMPLATE_HINT": "Add a KPI template first, in the KPI Templates tab.",
 			"ARCHIVED": "Archived",
 			"GUIDE": {
@@ -3178,6 +3182,38 @@
 			"SALES": "Sales",
 			"HR": "HR",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Use template",
+			"WITH_TARGET": "With a target value",
+			"RELATED": "More templates in this category",
+			"CREATES": "What it creates",
+			"CREATES_HINT": "You choose the owner and the deadline when you use the template.",
+			"BY_TYPE": "Key results by type"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Time elapsed",
+			"AHEAD": "{{ count }}% ahead of the expected pace",
+			"BEHIND": "{{ count }}% behind the expected pace",
+			"ON_PACE": "On the expected pace",
+			"COMPLETED": "Completed",
+			"IN_PROGRESS": "In progress",
+			"NOT_STARTED": "Not started",
+			"OBJECTIVES_BY_PROGRESS": "Objectives by progress",
+			"KEY_RESULTS_BY_STATUS": "Key results by status",
+			"VIEW_OBJECTIVES": "View objectives",
+			"NO_OBJECTIVES": "No objectives are due in this time frame yet.",
+			"LOAD_FAILED": "The objectives could not be loaded.",
+			"OTHERS": "Other time frames"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Target met",
+			"AWAY": "{{ value }} away from the target",
+			"MEASURES": "Key results measured by this KPI",
+			"MEASURES_NONE": "No key result is measured by this KPI yet.",
+			"LOAD_FAILED": "The key results could not be loaded.",
+			"OTHERS": "Other KPIs",
+			"OTHER_TEMPLATES": "Other KPI templates"
 		}
 	},
 	"KEY_RESULT_PAGE": {

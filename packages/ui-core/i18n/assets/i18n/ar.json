@@ -2608,6 +2608,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "هل أنت متأكد أنك تريد حذف قالب الهدف هذا ونتائجه الرئيسية؟ لا يمكن التراجع عن هذا الإجراء.",
 			"DELETE_KPI_TEMPLATE_TITLE": "حذف قالب مؤشر الأداء (KPI)",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "هل أنت متأكد أنك تريد حذف قالب مؤشر الأداء هذا؟ لا يمكن التراجع عن هذا الإجراء.",
+			"ARCHIVE_KPI_TITLE": "أرشفة مؤشر الأداء (KPI)",
+			"ARCHIVE_TEMPLATE_TITLE": "أرشفة قالب الهدف",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "أرشفة قالب مؤشر الأداء (KPI)",
+			"ARCHIVE_CONFIRMATION": "هل أنت متأكد أنك تريد أرشفة '{{ name }}'؟ يمكنك استعادته من قائمة العناصر المؤرشفة.",
 			"NO_KPI_TEMPLATE_HINT": "أضف أولاً قالب مؤشر أداء في تبويب قوالب مؤشرات الأداء (KPI).",
 			"ARCHIVED": "المؤرشفة",
 			"GUIDE": {
@@ -2693,6 +2697,38 @@
 			"SALES": "المبيعات",
 			"HR": "الموارد البشرية",
 			"MARKETING": "التسويق"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "استخدام القالب",
+			"WITH_TARGET": "بقيمة مستهدفة",
+			"RELATED": "قوالب أخرى في هذه الفئة",
+			"CREATES": "ما الذي ينشئه",
+			"CREATES_HINT": "تختار المالك والموعد النهائي عند استخدام القالب.",
+			"BY_TYPE": "النتائج الرئيسية حسب النوع"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "الوقت المنقضي",
+			"AHEAD": "متقدم بنسبة {{ count }}% عن الوتيرة المتوقعة",
+			"BEHIND": "متأخر بنسبة {{ count }}% عن الوتيرة المتوقعة",
+			"ON_PACE": "وفق الوتيرة المتوقعة",
+			"COMPLETED": "مكتملة",
+			"IN_PROGRESS": "قيد التنفيذ",
+			"NOT_STARTED": "لم تبدأ",
+			"OBJECTIVES_BY_PROGRESS": "الأهداف حسب التقدم",
+			"KEY_RESULTS_BY_STATUS": "النتائج الرئيسية حسب الحالة",
+			"VIEW_OBJECTIVES": "عرض الأهداف",
+			"NO_OBJECTIVES": "لا توجد أهداف مستحقة في هذه الفترة بعد.",
+			"LOAD_FAILED": "تعذر تحميل الأهداف.",
+			"OTHERS": "فترات أخرى"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "تم بلوغ الهدف",
+			"AWAY": "يتبقى {{ value }} لبلوغ الهدف",
+			"MEASURES": "النتائج الرئيسية المقاسة بهذا المؤشر",
+			"MEASURES_NONE": "لا توجد نتائج رئيسية مقاسة بهذا المؤشر بعد.",
+			"LOAD_FAILED": "تعذر تحميل النتائج الرئيسية.",
+			"OTHERS": "مؤشرات أداء أخرى",
+			"OTHER_TEMPLATES": "قوالب أخرى لمؤشرات الأداء (KPI)"
 		}
 	},
 	"KEY_RESULT_PAGE": {

@@ -2611,6 +2611,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "¿Seguro que desea eliminar esta plantilla de objetivo y sus resultados clave? Esta acción no se puede deshacer.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Eliminar plantilla de KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "¿Seguro que desea eliminar esta plantilla de KPI? Esta acción no se puede deshacer.",
+			"ARCHIVE_KPI_TITLE": "Archivar KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Archivar plantilla de objetivo",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Archivar plantilla de KPI",
+			"ARCHIVE_CONFIRMATION": "¿Seguro que desea archivar '{{ name }}'? Podrá restaurarlo desde la lista de archivados.",
 			"NO_KPI_TEMPLATE_HINT": "Añada primero una plantilla de KPI en la pestaña Plantillas de KPI.",
 			"ARCHIVED": "Archivados",
 			"GUIDE": {
@@ -2696,6 +2700,38 @@
 			"SALES": "Ventas",
 			"HR": "RR. HH.",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Usar plantilla",
+			"WITH_TARGET": "Con un valor objetivo",
+			"RELATED": "Más plantillas de esta categoría",
+			"CREATES": "Qué crea",
+			"CREATES_HINT": "Usted elige el responsable y la fecha límite al usar la plantilla.",
+			"BY_TYPE": "Resultados clave por tipo"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Tiempo transcurrido",
+			"AHEAD": "{{ count }} % por delante del ritmo esperado",
+			"BEHIND": "{{ count }} % por detrás del ritmo esperado",
+			"ON_PACE": "Al ritmo esperado",
+			"COMPLETED": "Completados",
+			"IN_PROGRESS": "En progreso",
+			"NOT_STARTED": "Sin empezar",
+			"OBJECTIVES_BY_PROGRESS": "Objetivos por progreso",
+			"KEY_RESULTS_BY_STATUS": "Resultados clave por estado",
+			"VIEW_OBJECTIVES": "Ver objetivos",
+			"NO_OBJECTIVES": "Aún no hay objetivos previstos para este período.",
+			"LOAD_FAILED": "No se pudieron cargar los objetivos.",
+			"OTHERS": "Otros períodos"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Objetivo alcanzado",
+			"AWAY": "A {{ value }} del objetivo",
+			"MEASURES": "Resultados clave medidos por este KPI",
+			"MEASURES_NONE": "Aún no hay resultados clave medidos por este KPI.",
+			"LOAD_FAILED": "No se pudieron cargar los resultados clave.",
+			"OTHERS": "Otros KPI",
+			"OTHER_TEMPLATES": "Otras plantillas de KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {

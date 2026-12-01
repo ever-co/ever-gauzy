@@ -178,6 +178,24 @@ describe('GoalSettingsComponent', () => {
 			expect(component.goalSettingService.deleteKPI.mock.calls).toEqual([['kpi-1']]);
 		});
 
+		it('is archived only once confirmed, by its name', async () => {
+			const component = build('kpi');
+			component.dialogService.open.mockReturnValue({ onClose: of('no') });
+
+			await component.archive(kpi);
+			// A click outside of the dialog answers nothing.
+			component.dialogService.open.mockReturnValue({ onClose: of(undefined) });
+			await component.archive(kpi);
+
+			expect(component.dialogService.open.mock.calls[0][1].context.data).toEqual({
+				title: 'GOALS_PAGE.SETTINGS.ARCHIVE_KPI_TITLE',
+				message: 'GOALS_PAGE.SETTINGS.ARCHIVE_CONFIRMATION',
+				action: 'archive'
+			});
+			expect(component.goalSettingService.archiveKPI).not.toHaveBeenCalled();
+			expect(component._reload).not.toHaveBeenCalled();
+		});
+
 		it('is archived once none measures it', async () => {
 			const component = build('kpi');
 			await component.archive(kpi);
