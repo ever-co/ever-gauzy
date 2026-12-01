@@ -8287,6 +8287,10 @@
 		"MODULE_TASKS": "{{ count }} Aufgaben"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Vollbild",
+		"EXIT_FULL_SCREEN": "Vollbild beenden",
+		"MAKE_PUBLIC": "Öffentlich machen",
+		"MAKE_PRIVATE": "Privat machen",
 		"DELETE": {
 			"TITLE": "Projekt löschen",
 			"WARNING": "Das Projekt wird endgültig gelöscht, samt Aufgaben, Sprints, Modulen und Ausgaben. Die erfasste Zeit bleibt ohne Projekt erhalten.",

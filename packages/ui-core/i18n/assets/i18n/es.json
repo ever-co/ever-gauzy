@@ -8293,6 +8293,10 @@
 		"MODULE_TASKS": "{{ count }} tareas"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Pantalla completa",
+		"EXIT_FULL_SCREEN": "Salir de pantalla completa",
+		"MAKE_PUBLIC": "Hacer público",
+		"MAKE_PRIVATE": "Hacer privado",
 		"DELETE": {
 			"TITLE": "Eliminar proyecto",
 			"WARNING": "El proyecto se elimina definitivamente, con sus tareas, sprints, módulos y gastos. El tiempo registrado se conserva, sin proyecto.",

@@ -8291,6 +8291,10 @@
 		"MODULE_TASKS": "{{ count }} taken"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Volledig scherm",
+		"EXIT_FULL_SCREEN": "Volledig scherm sluiten",
+		"MAKE_PUBLIC": "Openbaar maken",
+		"MAKE_PRIVATE": "Privé maken",
 		"DELETE": {
 			"TITLE": "Project verwijderen",
 			"WARNING": "Het project wordt definitief verwijderd, met zijn taken, sprints, modules en uitgaven. De geregistreerde tijd blijft bewaard, zonder project.",

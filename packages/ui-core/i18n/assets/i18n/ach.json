@@ -7289,6 +7289,10 @@
 		"MODULE_TASKS": "{{ count }} tasks"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Full screen",
+		"EXIT_FULL_SCREEN": "Exit full screen",
+		"MAKE_PUBLIC": "Make public",
+		"MAKE_PRIVATE": "Make private",
 		"DELETE": {
 			"TITLE": "Delete project",
 			"WARNING": "The project is deleted for good, with its tasks, sprints, modules and expenses. Its tracked time is kept, without a project.",
