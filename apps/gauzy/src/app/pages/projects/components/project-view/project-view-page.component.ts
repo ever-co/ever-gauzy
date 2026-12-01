@@ -51,6 +51,7 @@ import {
 } from '../../../tasks/components/task-view/task-view-sections';
 import { IProjectQuickLookCard, ProjectQuickLookComponent } from '../project-quick-look/project-quick-look.component';
 import { ProjectDeleteDialogComponent } from './project-delete-dialog/project-delete-dialog.component';
+import { ProjectPublicDialogComponent } from './project-public-dialog/project-public-dialog.component';
 import {
 	initialsOf,
 	ITaskProgress,
@@ -536,12 +537,12 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		return !!this.project?.public;
 	}
 
-	/** Makes the project public or private, as the list does. */
+	/** Makes the project public, once confirmed, or private. */
 	async toggleVisibility(): Promise<void> {
 		const { project } = this;
 		const isPublic = !this.isPublic;
 		await this.change(
-			async () => true,
+			() => (isPublic ? this.confirmPublic(project) : Promise.resolve(true)),
 			async (isCurrent) => {
 				const { id, organizationId, tenantId } = project;
 				await this.projectsService.edit({ id, organizationId, tenantId, public: isPublic });
@@ -554,6 +555,10 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 				}
 			}
 		);
+	}
+
+	private confirmPublic({ name }: IOrganizationProject): Promise<unknown> {
+		return firstValueFrom(this.dialogService.open(ProjectPublicDialogComponent, { context: { name } }).onClose);
 	}
 
 	/** Reads the project and the opened tabs again. A comment being written and an upload in flight stay. */
