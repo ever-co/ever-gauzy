@@ -33,7 +33,7 @@ import {
 	activityOf,
 	activityTone,
 	avatarOf,
-	fitProjectsPopover,
+	fitListPopover,
 	formatDuration,
 	formatPercent,
 	initialsOf,
@@ -73,7 +73,7 @@ export class TeamComponent extends BaseSelectorFilterComponent implements OnInit
 	public readonly formatPercent = formatPercent;
 	public readonly activityTone = activityTone;
 	/** Fits the "Projects worked" popover to the screen as it opens. */
-	protected readonly fitProjectsPopover = fitProjectsPopover;
+	protected readonly fitListPopover = fitListPopover;
 
 	private _logs: ITimeLog[] = [];
 	private _countsStatistics: any;

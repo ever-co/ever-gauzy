@@ -140,7 +140,7 @@
 					<div class="kpi-head">
 						<span class="kpi-label">{{ 'TIMESHEET.PROJECTS_WORKED' | translate }}</span>
 						<!-- Opens the projects behind the figure — always there, empty days included. Each click fits
-						     the popover to the screen first (fitProjectsPopover): below the button, or above it when
+						     the popover to the screen first (fitListPopover): below the button, or above it when
 						     there is more room there, with the list capped to that room. -->
 						<button
 							type="button"
@@ -151,7 +151,7 @@
 							nbPopoverTrigger="click"
 							nbPopoverPlacement="bottom-start"
 							nbPopoverAdjustment="noop"
-							(click)="fitProjectsPopover(projectsPopover, $event.currentTarget, team.projectList)"
+							(click)="fitListPopover(projectsPopover, $event.currentTarget, { projects: team.projectList })"
 							nbPopoverClass="gz-projects-popover"
 							[attr.aria-label]="('BUTTONS.VIEW' | translate) + ': ' + ('TIMESHEET.PROJECTS_WORKED' | translate)"
 						>

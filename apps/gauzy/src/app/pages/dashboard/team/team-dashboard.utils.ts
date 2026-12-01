@@ -215,9 +215,8 @@ export function toPercentage(value: number, total: number): number {
 	return Math.min(Math.max((value / total) * 100, 0), 100);
 }
 
-/** What a "Projects worked" popover is given: the list, and how big it may grow. */
-export interface IProjectsPopoverContext {
-	projects: IProjectWorked[];
+/** What a tile's list popover is given besides its list: how big it may grow. */
+export interface IListPopoverSize {
 	maxHeight: number;
 	maxWidth: number;
 }
@@ -231,7 +230,7 @@ const POPOVER_GAP = 24;
 const POPOVER_EDGE = 8;
 
 /**
- * Fits a tile's "Projects worked" popover to the screen just before it opens: below the
+ * Fits a tile's list popover ("Projects worked") to the screen just before it opens: below the
  * button when the list fits there — or when below is the larger side — otherwise above,
  * with the list capped to the room on that side. Tiles wrap onto more rows on narrow
  * screens, so the button can sit anywhere on the screen. The list opens leftwards from the
@@ -247,7 +246,11 @@ const POPOVER_EDGE = 8;
  * The `-start` positions, in Nebular's naming, line the popover's END edge up with the
  * button's, so it opens into the page from the tile's right-hand corner.
  */
-export function fitProjectsPopover(popover: NbPopoverDirective, trigger: EventTarget | null, projects: IProjectWorked[]): void {
+export function fitListPopover(
+	popover: NbPopoverDirective,
+	trigger: EventTarget | null,
+	list: { projects: IProjectWorked[] }
+): void {
 	if (popover.isShown || !(trigger instanceof HTMLElement)) {
 		return;
 	}
@@ -258,9 +261,9 @@ export function fitProjectsPopover(popover: NbPopoverDirective, trigger: EventTa
 	const room = placeBelow ? below : above;
 	popover.position = placeBelow ? NbPosition.BOTTOM_START : NbPosition.TOP_START;
 	popover.context = {
-		projects,
+		...list,
 		maxHeight: Math.max(Math.min(room, LIST_MAX_HEIGHT), 0),
 		maxWidth: Math.max(Math.min(rect.right - POPOVER_EDGE, LIST_MAX_WIDTH), 0)
-	} as IProjectsPopoverContext;
+	} as typeof list & IListPopoverSize;
 	popover.rebuild();
 }

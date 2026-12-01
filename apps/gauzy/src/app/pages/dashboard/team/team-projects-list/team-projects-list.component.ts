@@ -19,7 +19,7 @@ import { IProjectWorked, formatDuration } from '../team-dashboard.utils';
 })
 export class TeamProjectsListComponent {
 	@Input() public projects: IProjectWorked[] = [];
-	/** How tall the list may grow where it opened (see `fitProjectsPopover`); it scrolls inside. */
+	/** How tall the list may grow where it opened (see `fitListPopover`); it scrolls inside. */
 	@Input() public maxHeight = 352;
 	/** How wide it may grow where it opened: the room left of the button, at most 20rem. */
 	@Input() public maxWidth = 320;

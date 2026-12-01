@@ -5,7 +5,7 @@ import {
 	IRankedMember,
 	ITeamRow,
 	activityTone,
-	fitProjectsPopover,
+	fitListPopover,
 	formatDuration,
 	formatPercent
 } from '../team-dashboard.utils';
@@ -41,8 +41,8 @@ export class AllTeamComponent {
 	public readonly formatDuration = formatDuration;
 	public readonly formatPercent = formatPercent;
 	public readonly activityTone = activityTone;
-	/** Fits the "Projects worked" popover to the screen as it opens. */
-	protected readonly fitProjectsPopover = fitProjectsPopover;
+	/** Fits the tiles' list popovers to the screen as they open. */
+	protected readonly fitListPopover = fitListPopover;
 
 	/** Keyboard access to the Top members' hover cards. */
 	protected readonly cardKeyboard = new PersonCardKeyboard();
