@@ -42,6 +42,37 @@
 
 			<div class="profile-actions">
 				<ngx-back-navigation class="back"></ngx-back-navigation>
+				<!-- The teams either side of this one, by name. -->
+				<div class="team-step">
+					<button
+						nbButton
+						ghost
+						size="tiny"
+						status="basic"
+						type="button"
+						[disabled]="!previousTeam"
+						[nbTooltip]="'BUTTONS.PREVIOUS' | translate"
+						nbTooltipPlacement="top"
+						[attr.aria-label]="'BUTTONS.PREVIOUS' | translate"
+						(click)="openTeam(previousTeam)"
+					>
+						<nb-icon icon="arrow-ios-back-outline"></nb-icon>
+					</button>
+					<button
+						nbButton
+						ghost
+						size="tiny"
+						status="basic"
+						type="button"
+						[disabled]="!nextTeam"
+						[nbTooltip]="'BUTTONS.NEXT' | translate"
+						nbTooltipPlacement="top"
+						[attr.aria-label]="'BUTTONS.NEXT' | translate"
+						(click)="openTeam(nextTeam)"
+					>
+						<nb-icon icon="arrow-ios-forward-outline"></nb-icon>
+					</button>
+				</div>
 				<ngx-favorite-toggle
 					[entityType]="BaseEntityEnum.OrganizationTeam"
 					[entityId]="team.id"
@@ -54,38 +85,8 @@
 				></ngx-favorite-toggle>
 				<!-- What plugins add on this team (the chat's "Team chat" icon); empty without them. -->
 				<ga-page-extension-slot [slotId]="teamActionsSlot"></ga-page-extension-slot>
-				<!-- The same buttons as a time frame's page: the teams either side, by name, then the actions on this one. -->
+				<!-- The same buttons as a time frame's page: the actions on this team. -->
 				<div class="team-actions">
-					<div class="team-step">
-						<button
-							nbButton
-							ghost
-							size="tiny"
-							status="basic"
-							type="button"
-							[disabled]="!previousTeam"
-							[nbTooltip]="'BUTTONS.PREVIOUS' | translate"
-							nbTooltipPlacement="top"
-							[attr.aria-label]="'BUTTONS.PREVIOUS' | translate"
-							(click)="openTeam(previousTeam)"
-						>
-							<nb-icon icon="arrow-ios-back-outline"></nb-icon>
-						</button>
-						<button
-							nbButton
-							ghost
-							size="tiny"
-							status="basic"
-							type="button"
-							[disabled]="!nextTeam"
-							[nbTooltip]="'BUTTONS.NEXT' | translate"
-							nbTooltipPlacement="top"
-							[attr.aria-label]="'BUTTONS.NEXT' | translate"
-							(click)="openTeam(nextTeam)"
-						>
-							<nb-icon icon="arrow-ios-forward-outline"></nb-icon>
-						</button>
-					</div>
 					<button
 						nbButton
 						ghost
