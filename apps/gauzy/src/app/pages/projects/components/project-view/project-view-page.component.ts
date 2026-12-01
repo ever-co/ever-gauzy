@@ -29,7 +29,6 @@ import {
 import { TranslationBaseComponent } from '@gauzy/ui-core/i18n';
 import {
 	ArchiveConfirmationComponent,
-	DeleteConfirmationComponent,
 	HashNumberPipe,
 	IRecordViewSection,
 	IRecordViewStatus,
@@ -42,6 +41,7 @@ import {
 	TASK_VIEW_RELATIONS
 } from '../../../tasks/components/task-view/task-view-sections';
 import { IProjectQuickLookCard, ProjectQuickLookComponent } from '../project-quick-look/project-quick-look.component';
+import { ProjectDeleteDialogComponent } from './project-delete-dialog/project-delete-dialog.component';
 import {
 	initialsOf,
 	ITaskProgress,
@@ -547,13 +547,16 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		);
 	}
 
-	/** Deletes the project, once confirmed as on the list, and goes back to it. */
+	/** Deletes the project, once its name was typed and the loss acknowledged, and goes back to the list. */
 	async delete(): Promise<void> {
-		const { project } = this;
+		const { project, card } = this;
 		await this.change(
 			() =>
 				firstValueFrom(
-					this.dialogService.open(DeleteConfirmationComponent, { context: { recordType: 'Project' } }).onClose
+					this.dialogService.open(ProjectDeleteDialogComponent, {
+						context: { project, card },
+						closeOnBackdropClick: false
+					}).onClose
 				),
 			async (isCurrent) => {
 				await this.projectsService.delete(project.id);
