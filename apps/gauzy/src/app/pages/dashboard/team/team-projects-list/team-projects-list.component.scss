@@ -48,17 +48,17 @@ $hairline: 1px solid var(--gauzy-border-default-color);
   list-style: none;
 }
 
+.project-row + .project-row {
+  border-top: $hairline;
+}
+
 // Badge | name, people and bar | time.
-.project-row {
+.project-line {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 0.75rem;
   padding: 0.5rem 1rem;
-
-  & + & {
-    border-top: $hairline;
-  }
 }
 
 .project-badge {
