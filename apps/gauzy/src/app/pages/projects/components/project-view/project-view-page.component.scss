@@ -3,12 +3,43 @@
   --record-page-body-padding-top: 0;
 }
 
-// The page's own controls in the header: favorite star, the period's dates and the period switcher.
+// The header, in the order it reads: back and the projects either side, the heading, then the page's own controls.
+// The projected parts are laid out as the header's own (`contents`), for the steps to sit beside the back button.
+// Where the page is narrow (the chat open beside it), the controls go under the heading.
+:host ::ng-deep .record-page-header {
+  flex-wrap: wrap;
+
+  // Under the header, to outweigh the shared page's own rules.
+  .record-page-actions {
+    display: contents;
+  }
+
+  .record-page-heading {
+    order: 1;
+    flex: 1 1 8rem;
+  }
+}
+
+.project-page-step {
+  display: inline-flex;
+}
+
+// The page's own controls: the period's dates and the period switcher, then the favorite star and the actions.
 .project-page-actions {
+  order: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  margin-inline-start: auto;
   gap: 0.5rem 0.75rem;
+}
+
+// Quiet icons, as on a time frame's page.
+.project-page-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .project-page-range,
