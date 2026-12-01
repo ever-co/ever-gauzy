@@ -2,6 +2,7 @@ import {
 	ChangeDetectionStrategy,
 	ChangeDetectorRef,
 	Component,
+	inject,
 	Input,
 	OnChanges,
 	OnDestroy,
@@ -41,6 +42,12 @@ const RANGE_FORMAT = 'YYYY-MM-DD HH:mm:ss';
 	imports: [NgTemplateOutlet, NbPopoverModule, TeamPersonCardComponent]
 })
 export class GoalLeadComponent implements OnChanges, OnDestroy {
+	private readonly store = inject(Store);
+	private readonly timesheetService = inject(TimesheetService);
+	private readonly organizationTeamsService = inject(OrganizationTeamsService);
+	private readonly timeZoneService = inject(TimeZoneService);
+	private readonly cdr = inject(ChangeDetectorRef);
+
 	@Input() lead: IEmployee;
 
 	@ViewChild(NbPopoverDirective) private readonly popover?: NbPopoverDirective;
@@ -60,14 +67,6 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 	/** Whose day was last asked for, and when. */
 	private asked: { leadId: ID; at: number } | null = null;
 
-	constructor(
-		private readonly store: Store,
-		private readonly timesheetService: TimesheetService,
-		private readonly organizationTeamsService: OrganizationTeamsService,
-		private readonly timeZoneService: TimeZoneService,
-		private readonly cdr: ChangeDetectorRef
-	) {}
-
 	ngOnChanges(changes: SimpleChanges): void {
 		// The page hands in a fresh object for the same lead after every re-read: what was read of them still holds.
 		if (changes['lead']?.previousValue?.id !== this.lead?.id) {
@@ -85,6 +84,18 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 	ngOnDestroy(): void {
 		// An answer still on its way is dropped.
 		this.asked = null;
+	}
+
+	/** Enter and Space, a button's own keys, go into the card as Arrow Down does. */
+	protected onTriggerKeydown(event: KeyboardEvent, popover: NbPopoverDirective): void {
+		if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			event.currentTarget.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+			return;
+		}
+		if (this.ready) {
+			this.cardKeyboard.onTriggerKeydown(event, popover, this.cardId);
+		}
 	}
 
 	/** Reads the lead's day and teams, unless they were just read. */

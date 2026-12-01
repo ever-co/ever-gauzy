@@ -167,6 +167,11 @@ export class GoalDetailsComponent extends TranslationBaseComponent implements On
 		const comments = withComments ? this.loadComments() : Promise.resolve(true);
 
 		if (!!goal.ownerEmployee) {
+			// Until the owner is read, the last objective's must not be named where `ownerLink` opens this one's.
+			if (!goal.ownerEmployee.user) {
+				this.src = undefined;
+				this.ownerName = undefined;
+			}
 			// The Goals page reads the owner's user with the objective; the request is only for a goal without it.
 			const user =
 				goal.ownerEmployee.user ??

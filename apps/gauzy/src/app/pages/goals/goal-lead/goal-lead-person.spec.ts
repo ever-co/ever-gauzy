@@ -1,4 +1,4 @@
-import { IEmployee, IOrganization, IOrganizationTeam, ITimeLog } from '@gauzy/contracts';
+import { IEmployee, IOrganization, IOrganizationTeam, ITimeLog, RolesEnum } from '@gauzy/contracts';
 import { goalLeadPerson } from './goal-lead-person';
 
 const lead = { id: 'lead', user: { name: 'Lead Name', email: 'lead@example.com' }, isOnline: true } as IEmployee;
@@ -53,5 +53,23 @@ describe('goalLeadPerson', () => {
 			teamName: 'Team 2',
 			isManager: true
 		});
+	});
+
+	it('takes the Manager role for a manager without the membership flag', () => {
+		const teams = [
+			{ id: '1', name: 'Team 1', members: [{ employeeId: 'lead', role: { name: RolesEnum.MANAGER } }] }
+		] as unknown as IOrganizationTeam[];
+		expect(goalLeadPerson(lead, { logs: [], teams }, access, organization).isManager).toBe(true);
+	});
+
+	it('counts a whole day when the organization has no working hours', () => {
+		const { day } = goalLeadPerson(lead, { logs: [log({})], teams: [] }, access, {} as IOrganization);
+		expect(day.workPeriod).toBe(86400);
+	});
+
+	it('counts an overnight schedule into the next day', () => {
+		const overnight = { defaultStartTime: '22:00', defaultEndTime: '06:00' } as IOrganization;
+		const { day } = goalLeadPerson(lead, { logs: [log({ duration: 7200 })], teams: [] }, access, overnight);
+		expect(day).toMatchObject({ workPeriod: 28800, workdayShare: 25 });
 	});
 });

@@ -1,7 +1,10 @@
 @if (person?.canViewDetails) {
 <span
 	class="card-trigger"
+	role="button"
 	tabindex="0"
+	aria-haspopup="dialog"
+	[attr.aria-expanded]="cardPopover.isShown"
 	#cardPopover="nbPopover"
 	[nbPopover]="personCard"
 	[nbPopoverContext]="{ person: person, cardId: cardId }"
@@ -13,7 +16,7 @@
 	(mouseleave)="wanted = false"
 	(focus)="wanted = true; load(); ready && cardKeyboard.onTriggerFocus(cardPopover)"
 	(blur)="wanted = false; cardKeyboard.onTriggerBlur($event, cardPopover)"
-	(keydown)="ready && cardKeyboard.onTriggerKeydown($event, cardPopover, cardId)"
+	(keydown)="onTriggerKeydown($event, cardPopover)"
 	aria-keyshortcuts="ArrowDown"
 >
 	<ng-container *ngTemplateOutlet="name"></ng-container>
@@ -26,8 +29,10 @@
 
 <!-- The Teams dashboard's member card. -->
 <ng-template #personCard let-card>
-	<!-- Arrow Down on the name moves focus in here; the card stays open while focus does. -->
+	<!-- Arrow Down, Enter or Space on the name moves focus in here; the card stays open while focus does. -->
 	<gauzy-team-person-card
+		role="dialog"
+		[attr.aria-label]="card.person.name"
 		[attr.id]="card.cardId"
 		[person]="card.person"
 		(focusout)="cardKeyboard.onCardFocusOut($event)"

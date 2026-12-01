@@ -9,6 +9,9 @@ import {
 	toPercentage
 } from '../../dashboard/team/team-dashboard.utils';
 
+/** A day, in seconds. */
+const DAY = 86400;
+
 /** What the card shows beyond the lead's own record, read when the card is asked for. */
 export interface IGoalLeadReads {
 	/** Today's time logs; `null` while they are not read, or when they could not be. */
@@ -60,11 +63,13 @@ function dayOf(logs: ITimeLog[], latest: ITimeLog | null, organization: IOrganiz
 	};
 }
 
-/** The organization's working day in seconds; a whole day when its hours are not set. */
+/** The organization's working day in seconds, past midnight or not; a whole day when its hours are not set. */
 function workPeriodOf(organization: IOrganization | null): number {
 	const start = moment(organization?.defaultStartTime, 'HH:mm');
 	const end = moment(organization?.defaultEndTime, 'HH:mm');
-	return end.diff(start) / 1000 || 86400;
+	const period = end.diff(start) / 1000;
+	// Unset hours leave no number. An end at or before the start is the next day's.
+	return Number.isNaN(period) ? DAY : period > 0 ? period : period + DAY;
 }
 
 /** The log the lead is on now, or was on last: a running one wins, then the latest start. */
