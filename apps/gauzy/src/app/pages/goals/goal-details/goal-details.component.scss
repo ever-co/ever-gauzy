@@ -960,6 +960,25 @@ $row-columns: minmax(0, 1fr) 11rem 2.75rem 1.75rem;
     white-space: nowrap;
   }
 
+  // The owner, where it opens their page.
+  .person-link {
+    display: inline-flex;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+
+    &:hover .person-name {
+      color: var(--color-primary-default);
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary-default);
+      outline-offset: 2px;
+      border-radius: 2px;
+    }
+  }
+
   // A bar and its percentage, for the objective's progress and each key result.
   .inline-progress {
     display: grid;
