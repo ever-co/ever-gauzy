@@ -148,11 +148,10 @@
 							class="kpi-action"
 							[nbPopover]="projectsList"
 							#projectsPopover="nbPopover"
-							[nbPopoverContext]="{ projects: team.projectList, maxHeight: 352, maxWidth: 320 }"
 							nbPopoverTrigger="click"
 							nbPopoverPlacement="bottom-start"
 							nbPopoverAdjustment="noop"
-							(click)="fitListPopover(projectsPopover, $event.currentTarget, { projects: team.projectList })"
+							(click)="fitListPopover(projectsPopover, $event.currentTarget)"
 							nbPopoverClass="gz-projects-popover"
 							[attr.aria-label]="('BUTTONS.VIEW' | translate) + ': ' + ('TIMESHEET.PROJECTS_WORKED' | translate)"
 						>
@@ -211,10 +210,10 @@
 </nb-card>
 
 <!-- The projects behind a "Projects worked" tile, opened from its View button. -->
-<ng-template #projectsList let-list>
+<ng-template #projectsList let-size>
 	<gauzy-team-projects-list
-		[projects]="list.projects"
-		[maxHeight]="list.maxHeight"
-		[maxWidth]="list.maxWidth"
+		[projects]="selectedTeam?.projectList ?? []"
+		[maxHeight]="size.maxHeight"
+		[maxWidth]="size.maxWidth"
 	></gauzy-team-projects-list>
 </ng-template>

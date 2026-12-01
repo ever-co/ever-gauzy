@@ -233,7 +233,7 @@ export function toPercentage(value: number, total: number): number {
 	return Math.min(Math.max((value / total) * 100, 0), 100);
 }
 
-/** What a tile's list popover is given besides its list: how big it may grow. */
+/** What a tile's list popover is given: how big it may grow. Its rows are read by its template, as they change. */
 export interface IListPopoverSize {
 	maxHeight: number;
 	maxWidth: number;
@@ -263,12 +263,11 @@ const POPOVER_EDGE = 8;
  * listens on the document) opens the popover. A click that closes it changes nothing.
  * The `-start` positions, in Nebular's naming, line the popover's END edge up with the
  * button's, so it opens into the page from the tile's right-hand corner.
+ *
+ * The context holds the size alone, and the button binds none of its own: a binding renewed
+ * with the list would replace the size fitted here while the popover is open.
  */
-export function fitListPopover(
-	popover: NbPopoverDirective,
-	trigger: EventTarget | null,
-	list: { projects: IProjectWorked[] } | { members: IMemberWorked[] }
-): void {
+export function fitListPopover(popover: NbPopoverDirective, trigger: EventTarget | null): void {
 	if (popover.isShown || !(trigger instanceof HTMLElement)) {
 		return;
 	}
@@ -279,9 +278,8 @@ export function fitListPopover(
 	const room = placeBelow ? below : above;
 	popover.position = placeBelow ? NbPosition.BOTTOM_START : NbPosition.TOP_START;
 	popover.context = {
-		...list,
 		maxHeight: Math.max(Math.min(room, LIST_MAX_HEIGHT), 0),
 		maxWidth: Math.max(Math.min(rect.right - POPOVER_EDGE, LIST_MAX_WIDTH), 0)
-	} as typeof list & IListPopoverSize;
+	} as IListPopoverSize;
 	popover.rebuild();
 }
