@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import {
 	IMemberRow,
+	IMemberWorked,
 	IProjectWorked,
 	IRankedMember,
 	ITeamRow,
@@ -54,6 +55,8 @@ export class AllTeamComponent {
 	@Input() public topMembers: IRankedMember[] = [];
 	/** The projects behind the "Projects worked" tile, for its View list. */
 	@Input() public projects: IProjectWorked[] = [];
+	/** The people behind the "Active members" tile, for its View list. */
+	@Input() public members: IMemberWorked[] = [];
 	@Input() public overview: ITeamsOverview;
 	@Input() public projectCount = 0;
 
