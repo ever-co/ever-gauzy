@@ -15,7 +15,7 @@
 	(mouseenter)="wanted = true; load()"
 	(mouseleave)="wanted = false"
 	(focus)="wanted = true; load(); ready && cardKeyboard.onTriggerFocus(cardPopover)"
-	(blur)="wanted = false; cardKeyboard.onTriggerBlur($event, cardPopover)"
+	(blur)="wanted = false; pendingTrigger = null; cardKeyboard.onTriggerBlur($event, cardPopover)"
 	(keydown)="onTriggerKeydown($event, cardPopover)"
 	aria-keyshortcuts="ArrowDown"
 >

@@ -58,6 +58,8 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 	protected ready = false;
 	/** The pointer or focus is on the name: the card is shown as soon as it is ready. */
 	protected wanted = false;
+	/** The name, where a key asked to go into the card before it was ready. */
+	protected pendingTrigger: HTMLElement | null = null;
 
 	/** Keyboard access to the card. */
 	protected readonly cardKeyboard = new PersonCardKeyboard();
@@ -73,6 +75,7 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 			this.reads = { logs: null, teams: [] };
 			this.asked = null;
 			this.ready = false;
+			this.pendingTrigger = null;
 			this.popover?.hide();
 		}
 		this.buildPerson();
@@ -82,20 +85,32 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 	}
 
 	ngOnDestroy(): void {
-		// An answer still on its way is dropped.
+		// An answer still on its way is dropped, and the key that waited for it.
 		this.asked = null;
+		this.pendingTrigger = null;
 	}
 
-	/** Enter and Space, a button's own keys, go into the card as Arrow Down does. */
+	/**
+	 * Enter and Space, a button's own keys, go into the card as Arrow Down does. A key pressed before the card is
+	 * ready is kept until it is (see `load`).
+	 */
 	protected onTriggerKeydown(event: KeyboardEvent, popover: NbPopoverDirective): void {
 		if (event.key === 'Enter' || event.key === ' ') {
 			event.preventDefault();
-			event.currentTarget.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+			this.enterCard(event.currentTarget as HTMLElement);
 			return;
 		}
 		if (this.ready) {
 			this.cardKeyboard.onTriggerKeydown(event, popover, this.cardId);
+		} else if (event.key === 'ArrowDown') {
+			event.preventDefault();
+			this.pendingTrigger = event.currentTarget as HTMLElement;
 		}
+	}
+
+	/** Goes into the card through the key the keyboard helper knows. */
+	private enterCard(trigger: HTMLElement): void {
+		trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
 	}
 
 	/** Reads the lead's day and teams, unless they were just read. */
@@ -122,9 +137,13 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 		this.reads = { logs, teams };
 		this.buildPerson();
 		const opens = !this.ready && this.wanted;
+		const pendingTrigger = this.pendingTrigger;
+		this.pendingTrigger = null;
 		this.ready = true;
 		this.cdr.detectChanges();
-		if (opens) {
+		if (pendingTrigger && document.activeElement === pendingTrigger) {
+			this.enterCard(pendingTrigger);
+		} else if (opens) {
 			this.popover?.show();
 		}
 	}
