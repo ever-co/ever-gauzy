@@ -41,7 +41,8 @@
 		<span class="project-name" [title]="member.name">{{ member.name }}</span>
 		<span class="project-meta">
 			@if (member.isWorking) {
-			{{ member.teamName }} · {{ formatPercent(member.activity) }}
+			<!-- No activity recorded is not 0%: the team alone. -->
+			{{ member.activity === null ? member.teamName : member.teamName + ' · ' + formatPercent(member.activity) }}
 			} @else {
 			{{ 'EMPLOYEES_PAGE.VIEW.NO_TIME' | translate }}
 			}
