@@ -3222,6 +3222,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Managers",
 				"MEMBERS": "Membres",
+				"FORM": {
+					"DEFAULT_PROJECT": "Projet par défaut",
+					"DEFAULT_PROJECT_HINT": "Les nouvelles tâches et le temps suivi des membres vont à ce projet.",
+					"PUBLIC_HINT": "Toute personne disposant du lien peut ouvrir la page publique de l'équipe.",
+					"PRIVATE_HINT": "L'équipe n'a pas de page publique.",
+					"COLOR_INVALID": "Saisissez une couleur comme #3E63DD",
+					"EMOJI_INVALID": "Saisissez un seul emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Détails"

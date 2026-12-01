@@ -3223,6 +3223,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Gerentes.",
 				"MEMBERS": "Miembros",
+				"FORM": {
+					"DEFAULT_PROJECT": "Proyecto predeterminado",
+					"DEFAULT_PROJECT_HINT": "Las tareas nuevas y el tiempo registrado de los miembros van a este proyecto.",
+					"PUBLIC_HINT": "Cualquiera con el enlace puede abrir la página pública del equipo.",
+					"PRIVATE_HINT": "El equipo no tiene página pública.",
+					"COLOR_INVALID": "Introduzca un color como #3E63DD",
+					"EMOJI_INVALID": "Introduzca un solo emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Detalles"
