@@ -146,6 +146,8 @@
 						<button
 							type="button"
 							class="kpi-action"
+							aria-haspopup="dialog"
+							[attr.aria-expanded]="projectsPopover.isShown"
 							[nbPopover]="projectsList"
 							#projectsPopover="nbPopover"
 							nbPopoverTrigger="click"
