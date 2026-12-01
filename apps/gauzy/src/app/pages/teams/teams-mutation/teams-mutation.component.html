@@ -11,7 +11,7 @@
 	<nb-card-body class="team-body">
 		<form class="team-form" [formGroup]="form">
 			<!-- What the team is: its picture beside its name and, once it exists, what identifies it. -->
-			<div class="identity">
+			<div class="identity" [class.identity--edit]="!!team">
 				<div class="picture" [class.has-image]="!!form.get('imageUrl').value">
 					<ngx-image-uploader
 						[folder]="'team_avatars'"
@@ -63,24 +63,71 @@
 						</div>
 						<div class="field-row">
 							<div class="field">
-								<label class="label" for="teamEmoji">{{
+								<label class="label" id="teamEmojiLabel" for="teamEmoji">{{
 									'ORGANIZATIONS_PAGE.EDIT.TEAMS_PAGE.VIEW.EMOJI' | translate
 								}}</label>
-								<input
-									id="teamEmoji"
-									formControlName="emoji"
-									type="text"
-									nbInput
-									fullWidth
-									autocomplete="off"
-									aria-describedby="teamEmojiError"
-									[attr.aria-invalid]="form.get('details.emoji').invalid"
-								/>
-								@if (form.get('details.emoji').invalid) {
-								<p id="teamEmojiError" class="field-hint field-hint--error">
-									{{ 'ORGANIZATIONS_PAGE.EDIT.TEAMS_PAGE.FORM.EMOJI_INVALID' | translate }}
-								</p>
-								}
+								<div class="emoji-field" [class.has-emoji]="!!emoji" (keyup.escape)="closeEmojis($event)">
+									<button
+										#emojiTrigger
+										id="teamEmoji"
+										type="button"
+										class="emoji-trigger"
+										aria-haspopup="listbox"
+										aria-labelledby="teamEmojiLabel teamEmoji"
+										[attr.aria-expanded]="isEmojisOpen"
+										[nbPopover]="emojiPicker"
+										nbPopoverPlacement="bottom"
+										nbPopoverTrigger="click"
+										[nbPopoverOffset]="4"
+										nbPopoverClass="team-emoji-popover"
+										(nbPopoverShowStateChange)="onEmojisToggled($event.isShown)"
+									>
+										@if (emoji) {
+										<span class="emoji-value">{{ emoji }}</span>
+										} @else {
+										<nb-icon icon="smiling-face-outline" aria-hidden="true"></nb-icon>
+										<span class="emoji-placeholder">{{
+											'ORGANIZATIONS_PAGE.EDIT.TEAMS_PAGE.FORM.EMOJI_CHOOSE' | translate
+										}}</span>
+										}
+										<nb-icon class="emoji-chevron" icon="chevron-down-outline" aria-hidden="true"></nb-icon>
+									</button>
+									@if (emoji) {
+									<button
+										type="button"
+										class="emoji-remove"
+										[attr.aria-label]="'BUTTONS.REMOVE' | translate"
+										[title]="'BUTTONS.REMOVE' | translate"
+										(click)="pickEmoji(null)"
+									>
+										<nb-icon icon="close-outline" aria-hidden="true"></nb-icon>
+									</button>
+									}
+								</div>
+
+								<ng-template #emojiPicker>
+									<div
+										class="emoji-grid"
+										role="listbox"
+										aria-labelledby="teamEmojiLabel"
+										(keydown)="onEmojiKeydown($event)"
+										(keyup.escape)="closeEmojis($event)"
+									>
+										@for (option of emojis; track option) {
+										<button
+											type="button"
+											role="option"
+											class="emoji-option"
+											[class.is-selected]="option === emoji"
+											[attr.aria-selected]="option === emoji"
+											[tabindex]="option === (emojis.includes(emoji) ? emoji : emojis[0]) ? 0 : -1"
+											(click)="pickEmoji(option)"
+										>
+											{{ option }}
+										</button>
+										}
+									</div>
+								</ng-template>
 							</div>
 							<div class="field">
 								<label class="label" for="teamColor">{{

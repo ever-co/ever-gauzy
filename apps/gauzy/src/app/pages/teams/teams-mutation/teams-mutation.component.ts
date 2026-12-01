@@ -1,4 +1,14 @@
-import { Component, OnChanges, OnInit, Output, EventEmitter, Input, ChangeDetectionStrategy } from '@angular/core';
+import {
+	Component,
+	ElementRef,
+	OnChanges,
+	OnInit,
+	Output,
+	EventEmitter,
+	Input,
+	ViewChild,
+	ChangeDetectionStrategy
+} from '@angular/core';
 import {
 	AbstractControl,
 	UntypedFormBuilder,
@@ -8,6 +18,7 @@ import {
 	ValidatorFn,
 	Validators
 } from '@angular/forms';
+import { NbPopoverDirective } from '@nebular/theme';
 import { filter, tap } from 'rxjs/operators';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import {
@@ -23,6 +34,7 @@ import {
 import { distinctUntilChange, getPlaceholderProfileImageUrl, isNotEmpty } from '@gauzy/ui-core/common';
 import { environment } from '@gauzy/ui-config';
 import { Store, ToastrService } from '@gauzy/ui-core/core';
+import { TEAM_EMOJIS, TEAM_EMOJIS_PER_ROW } from './team-emojis';
 
 /** What only the edit form changes: the API stores all of these on an update, but not on a create. */
 type TeamDetails = Pick<
@@ -38,10 +50,6 @@ type TeamDetails = Pick<
 >;
 
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-
-/** One emoji: a flag, a keycap, or a pictograph with its modifiers, possibly joined with others (a family). */
-const SINGLE_EMOJI =
-	/^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0F]*(?:\u200D\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0F]*)*)$/u;
 
 /**
  * Accepts a value that matches, or none. A value the team was loaded with (the control still pristine) is left
@@ -71,6 +79,11 @@ export class TeamsMutationComponent implements OnChanges, OnInit {
 
 	public organization: IOrganization;
 	public imageUrl: string;
+	/** The emojis the picker offers. */
+	public readonly emojis = TEAM_EMOJIS;
+	public isEmojisOpen = false;
+	@ViewChild('emojiTrigger', { read: NbPopoverDirective }) private readonly emojiPopover: NbPopoverDirective;
+	@ViewChild('emojiTrigger', { read: ElementRef }) private readonly emojiTrigger: ElementRef<HTMLElement>;
 	/** The projects offered as the team's default one. */
 	public defaultProjectOptions: IOrganizationProject[] = [];
 	/** The details the team was loaded with, to send only what changed. */
@@ -92,7 +105,7 @@ export class TeamsMutationComponent implements OnChanges, OnInit {
 				prefix: [null],
 				teamSize: [null],
 				color: [null, matchesWhenChanged(HEX_COLOR)],
-				emoji: [null, matchesWhenChanged(SINGLE_EMOJI)],
+				emoji: [null],
 				defaultProjectId: [null],
 				public: [false],
 				shareProfileView: [true],
@@ -112,6 +125,10 @@ export class TeamsMutationComponent implements OnChanges, OnInit {
 	get color(): string {
 		const color = (this.form.get('details.color').value ?? '').trim();
 		return HEX_COLOR.test(color) ? color : '';
+	}
+
+	get emoji(): string | null {
+		return this.form.get('details.emoji').value || null;
 	}
 
 	ngOnChanges(): void {
@@ -259,6 +276,47 @@ export class TeamsMutationComponent implements OnChanges, OnInit {
 		const unlisted = isListed ? undefined : this.team.projects?.find(({ id }) => id === defaultProjectId);
 
 		this.defaultProjectOptions = unlisted ? [unlisted, ...projects] : projects;
+	}
+
+	/** Marks the team with an emoji, or with none. */
+	pickEmoji(emoji: string | null): void {
+		this.form.get('details.emoji').setValue(emoji);
+		this.emojiPopover?.hide();
+		this.emojiTrigger?.nativeElement.focus();
+	}
+
+	/** Opened, the picker takes the focus to the team's emoji, or to its first one. */
+	onEmojisToggled(isShown: boolean): void {
+		this.isEmojisOpen = isShown;
+		if (isShown) {
+			setTimeout(() => document.querySelector<HTMLElement>('.team-emoji-popover .emoji-option[tabindex="0"]')?.focus());
+		}
+	}
+
+	/** Escape closes the picker alone: the dialog closes on the same key, when it comes up. */
+	closeEmojis(event: Event): void {
+		if (this.isEmojisOpen) {
+			event.stopPropagation();
+			this.emojiPopover.hide();
+			this.emojiTrigger.nativeElement.focus();
+		}
+	}
+
+	/** The arrows move through the grid. */
+	onEmojiKeydown(event: KeyboardEvent): void {
+		const steps: Record<string, number> = {
+			ArrowLeft: -1,
+			ArrowRight: 1,
+			ArrowUp: -TEAM_EMOJIS_PER_ROW,
+			ArrowDown: TEAM_EMOJIS_PER_ROW
+		};
+		const step = steps[event.key];
+		const options = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.emoji-option'));
+		const next = options[options.indexOf(event.target as HTMLElement) + step];
+		if (step && next) {
+			event.preventDefault();
+			next.focus();
+		}
 	}
 
 	/**
