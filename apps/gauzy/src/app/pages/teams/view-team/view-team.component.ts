@@ -669,17 +669,25 @@ export class ViewTeamComponent extends TranslationBaseComponent implements OnIni
 			PermissionsEnum.ALL_ORG_VIEW,
 			PermissionsEnum.ORG_PROJECT_VIEW
 		);
+		// A team's manager may edit it without reading the organization's employees.
+		const canReadEmployees = this._store.hasPermission(PermissionsEnum.ORG_EMPLOYEES_VIEW);
 		this.busy = true;
 		try {
 			const [employees, projects] = await Promise.all([
-				firstValueFrom(this._employeesService.getAll(['user', 'tags'], scope)),
+				canReadEmployees ? firstValueFrom(this._employeesService.getAll(['user', 'tags'], scope)) : null,
 				canReadProjects ? this._projectsService.getAll([], scope) : null
 			]);
 			// Another team was opened meanwhile.
 			if (sequence !== this._loadSequence) return;
 
-			this.employees = employees.items ?? [];
-			// The dialog saves only projects it is given: the team's own stay among them whatever the list answers.
+			// The team's own people are always among the choices, whatever the list answers.
+			const employeeItems = employees?.items ?? [];
+			const employeeIds = new Set(employeeItems.map(({ id }) => id));
+			const teamEmployees = (team.members ?? [])
+				.map(({ employee }) => employee as IEmployee)
+				.filter((employee) => !!employee && !employeeIds.has(employee.id));
+			this.employees = [...employeeItems, ...teamEmployees];
+			// So are its projects: the dialog saves only those it is given.
 			const listed = projects?.items ?? [];
 			const listedIds = new Set(listed.map(({ id }) => id));
 			this.editProjects = [...listed, ...(team.projects ?? []).filter(({ id }) => !listedIds.has(id))];
@@ -785,6 +793,8 @@ export class ViewTeamComponent extends TranslationBaseComponent implements OnIni
 				this._toastrService.error(response);
 				return;
 			}
+			// The team pickers drop it.
+			this._teamStore.organizationTeamAction = { team, action: CrudActionEnum.DELETED };
 			this._toastrService.success('NOTES.ORGANIZATIONS.EDIT_ORGANIZATIONS_TEAM.REMOVE_TEAM', {
 				name: team.name
 			});
