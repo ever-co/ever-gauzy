@@ -44,6 +44,24 @@ export interface IProjectWorked {
 	isLinked: boolean;
 }
 
+/** One person of the listed teams, with their selected day across them — an "Active members" list line. */
+export interface IMemberWorked {
+	employeeId: string;
+	name: string;
+	/** The member's photo, or the default avatar when they have none. */
+	avatarUrl: string;
+	/** The team with the largest share of their day. */
+	teamName: string | null;
+	isWorking: boolean;
+	duration: number;
+	/** The whole day's activity; `null` when none was recorded. */
+	activity: number | null;
+	/** Bar length against the longest day of the list, 0..100. */
+	width: number;
+	/** Whether the user may open their profile. */
+	canViewProfile: boolean;
+}
+
 /** One task a member worked on during the selected day. */
 export interface ITaskRow {
 	key: string;
@@ -230,7 +248,7 @@ const POPOVER_GAP = 24;
 const POPOVER_EDGE = 8;
 
 /**
- * Fits a tile's list popover ("Projects worked") to the screen just before it opens: below the
+ * Fits a tile's list popover ("Projects worked", "Active members") to the screen just before it opens: below the
  * button when the list fits there — or when below is the larger side — otherwise above,
  * with the list capped to the room on that side. Tiles wrap onto more rows on narrow
  * screens, so the button can sit anywhere on the screen. The list opens leftwards from the
@@ -249,7 +267,7 @@ const POPOVER_EDGE = 8;
 export function fitListPopover(
 	popover: NbPopoverDirective,
 	trigger: EventTarget | null,
-	list: { projects: IProjectWorked[] }
+	list: { projects: IProjectWorked[] } | { members: IMemberWorked[] }
 ): void {
 	if (popover.isShown || !(trigger instanceof HTMLElement)) {
 		return;
