@@ -139,6 +139,27 @@ export class GoalDetailsComponent extends TranslationBaseComponent implements On
 		this.readGoal(!sameGoal);
 	}
 
+	/**
+	 * The page of the objective's owner — its employee, else its team, else its organization, as `readGoal` names
+	 * it — or `null` when the user may not open that page (the permission its route asks for).
+	 */
+	get ownerLink(): string | null {
+		const { ownerEmployee, organization, ownerTeam } = this.goal;
+		if (ownerEmployee) {
+			return this.store.hasPermission(PermissionsEnum.ORG_EMPLOYEES_VIEW)
+				? `/pages/employees/view/${ownerEmployee.id}`
+				: null;
+		}
+		if (ownerTeam) {
+			return this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_VIEW, PermissionsEnum.ORG_TEAM_VIEW)
+				? `/pages/organization/teams/view/${ownerTeam.id}`
+				: null;
+		}
+		return organization && this.store.hasPermission(PermissionsEnum.ALL_ORG_EDIT)
+			? `/pages/organizations/edit/${organization.id}`
+			: null;
+	}
+
 	/** The owner shown in the header, the updates of every key result and, when asked, the comments. */
 	private async readGoal(withComments: boolean) {
 		const goal = this.goal;
@@ -146,6 +167,11 @@ export class GoalDetailsComponent extends TranslationBaseComponent implements On
 		const comments = withComments ? this.loadComments() : Promise.resolve(true);
 
 		if (!!goal.ownerEmployee) {
+			// Until the owner is read, the last objective's must not be named where `ownerLink` opens this one's.
+			if (!goal.ownerEmployee.user) {
+				this.src = undefined;
+				this.ownerName = undefined;
+			}
 			// The Goals page reads the owner's user with the objective; the request is only for a goal without it.
 			const user =
 				goal.ownerEmployee.user ??
@@ -156,12 +182,13 @@ export class GoalDetailsComponent extends TranslationBaseComponent implements On
 			}
 			this.src = user?.imageUrl;
 			this.ownerName = user?.name;
-		} else if (!!goal.organization) {
-			this.ownerName = goal.organization.name;
-			this.src = goal.organization.imageUrl;
-		} else {
-			this.ownerName = goal.ownerTeam?.name;
+		} else if (!!goal.ownerTeam) {
+			// Ahead of the organization, which every objective carries, whoever owns it.
+			this.ownerName = goal.ownerTeam.name;
 			this.src = undefined;
+		} else {
+			this.ownerName = goal.organization?.name;
+			this.src = goal.organization?.imageUrl;
 		}
 
 		await comments;
