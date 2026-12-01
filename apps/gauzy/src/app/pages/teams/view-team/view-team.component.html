@@ -99,6 +99,22 @@
 					>
 						<nb-icon icon="link-2-outline"></nb-icon>
 					</button>
+					@if (canEdit) {
+					<button
+						nbButton
+						ghost
+						size="tiny"
+						status="basic"
+						type="button"
+						[disabled]="busy"
+						[nbTooltip]="'BUTTONS.ARCHIVE' | translate"
+						nbTooltipPlacement="top"
+						[attr.aria-label]="'BUTTONS.ARCHIVE' | translate"
+						(click)="archiveTeam()"
+					>
+						<nb-icon icon="archive-outline"></nb-icon>
+					</button>
+					}
 					@if (canDelete) {
 					<button
 						nbButton
