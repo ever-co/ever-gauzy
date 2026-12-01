@@ -8293,6 +8293,11 @@
 		"MODULE_TASKS": "{{ count }} tareas"
 	},
 	"PROJECT_VIEW": {
+		"DELETE": {
+			"TITLE": "Eliminar proyecto",
+			"WARNING": "El proyecto se elimina definitivamente, con sus tareas, sprints, módulos y gastos. El tiempo registrado se conserva, sin proyecto.",
+			"ACKNOWLEDGE": "Entiendo que esta acción no se puede deshacer"
+		},
 		"TABS": {
 			"OVERVIEW": "Resumen",
 			"BOARD": "Tablero",

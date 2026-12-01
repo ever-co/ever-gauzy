@@ -9619,6 +9619,11 @@
 		"MODULE_TASKS": "{{ count }} tasks"
 	},
 	"PROJECT_VIEW": {
+		"DELETE": {
+			"TITLE": "Delete project",
+			"WARNING": "The project is deleted for good, with its tasks, sprints, modules and expenses. Its tracked time is kept, without a project.",
+			"ACKNOWLEDGE": "I understand that this can't be undone"
+		},
 		"TABS": {
 			"OVERVIEW": "Overview",
 			"BOARD": "Board",

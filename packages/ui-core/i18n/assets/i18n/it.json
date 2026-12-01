@@ -8291,6 +8291,11 @@
 		"MODULE_TASKS": "{{ count }} attività"
 	},
 	"PROJECT_VIEW": {
+		"DELETE": {
+			"TITLE": "Elimina progetto",
+			"WARNING": "Il progetto viene eliminato definitivamente, con le sue attività, sprint, moduli e spese. Il tempo registrato viene conservato, senza progetto.",
+			"ACKNOWLEDGE": "Capisco che questa operazione non può essere annullata"
+		},
 		"TABS": {
 			"OVERVIEW": "Panoramica",
 			"BOARD": "Bacheca",

@@ -8287,6 +8287,11 @@
 		"MODULE_TASKS": "{{ count }} Aufgaben"
 	},
 	"PROJECT_VIEW": {
+		"DELETE": {
+			"TITLE": "Projekt löschen",
+			"WARNING": "Das Projekt wird endgültig gelöscht, samt Aufgaben, Sprints, Modulen und Ausgaben. Die erfasste Zeit bleibt ohne Projekt erhalten.",
+			"ACKNOWLEDGE": "Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann"
+		},
 		"TABS": {
 			"OVERVIEW": "Übersicht",
 			"BOARD": "Board",

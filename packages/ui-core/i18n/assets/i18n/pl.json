@@ -8290,6 +8290,11 @@
 		"MODULE_TASKS": "{{ count }} zadań"
 	},
 	"PROJECT_VIEW": {
+		"DELETE": {
+			"TITLE": "Usuń projekt",
+			"WARNING": "Projekt zostanie trwale usunięty wraz z zadaniami, sprintami, modułami i wydatkami. Zarejestrowany czas zostanie zachowany, bez projektu.",
+			"ACKNOWLEDGE": "Rozumiem, że tej operacji nie można cofnąć"
+		},
 		"TABS": {
 			"OVERVIEW": "Przegląd",
 			"BOARD": "Tablica",

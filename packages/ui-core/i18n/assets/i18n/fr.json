@@ -8288,6 +8288,11 @@
 		"MODULE_TASKS": "{{ count }} tâches"
 	},
 	"PROJECT_VIEW": {
+		"DELETE": {
+			"TITLE": "Supprimer le projet",
+			"WARNING": "Le projet est supprimé définitivement, avec ses tâches, sprints, modules et dépenses. Son temps suivi est conservé, sans projet.",
+			"ACKNOWLEDGE": "Je comprends que cette action est irréversible"
+		},
 		"TABS": {
 			"OVERVIEW": "Aperçu",
 			"BOARD": "Tableau",

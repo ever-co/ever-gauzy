@@ -8291,6 +8291,11 @@
 		"MODULE_TASKS": "{{ count }} taken"
 	},
 	"PROJECT_VIEW": {
+		"DELETE": {
+			"TITLE": "Project verwijderen",
+			"WARNING": "Het project wordt definitief verwijderd, met zijn taken, sprints, modules en uitgaven. De geregistreerde tijd blijft bewaard, zonder project.",
+			"ACKNOWLEDGE": "Ik begrijp dat dit niet ongedaan kan worden gemaakt"
+		},
 		"TABS": {
 			"OVERVIEW": "Overzicht",
 			"BOARD": "Bord",

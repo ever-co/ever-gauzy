@@ -9615,6 +9615,11 @@
 		"MODULE_TASKS": "{{ count }} 个任务"
 	},
 	"PROJECT_VIEW": {
+		"DELETE": {
+			"TITLE": "删除项目",
+			"WARNING": "项目及其任务、冲刺、模块和支出将被永久删除。已记录的时间会保留，但不再归属任何项目。",
+			"ACKNOWLEDGE": "我明白此操作无法撤销"
+		},
 		"TABS": {
 			"OVERVIEW": "概览",
 			"BOARD": "看板",
