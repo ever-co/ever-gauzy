@@ -9,6 +9,7 @@ import { TranslateService } from '@ngx-translate/core';
 import * as moment from 'moment-timezone';
 import {
 	BaseEntityEnum,
+	CrudActionEnum,
 	IActivitiesStatistics,
 	ICountsStatistics,
 	IEmployee,
@@ -36,6 +37,7 @@ import {
 	EmployeesService,
 	OrganizationProjectsService,
 	OrganizationTeamsService,
+	OrganizationTeamStore,
 	Store,
 	TasksService,
 	TimesheetService,
@@ -45,6 +47,7 @@ import {
 import { TranslationBaseComponent } from '@gauzy/ui-core/i18n';
 import { PAGE_EXTENSION_SLOTS } from '@gauzy/plugin-ui';
 import {
+	ArchiveConfirmationComponent,
 	DeleteConfirmationComponent,
 	HashNumberPipe,
 	IRecordViewSection,
@@ -405,7 +408,8 @@ export class ViewTeamComponent extends TranslationBaseComponent implements OnIni
 		private readonly _employeesService: EmployeesService,
 		private readonly _dialogService: NbDialogService,
 		private readonly _toastrService: ToastrService,
-		private readonly _router: Router
+		private readonly _router: Router,
+		private readonly _teamStore: OrganizationTeamStore
 	) {
 		super(translateService);
 	}
@@ -719,6 +723,42 @@ export class ViewTeamComponent extends TranslationBaseComponent implements OnIni
 	closeEditDialog(): void {
 		this._editDialogRef?.close();
 		this._editDialogRef = null;
+	}
+
+	/**
+	 * Archives the team, once confirmed as on the list, and goes back to it. The list offers it again with
+	 * "Include Archived", to unarchive it.
+	 */
+	async archiveTeam(): Promise<void> {
+		const { team } = this;
+		if (!team || this.busy) return;
+
+		const sequence = this._loadSequence;
+		const confirmed = await firstValueFrom(
+			this._dialogService.open(ArchiveConfirmationComponent, { context: { recordType: team.name } }).onClose
+		);
+		// The answer was about a team that is no longer on the page.
+		if (!confirmed || sequence !== this._loadSequence) return;
+
+		this.busy = true;
+		try {
+			const archived = await this._teamsService.archive(team.id);
+			// The team pickers drop it, as they drop a deleted team.
+			this._teamStore.organizationTeamAction = {
+				team: { ...team, ...archived },
+				action: CrudActionEnum.DELETED
+			};
+			this._toastrService.success('NOTES.ORGANIZATIONS.EDIT_ORGANIZATIONS_TEAM.ARCHIVE_TEAM', {
+				name: team.name
+			});
+			if (sequence === this._loadSequence) {
+				await this._router.navigateByUrl('/pages/organization/teams');
+			}
+		} catch (error) {
+			this._toastrService.danger(error);
+		} finally {
+			this.busy = false;
+		}
 	}
 
 	/** Deletes the team, once confirmed as on the list, and goes back to it. */
