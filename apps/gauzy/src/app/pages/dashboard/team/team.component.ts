@@ -25,6 +25,7 @@ import {
 import { BaseSelectorFilterComponent, TimeZoneService } from '@gauzy/ui-core/shared';
 import {
 	IMemberRow,
+	IMemberWorked,
 	IProjectWorked,
 	IRankedMember,
 	ITeamPerson,
@@ -123,6 +124,8 @@ export class TeamComponent extends BaseSelectorFilterComponent implements OnInit
 	public topMembers: IRankedMember[] = [];
 	/** Every project worked on across the listed teams, for the overview's "Projects worked" list. */
 	public overviewProjects: IProjectWorked[] = [];
+	/** Everyone on the listed teams, for the overview's "Active members" list. */
+	public overviewMembers: IMemberWorked[] = [];
 	public projectCount = 0;
 	/** Sequence of the project-count requests: only the latest one may write `projectCount`. */
 	private _projectCountRequest = 0;
@@ -564,6 +567,8 @@ export class TeamComponent extends BaseSelectorFilterComponent implements OnInit
 			width: toPercentage(member.todayWorkDuration, top)
 		}));
 
+		this.overviewMembers = this._membersWorkedOf([...people.values()]);
+
 		this.overviewProjects = this._projectsOf(
 			this._todayTeamsWorkers.flatMap((team) => team.members),
 			this._todayTeamsWorkers.flatMap((team) => team.projects ?? [])
@@ -629,6 +634,32 @@ export class TeamComponent extends BaseSelectorFilterComponent implements OnInit
 			members: people.size,
 			width: toPercentage(duration, top),
 			isLinked
+		}));
+	}
+
+	/**
+	 * The organization's people — one entry each, their day added up across teams — as the "Active
+	 * members" list shows them: who tracked time first, longest first, then the rest by name.
+	 */
+	private _membersWorkedOf(people: any[]): IMemberWorked[] {
+		const nameOf = (member: any): string => member.employee?.user?.name || '';
+		const list = [...people].sort(
+			(a, b) =>
+				Number(!!b.isWorkingToday) - Number(!!a.isWorkingToday) ||
+				(b.todayWorkDuration || 0) - (a.todayWorkDuration || 0) ||
+				nameOf(a).localeCompare(nameOf(b))
+		);
+		const top = list[0]?.todayWorkDuration || 0;
+		return list.map((member) => ({
+			employeeId: member.employeeId,
+			name: nameOf(member),
+			avatarUrl: avatarOf(member.employee?.user?.image?.fullUrl || member.employee?.user?.imageUrl),
+			teamName: member.teamName || null,
+			isWorking: !!member.isWorkingToday,
+			duration: member.todayWorkDuration || 0,
+			activity: member.dayActivity ?? null,
+			width: toPercentage(member.todayWorkDuration || 0, top),
+			canViewProfile: this._canViewEveryone()
 		}));
 	}
 
