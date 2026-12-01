@@ -223,8 +223,8 @@ export interface IProjectsPopoverContext {
 }
 
 /** The list's own caps; on a short screen it shrinks to the room it has (it scrolls inside either way). */
-const PROJECTS_LIST_MAX_HEIGHT = 352;
-const PROJECTS_LIST_MAX_WIDTH = 320;
+const LIST_MAX_HEIGHT = 352;
+const LIST_MAX_WIDTH = 320;
 /** Nebular's 15px popover offset, plus a little room from the screen's edge. */
 const POPOVER_GAP = 24;
 /** Room kept between the list and the screen's left edge. */
@@ -254,13 +254,13 @@ export function fitProjectsPopover(popover: NbPopoverDirective, trigger: EventTa
 	const rect = trigger.getBoundingClientRect();
 	const below = window.innerHeight - rect.bottom - POPOVER_GAP;
 	const above = rect.top - POPOVER_GAP;
-	const placeBelow = below >= PROJECTS_LIST_MAX_HEIGHT || below >= above;
+	const placeBelow = below >= LIST_MAX_HEIGHT || below >= above;
 	const room = placeBelow ? below : above;
 	popover.position = placeBelow ? NbPosition.BOTTOM_START : NbPosition.TOP_START;
 	popover.context = {
 		projects,
-		maxHeight: Math.max(Math.min(room, PROJECTS_LIST_MAX_HEIGHT), 0),
-		maxWidth: Math.max(Math.min(rect.right - POPOVER_EDGE, PROJECTS_LIST_MAX_WIDTH), 0)
+		maxHeight: Math.max(Math.min(room, LIST_MAX_HEIGHT), 0),
+		maxWidth: Math.max(Math.min(rect.right - POPOVER_EDGE, LIST_MAX_WIDTH), 0)
 	} as IProjectsPopoverContext;
 	popover.rebuild();
 }
