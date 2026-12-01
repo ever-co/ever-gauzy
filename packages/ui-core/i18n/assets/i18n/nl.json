@@ -3221,6 +3221,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Managers",
 				"MEMBERS": "Leden",
+				"FORM": {
+					"DEFAULT_PROJECT": "Standaardproject",
+					"DEFAULT_PROJECT_HINT": "Geregistreerde tijd gaat naar dit project wanneer uw organisatie een project vereist en de taak er geen heeft.",
+					"PUBLIC_HINT": "Iedereen met de link kan de openbare pagina van het team openen.",
+					"PRIVATE_HINT": "Het team heeft geen openbare pagina.",
+					"COLOR_INVALID": "Voer een kleur in zoals #3E63DD",
+					"EMOJI_CHOOSE": "Kies een emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Details"

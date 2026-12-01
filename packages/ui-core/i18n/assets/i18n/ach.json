@@ -3057,6 +3057,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "crwdns4764:0crwdne4764:0",
 				"MEMBERS": "crwdns4766:0crwdne4766:0",
+				"FORM": {
+					"DEFAULT_PROJECT": "Default project",
+					"DEFAULT_PROJECT_HINT": "Tracked time goes to this project when your organization requires a project and the task has none.",
+					"PUBLIC_HINT": "Anyone with the link can open the team's public page.",
+					"PRIVATE_HINT": "The team has no public page.",
+					"COLOR_INVALID": "Enter a color like #3E63DD",
+					"EMOJI_CHOOSE": "Choose an emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Details"

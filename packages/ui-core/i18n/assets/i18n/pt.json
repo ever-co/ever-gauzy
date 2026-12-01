@@ -3721,6 +3721,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Gerentes",
 				"MEMBERS": "Membros",
+				"FORM": {
+					"DEFAULT_PROJECT": "Projeto padrão",
+					"DEFAULT_PROJECT_HINT": "O tempo registrado vai para este projeto quando a organização exige um projeto e a tarefa não tem nenhum.",
+					"PUBLIC_HINT": "Qualquer pessoa com o link pode abrir a página pública da equipe.",
+					"PRIVATE_HINT": "A equipe não tem página pública.",
+					"COLOR_INVALID": "Insira uma cor como #3E63DD",
+					"EMOJI_CHOOSE": "Escolher um emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Detalhes"

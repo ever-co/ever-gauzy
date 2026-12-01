@@ -3247,6 +3247,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Managers",
 				"MEMBERS": "Members",
+				"FORM": {
+					"DEFAULT_PROJECT": "פרויקט ברירת מחדל",
+					"DEFAULT_PROJECT_HINT": "זמן שנרשם משויך לפרויקט זה כאשר הארגון דורש פרויקט ולמשימה אין פרויקט.",
+					"PUBLIC_HINT": "כל מי שיש לו את הקישור יכול לפתוח את הדף הציבורי של הצוות.",
+					"PRIVATE_HINT": "לצוות אין דף ציבורי.",
+					"COLOR_INVALID": "הזינו צבע כמו ‎#3E63DD",
+					"EMOJI_CHOOSE": "בחרו אמוג'י"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "פרטים"
