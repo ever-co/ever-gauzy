@@ -6,6 +6,7 @@
 // the team is, its members, projects and settings in titled groups, then the tags; in the footer, when the team was
 // created and changed on the left and the actions on the right.
 $picture-size: 8.5rem;
+$picture-size-edit: 13.75rem;
 $hairline: 1px solid var(--gauzy-border-default-color);
 $muted: var(--gauzy-text-color-2);
 $text: var(--gauzy-text-color-1);
@@ -133,6 +134,16 @@ $hover-tint: var(--gauzy-hover-tint, rgba(126, 126, 143, 0.12));
 	grid-template-columns: $picture-size minmax(0, 1fr);
 	align-items: start;
 	gap: 1.25rem;
+
+	// The picture is as high as the fields beside it, and as wide as it is high.
+	&--edit {
+		grid-template-columns: $picture-size-edit minmax(0, 1fr);
+
+		.picture {
+			width: 100%;
+			height: 100%;
+		}
+	}
 }
 
 // The picture itself, or a plain tile with the mark; either opens the file picker laid over it.
@@ -198,6 +209,122 @@ $hover-tint: var(--gauzy-hover-tint, rgba(126, 126, 143, 0.12));
 	.has-image:hover &,
 	.has-image:focus-within & {
 		opacity: 1;
+	}
+}
+
+// The emoji field: a button drawn as the inputs beside it, that opens the grid.
+.emoji-field {
+	position: relative;
+}
+
+.emoji-trigger {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	width: 100%;
+	min-height: $default-height;
+	padding: 0 0.75rem;
+	border: 0;
+	border-radius: $default-radius;
+	background-color: var(--gauzy-sidebar-background-4);
+	box-shadow: $default-box-shadow-inset;
+	color: $text;
+	font-size: 0.8125rem;
+	text-align: start;
+	cursor: pointer;
+
+	nb-icon {
+		flex: none;
+		font-size: 1rem;
+		color: $muted;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--color-primary-default);
+		outline-offset: -1px;
+	}
+}
+
+.emoji-value {
+	font-size: 1.125rem;
+	line-height: 1.25rem;
+}
+
+.emoji-placeholder {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: $muted;
+}
+
+.emoji-chevron {
+	margin-inline-start: auto;
+}
+
+// On the field's end edge, before the chevron.
+.emoji-remove {
+	position: absolute;
+	top: 50%;
+	inset-inline-end: 2.25rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	padding: 0;
+	border: 0;
+	border-radius: calc(var(--border-radius) / 2);
+	background: transparent;
+	color: $muted;
+	transform: translateY(-50%);
+	cursor: pointer;
+
+	&:hover,
+	&:focus-visible {
+		background-color: $hover-tint;
+		color: $text;
+	}
+
+	nb-icon {
+		font-size: 1rem;
+	}
+}
+
+// The grid opens over the dialog, as a popover: these are this component's own elements, so its styles reach them.
+.emoji-grid {
+	display: grid;
+	grid-template-columns: repeat(8, 2rem);
+	gap: 0.125rem;
+	max-height: 15rem;
+	padding: 0.5rem;
+	overflow-y: auto;
+}
+
+.emoji-option {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	padding: 0;
+	border: 0;
+	border-radius: calc(var(--border-radius) / 2);
+	background: transparent;
+	font-size: 1.125rem;
+	line-height: 1;
+	cursor: pointer;
+
+	&:hover,
+	&:focus-visible {
+		background-color: $hover-tint;
+	}
+
+	&:focus-visible,
+	&.is-selected {
+		outline: 2px solid var(--color-primary-default);
+		outline-offset: -2px;
 	}
 }
 
@@ -306,6 +433,11 @@ $hover-tint: var(--gauzy-hover-tint, rgba(126, 126, 143, 0.12));
 	.identity,
 	.field-row {
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.identity--edit .picture {
+		width: $picture-size;
+		height: $picture-size;
 	}
 
 	.checks {
