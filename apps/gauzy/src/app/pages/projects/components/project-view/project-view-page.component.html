@@ -67,6 +67,21 @@
 		</nb-select>
 		}
 		<div class="project-page-buttons">
+			<!-- A new task of this project, in the task lists' dialog with the project filled in. -->
+			@if (canAddTask && !isArchived) {
+			<button
+				nbButton
+				size="tiny"
+				status="primary"
+				type="button"
+				class="project-page-add-task"
+				[disabled]="addingTask || busy"
+				(click)="addTask()"
+			>
+				<nb-icon icon="plus-outline"></nb-icon>
+				{{ 'TASKS_PAGE.CREATE_TASK' | translate }}
+			</button>
+			}
 			<ngx-favorite-toggle
 				[entityType]="'OrganizationProject'"
 				[entityId]="card.id"
