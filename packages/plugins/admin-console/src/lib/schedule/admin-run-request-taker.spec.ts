@@ -228,15 +228,15 @@ describe('AdminRunRequestTaker', () => {
 		expect(handler).toHaveBeenCalledTimes(1);
 	});
 
-	it('gives a request back, pending, when the process began stopping while it was taken, and starts no run', async () => {
+	it('gives a request back, pending, when shutdown stopped waiting while it was taken, and starts no run', async () => {
 		const tables = installation({ jobId: OUTBOX, requestedById: MARIE });
 		const handler = jest.fn(async () => undefined);
 		const scheduler = processScheduler([scheduledJob(OUTBOX, handler)], tables.ledger, NODE_A);
 		const taker = takerOn(scheduler, tables, NODE_A);
 		const update = tables.requestTable.update.bind(tables.requestTable);
 		jest.spyOn(tables.requestTable, 'update').mockImplementationOnce(async (criteria, patch) => {
-			// The shutdown begins while the take is written.
-			taker.stopTaking();
+			// Shutdown gives up on the pass while the take is written.
+			taker.abandon();
 			return update(criteria, patch);
 		});
 

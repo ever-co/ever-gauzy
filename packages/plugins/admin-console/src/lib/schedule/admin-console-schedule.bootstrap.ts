@@ -187,6 +187,9 @@ export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicatio
 		if (stopped) {
 			return;
 		}
+		// Shutdown no longer waits for that pass: a request it takes from now on is given back, not run while the
+		// process closes its connections.
+		this.taker.abandon();
 		this.logger.warn(
 			`A console pass was still going ${ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS} ms after shutdown began: shutdown goes on without it.`
 		);

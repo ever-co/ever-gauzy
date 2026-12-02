@@ -72,6 +72,8 @@ export class AdminRunRequestTaker {
 	private readonly logger = new Logger(AdminRunRequestTaker.name);
 	private readonly runs = new Set<Promise<void>>();
 	private stopped = false;
+	/** Set once shutdown stopped waiting for this taker's pass: see {@link abandon}. */
+	private abandoned = false;
 
 	constructor(
 		private readonly scheduler: SchedulerService,
@@ -109,6 +111,16 @@ export class AdminRunRequestTaker {
 		this.stopped = true;
 	}
 
+	/**
+	 * Starts no further run, from this call on: shutdown stopped waiting for the pass in flight. A take that lands
+	 * afterwards gives its request back, pending, rather than start a run while the process closes its connections.
+	 * (While shutdown still waits, the request the pass is taking runs, and shutdown waits for that run too.)
+	 */
+	abandon(): void {
+		this.stopped = true;
+		this.abandoned = true;
+	}
+
 	/** Resolves once every run this taker started has recorded its request. */
 	async idle(): Promise<void> {
 		await Promise.all([...this.runs]);
@@ -127,15 +139,14 @@ export class AdminRunRequestTaker {
 	 * the request refused, so the request is given back, pending, for a later pass to take once that tick is over (on
 	 * another worker node, a pass there may take it sooner, and the ledger refuses it while this run is live). The
 	 * second read and the call that starts the run happen in the same turn, with nothing awaited between them. A
-	 * request taken once the process began stopping is given back too: the shutdown no longer waits for a run started
-	 * now, so another node, or this one when it is back, runs it.
+	 * request taken once shutdown stopped waiting (see {@link abandon}) is given back too.
 	 */
 	private async takeAndStart(request: IAdminJobRunRequestView): Promise<void> {
 		const isOurs = await runInMikroOrmContext(this.orm, () => this.requests.take(request.id, this.nodeId));
 		if (!isOurs) {
 			return;
 		}
-		if (this.stopped || !this.isRunnableNow(request.jobId)) {
+		if (this.abandoned || !this.isRunnableNow(request.jobId)) {
 			try {
 				await runInMikroOrmContext(this.orm, () => this.requests.giveBack(request.id, this.nodeId));
 			} catch (error) {
