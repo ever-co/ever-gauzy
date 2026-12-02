@@ -231,8 +231,21 @@ describe('AdminJobRunRequestService: taking a request', () => {
 		const id = repository.rows[0].id as string;
 
 		await expect(service.settle(id, { status: DONE, executionId: RUN })).resolves.toBe(true);
-		await expect(service.settle(id, { status: REFUSED, executionId: RUN })).resolves.toBe(false);
+		await expect(service.settle(id, { status: REFUSED, executionId: null })).resolves.toBe(false);
 
 		expect(repository.rows[0]).toEqual(expect.objectContaining({ status: DONE, executionId: RUN }));
+	});
+
+	it('gives a request back, pending, only to the process that took it, and only while it is taken', async () => {
+		const { service, repository } = requestsOver({ requests: [{ jobId: JOB, status: PENDING, tenantId: null }] });
+		const id = repository.rows[0].id as string;
+		await service.take(id, NODE_A);
+
+		await expect(service.giveBack(id, NODE_B)).resolves.toBe(false);
+		await expect(service.giveBack(id, NODE_A)).resolves.toBe(true);
+		await expect(service.giveBack(id, NODE_A)).resolves.toBe(false);
+
+		expect(repository.rows[0]).toEqual(expect.objectContaining({ status: PENDING, takenByNode: null }));
+		expect((await service.listPending()).map((request) => request.id)).toEqual([id]);
 	});
 });

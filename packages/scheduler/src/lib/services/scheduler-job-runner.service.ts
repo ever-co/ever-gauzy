@@ -279,11 +279,10 @@ export class SchedulerJobRunnerService {
 			return;
 		}
 		try {
-			// Typed as returning nothing, so any listener fits; an async one answers a promise all the same.
+			// Typed as returning nothing, so any listener fits; an async one answers a promise all the same. Taken in
+			// by `Promise.resolve`, so a thenable, or a promise of another realm, that rejects is logged too.
 			const answer: unknown = run.onStart(firstAttempt);
-			if (answer instanceof Promise) {
-				answer.catch((error) => this.logStartNotTold(job, error));
-			}
+			Promise.resolve(answer).catch((error) => this.logStartNotTold(job, error));
 		} catch (error) {
 			this.logStartNotTold(job, error);
 		}

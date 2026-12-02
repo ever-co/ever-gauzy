@@ -136,6 +136,8 @@ function countsAt(observation: IQueueObservation, now: Date): IAdminQueueCounts 
 export class AdminQueueReader {
 	private readonly logger = new Logger(AdminQueueReader.name);
 	private readonly readsInFlight = new Map<string, Promise<IQueueObservation>>();
+	/** The read of each queue retired unanswered that still runs against the store: one per queue at most. */
+	private readonly abandonedReads = new Map<string, Promise<IQueueObservation>>();
 
 	constructor(private readonly discovery: DiscoveryService) {}
 
@@ -163,8 +165,8 @@ export class AdminQueueReader {
 
 	/**
 	 * The read of the queue still in flight, or a new one. A read the bound gave up on keeps running against the
-	 * store, so while the store stalls each queue holds one read, never one more per refresh. Only what the store
-	 * answers is shared: each caller measures the ages from its own instant.
+	 * store, so while the store stalls each queue holds one shared read, and at most one retired read besides, never
+	 * one more per refresh. Only what the store answers is shared: each caller measures the ages from its own instant.
 	 */
 	private sharedObservationOf(queue: Queue): Promise<IQueueObservation> {
 		const inFlight = this.readsInFlight.get(queue.name);
@@ -181,15 +183,37 @@ export class AdminQueueReader {
 	 * Lets the next refresh start a fresh read once this one settles, or once it has gone unanswered for
 	 * {@link QUEUE_READ_RETIRE_MS}: a store that never answers it would otherwise hold the queue unreachable for the
 	 * life of the process.
+	 *
+	 * BullMQ's calls cannot be cancelled, so a retired read goes on until the store answers it. While an earlier
+	 * retired read of the queue is still unanswered, this one is not retired but looked at again a period later: a
+	 * store that answers nothing holds two reads of the queue at most, however often the page refreshes.
 	 */
 	private retireOnceDoneOrStale(name: string, read: Promise<IQueueObservation>): void {
-		const timer = setTimeout(() => this.retire(name, read), QUEUE_READ_RETIRE_MS);
-		timer.unref?.();
+		let timer: ReturnType<typeof setTimeout>;
+		const retireIfStale = () => {
+			if (this.abandonedReads.has(name)) {
+				timer = this.after(QUEUE_READ_RETIRE_MS, retireIfStale);
+				return;
+			}
+			this.abandonedReads.set(name, read);
+			this.retire(name, read);
+		};
+		timer = this.after(QUEUE_READ_RETIRE_MS, retireIfStale);
 		const settled = () => {
 			clearTimeout(timer);
 			this.retire(name, read);
+			if (this.abandonedReads.get(name) === read) {
+				this.abandonedReads.delete(name);
+			}
 		};
 		read.then(settled, settled);
+	}
+
+	/** Calls `work` once `ms` passed; the process's exit is never held by the wait. */
+	private after(ms: number, work: () => void): ReturnType<typeof setTimeout> {
+		const timer = setTimeout(work, ms);
+		timer.unref?.();
+		return timer;
 	}
 
 	/** Forgets the read, unless a fresh read has taken its place. */

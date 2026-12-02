@@ -167,4 +167,61 @@ describe('AdminJobSummaryRefresher', () => {
 		const reminders = summaryTable.rows.find((row) => row.jobId === REMINDERS);
 		expect(reminders).toEqual(expect.objectContaining({ lastStatus: JobExecutionStatus.SUCCEEDED, runs14d: 1 }));
 	});
+
+	it('never lets a sweep that read a run still going write over the summary rebuilt once it ended', async () => {
+		let finish: () => void = () => undefined;
+		const inFlight = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		let started: () => void = () => undefined;
+		const running = new Promise<void>((resolve) => {
+			started = resolve;
+		});
+		const { refresher, scheduler, summaryTable } = refresherOver([
+			scheduledJob(OUTBOX, async () => {
+				started();
+				await inFlight;
+			})
+		]);
+		summaryTable.seed({
+			jobId: OUTBOX,
+			jobName: OUTBOX,
+			runs14d: 0,
+			failures14d: 0,
+			consecutiveFailures: 0,
+			tenantId: null
+		});
+		refresher.noteRun(OUTBOX);
+		const run = scheduler.triggerNow(OUTBOX);
+		await running;
+		let releaseSweepWrite: () => void = () => undefined;
+		const sweepWriteHeld = new Promise<void>((resolve) => {
+			releaseSweepWrite = resolve;
+		});
+		let sweepWrites: () => void = () => undefined;
+		const sweepAtWrite = new Promise<void>((resolve) => {
+			sweepWrites = resolve;
+		});
+		const update = summaryTable.update.bind(summaryTable);
+		jest.spyOn(summaryTable, 'update').mockImplementationOnce(async (criteria, patch) => {
+			sweepWrites();
+			await sweepWriteHeld;
+			return update(criteria, patch);
+		});
+
+		// The sweep reads the run still going, and its write is slow.
+		const sweep = refresher.refreshAll();
+		await sweepAtWrite;
+		// The run ends meanwhile, and the next pass rebuilds the job's summary.
+		finish();
+		await run;
+		const rebuilt = refresher.refreshRan();
+		await new Promise((resolve) => setImmediate(resolve));
+		releaseSweepWrite();
+		await Promise.all([sweep, rebuilt]);
+
+		expect(summaryTable.rows).toEqual([
+			expect.objectContaining({ jobId: OUTBOX, lastStatus: JobExecutionStatus.SUCCEEDED, runs14d: 1 })
+		]);
+	});
 });

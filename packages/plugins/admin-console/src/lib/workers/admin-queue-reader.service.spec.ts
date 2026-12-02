@@ -226,6 +226,21 @@ describe('AdminQueueReader', () => {
 		expect(queue.getJobCounts).toHaveBeenCalledTimes(2);
 	});
 
+	it('holds two reads of a queue at most while the store answers none, however often the page refreshes', async () => {
+		jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		const queue = queueOf('webhooks');
+		jest.mocked(queue.getJobCounts).mockReturnValue(new Promise(() => undefined));
+		const reader = readerOver(queue);
+
+		for (let refresh = 0; refresh < 10; refresh += 1) {
+			const pending = reader.read(queue, NOW);
+			await jest.advanceTimersByTimeAsync(QUEUE_READ_RETIRE_MS);
+			await expect(pending).resolves.toEqual({ state: AdminQueueCountsState.UNREACHABLE, counts: null });
+		}
+
+		expect(queue.getJobCounts).toHaveBeenCalledTimes(2);
+	});
+
 	it('retires a read the store never answers, and a late answer leaves the fresh read in place', async () => {
 		jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 		const queue = queueOf('webhooks');

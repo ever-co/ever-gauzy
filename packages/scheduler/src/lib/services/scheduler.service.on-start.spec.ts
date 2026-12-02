@@ -179,4 +179,26 @@ describe('SchedulerService.triggerNow: telling the caller its run started', () =
 			expect.stringContaining('the caller is gone')
 		);
 	});
+
+	it('logs a listener whose answer is a thenable that rejects, not only a native promise', async () => {
+		const handler = jest.fn(async () => undefined);
+		const job = outboxDispatch(handler);
+		const { service } = serviceFor(job);
+		const rejectingThenable = {
+			then: (_resolve: (value: unknown) => void, reject: (reason: unknown) => void) =>
+				reject(new Error('the caller is gone'))
+		};
+
+		await service.triggerNow(job.id, {
+			trigger: 'MANUAL',
+			onStart: () => rejectingThenable as never
+		});
+		await new Promise((resolve) => setImmediate(resolve));
+
+		expect(handler).toHaveBeenCalledTimes(1);
+		expect(Logger.prototype.error).toHaveBeenCalledWith(
+			expect.stringContaining('could not be told that its run started'),
+			expect.stringContaining('the caller is gone')
+		);
+	});
 });

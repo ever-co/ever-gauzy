@@ -1,6 +1,6 @@
 /**
- * Whether any tenant uses the console, read on a real SQLite database holding the feature catalogue, the tenants and
- * the toggles with the columns the read uses.
+ * Whether any tenant uses the console, read on a real SQLite database holding the feature catalogue, the tenants, their
+ * organizations and the toggles with the columns the read uses.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -13,6 +13,7 @@ const CONSOLE = 'feature-console';
 const OTHER = 'feature-marketplace';
 const ACME = 'tenant-acme';
 const GLOBEX = 'tenant-globex';
+const GLOBEX_WEST = 'organization-globex-west';
 
 describe('AdminConsoleUsage on SQLite', () => {
 	let dataSource: DataSource;
@@ -49,11 +50,17 @@ describe('AdminConsoleUsage on SQLite', () => {
 		dataSource = new DataSource({ type: 'better-sqlite3', database: dbPath, synchronize: false, logging: false });
 		await dataSource.initialize();
 		await dataSource.query('CREATE TABLE "tenant" ("id" varchar PRIMARY KEY NOT NULL, "deletedAt" datetime)');
-		await dataSource.query('CREATE TABLE "feature" ("id" varchar PRIMARY KEY NOT NULL, "code" varchar NOT NULL)');
+		await dataSource.query(
+			'CREATE TABLE "organization" ("id" varchar PRIMARY KEY NOT NULL, "tenantId" varchar NOT NULL, "deletedAt" datetime)'
+		);
+		await dataSource.query(
+			'CREATE TABLE "feature" ("id" varchar PRIMARY KEY NOT NULL, "code" varchar NOT NULL, "deletedAt" datetime)'
+		);
 		await dataSource.query(
 			'CREATE TABLE "feature_organization" ("id" varchar PRIMARY KEY NOT NULL, "tenantId" varchar, "organizationId" varchar, "featureId" varchar NOT NULL, "isEnabled" boolean NOT NULL DEFAULT (1), "deletedAt" datetime)'
 		);
 		await dataSource.query(`INSERT INTO "tenant" ("id") VALUES (?), (?)`, [ACME, GLOBEX]);
+		await dataSource.query(`INSERT INTO "organization" ("id", "tenantId") VALUES (?, ?)`, [GLOBEX_WEST, GLOBEX]);
 		await dataSource.query(
 			`INSERT INTO "feature" ("id", "code") VALUES (?, 'FEATURE_ADMIN_CONSOLE'), (?, 'FEATURE_MARKETPLACE')`,
 			[CONSOLE, OTHER]
@@ -84,7 +91,7 @@ describe('AdminConsoleUsage on SQLite', () => {
 		const reader = usage();
 		await expect(reader.refresh()).resolves.toBe(false);
 
-		await toggle(GLOBEX, CONSOLE, true, { organizationId: 'organization-globex-west' });
+		await toggle(GLOBEX, CONSOLE, true, { organizationId: GLOBEX_WEST });
 
 		await expect(reader.refresh()).resolves.toBe(true);
 		expect(reader.isOn()).toBe(true);
@@ -98,19 +105,65 @@ describe('AdminConsoleUsage on SQLite', () => {
 		await expect(usage().refresh()).resolves.toBe(false);
 	});
 
-	it('answers off when the read fails, and says so once until a read succeeds', async () => {
+	it('leaves out a toggle of a deleted catalogue row, and one of a deleted organization', async () => {
+		await toggle(ACME, CONSOLE, true);
+		await toggle(GLOBEX, CONSOLE, true, { organizationId: GLOBEX_WEST });
+		await dataSource.query(`UPDATE "feature" SET "deletedAt" = '2026-11-01 00:00:00' WHERE "id" = ?`, [CONSOLE]);
+		const reader = usage();
+
+		await expect(reader.refresh()).resolves.toBe(false);
+
+		await dataSource.query(`UPDATE "feature" SET "deletedAt" = NULL WHERE "id" = ?`, [CONSOLE]);
+		await dataSource.query(`UPDATE "feature_organization" SET "isEnabled" = 0 WHERE "tenantId" = ?`, [ACME]);
+		await dataSource.query(`UPDATE "organization" SET "deletedAt" = '2026-11-01 00:00:00' WHERE "id" = ?`, [
+			GLOBEX_WEST
+		]);
+
+		await expect(reader.refresh()).resolves.toBe(false);
+	});
+
+	it('keeps the last answer while the read fails, and says so once until a read succeeds', async () => {
 		const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 		await toggle(ACME, CONSOLE, true);
 		const reader = usage();
 		await reader.refresh();
-		jest.spyOn(dataSource, 'query')
+		const query = jest
+			.spyOn(dataSource, 'query')
 			.mockRejectedValueOnce(new Error('connection refused'))
 			.mockRejectedValueOnce(new Error('connection refused'));
 
-		await expect(reader.refresh()).resolves.toBe(false);
-		await expect(reader.refresh()).resolves.toBe(false);
+		await expect(reader.refresh()).resolves.toBe(true);
+		await expect(reader.refresh()).resolves.toBe(true);
+		expect(reader.isOn()).toBe(true);
 		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('stays on'));
 
+		await dataSource.query(`UPDATE "feature_organization" SET "isEnabled" = 0`);
+		await expect(reader.refresh()).resolves.toBe(false);
+
+		// A read succeeded, so the next failure is said again.
+		query.mockRejectedValueOnce(new Error('connection refused'));
+		await expect(reader.refresh()).resolves.toBe(false);
+		expect(warn).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaves out an organization toggle whose organization belongs to another tenant', async () => {
+		// GLOBEX_WEST is Globex's: a toggle of Acme's that names it switches nothing on.
+		await toggle(ACME, CONSOLE, true, { organizationId: GLOBEX_WEST });
+
+		await expect(usage().refresh()).resolves.toBe(false);
+
+		await toggle(GLOBEX, CONSOLE, true, { organizationId: GLOBEX_WEST });
+		await expect(usage().refresh()).resolves.toBe(true);
+	});
+
+	it('answers off when the first read fails, before any read succeeded', async () => {
+		jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+		await toggle(ACME, CONSOLE, true);
+		const reader = usage();
+		jest.spyOn(dataSource, 'query').mockRejectedValueOnce(new Error('connection refused'));
+
+		await expect(reader.refresh()).resolves.toBe(false);
 		await expect(reader.refresh()).resolves.toBe(true);
 	});
 });

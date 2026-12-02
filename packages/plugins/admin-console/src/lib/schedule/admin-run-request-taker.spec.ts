@@ -84,6 +84,7 @@ describe('AdminRunRequestTaker', () => {
 
 		const [run] = tables.ledger.rows;
 		expect(run.status).toBe(JobExecutionStatus.FAILED);
+		expect(run.lastError).toEqual(expect.stringContaining('the provider refused'));
 		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: DONE, executionId: run.id }));
 	});
 
@@ -94,7 +95,7 @@ describe('AdminRunRequestTaker', () => {
 			jobName: OUTBOX,
 			trigger: JobTrigger.SCHEDULED,
 			status: JobExecutionStatus.RUNNING,
-			startedAt: new Date(Date.now() - 60_000),
+			startedAt: new Date(Date.now() - 30_000),
 			nodeId: NODE_B,
 			tenantId: null
 		});
@@ -106,8 +107,145 @@ describe('AdminRunRequestTaker', () => {
 
 		const refusal = tables.ledger.rows.find((row) => row.status === JobExecutionStatus.SKIPPED_OVERLAP);
 		expect(handler).not.toHaveBeenCalled();
-		expect(refusal).toEqual(expect.objectContaining({ trigger: JobTrigger.MANUAL }));
+		expect(refusal).toEqual(
+			expect.objectContaining({
+				trigger: JobTrigger.MANUAL,
+				nodeId: null,
+				durationMs: 0,
+				metadata: { skipped: true, reason: expect.any(String) }
+			})
+		);
 		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: REFUSED, executionId: null }));
+	});
+
+	it('runs a request whose job holds a run an interrupted process left, once the ledger closed that run', async () => {
+		const tables = installation({ jobId: OUTBOX });
+		const [abandoned] = tables.ledger.seed({
+			jobId: OUTBOX,
+			jobName: OUTBOX,
+			trigger: JobTrigger.SCHEDULED,
+			status: JobExecutionStatus.RUNNING,
+			startedAt: new Date(Date.now() - 5 * 60_000),
+			nodeId: NODE_B,
+			tenantId: null
+		});
+		const handler = jest.fn(async () => undefined);
+		const taker = takerOn(processScheduler([scheduledJob(OUTBOX, handler)], tables.ledger, NODE_A), tables, NODE_A);
+
+		await taker.takePending();
+		await taker.idle();
+
+		const run = tables.ledger.rows.find((row) => row.trigger === JobTrigger.MANUAL);
+		expect(handler).toHaveBeenCalledTimes(1);
+		expect(abandoned.status).toBe(JobExecutionStatus.CANCELLED);
+		expect(run?.status).toBe(JobExecutionStatus.SUCCEEDED);
+		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: DONE, executionId: run?.id }));
+	});
+
+	it('gives a request back, pending, when a scheduled tick starts the job while the request is taken', async () => {
+		const tables = installation({ jobId: OUTBOX, requestedById: MARIE });
+		let finishTick: () => void = () => undefined;
+		const tickHeld = new Promise<void>((resolve) => {
+			finishTick = resolve;
+		});
+		let tickStarted: () => void = () => undefined;
+		const started = new Promise<void>((resolve) => {
+			tickStarted = resolve;
+		});
+		let runs = 0;
+		const handler = jest.fn(async () => {
+			runs += 1;
+			if (runs === 1) {
+				tickStarted();
+				await tickHeld;
+			}
+		});
+		const scheduler = processScheduler([scheduledJob(OUTBOX, handler)], tables.ledger, NODE_A);
+		let tick: Promise<void> = Promise.resolve();
+		const update = tables.requestTable.update.bind(tables.requestTable);
+		jest.spyOn(tables.requestTable, 'update').mockImplementationOnce(async (criteria, patch) => {
+			// The job's own schedule starts it while the take is written.
+			tick = scheduler.triggerNow(OUTBOX);
+			await started;
+			return update(criteria, patch);
+		});
+		const taker = takerOn(scheduler, tables, NODE_A);
+
+		await taker.takePending();
+		await taker.idle();
+
+		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: PENDING, takenByNode: null }));
+		expect(tables.ledger.rows.filter((row) => row.trigger === JobTrigger.MANUAL)).toEqual([]);
+
+		finishTick();
+		await tick;
+		await taker.takePending();
+		await taker.idle();
+
+		const manual = tables.ledger.rows.find((row) => row.trigger === JobTrigger.MANUAL);
+		expect(handler).toHaveBeenCalledTimes(2);
+		expect(manual?.status).toBe(JobExecutionStatus.SUCCEEDED);
+		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: DONE, executionId: manual?.id }));
+	});
+
+	it('refuses a request it cannot give back, rather than leave it taken with no run', async () => {
+		const tables = installation({ jobId: OUTBOX, requestedById: MARIE });
+		let finishTick: () => void = () => undefined;
+		const tickHeld = new Promise<void>((resolve) => {
+			finishTick = resolve;
+		});
+		let tickStarted: () => void = () => undefined;
+		const started = new Promise<void>((resolve) => {
+			tickStarted = resolve;
+		});
+		const handler = jest.fn(async () => {
+			tickStarted();
+			await tickHeld;
+		});
+		const scheduler = processScheduler([scheduledJob(OUTBOX, handler)], tables.ledger, NODE_A);
+		let tick: Promise<void> = Promise.resolve();
+		const update = tables.requestTable.update.bind(tables.requestTable);
+		jest.spyOn(tables.requestTable, 'update')
+			.mockImplementationOnce(async (criteria, patch) => {
+				// The job's own schedule starts it while the take is written.
+				tick = scheduler.triggerNow(OUTBOX);
+				await started;
+				return update(criteria, patch);
+			})
+			.mockImplementationOnce(async () => {
+				// The write back to pending fails, as the one-pending-request-per-job index would refuse it.
+				throw new Error('duplicate key value violates unique constraint "UQ_admin_job_run_request_pending"');
+			});
+		const taker = takerOn(scheduler, tables, NODE_A);
+
+		await taker.takePending();
+		await taker.idle();
+
+		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: REFUSED, executionId: null }));
+		expect(tables.ledger.rows.filter((row) => row.trigger === JobTrigger.MANUAL)).toEqual([]);
+		finishTick();
+		await tick;
+		expect(handler).toHaveBeenCalledTimes(1);
+	});
+
+	it('gives a request back, pending, when shutdown stopped waiting while it was taken, and starts no run', async () => {
+		const tables = installation({ jobId: OUTBOX, requestedById: MARIE });
+		const handler = jest.fn(async () => undefined);
+		const scheduler = processScheduler([scheduledJob(OUTBOX, handler)], tables.ledger, NODE_A);
+		const taker = takerOn(scheduler, tables, NODE_A);
+		const update = tables.requestTable.update.bind(tables.requestTable);
+		jest.spyOn(tables.requestTable, 'update').mockImplementationOnce(async (criteria, patch) => {
+			// Shutdown gives up on the pass while the take is written.
+			taker.abandon();
+			return update(criteria, patch);
+		});
+
+		await taker.takePending();
+		await taker.idle();
+
+		expect(handler).not.toHaveBeenCalled();
+		expect(tables.ledger.rows).toEqual([]);
+		expect(tables.requestTable.rows[0]).toEqual(expect.objectContaining({ status: PENDING, takenByNode: null }));
 	});
 
 	it('leaves the requests of jobs this process does not hold, has disabled, or is running now', async () => {

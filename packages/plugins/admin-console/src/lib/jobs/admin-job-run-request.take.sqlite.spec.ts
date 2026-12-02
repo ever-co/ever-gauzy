@@ -170,7 +170,7 @@ describe('AdminJobRunRequestService on two nodes sharing one database', () => {
 
 		const settled = await Promise.all([
 			onA.settle(id, { status: AdminJobRunRequestStatus.DONE, executionId: run }),
-			onB.settle(id, { status: AdminJobRunRequestStatus.REFUSED, executionId: run })
+			onB.settle(id, { status: AdminJobRunRequestStatus.REFUSED, executionId: null })
 		]);
 
 		expect(settled).toEqual([true, false]);

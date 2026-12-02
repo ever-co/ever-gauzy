@@ -14,10 +14,9 @@ interface IRunStart {
 	firstAttempt: SchedulerRunHandle | null;
 }
 
-/** The jobs this process can run now: registered here, enabled, and not running. */
-function runnableJobIds(jobs: SchedulerJobDescriptor[]): Set<string> {
-	const runnable = jobs.filter((job) => job.enabled && !job.running);
-	return new Set(runnable.map((job) => job.id));
+/** Whether this process can run the job now: registered here, enabled, and not running. */
+function isRunnable(job: SchedulerJobDescriptor): boolean {
+	return job.enabled && !job.running;
 }
 
 /**
@@ -55,9 +54,11 @@ function outcomeOf(start: IRunStart): IAdminJobRunRequestOutcome | null {
  * Every ten seconds a pass reads the pending requests and takes those of jobs registered and enabled here, in a
  * process whose scheduler runs jobs. Taking is one conditional write, so of several worker nodes exactly one takes a
  * request, and each request's run starts as soon as it is taken, before the next one is taken. A job running in this
- * process is left pending for a later pass, so its request runs after the run in flight. The run is the scheduler's
- * own `triggerNow` with the trigger "manual" and the operator as requester, so it goes through the job gate and the
- * run ledger like any other run, and the pass does not wait for it.
+ * process is left pending for a later pass, so its request runs after the run in flight: whether it runs is read
+ * before each take, and again once the take is written, since a scheduled tick may start the job during the write; a
+ * request taken for a job that started meanwhile is given back, pending. The run is the scheduler's own `triggerNow`
+ * with the trigger "manual" and the operator as requester, so it goes through the job gate and the run ledger like any
+ * other run, and the pass does not wait for it.
  *
  * Once the run is over, the request records what the scheduler told its own run: `DONE` with the ledger row of its
  * first attempt, whatever its outcome, or `REFUSED` when it never started because another run held the job. A run the
@@ -71,6 +72,8 @@ export class AdminRunRequestTaker {
 	private readonly logger = new Logger(AdminRunRequestTaker.name);
 	private readonly runs = new Set<Promise<void>>();
 	private stopped = false;
+	/** Set once shutdown stopped waiting for this taker's pass: see {@link abandon}. */
+	private abandoned = false;
 
 	constructor(
 		private readonly scheduler: SchedulerService,
@@ -85,8 +88,8 @@ export class AdminRunRequestTaker {
 		if (!this.scheduler.isEnabled()) {
 			return;
 		}
-		const runnable = runnableJobIds(this.scheduler.listJobs());
-		if (runnable.size === 0) {
+		const anyRunnable = this.scheduler.listJobs().some(isRunnable);
+		if (!anyRunnable) {
 			return;
 		}
 		const pending = await runInMikroOrmContext(this.orm, () => this.requests.listPending());
@@ -95,7 +98,9 @@ export class AdminRunRequestTaker {
 			if (this.stopped) {
 				return;
 			}
-			if (runnable.has(request.jobId)) {
+			// Read before each take, not once for the pass: a scheduled tick may start the job while earlier requests
+			// are taken.
+			if (this.isRunnableNow(request.jobId)) {
 				await this.takeAndStart(request);
 			}
 		}
@@ -106,15 +111,54 @@ export class AdminRunRequestTaker {
 		this.stopped = true;
 	}
 
+	/**
+	 * Starts no further run, from this call on: shutdown stopped waiting for the pass in flight. A take that lands
+	 * afterwards gives its request back, pending, rather than start a run while the process closes its connections.
+	 * (While shutdown still waits, the request the pass is taking runs, and shutdown waits for that run too.)
+	 */
+	abandon(): void {
+		this.stopped = true;
+		this.abandoned = true;
+	}
+
 	/** Resolves once every run this taker started has recorded its request. */
 	async idle(): Promise<void> {
 		await Promise.all([...this.runs]);
 	}
 
-	/** Takes the request, and starts its run outside the context the take ran in. */
+	/** Whether this process can run the job now: registered here, enabled, and not running. */
+	private isRunnableNow(jobId: string): boolean {
+		const job = this.scheduler.listJobs().find((registered) => registered.id === jobId);
+		return job !== undefined && isRunnable(job);
+	}
+
+	/**
+	 * Takes the request, and starts its run outside the context the take ran in.
+	 *
+	 * A scheduled tick may start the job while the take is written. The run would then be skipped as an overlap and
+	 * the request refused, so the request is given back, pending, for a later pass to take once that tick is over (on
+	 * another worker node, a pass there may take it sooner, and the ledger refuses it while this run is live). The
+	 * second read and the call that starts the run happen in the same turn, with nothing awaited between them. A
+	 * request taken once shutdown stopped waiting (see {@link abandon}) is given back too.
+	 */
 	private async takeAndStart(request: IAdminJobRunRequestView): Promise<void> {
 		const isOurs = await runInMikroOrmContext(this.orm, () => this.requests.take(request.id, this.nodeId));
 		if (!isOurs) {
+			return;
+		}
+		if (this.abandoned || !this.isRunnableNow(request.jobId)) {
+			try {
+				await runInMikroOrmContext(this.orm, () => this.requests.giveBack(request.id, this.nodeId));
+			} catch (error) {
+				// Not given back (the database failed, or refused a second pending request of the job written
+				// meanwhile): nothing would ever move a taken request with no run on, so it is refused instead.
+				this.logger.warn(
+					`Run request ${request.id} of "${request.jobId}" could not be given back, so it is refused: ${messageOf(error)}`
+				);
+				await runInMikroOrmContext(this.orm, () =>
+					this.settle(request, { started: false, firstAttempt: null })
+				);
+			}
 			return;
 		}
 		this.logger.log(`Running "${request.jobId}" now, as run request ${request.id} asks.`);

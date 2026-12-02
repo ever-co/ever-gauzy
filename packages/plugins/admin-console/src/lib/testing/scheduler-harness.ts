@@ -8,6 +8,9 @@ import { ResolvedSchedulerModuleOptions } from '@gauzy/scheduler/src/lib/interfa
 import { SchedulerJobRunnerService } from '@gauzy/scheduler/src/lib/services/scheduler-job-runner.service';
 import { InMemoryTypeOrmRepository } from './in-memory-typeorm.repository';
 
+/** `JobExecutionService.MAX_ERROR_LENGTH`, which this harness stands in for (`@gauzy/core` is mocked where it runs). */
+const MAX_ERROR_LENGTH = 8_192;
+
 /** A job as the scheduler's discovery registers it, with a handler the case controls. */
 export function scheduledJob(
 	id: string,
@@ -32,14 +35,37 @@ export function scheduledJob(
 	};
 }
 
+/** How old a live run is when the ledger closes it as interrupted: `JobExecutionService.STALE_RUN_TTL_MS`. */
+const STALE_RUN_MS = 60_000;
+
+/** Closes the job's live runs older than the ledger's staleness window, as the ledger does before it opens a run. */
+function reclaimStaleRuns(ledger: InMemoryTypeOrmRepository<IJobExecution>, jobId: string, now: Date): void {
+	for (const row of ledger.rows) {
+		const startedAt = new Date(row.startedAt as Date);
+		const isStale = now.getTime() - startedAt.getTime() > STALE_RUN_MS;
+		if (row.jobId !== jobId || row.status !== JobExecutionStatus.RUNNING || !isStale) {
+			continue;
+		}
+		Object.assign(row, {
+			status: JobExecutionStatus.CANCELLED,
+			finishedAt: now,
+			durationMs: now.getTime() - startedAt.getTime(),
+			lastError: `interrupted: no finish was recorded within ${STALE_RUN_MS}ms`
+		});
+	}
+}
+
 /**
  * The run ledger as the worker's ledger adapter writes it, over an in-memory table: one live run per job across the
- * installation (a second open is refused, as the ledger refuses it), a closing write, and a skipped tick written as
- * a row with no node, `SKIPPED_PAUSED` for a paused job.
+ * installation (a second open is refused, as the ledger refuses it, once a live run older than the ledger's staleness
+ * window is closed as interrupted), a closing write with the outcome's error and counters, and a skipped tick written
+ * as a row with no node and no duration, `SKIPPED_PAUSED` for a paused job.
  */
 export function ledgerRecorder(ledger: InMemoryTypeOrmRepository<IJobExecution>, nodeId: string): SchedulerRunRecorder {
 	return {
 		beginRun: async (run) => {
+			const startedAt = run.startedAt;
+			reclaimStaleRuns(ledger, run.jobId, startedAt);
 			const live = ledger.rows.some(
 				(row) => row.jobId === run.jobId && row.status === JobExecutionStatus.RUNNING
 			);
@@ -52,16 +78,25 @@ export function ledgerRecorder(ledger: InMemoryTypeOrmRepository<IJobExecution>,
 				trigger: run.trigger as JobTrigger,
 				status: JobExecutionStatus.RUNNING,
 				attemptCount: run.attemptCount,
-				startedAt: new Date(),
+				startedAt,
 				nodeId,
 				tenantId: null
 			});
 			return { id: String(opened.id) };
 		},
 		finishRun: async (handle, outcome) => {
+			// As `JobExecutionService.finishRun`: only a run still RUNNING is closed (one the reclaim already ended
+			// keeps that outcome), and the failure text is cut to its `MAX_ERROR_LENGTH`.
 			await ledger.update(
-				{ id: handle.id },
-				{ status: outcome.status, finishedAt: outcome.finishedAt, durationMs: outcome.durationMs }
+				{ id: handle.id, status: JobExecutionStatus.RUNNING },
+				{
+					status: outcome.status,
+					finishedAt: outcome.finishedAt,
+					durationMs: outcome.durationMs,
+					attemptCount: outcome.attemptCount,
+					...(outcome.lastError ? { lastError: outcome.lastError.slice(0, MAX_ERROR_LENGTH) } : {}),
+					...(outcome.metadata ? { metadata: outcome.metadata } : {})
+				}
 			);
 		},
 		recordSkippedOverlap: async (skip) => {
@@ -78,7 +113,9 @@ export function ledgerRecorder(ledger: InMemoryTypeOrmRepository<IJobExecution>,
 				attemptCount: skip.attemptCount,
 				startedAt: observedAt,
 				finishedAt: observedAt,
+				durationMs: 0,
 				lastError: skip.reason,
+				metadata: { skipped: true, reason: skip.reason },
 				nodeId: null,
 				tenantId: null
 			});
