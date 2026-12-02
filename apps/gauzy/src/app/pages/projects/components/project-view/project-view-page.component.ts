@@ -69,9 +69,9 @@ export enum ProjectViewPeriod {
 }
 
 /** The page's tabs, in the manner of Jira's project pages; the open one is in the URL (`?tab=`). */
-export type ProjectViewTab = 'overview' | 'board' | 'activity' | 'goals' | 'comments' | 'documents';
+export type ProjectViewTab = 'overview' | 'board' | 'activity' | 'comments' | 'documents' | 'goals';
 
-const TABS: ProjectViewTab[] = ['overview', 'board', 'activity', 'goals', 'comments', 'documents'];
+const TABS: ProjectViewTab[] = ['overview', 'board', 'activity', 'comments', 'documents', 'goals'];
 
 /** Tabs whose figures read over the period, and so show the period switcher. */
 const PERIOD_TABS = new Set<ProjectViewTab>(['overview']);
@@ -101,9 +101,9 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		{ id: 'overview', label: 'PROJECT_VIEW.TABS.OVERVIEW', icon: 'home-outline' },
 		{ id: 'board', label: 'PROJECT_VIEW.TABS.BOARD', icon: 'grid-outline' },
 		{ id: 'activity', label: 'PROJECT_VIEW.TABS.ACTIVITY', icon: 'list-outline' },
-		{ id: 'goals', label: 'PROJECT_VIEW.TABS.GOALS', icon: 'flag-outline' },
 		{ id: 'comments', label: 'PROJECT_VIEW.TABS.COMMENTS', icon: 'message-square-outline' },
-		{ id: 'documents', label: 'PROJECT_VIEW.TABS.DOCUMENTS', icon: 'file-text-outline' }
+		{ id: 'documents', label: 'PROJECT_VIEW.TABS.DOCUMENTS', icon: 'file-text-outline' },
+		{ id: 'goals', label: 'PROJECT_VIEW.TABS.GOALS', icon: 'flag-outline' }
 	];
 	tab: ProjectViewTab = 'overview';
 
