@@ -201,6 +201,16 @@ function queueRefused(index: number, deadLetter: JobDeadLetter): IDeadLetterOutc
 	);
 }
 
+function notReadAgain(index: number, deadLetter: JobDeadLetter): IDeadLetterOutcome {
+	return refused(
+		index,
+		deadLetter.id,
+		HttpStatus.SERVICE_UNAVAILABLE,
+		ApiErrorCode.SERVICE_UNAVAILABLE,
+		`Dead letter ${deadLetter.id} could not be read again before its job was queued, so nothing was queued and it stays new: try again.`
+	);
+}
+
 function notMarked(index: number, deadLetter: JobDeadLetter, jobId: string): IDeadLetterOutcome {
 	return refused(
 		index,
@@ -369,7 +379,16 @@ export class AdminDeadLettersService {
 		// Read again just before queueing: the selection was read once for the whole loop, and a letter discarded
 		// since then must not be queued at all (a discard only winning the row would leave its job to run). What is
 		// left is a discard landing between this read and the mark below, the race the class comment documents.
-		const [current] = await this.store.findByIds([letterIdOf(deadLetter.id)]);
+		let current: JobDeadLetter | undefined;
+		try {
+			[current] = await this.store.findByIds([letterIdOf(deadLetter.id)]);
+		} catch (error) {
+			// This letter is refused, and the rest of the selection still goes on.
+			this.logger.error(
+				`Dead letter ${deadLetter.id} could not be read again before its replay: ${(error as Error)?.message}`
+			);
+			return notReadAgain(index, deadLetter);
+		}
 		if (!current) {
 			return notFound(index, id);
 		}

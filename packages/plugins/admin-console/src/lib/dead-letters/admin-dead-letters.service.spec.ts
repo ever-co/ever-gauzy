@@ -148,6 +148,29 @@ describe('AdminDeadLettersService', () => {
 			});
 		});
 
+		it('refuses only the letter it cannot read again, and replays the rest of the selection', async () => {
+			const { service, store, queue, letter, rowOf } = world();
+			const first = letter();
+			const second = letter({ jobId: 'inbox-delivery-2' });
+			const third = letter({ jobId: 'inbox-delivery-3' });
+			const findByIds = store.findByIds.bind(store);
+			let reads = 0;
+			jest.spyOn(store, 'findByIds').mockImplementation(async (ids) => {
+				reads += 1;
+				// The selection's read, then one read per letter: the second letter's fails.
+				if (reads === 3) {
+					throw new Error('Connection terminated unexpectedly');
+				}
+				return findByIds(ids);
+			});
+
+			const result = await service.replay([first, second, third], MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 2, failedCount: 1, total: 3 });
+			expect(queue.held).toEqual(new Set([replayJobIdOf(first), replayJobIdOf(third)]));
+			expect(rowOf(second).status).toBe(DeadLetterStatus.NEW);
+		});
+
 		it('answers the replay done when the mark failed after the database wrote it', async () => {
 			const { service, store, queue, letter, rowOf } = world();
 			const id = letter();

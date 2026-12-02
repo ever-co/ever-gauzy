@@ -79,6 +79,25 @@ describe('maskDeadLetterJson', () => {
 		);
 	});
 
+	it('masks a URL whose password holds a bracket or a parenthesis, and a secret named in a pair', () => {
+		expect(maskDeadLetterText('connect postgres://gauzy:pa(ss]word@pg-rw/db refused')).toBe(
+			`connect ${REDACTED_VALUE} refused`
+		);
+		expect(maskDeadLetterText('Upstream said password=hunter2; retrying')).toBe(
+			`Upstream said password=${REDACTED_VALUE}; retrying`
+		);
+		expect(maskDeadLetterText('Rejected "clientSecret": "s3cr3t", status: 401')).toBe(
+			`Rejected "clientSecret": ${REDACTED_VALUE}, status: 401`
+		);
+	});
+
+	it('keeps the secret of a message cut short in the middle of its JSON masked', () => {
+		const masked = maskDeadLetterText('{"apiKey":"k-1-long-secret');
+
+		expect(masked).not.toContain('k-1-long-secret');
+		expect(masked).toBe(`{"apiKey":${REDACTED_VALUE}`);
+	});
+
 	it('reads a failure message that only starts like JSON as prose, not as JSON it cannot check', () => {
 		expect(maskDeadLetterText('[timeout] job exceeded 30s')).toBe('[timeout] job exceeded 30s');
 		expect(maskDeadLetterText('{retry} gave up after 5 attempts')).toBe('{retry} gave up after 5 attempts');

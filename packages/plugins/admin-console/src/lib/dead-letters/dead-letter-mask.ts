@@ -33,8 +33,20 @@ function storedValueOf(value: unknown): unknown {
 	return value;
 }
 
-/** A URL anywhere in a text: a scheme, `://`, and what follows up to a space, a quote or a bracket. */
-const EMBEDDED_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>`()[\]]+/gi;
+/**
+ * A URL anywhere in a text: a scheme, `://`, and what follows up to a space or a quote. Brackets and parentheses are
+ * part of it: a password such as `pa(ss` must not end the match before the `@` that shows it is one. A closing bracket
+ * of the prose that follows the URL is masked with it, which only costs that character.
+ */
+const EMBEDDED_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>`]+/gi;
+
+/**
+ * A `name: value` or `name=value` pair in a text, the name quoted or not: `password=hunter2`, `"apiKey":"k-1"`, and the
+ * cut-short `{"apiKey":"k-1` of a message that is no JSON. The value runs to its closing quote, or to the end of an
+ * unclosed one, or to the next space or separator.
+ */
+const NAMED_VALUE =
+	/(["']?)([A-Za-z_][\w.-]{0,63})\1(\s*[:=]\s*)("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^\s,;&)}\]]+)/g;
 
 /** A URL whose authority carries credentials: `postgres://gauzy:secret@pg-rw/db`, `http://key@minio:9000/`. */
 const URL_WITH_CREDENTIALS = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s@]+@/i;
@@ -50,8 +62,9 @@ function isUnparsedStructure(value: string): boolean {
 }
 
 /**
- * The secrets inside a text that is not one whole: the credential of an authorization header it quotes, and every
- * URL in it that carries credentials or something the request log hides (`POST https://host/hook?token=… failed`).
+ * The secrets inside a text that is not one whole: the credential of an authorization header it quotes, every URL in
+ * it that carries credentials or something the request log hides (`POST https://host/hook?token=… failed`), and the
+ * value of every pair whose name marks a secret (`password=…`, `"apiKey":"…"`).
  */
 function maskWithinText(value: string): string {
 	return value
@@ -61,7 +74,17 @@ function maskWithinText(value: string): string {
 		)
 		.replace(EMBEDDED_URL, (url) =>
 			URL_WITH_CREDENTIALS.test(url) || isSensitiveText(url, isSensitiveField) ? REDACTED_VALUE : url
+		)
+		.replace(NAMED_VALUE, (pair, quote: string, name: string, separator: string, pairValue: string) =>
+			isSensitiveField(name) && !isMaskedAlready(pairValue)
+				? `${quote}${name}${quote}${separator}${REDACTED_VALUE}`
+				: pair
 		);
+}
+
+/** A pair's value the steps before already dealt with: the mask, or the scheme word of `Authorization: Bearer [mask]`. */
+function isMaskedAlready(pairValue: string): boolean {
+	return pairValue.startsWith(REDACTED_VALUE) || /^(Bearer|Basic|Digest|Token)$/i.test(pairValue);
 }
 
 /**
