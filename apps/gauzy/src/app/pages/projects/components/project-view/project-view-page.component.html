@@ -82,6 +82,21 @@
 				{{ 'TASKS_PAGE.CREATE_TASK' | translate }}
 			</button>
 			}
+			<!-- A new module of this project, in the dialog the project list's Add Module opens. -->
+			@if (canEdit && !isArchived) {
+			<button
+				nbButton
+				size="tiny"
+				status="basic"
+				type="button"
+				class="project-page-add-module"
+				[disabled]="addingModule || busy"
+				(click)="addModule()"
+			>
+				<nb-icon icon="plus-circle-outline"></nb-icon>
+				{{ 'BUTTONS.ADD_MODULE' | translate }}
+			</button>
+			}
 			<ngx-favorite-toggle
 				[entityType]="'OrganizationProject'"
 				[entityId]="card.id"
