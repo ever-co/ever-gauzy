@@ -45,6 +45,7 @@ import {
 	AddTaskDialogComponent,
 	ArchiveConfirmationComponent,
 	HashNumberPipe,
+	ProjectModuleMutationComponent,
 	IRecordViewSection,
 	IRecordViewStatus,
 	RecordViewPageState,
@@ -127,6 +128,8 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	addingTask = false;
 	/** The open task is being read for its dialog, or saved: a second press opens no second one. */
 	editingTask = false;
+	/** The module dialog is open: a second press opens no second one. */
+	addingModule = false;
 	/** The page is being read again. */
 	refreshing = false;
 	/** Bumped by a refresh: the board, the activity and the comments read again, keeping what is on screen. */
@@ -467,6 +470,32 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	/** As on the task list: the tasks' own permission, or the one over the whole organization. */
 	get canAddTask(): boolean {
 		return this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_ADD);
+	}
+
+	/**
+	 * Opens the module dialog on a new module of this project, as the project list's Add Module does; the dialog saves
+	 * it. The opened tabs then read the project's tasks again, a module's tasks among them.
+	 */
+	async addModule(): Promise<void> {
+		const { project } = this;
+		if (!project || this.addingModule) return;
+		const sequence = this.loadSequence;
+		this.addingModule = true;
+		try {
+			const module = await firstValueFrom(
+				this.dialogService.open(ProjectModuleMutationComponent, {
+					context: { project, createModule: true }
+				}).onClose
+			);
+			if (module && sequence === this.loadSequence && !this.destroyed) {
+				this.reloadKey++;
+				this.reloadOverview();
+			}
+		} catch (error) {
+			this.errorHandlingService.handleError(error);
+		} finally {
+			this.addingModule = false;
+		}
 	}
 
 	/** As on the task's own page: the tasks' edit permission, or the one over the whole organization. */
