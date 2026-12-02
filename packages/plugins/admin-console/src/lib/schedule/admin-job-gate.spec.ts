@@ -96,4 +96,17 @@ describe('AdminJobGate', () => {
 
 		expect(told).toEqual([OUTBOX]);
 	});
+
+	it('tells its listeners nothing of a tick it holds, and tells them of a manual run of the paused job', async () => {
+		const { gate } = gateOver({ jobId: REMINDERS, paused: true });
+		await gate.refresh();
+		const told: string[] = [];
+		gate.onRun((jobId) => told.push(jobId));
+
+		await expect(gate.beforeRun({ jobId: REMINDERS, trigger: 'SCHEDULED' })).resolves.toEqual({ paused: true });
+		expect(told).toEqual([]);
+
+		await expect(gate.beforeRun({ jobId: REMINDERS, trigger: 'MANUAL' })).resolves.toEqual({ paused: false });
+		expect(told).toEqual([REMINDERS]);
+	});
 });

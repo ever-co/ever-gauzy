@@ -22,16 +22,17 @@ export const ADMIN_CONSOLE_SUMMARY_SWEEP_MS = 60 * 60_000;
 export const ADMIN_CONSOLE_USAGE_CHECK_MS = 60_000;
 
 /**
- * How long shutdown waits for the manual runs in flight to end and record their requests: well under the half minute
- * a container is commonly given to stop, so a stuck job never holds a restart.
+ * How long shutdown waits, in all, for the passes in progress to end and for the manual runs in flight to end and
+ * record their requests: well under the half minute a container is commonly given to stop, so neither a stuck job nor
+ * a stuck database call holds a restart.
  */
 export const ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS = 20_000;
 
 /** Whether the work ends within the bound: true once it settled, false when the bound passed first. */
-async function settlesWithin(work: Promise<void>, boundMs: number): Promise<boolean> {
+async function settlesWithin(work: Promise<unknown>, boundMs: number): Promise<boolean> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const bound = new Promise<boolean>((resolve) => {
-		timer = setTimeout(() => resolve(false), boundMs);
+		timer = setTimeout(() => resolve(false), Math.max(boundMs, 0));
 		timer.unref?.();
 	});
 	try {
@@ -57,10 +58,11 @@ async function settlesWithin(work: Promise<void>, boundMs: number): Promise<bool
  * A pass runs outside any request, and under DB_ORM=mikro-orm MikroORM refuses its global EntityManager there: each
  * pass, the first reads included, runs in a MikroORM request context of its own.
  *
- * At shutdown nothing new starts, the passes in progress end, and the manual runs in flight get
- * {@link ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS} to end and record their requests before the database closes; a run still
- * going then is logged, and its request stays taken. The run request taker opens its own
- * around its reads and writes, so the run it starts is no more in one than a scheduled tick.
+ * At shutdown nothing new starts, and the passes in progress and the manual runs in flight share
+ * {@link ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS} to end, the runs to record their requests, before the database closes: a
+ * pass or a run still going then is logged and left behind, and the request of such a run stays taken. The run
+ * request taker opens its own MikroORM context around its reads and writes, so the run it starts is no more in one
+ * than a scheduled tick.
  */
 @Injectable()
 export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
@@ -124,15 +126,16 @@ export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicatio
 	}
 
 	/**
-	 * Starts nothing more, detaches the gate so every job runs as without the console, stops the passes, and waits a
-	 * bounded time for the manual runs in flight to record their requests.
+	 * Starts nothing more, detaches the gate so every job runs as without the console, and waits a bounded time for
+	 * the passes in progress to end and for the manual runs in flight to record their requests.
 	 */
 	async onModuleDestroy(): Promise<void> {
 		this.stopping = true;
 		this.taker.stopTaking();
 		this.scheduler.attachJobGate(null);
-		await Promise.all(this.passes.map((pass) => pass.stop()));
-		await this.drainManualRuns();
+		const deadline = Date.now() + ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS;
+		await this.stopPasses(deadline);
+		await this.drainManualRuns(deadline);
 	}
 
 	/** Whether a tenant uses the console, then the pauses: never rejects. */
@@ -178,8 +181,19 @@ export class AdminConsoleScheduleBootstrap implements OnModuleInit, OnApplicatio
 		return runInMikroOrmContext(this.orm, work);
 	}
 
-	private async drainManualRuns(): Promise<void> {
-		const drained = await settlesWithin(this.taker.idle(), ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS);
+	private async stopPasses(deadline: number): Promise<void> {
+		const stops = Promise.all(this.passes.map((pass) => pass.stop()));
+		const stopped = await settlesWithin(stops, deadline - Date.now());
+		if (stopped) {
+			return;
+		}
+		this.logger.warn(
+			`A console pass was still going ${ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS} ms after shutdown began: shutdown goes on without it.`
+		);
+	}
+
+	private async drainManualRuns(deadline: number): Promise<void> {
+		const drained = await settlesWithin(this.taker.idle(), deadline - Date.now());
 		if (drained) {
 			return;
 		}

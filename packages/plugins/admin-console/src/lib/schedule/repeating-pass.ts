@@ -7,12 +7,13 @@ import { Logger } from '@nestjs/common';
  * never holds a job's tick. One pass runs at a time; a tick that comes while one is running is left out. A pass
  * that fails is logged and runs again on the next tick: the first failure, and each new one, as a warning, its
  * repeats at debug level, and the first success after them as a recovery, so a table that is not there yet does not
- * flood the log every few seconds.
+ * flood the log every few seconds. Once stopped, it runs no further pass, even one asked for with {@link runOnce}.
  */
 export class RepeatingPass {
 	private readonly logger: Logger;
 	private timer?: ReturnType<typeof setInterval>;
 	private running?: Promise<void>;
+	private stopped = false;
 	private lastFailure: string | null = null;
 
 	/**
@@ -28,30 +29,37 @@ export class RepeatingPass {
 		this.logger = new Logger(`AdminConsole ${name}`);
 	}
 
-	/** Starts the timer. The process's exit is never held by it. */
+	/** Starts the timer, unless the pass was stopped. The process's exit is never held by it. */
 	start(): void {
-		if (this.timer) {
+		if (this.timer || this.stopped) {
 			return;
 		}
 		this.timer = setInterval(() => void this.runOnce(), this.periodMs);
 		this.timer.unref?.();
 	}
 
-	/** Stops the timer and waits for a pass in progress. */
+	/**
+	 * Stops the timer and waits for a pass in progress. Stopped before the wait, so a caller that asks for a pass
+	 * meanwhile (a first read that was waiting on another pass) gets none.
+	 */
 	async stop(): Promise<void> {
+		this.stopped = true;
 		clearInterval(this.timer);
 		this.timer = undefined;
 		await this.running;
 	}
 
 	/**
-	 * Runs one pass now, unless one is running.
+	 * Runs one pass now, unless one is running or the pass is stopped.
 	 *
 	 * @returns When that pass is over. It never rejects: a failure is logged.
 	 */
 	runOnce(): Promise<void> {
 		if (this.running) {
 			return this.running;
+		}
+		if (this.stopped) {
+			return Promise.resolve();
 		}
 		this.running = this.passLogged().finally(() => {
 			this.running = undefined;

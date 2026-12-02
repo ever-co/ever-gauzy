@@ -14,10 +14,9 @@ interface IRunStart {
 	firstAttempt: SchedulerRunHandle | null;
 }
 
-/** The jobs this process can run now: registered here, enabled, and not running. */
-function runnableJobIds(jobs: SchedulerJobDescriptor[]): Set<string> {
-	const runnable = jobs.filter((job) => job.enabled && !job.running);
-	return new Set(runnable.map((job) => job.id));
+/** Whether this process can run the job now: registered here, enabled, and not running. */
+function isRunnable(job: SchedulerJobDescriptor): boolean {
+	return job.enabled && !job.running;
 }
 
 /**
@@ -55,9 +54,11 @@ function outcomeOf(start: IRunStart): IAdminJobRunRequestOutcome | null {
  * Every ten seconds a pass reads the pending requests and takes those of jobs registered and enabled here, in a
  * process whose scheduler runs jobs. Taking is one conditional write, so of several worker nodes exactly one takes a
  * request, and each request's run starts as soon as it is taken, before the next one is taken. A job running in this
- * process is left pending for a later pass, so its request runs after the run in flight. The run is the scheduler's
- * own `triggerNow` with the trigger "manual" and the operator as requester, so it goes through the job gate and the
- * run ledger like any other run, and the pass does not wait for it.
+ * process is left pending for a later pass, so its request runs after the run in flight: whether it runs is read
+ * before each take, and again once the take is written, since a scheduled tick may start the job during the write; a
+ * request taken for a job that started meanwhile is given back, pending. The run is the scheduler's own `triggerNow`
+ * with the trigger "manual" and the operator as requester, so it goes through the job gate and the run ledger like any
+ * other run, and the pass does not wait for it.
  *
  * Once the run is over, the request records what the scheduler told its own run: `DONE` with the ledger row of its
  * first attempt, whatever its outcome, or `REFUSED` when it never started because another run held the job. A run the
@@ -85,8 +86,8 @@ export class AdminRunRequestTaker {
 		if (!this.scheduler.isEnabled()) {
 			return;
 		}
-		const runnable = runnableJobIds(this.scheduler.listJobs());
-		if (runnable.size === 0) {
+		const anyRunnable = this.scheduler.listJobs().some(isRunnable);
+		if (!anyRunnable) {
 			return;
 		}
 		const pending = await runInMikroOrmContext(this.orm, () => this.requests.listPending());
@@ -95,7 +96,9 @@ export class AdminRunRequestTaker {
 			if (this.stopped) {
 				return;
 			}
-			if (runnable.has(request.jobId)) {
+			// Read before each take, not once for the pass: a scheduled tick may start the job while earlier requests
+			// are taken.
+			if (this.isRunnableNow(request.jobId)) {
 				await this.takeAndStart(request);
 			}
 		}
@@ -111,10 +114,26 @@ export class AdminRunRequestTaker {
 		await Promise.all([...this.runs]);
 	}
 
-	/** Takes the request, and starts its run outside the context the take ran in. */
+	/** Whether this process can run the job now: registered here, enabled, and not running. */
+	private isRunnableNow(jobId: string): boolean {
+		const job = this.scheduler.listJobs().find((registered) => registered.id === jobId);
+		return job !== undefined && isRunnable(job);
+	}
+
+	/**
+	 * Takes the request, and starts its run outside the context the take ran in.
+	 *
+	 * A scheduled tick may start the job while the take is written. The run would then be skipped as an overlap and
+	 * the request refused, so the request is given back, pending, and runs after that tick. The second read and the
+	 * call that starts the run happen in the same turn, with nothing awaited between them.
+	 */
 	private async takeAndStart(request: IAdminJobRunRequestView): Promise<void> {
 		const isOurs = await runInMikroOrmContext(this.orm, () => this.requests.take(request.id, this.nodeId));
 		if (!isOurs) {
+			return;
+		}
+		if (!this.isRunnableNow(request.jobId)) {
+			await runInMikroOrmContext(this.orm, () => this.requests.giveBack(request.id, this.nodeId));
 			return;
 		}
 		this.logger.log(`Running "${request.jobId}" now, as run request ${request.id} asks.`);

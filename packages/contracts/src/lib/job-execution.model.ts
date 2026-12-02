@@ -27,7 +27,7 @@ export enum JobTrigger {
  * Where one attempt of a scheduled job stands.
  *
  * The set is deliberately small and terminal-heavy: a run is `RUNNING` while it is being executed and
- * reaches exactly one of the other four, after which the row is a fact and is never rewritten. That
+ * reaches exactly one of the other five, after which the row is a fact and is never rewritten. That
  * is what makes the ledger answer "did it run, and what did it do" without a status history table —
  * one row per attempt, one status per row, and the attempt count says which attempt it was.
  *
@@ -126,7 +126,7 @@ export interface IJobExecutionBeginInput extends IBasePerTenantAndOrganizationEn
  * caller reports — so the write that finishes a run cannot also leave it open.
  */
 export interface IJobExecutionFinishInput {
-	/** How the attempt ended: `SUCCEEDED`, `FAILED`, `CANCELLED` or `SKIPPED_OVERLAP`. */
+	/** How the attempt ended: `SUCCEEDED`, `FAILED`, `CANCELLED`, `SKIPPED_OVERLAP` or `SKIPPED_PAUSED`. */
 	status: JobExecutionStatus;
 	/** When it ended. Defaults to the moment the row is written. */
 	finishedAt?: Date;

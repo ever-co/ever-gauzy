@@ -81,4 +81,21 @@ describe('RepeatingPass', () => {
 
 		expect(finished).toBe(true);
 	});
+
+	it('runs no pass asked for once it is stopped, even while the stop waits for the pass in progress', async () => {
+		const usageRead = new RepeatingPass('console usage', 60_000, async () => {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		});
+		const controlsPass = jest.fn(async () => undefined);
+		const controls = new RepeatingPass('job controls', 10_000, controlsPass);
+		// The first reads at boot: the controls pass runs once the usage read ends.
+		const firstReads = usageRead.runOnce().then(() => controls.runOnce());
+
+		await Promise.all([usageRead.stop(), controls.stop()]);
+		await firstReads;
+		controls.start();
+		await controls.runOnce();
+
+		expect(controlsPass).not.toHaveBeenCalled();
+	});
 });

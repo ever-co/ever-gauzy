@@ -3,7 +3,10 @@ import { SchedulerJobGate, SchedulerJobGateDecision, SchedulerJobTick } from '@g
 import { AdminJobControlService } from '../jobs/admin-job-control.service';
 import { messageOf } from './repeating-pass';
 
-/** Told the id of each job the gate lets run or holds, as the run is about to start. */
+/**
+ * Told the id of each job the gate lets run, as the run is about to start. A tick the gate holds is not told: it runs
+ * nothing, and the ledger row it leaves is a skip no summary counts.
+ */
 export type AdminJobRunListener = (jobId: string) => void;
 
 /**
@@ -49,7 +52,7 @@ export class AdminJobGate implements SchedulerJobGate {
 		this.firstRead = read;
 	}
 
-	/** Adds a listener told of each run the gate is asked about. A listener that throws is logged and ignored. */
+	/** Adds a listener told of each run the gate lets through. A listener that throws is logged and ignored. */
 	onRun(listener: AdminJobRunListener): void {
 		this.listeners.push(listener);
 	}
@@ -57,8 +60,11 @@ export class AdminJobGate implements SchedulerJobGate {
 	/** Whether the job is paused for this run. */
 	async beforeRun(tick: SchedulerJobTick): Promise<SchedulerJobGateDecision> {
 		await this.firstRead;
-		this.tell(tick.jobId);
-		return { paused: this.holds(tick) };
+		const paused = this.holds(tick);
+		if (!paused) {
+			this.tell(tick.jobId);
+		}
+		return { paused };
 	}
 
 	private holds(tick: SchedulerJobTick): boolean {

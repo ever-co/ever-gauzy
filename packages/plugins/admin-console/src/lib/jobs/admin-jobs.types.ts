@@ -76,10 +76,9 @@ export type IAdminJobRunRequestView = Pick<
  * What became of a request a process took: the run it started is in the ledger (`DONE`, with the row of its first
  * attempt), or the run never started because another run held the job (`REFUSED`, with no row).
  */
-export interface IAdminJobRunRequestOutcome {
-	status: AdminJobRunRequestStatus.DONE | AdminJobRunRequestStatus.REFUSED;
-	executionId: ID | null;
-}
+export type IAdminJobRunRequestOutcome =
+	| { status: AdminJobRunRequestStatus.DONE; executionId: ID }
+	| { status: AdminJobRunRequestStatus.REFUSED; executionId: null };
 
 /** What the console states about a job a process declares, when it refreshes the job's summary. */
 export interface IAdminDeclaredJob {

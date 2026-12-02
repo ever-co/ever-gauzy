@@ -23,6 +23,7 @@ import {
 	ADMIN_CONSOLE_USAGE_CHECK_MS,
 	AdminConsoleScheduleBootstrap
 } from './admin-console-schedule.bootstrap';
+import { AdminConsoleUsage } from './admin-console-usage';
 import { AdminJobGate } from './admin-job-gate';
 import { AdminJobSummaryRefresher } from './admin-job-summary-refresher';
 import { AdminRunRequestTaker } from './admin-run-request-taker';
@@ -378,6 +379,38 @@ describe('AdminConsoleScheduleBootstrap', () => {
 			expect(tables.summaries.rows).toEqual([expect.objectContaining({ jobId: REMINDERS })]);
 		});
 
+		it('keeps a paused job paused while the read of whether a tenant uses the console fails', async () => {
+			jest.useFakeTimers({
+				doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'nextTick', 'queueMicrotask']
+			});
+			const { ledger, handler, reminders, scheduler, tables } = pausedAndRequested();
+			tables.requests.rows[0].status = AdminJobRunRequestStatus.DONE;
+			const query = jest
+				.fn()
+				.mockResolvedValueOnce([{ id: 'toggle-1' }])
+				.mockRejectedValue(new Error('connection refused'));
+			const dataSource = {
+				query,
+				driver: { escape: (name: string) => `"${name}"`, createParameter: () => '$1' }
+			};
+			const usage = new AdminConsoleUsage(dataSource as never);
+			const { bootstrap } = consoleOn(scheduler, ledger, tables, usage);
+			bootstrap.onModuleInit();
+			bootstrap.onApplicationBootstrap();
+			await runnerOf(scheduler).execute(reminders);
+
+			await jest.advanceTimersByTimeAsync(ADMIN_CONSOLE_USAGE_CHECK_MS + ADMIN_CONSOLE_POLL_MS);
+			await runnerOf(scheduler).execute(reminders);
+			await bootstrap.onModuleDestroy();
+
+			expect(query.mock.calls.length).toBeGreaterThanOrEqual(2);
+			expect(handler).not.toHaveBeenCalled();
+			expect(recorded(ledger)).toEqual([
+				[REMINDERS, JobTrigger.SCHEDULED, JobExecutionStatus.SKIPPED_PAUSED, 1],
+				[REMINDERS, JobTrigger.SCHEDULED, JobExecutionStatus.SKIPPED_PAUSED, 1]
+			]);
+		});
+
 		it('lets a paused job run again once no tenant has the console on', async () => {
 			jest.useFakeTimers({
 				doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'nextTick', 'queueMicrotask']
@@ -468,6 +501,32 @@ describe('AdminConsoleScheduleBootstrap', () => {
 
 			expect(tables.requests.rows[0].status).toBe(AdminJobRunRequestStatus.TAKEN);
 			expect(Logger.prototype.warn).toHaveBeenCalledWith(expect.stringContaining('stays taken'));
+		});
+
+		it('stops waiting for a stuck console pass after the bound, and says so', async () => {
+			jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+			const ledger = new InMemoryTypeOrmRepository<IJobExecution>();
+			const scheduler = processScheduler([scheduledJob(OUTBOX)], ledger, NODE);
+			const tables = consoleTables();
+			// The heartbeat's read never answers: a database call that hangs.
+			jest.spyOn(tables.heartbeats, 'find').mockReturnValue(new Promise(() => undefined) as never);
+			const { bootstrap } = consoleOn(scheduler, ledger, tables);
+			bootstrap.onModuleInit();
+			await jest.advanceTimersByTimeAsync(0);
+			bootstrap.onApplicationBootstrap();
+
+			let stopped = false;
+			const stopping = bootstrap.onModuleDestroy().then(() => {
+				stopped = true;
+			});
+			await jest.advanceTimersByTimeAsync(ADMIN_CONSOLE_SHUTDOWN_DRAIN_MS - 1);
+			expect(stopped).toBe(false);
+			await jest.advanceTimersByTimeAsync(1);
+			await stopping;
+
+			expect(Logger.prototype.warn).toHaveBeenCalledWith(
+				expect.stringContaining('A console pass was still going')
+			);
 		});
 
 		it('starts no console pass once shutdown began, even when a check in flight finds the console on', async () => {

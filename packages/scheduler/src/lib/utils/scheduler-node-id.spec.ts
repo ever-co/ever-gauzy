@@ -1,4 +1,4 @@
-import { schedulerNodeId } from './scheduler-node-id';
+import { SCHEDULER_NODE_ID_MAX_LENGTH, schedulerNodeId } from './scheduler-node-id';
 
 /**
  * The name the runner records on every attempt, which a process reporting on itself elsewhere must state the same.
@@ -34,5 +34,14 @@ describe('schedulerNodeId', () => {
 		delete process.env['COMPUTERNAME'];
 
 		expect(schedulerNodeId()).toBe(`unknown-host:${process.pid}`);
+	});
+
+	it('cuts a host name too long for the columns short, and keeps the process id whole', () => {
+		process.env['HOSTNAME'] = 'h'.repeat(300);
+
+		const nodeId = schedulerNodeId();
+
+		expect(nodeId).toHaveLength(SCHEDULER_NODE_ID_MAX_LENGTH);
+		expect(nodeId.endsWith(`h:${process.pid}`)).toBe(true);
 	});
 });

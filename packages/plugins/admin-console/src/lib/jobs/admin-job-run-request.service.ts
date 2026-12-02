@@ -134,6 +134,27 @@ export class AdminJobRunRequestService extends CrudService<AdminJobRunRequest> {
 	}
 
 	/**
+	 * Gives back a request this process took and did not run, because the job started running here meanwhile: it is
+	 * pending again, for a later pass to take once that run is over.
+	 *
+	 * @param requestId The request, `TAKEN`.
+	 * @param nodeId The process that took it, named as it took it.
+	 * @returns True when the request was still taken by this process and is pending again.
+	 */
+	async giveBack(requestId: ID, nodeId: string): Promise<boolean> {
+		const result = await this.update(
+			{
+				id: requestId,
+				status: AdminJobRunRequestStatus.TAKEN,
+				takenByNode: nodeId.slice(0, NODE_ID_LENGTH),
+				tenantId: IsNull()
+			},
+			{ status: AdminJobRunRequestStatus.PENDING, takenByNode: null }
+		);
+		return oneRowWritten(result);
+	}
+
+	/**
 	 * Records what became of a request this process took: the run it started, or the skipped tick that refused it.
 	 *
 	 * @param requestId The request, `TAKEN`.

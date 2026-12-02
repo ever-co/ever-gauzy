@@ -4,8 +4,9 @@
  * The worker runs its schedules on timers, never in a MikroORM request context, and MikroORM refuses its global
  * EntityManager there (`allowGlobalContext: false`, its default, which the worker keeps under DB_ORM=mikro-orm). The
  * ledger's insert of an attempt or of a skipped tick (`JobExecutionService.create`, then the repository's
- * `persistAndFlush`) is refused that way. The ledger stands in here with writes that go through the platform's
- * MikroORM harness as that insert does: refused on the global EntityManager, written on a context's own fork.
+ * `persistAndFlush`) is refused that way, and so is the close of an attempt, which reads the run before it updates it
+ * (`JobExecutionService.finishRun`). The ledger stands in here with writes that go through the platform's MikroORM
+ * harness as those calls do: refused on the global EntityManager, written on a context's own fork.
  */
 jest.mock('uuid', () => {
 	let counter = 0;
@@ -57,9 +58,8 @@ function outboxDispatch(handler: () => Promise<unknown>): DiscoveredScheduledJob
 }
 
 /**
- * The ledger as the adapter calls it: the insert of an attempt and of a skipped tick go through MikroORM's global
- * EntityManager as `create` does; the close of an attempt is a native update, which MikroORM lets through outside a
- * context, so it writes nothing here.
+ * The ledger as the adapter calls it: the insert of an attempt and of a skipped tick, and the close of an attempt
+ * (a read of the run, then its update), each go through MikroORM's global EntityManager as the ledger's service does.
  */
 function mikroOrmLedger(mikroOrm: IMikroOrmOutsideRequest) {
 	const inserts: EntityManager[] = [];
@@ -72,6 +72,7 @@ function mikroOrmLedger(mikroOrm: IMikroOrmOutsideRequest) {
 			return { id: `run-${inserts.length}` };
 		}),
 		finishRun: jest.fn(async (id: string) => {
+			await mikroOrm.write();
 			closes.push(id);
 			return { id };
 		}),
@@ -133,7 +134,8 @@ describe('SchedulerLedgerBootstrap under DB_ORM=mikro-orm', () => {
 
 		expect(ledgerErrors).not.toHaveBeenCalled();
 		expect(ledger.closes).toEqual(['run-1', 'run-2']);
-		expect(await mikroOrm.rows()).toBe(2);
+		// Two attempts opened and two closed, each write in a context of its own.
+		expect(await mikroOrm.rows()).toBe(4);
 		expect(ledger.inserts[0]).not.toBe(ledger.inserts[1]);
 		expect(ledger.inserts).not.toContain(mikroOrm.orm.em);
 		// The job's own work runs outside the ledger's contexts, as a scheduled tick always has.
@@ -158,7 +160,9 @@ describe('SchedulerLedgerBootstrap under DB_ORM=mikro-orm', () => {
 
 		expect(ledgerErrors).not.toHaveBeenCalled();
 		expect(ledger.recordSkippedOverlap).toHaveBeenCalledTimes(1);
-		expect(await mikroOrm.rows()).toBe(2);
+		// The attempt opened, the skipped tick, and the attempt closed.
+		expect(ledger.closes).toEqual(['run-1']);
+		expect(await mikroOrm.rows()).toBe(3);
 	});
 
 	it('opens no MikroORM context under TypeORM, and records the tick as before', async () => {

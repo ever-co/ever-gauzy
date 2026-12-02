@@ -21,10 +21,15 @@ function declaredFor(job: SchedulerJobDescriptor | undefined): IAdminDeclaredJob
  * The job gate tells it which jobs start a run, as it is asked about each run; noting one is all a run waits for.
  * The rebuild happens on a pass of its own, so a summary that cannot be written never stops or holds a job: the job
  * stays noted and the next pass rebuilds it.
+ *
+ * The rebuilds after runs and the hourly sweep run one after the other, never at once: a sweep that read a job's
+ * runs before one ended would otherwise write its summary over the one rebuilt after that run.
  */
 @Injectable()
 export class AdminJobSummaryRefresher {
 	private readonly ran = new Set<string>();
+	/** The rebuild in progress, which the next one waits for. Never rejects. */
+	private rebuilding: Promise<unknown> = Promise.resolve();
 
 	constructor(
 		private readonly scheduler: SchedulerService,
@@ -37,11 +42,34 @@ export class AdminJobSummaryRefresher {
 	}
 
 	/**
-	 * Rebuilds the summary of each noted job whose run is over. A job still running stays noted.
+	 * Rebuilds the summary of each noted job whose run is over, once a rebuild in progress ends. A job still running
+	 * stays noted.
 	 *
 	 * @throws Error naming the jobs whose summary could not be rebuilt; they stay noted for the next pass.
 	 */
-	async refreshRan(): Promise<void> {
+	refreshRan(): Promise<void> {
+		return this.afterRebuildInProgress(() => this.refreshRanNow());
+	}
+
+	/**
+	 * Rebuilds every summary, once a rebuild in progress ends: the jobs this process registers and every job
+	 * summarized before.
+	 */
+	refreshAll(): Promise<void> {
+		return this.afterRebuildInProgress(async () => {
+			const declared = this.scheduler.listJobs().map(toDeclaredJob);
+			await this.summaries.refreshAll(declared);
+		});
+	}
+
+	/** Runs the rebuild once the one in progress ends, whether that one failed or not. */
+	private afterRebuildInProgress(rebuild: () => Promise<void>): Promise<void> {
+		const next = this.rebuilding.then(rebuild);
+		this.rebuilding = next.catch(() => undefined);
+		return next;
+	}
+
+	private async refreshRanNow(): Promise<void> {
 		if (this.ran.size === 0) {
 			return;
 		}
@@ -60,12 +88,6 @@ export class AdminJobSummaryRefresher {
 		if (failures.length > 0) {
 			throw new Error(`the summaries of ${failures.join('; ')} were not rebuilt`);
 		}
-	}
-
-	/** Rebuilds every summary: the jobs this process registers and every job summarized before. */
-	async refreshAll(): Promise<void> {
-		const declared = this.scheduler.listJobs().map(toDeclaredJob);
-		await this.summaries.refreshAll(declared);
 	}
 
 	/** The job as this process's scheduler has it now, or none for a job it does not register. */
