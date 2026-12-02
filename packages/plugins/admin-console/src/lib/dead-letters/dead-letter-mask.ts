@@ -33,15 +33,50 @@ function storedValueOf(value: unknown): unknown {
 	return value;
 }
 
+/** A URL anywhere in a text: a scheme, `://`, and what follows up to a space, a quote or a bracket. */
+const EMBEDDED_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>`()[\]]+/gi;
+
+/** A URL whose authority carries credentials: `postgres://gauzy:secret@pg-rw/db`, `http://key@minio:9000/`. */
+const URL_WITH_CREDENTIALS = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s@]+@/i;
+
+/** The credential after an HTTP authorization scheme in a text: `Bearer sk_live_…`, `Basic dXNlcjpwYXNz`. */
+const SCHEME_CREDENTIAL = /\b(Bearer|Basic|Digest|Token)(\s+)[^\s"'<>`,;]{6,}/gi;
+
+/** A text that starts like JSON but is not JSON (`[timeout] job exceeded 30s`): prose, not a structure to check. */
+function isUnparsedStructure(value: string): boolean {
+	const text = value.trim();
+	const looksStructured = text.startsWith('{') || text.startsWith('[');
+	return looksStructured && parsedJson(text) === undefined;
+}
+
+/**
+ * The secrets inside a text that is not one whole: the credential of an authorization header it quotes, and every
+ * URL in it that carries credentials or something the request log hides (`POST https://host/hook?token=… failed`).
+ */
+function maskWithinText(value: string): string {
+	return value
+		.replace(
+			SCHEME_CREDENTIAL,
+			(_credential, scheme: string, space: string) => `${scheme}${space}${REDACTED_VALUE}`
+		)
+		.replace(EMBEDDED_URL, (url) =>
+			URL_WITH_CREDENTIALS.test(url) || isSensitiveText(url, isSensitiveField) ? REDACTED_VALUE : url
+		);
+}
+
 /**
  * A text as the operator reads it: masked whole when the request log would hide it whatever its name, that is when it
- * is or holds a JWT or an email address, or is JSON or a URL with something sensitive in it.
+ * is or holds a JWT or an email address, or is JSON or a URL with something sensitive in it; otherwise with the
+ * credentials and the sensitive URLs inside it masked. A text that only starts like JSON is read as prose: the request
+ * log's rule hides any JSON it cannot parse, which would hide a failure message such as `[timeout] …` whole.
  */
 function maskText(value: string): string {
-	if (isSensitiveText(value, isSensitiveField)) {
+	// The leading `.` keeps the whole-text check from reading prose as JSON; a JWT or an email address in it still counts.
+	const wholeText = isUnparsedStructure(value) ? `.${value}` : value;
+	if (isSensitiveText(wholeText, isSensitiveField)) {
 		return REDACTED_VALUE;
 	}
-	return value;
+	return maskWithinText(value);
 }
 
 function maskValue(value: unknown, depth: number): unknown {

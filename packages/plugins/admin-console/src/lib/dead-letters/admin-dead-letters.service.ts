@@ -384,6 +384,12 @@ export class AdminDeadLettersService {
 		const replay = { replayedAt: new Date(), replayedByUserId: replayedById ?? undefined, replayedJobId };
 		const marked = await this.markReplayed(deadLetter, replay);
 		if (marked === null) {
+			// The write may have failed after the database committed it: answer what the row says now.
+			const after = await this.rowAfterFailedMark(deadLetter);
+			const markedJobId = (after?.metadata as Record<string, unknown> | null | undefined)?.['replayedJobId'];
+			if (after?.status === DeadLetterStatus.REPLAYED && markedJobId === replayedJobId) {
+				return applied(index, id);
+			}
 			return notMarked(index, deadLetter, replayedJobId);
 		}
 		if (!marked) {
@@ -408,6 +414,16 @@ export class AdminDeadLettersService {
 				`Dead letter ${deadLetter.id} could not be marked replayed after its job was queued: ${(error as Error)?.message}`
 			);
 			return null;
+		}
+	}
+
+	/** The letter's row as stored now, or undefined when it cannot be read either. */
+	private async rowAfterFailedMark(deadLetter: JobDeadLetter): Promise<JobDeadLetter | undefined> {
+		try {
+			const [row] = await this.store.findByIds([letterIdOf(deadLetter.id)]);
+			return row;
+		} catch {
+			return undefined;
 		}
 	}
 

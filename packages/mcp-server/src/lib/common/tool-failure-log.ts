@@ -24,8 +24,21 @@ export function toolFailureForLog(name: unknown, error: unknown): unknown {
 	if (!hasPrivateContent(name)) {
 		return sanitizeForLogging(error);
 	}
-	const kind = error instanceof Error ? error.name : typeof error;
-	return { tool: String(name), error: kind, message: '(not logged: private content)' };
+	return { tool: String(name), error: errorKindOf(error), message: '(not logged: private content)' };
+}
+
+/**
+ * The kind of error, as the code names it: the error's class, never its `name` property, which a tool can set at run
+ * time (from what the call was given, for instance) and which would then carry the private content into the log.
+ *
+ * @param error What the call threw.
+ */
+function errorKindOf(error: unknown): string {
+	if (!(error instanceof Error)) {
+		return typeof error;
+	}
+	const className = (error.constructor as { name?: unknown } | undefined)?.name;
+	return typeof className === 'string' && className.length > 0 ? className : 'Error';
 }
 
 /**

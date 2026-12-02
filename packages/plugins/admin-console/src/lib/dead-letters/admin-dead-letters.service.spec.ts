@@ -148,6 +148,23 @@ describe('AdminDeadLettersService', () => {
 			});
 		});
 
+		it('answers the replay done when the mark failed after the database wrote it', async () => {
+			const { service, store, queue, letter, rowOf } = world();
+			const id = letter();
+			const markReplayed = store.markReplayed.bind(store);
+			jest.spyOn(store, 'markReplayed').mockImplementationOnce(async (...args) => {
+				// The row is written, then the connection drops before the answer comes back.
+				await markReplayed(...args);
+				throw new Error('Connection terminated unexpectedly');
+			});
+
+			const result = await service.replay([id], MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 1, failedCount: 0, succeeded: [{ index: 0, id }] });
+			expect(queue.held).toEqual(new Set([replayJobIdOf(id)]));
+			expect(rowOf(id)).toMatchObject({ status: DeadLetterStatus.REPLAYED, replayedByUserId: MARIE });
+		});
+
 		it('does not queue a letter of the selection that another operator discarded while the replay ran', async () => {
 			const { service, queue, letter, rowOf } = world();
 			const first = letter();

@@ -61,6 +61,33 @@ describe('maskDeadLetterJson', () => {
 		expect(maskDeadLetterText(null)).toBeNull();
 	});
 
+	it('masks the secrets inside a failure message and keeps the rest of it', () => {
+		expect(maskDeadLetterText('POST https://hooks.acme.example/orders?token=abc123 failed with 502')).toBe(
+			`POST ${REDACTED_VALUE} failed with 502`
+		);
+		expect(maskDeadLetterText('connect to postgres://gauzy:S3cret@pg-rw:5432/gauzy refused')).toBe(
+			`connect to ${REDACTED_VALUE} refused`
+		);
+		expect(maskDeadLetterText('PUT http://minio-key:minio-secret@minio:9000/bucket timed out')).toBe(
+			`PUT ${REDACTED_VALUE} timed out`
+		);
+		expect(maskDeadLetterText('Upstream refused Authorization: Bearer sk_live_51Hxyz, retrying')).toBe(
+			`Upstream refused Authorization: Bearer ${REDACTED_VALUE}, retrying`
+		);
+		expect(maskDeadLetterText('GET https://api.acme.example/orders/42 timed out')).toBe(
+			'GET https://api.acme.example/orders/42 timed out'
+		);
+	});
+
+	it('reads a failure message that only starts like JSON as prose, not as JSON it cannot check', () => {
+		expect(maskDeadLetterText('[timeout] job exceeded 30s')).toBe('[timeout] job exceeded 30s');
+		expect(maskDeadLetterText('{retry} gave up after 5 attempts')).toBe('{retry} gave up after 5 attempts');
+		expect(maskDeadLetterText('[auth] token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln refused')).toBe(
+			REDACTED_VALUE
+		);
+		expect(maskDeadLetterText('{"apiKey":"k-1"}')).toBe(REDACTED_VALUE);
+	});
+
 	it('leaves the stored payload whole, as a replay hands it back to the queue', () => {
 		const stored = JSON.parse(JSON.stringify(PAYLOAD));
 

@@ -230,7 +230,7 @@ describe('InstallationSettingsService', () => {
 			});
 		});
 
-		it('answers the PostHog values from the environment, and none as writable, where the API did not load PostHog', async () => {
+		it('answers the PostHog values from the environment or their defaults, and none as writable, where the API did not load PostHog', async () => {
 			const environment = {
 				...ENVIRONMENT,
 				posthog: { posthogKey: undefined, posthogEnabled: true, posthogFlushInterval: 10000 }
