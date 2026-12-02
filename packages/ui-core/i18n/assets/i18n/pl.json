@@ -8313,6 +8313,7 @@
 			"OVERVIEW": "Przegląd",
 			"BOARD": "Tablica",
 			"ACTIVITY": "Aktywność",
+			"GOALS": "Cele",
 			"COMMENTS": "Komentarze",
 			"DOCUMENTS": "Dokumenty"
 		},
@@ -8332,6 +8333,9 @@
 		},
 		"ACTIVITY": "Aktywność",
 		"ACTIVITY_CAPTION": "Ostatnie zmiany w projekcie i jego zadaniach",
+		"GOALS_CAPTION": "Cele z kluczowym rezultatem w tym projekcie",
+		"NO_GOALS": "Z tym projektem nie są jeszcze powiązane żadne cele",
+		"OPEN_GOALS": "Otwórz cele",
 		"NO_ACTIVITY": "Brak aktywności",
 		"ACTIVITY_PARTIAL": "Nie udało się wczytać części aktywności, więc lista może być niepełna.",
 		"ACTIVITY_CREATED": "{{ actor }} utworzył(a)",

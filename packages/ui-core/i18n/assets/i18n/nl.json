@@ -8314,6 +8314,7 @@
 			"OVERVIEW": "Overzicht",
 			"BOARD": "Bord",
 			"ACTIVITY": "Activiteit",
+			"GOALS": "Doelen",
 			"COMMENTS": "Opmerkingen",
 			"DOCUMENTS": "Documenten"
 		},
@@ -8333,6 +8334,9 @@
 		},
 		"ACTIVITY": "Activiteit",
 		"ACTIVITY_CAPTION": "Recente wijzigingen aan het project en zijn taken",
+		"GOALS_CAPTION": "Doelen met een kernresultaat in dit project",
+		"NO_GOALS": "Er zijn nog geen doelen aan dit project gekoppeld",
+		"OPEN_GOALS": "Doelen openen",
 		"NO_ACTIVITY": "Nog geen activiteit",
 		"ACTIVITY_PARTIAL": "Een deel van de activiteit kon niet worden geladen, dus deze lijst is mogelijk onvolledig.",
 		"ACTIVITY_CREATED": "{{ actor }} heeft aangemaakt",

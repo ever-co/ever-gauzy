@@ -9642,6 +9642,7 @@
 			"OVERVIEW": "Visão geral",
 			"BOARD": "Quadro",
 			"ACTIVITY": "Atividade",
+			"GOALS": "Metas",
 			"COMMENTS": "Comentários",
 			"DOCUMENTS": "Documentos"
 		},
@@ -9661,6 +9662,9 @@
 		},
 		"ACTIVITY": "Atividade",
 		"ACTIVITY_CAPTION": "Mudanças recentes no projeto e em suas tarefas",
+		"GOALS_CAPTION": "Objetivos com um resultado-chave neste projeto",
+		"NO_GOALS": "Nenhum objetivo está vinculado a este projeto ainda",
+		"OPEN_GOALS": "Abrir metas",
 		"NO_ACTIVITY": "Ainda não há atividade",
 		"ACTIVITY_PARTIAL": "Não foi possível carregar parte da atividade, por isso esta lista pode estar incompleta.",
 		"ACTIVITY_CREATED": "{{ actor }} criou",

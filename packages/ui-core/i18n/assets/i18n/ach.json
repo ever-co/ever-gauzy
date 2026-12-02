@@ -7312,6 +7312,7 @@
 			"OVERVIEW": "Overview",
 			"BOARD": "Board",
 			"ACTIVITY": "Activity",
+			"GOALS": "Goals",
 			"COMMENTS": "Comments",
 			"DOCUMENTS": "Documents"
 		},
@@ -7331,6 +7332,9 @@
 		},
 		"ACTIVITY": "Activity",
 		"ACTIVITY_CAPTION": "Recent changes to the project and its tasks",
+		"GOALS_CAPTION": "Objectives with a key result on this project",
+		"NO_GOALS": "No objectives are linked to this project yet",
+		"OPEN_GOALS": "Open Goals",
 		"NO_ACTIVITY": "No activity yet",
 		"ACTIVITY_PARTIAL": "Some activity could not be loaded, so this list may be incomplete.",
 		"ACTIVITY_CREATED": "{{ actor }} created",
