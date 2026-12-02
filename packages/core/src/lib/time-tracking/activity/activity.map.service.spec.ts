@@ -42,9 +42,9 @@ describe('ActivityMapService duration percentage', () => {
 		expect(percentages).toEqual([0, 0]);
 	});
 
-	it('reports 0, not "NaN", when a duration is not a number', () => {
+	it('reports 0 for a duration that is not a number, and keeps the real share of the other rows', () => {
 		const percentages = percentagesOf([row({ title: 'Code', duration: '120' }), row({ title: 'Chrome', duration: null })]);
 
-		expect(percentages).toEqual([0, 0]);
+		expect(percentages).toEqual(['100.00', 0]);
 	});
 });

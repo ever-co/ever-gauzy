@@ -164,7 +164,10 @@ export class ActivityMapService {
 
 	private getDurationSum(activities) {
 		return activities.reduce((iteratee: any, log: any) => {
-			return iteratee + parseInt(log.duration, 10);
+			// A duration that is not a number (null, '') must not turn the whole group's sum into NaN: skip it, so the
+			// other rows of the group keep their real share.
+			const duration = parseInt(log.duration, 10);
+			return Number.isFinite(duration) ? iteratee + duration : iteratee;
 		}, 0);
 	}
 }
