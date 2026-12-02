@@ -125,6 +125,8 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	busy = false;
 	/** The task dialog is being opened or its task saved: a second press opens no second one. */
 	addingTask = false;
+	/** The open task is being read for its dialog, or saved: a second press opens no second one. */
+	editingTask = false;
 	/** The page is being read again. */
 	refreshing = false;
 	/** Bumped by a refresh: the board, the activity and the comments read again, keeping what is on screen. */
@@ -465,6 +467,55 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	/** As on the task list: the tasks' own permission, or the one over the whole organization. */
 	get canAddTask(): boolean {
 		return this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_ADD);
+	}
+
+	/** As on the task's own page: the tasks' edit permission, or the one over the whole organization. */
+	get canEditTask(): boolean {
+		return this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_EDIT);
+	}
+
+	/**
+	 * Opens the task dialog on the task in the drawer, as its own page's Edit does. The task is read again with its
+	 * modules, which the dialog saves back — a dialog opened without them would unlink them all, so a failed read opens
+	 * none. Once saved, the drawer, the Board and the Overview read it again.
+	 */
+	async editTask(): Promise<void> {
+		const taskId = this.viewedTask?.id;
+		const { organization } = this;
+		if (!taskId || !organization || this.editingTask) return;
+		const isCurrent = () => this.viewedTask?.id === taskId && !this.destroyed;
+		this.editingTask = true;
+		try {
+			let selectedTask: ITask;
+			try {
+				selectedTask = await this.tasksService.getById(taskId, [...TASK_VIEW_RELATIONS, 'modules']);
+			} catch (error) {
+				this.toastrService.danger(error);
+				return;
+			}
+			// The drawer moved on to another task, or closed, while the read was under way.
+			if (!selectedTask?.id || !isCurrent()) return;
+			const dialog = this.dialogService.open(AddTaskDialogComponent, { context: { selectedTask } });
+			const data: any = await firstValueFrom(dialog.onClose.pipe(first()));
+			if (!data || this.destroyed) return;
+			await firstValueFrom(
+				this.tasksService.editTask({
+					...data,
+					estimate: this.estimateOf(data),
+					organizationId: organization.id,
+					tenantId: organization.tenantId,
+					id: taskId
+				})
+			);
+			if (this.destroyed) return;
+			this.reloadKey++;
+			this.reloadOverview();
+			if (this.viewedTaskId === taskId) void this.loadTask(taskId);
+		} catch {
+			// The service has shown the error.
+		} finally {
+			this.editingTask = false;
+		}
 	}
 
 	/**
