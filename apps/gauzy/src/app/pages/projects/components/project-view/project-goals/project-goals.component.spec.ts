@@ -25,6 +25,9 @@ describe('ProjectGoalsComponent', () => {
 			sequence: 0,
 			destroyed: false,
 			collapsedGoalIds: new Set<string>(),
+			allGoals: [],
+			detailGoalId: null,
+			detailOverlays: false,
 			dialogService: { open: jest.fn(() => ({ onClose: of(queue.shift() ?? null) })) },
 			goalService: {
 				getAllGoals: jest.fn(),
@@ -38,7 +41,8 @@ describe('ProjectGoalsComponent', () => {
 			},
 			keyResultService: {
 				createKeyResult: jest.fn().mockResolvedValue({ id: 'kr-new' }),
-				update: jest.fn().mockResolvedValue({})
+				update: jest.fn().mockResolvedValue({}),
+				delete: jest.fn().mockResolvedValue({})
 			},
 			toastrService: { success: jest.fn(), info: jest.fn() },
 			errorHandlingService: { handleError: jest.fn() },
@@ -175,9 +179,148 @@ describe('ProjectGoalsComponent', () => {
 
 		await component.addObjective();
 		await component.addKeyResult({ id: 'g-1', keyResults: [] });
+		await component.deleteGoal({ id: 'g-1' });
+		await component.deleteKeyResult({ id: 'kr-1' });
 
 		expect(component.canEdit).toBe(false);
 		expect(component.dialogService.open).not.toHaveBeenCalled();
+	});
+
+	it('deletes an objective once confirmed', async () => {
+		const component = create(['yes']);
+		component.load = jest.fn();
+		component.objectiveCount = 3;
+
+		await component.deleteGoal({ id: 'g-1' });
+
+		const [, options] = component.dialogService.open.mock.calls[0];
+		expect(options.context.data).toEqual({ title: 'GOALS_PAGE.DELETE_OBJECTIVE', message: 'GOALS_PAGE.ARE_YOU_SURE' });
+		expect(component.goalService.delete).toHaveBeenCalledWith('g-1');
+		expect(component.objectiveCount).toBe(2);
+		expect(component.toastrService.success).toHaveBeenCalledWith('TOASTR.MESSAGE.OBJECTIVE_DELETED');
+		expect(component.load).toHaveBeenCalledWith(true);
+		expect(component.busy).toBe(false);
+	});
+
+	it('deletes nothing when the delete is not confirmed', async () => {
+		const component = create(['no', null]);
+		component.load = jest.fn();
+
+		await component.deleteGoal({ id: 'g-1' });
+		await component.deleteKeyResult({ id: 'kr-1' });
+
+		expect(component.goalService.delete).not.toHaveBeenCalled();
+		expect(component.keyResultService.delete).not.toHaveBeenCalled();
+		expect(component.load).not.toHaveBeenCalled();
+	});
+
+	it('deletes a key result once confirmed', async () => {
+		const component = create(['yes']);
+		component.load = jest.fn();
+
+		await component.deleteKeyResult({ id: 'kr-1' });
+
+		expect(component.keyResultService.delete).toHaveBeenCalledWith('kr-1');
+		expect(component.toastrService.success).toHaveBeenCalledWith('TOASTR.MESSAGE.KEY_RESULT_DELETED');
+		expect(component.load).toHaveBeenCalledWith(true);
+	});
+
+	it('shows a failed delete and keeps the list', async () => {
+		const component = create(['yes']);
+		component.load = jest.fn();
+		component.goalService.delete.mockRejectedValue(new Error('nope'));
+
+		await component.deleteGoal({ id: 'g-1' });
+
+		expect(component.errorHandlingService.handleError).toHaveBeenCalled();
+		expect(component.toastrService.success).not.toHaveBeenCalled();
+		expect(component.load).not.toHaveBeenCalled();
+		expect(component.busy).toBe(false);
+	});
+
+	it('opens an objective\'s details from the latest read, and closes them', async () => {
+		const component = create();
+		component.goalService.getAllGoals.mockResolvedValue({
+			items: [{ id: 'g-1', name: 'A', deadline: 'Q1', keyResults: [{ id: 'kr-1', projectId: 'p-1' }] }]
+		});
+		await component.load();
+
+		component.openGoalDetails({ id: 'g-1' });
+		expect(component.detailGoal).toBe(component.allGoals[0]);
+
+		component.closeGoalDetails();
+		expect(component.detailGoal).toBeNull();
+	});
+
+	it('closes the details of an objective that is gone on the next read', async () => {
+		const component = create();
+		component.goalService.getAllGoals.mockResolvedValue({ items: [] });
+		component.detailGoalId = 'g-1';
+
+		await component.load();
+
+		expect(component.detailGoalId).toBeNull();
+	});
+
+	it('closes the details of an objective deleted from them, and reads again', () => {
+		const component = create();
+		component.load = jest.fn();
+		component.detailGoalId = 'g-1';
+		component.objectiveCount = 2;
+
+		component.onGoalDetailsChanged({ change: 'deleted', goalId: 'g-1' });
+
+		expect(component.detailGoalId).toBeNull();
+		expect(component.objectiveCount).toBe(1);
+		expect(component.toastrService.success).toHaveBeenCalledWith('TOASTR.MESSAGE.OBJECTIVE_DELETED');
+		expect(component.load).toHaveBeenCalledWith(true);
+	});
+
+	it('keeps the details open when one of their key results changed', () => {
+		const component = create();
+		component.load = jest.fn();
+		component.detailGoalId = 'g-1';
+
+		component.onGoalDetailsChanged({ change: 'updated', goalId: 'g-1' });
+
+		expect(component.detailGoalId).toBe('g-1');
+		expect(component.load).toHaveBeenCalledWith(true);
+	});
+
+	it('edits the objective from its details', async () => {
+		const goal = { id: 'g-1', name: 'Grow' };
+		const component = create([{ name: 'Grow more' }]);
+		component.load = jest.fn();
+
+		await component.editGoal(goal);
+
+		const [, options] = component.dialogService.open.mock.calls[0];
+		expect(options.context.data).toBe(goal);
+		expect(component.goalService.update).toHaveBeenCalledWith('g-1', { name: 'Grow more' });
+		expect(component.toastrService.success).toHaveBeenCalledWith('TOASTR.MESSAGE.OBJECTIVE_UPDATED');
+	});
+
+	it('reads the list again after a key result\'s details changed or deleted it', async () => {
+		const component = create(['deleted', { id: 'kr-1' }, null]);
+		component.load = jest.fn();
+
+		await component.openKeyResultDetails({ id: 'kr-1' });
+		expect(component.toastrService.success).toHaveBeenLastCalledWith('TOASTR.MESSAGE.KEY_RESULT_DELETED');
+		await component.openKeyResultDetails({ id: 'kr-1' });
+		expect(component.toastrService.success).toHaveBeenLastCalledWith('TOASTR.MESSAGE.KEY_RESULT_UPDATED');
+		await component.openKeyResultDetails({ id: 'kr-1' });
+
+		expect(component.load).toHaveBeenCalledTimes(2);
+	});
+
+	it('closes the details of an objective deleted from its row', async () => {
+		const component = create(['yes']);
+		component.load = jest.fn();
+		component.detailGoalId = 'g-1';
+
+		await component.deleteGoal({ id: 'g-1' });
+
+		expect(component.detailGoalId).toBeNull();
 	});
 
 	it('shows key results open, and hides them on a toggle', () => {
