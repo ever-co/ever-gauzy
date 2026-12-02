@@ -42,7 +42,14 @@ async function refusalOf(call: Promise<unknown>): Promise<IRefusal> {
 function world(options: { queue?: boolean } = {}) {
 	const table = new InMemoryTypeOrmRepository<JobDeadLetter>();
 	const store = new AdminDeadLetterStoreService(table as never, {} as never);
-	const queue = { enqueue: jest.fn(async () => undefined) };
+	// Holds each job id once, as BullMQ does not add a job whose id it already holds.
+	const held = new Set<string>();
+	const queue = {
+		held,
+		enqueue: jest.fn(async (job: { options: { jobId: string } }) => {
+			held.add(job.options.jobId);
+		})
+	};
 	let service = new AdminDeadLettersService(store, queue as never);
 	if (options.queue === false) {
 		service = new AdminDeadLettersService(store, undefined);
@@ -64,7 +71,7 @@ function world(options: { queue?: boolean } = {}) {
 		return row.id as string;
 	};
 	const rowOf = (id: string) => table.rows.find((row) => row.id === id);
-	return { service, queue, letter, rowOf };
+	return { service, store, queue, letter, rowOf };
 }
 
 describe('AdminDeadLettersService', () => {
@@ -111,8 +118,34 @@ describe('AdminDeadLettersService', () => {
 			expect(fulfilled).toHaveLength(1);
 			expect(rejected).toHaveLength(1);
 			expect((rejected[0].reason as HttpException).getStatus()).toBe(HttpStatus.CONFLICT);
-			expect(queue.enqueue).toHaveBeenCalledTimes(1);
+			expect(queue.held).toEqual(new Set([replayJobIdOf(id)]));
 			expect(rowOf(id).status).toBe(DeadLetterStatus.REPLAYED);
+		});
+
+		it('marks the letter only once its queue holds the job, so a replay stopped in between is finished by the next', async () => {
+			const { service, store, queue, letter, rowOf } = world();
+			const id = letter();
+			jest.spyOn(store, 'markReplayed').mockRejectedValueOnce(new Error('Connection terminated'));
+
+			const stopped = await refusalOf(service.replay([id], MARIE));
+
+			expect(stopped).toMatchObject({
+				status: HttpStatus.SERVICE_UNAVAILABLE,
+				code: ApiErrorCode.SERVICE_UNAVAILABLE
+			});
+			expect(queue.held).toEqual(new Set([replayJobIdOf(id)]));
+			expect(rowOf(id).status).toBe(DeadLetterStatus.NEW);
+
+			const result = await service.replay([id], MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 1, failedCount: 0 });
+			expect(queue.enqueue).toHaveBeenCalledTimes(2);
+			expect(queue.held).toEqual(new Set([replayJobIdOf(id)]));
+			expect(rowOf(id)).toMatchObject({
+				status: DeadLetterStatus.REPLAYED,
+				replayedByUserId: MARIE,
+				metadata: { stack: 'Error: provider down', replayedJobId: replayJobIdOf(id) }
+			});
 		});
 
 		it('refuses a discarded letter with 409 and enqueues nothing', async () => {
@@ -128,7 +161,7 @@ describe('AdminDeadLettersService', () => {
 			expect(queue.enqueue).not.toHaveBeenCalled();
 		});
 
-		it('puts the letter back to new and answers 503 when the queue does not take the job', async () => {
+		it('writes nothing and answers 503 when the queue does not take the job', async () => {
 			const { service, queue, letter, rowOf } = world();
 			const id = letter();
 			queue.enqueue.mockRejectedValueOnce(new Error('Queue "inbox-delivery" is not registered.'));
@@ -141,10 +174,10 @@ describe('AdminDeadLettersService', () => {
 			});
 			expect(rowOf(id)).toMatchObject({
 				status: DeadLetterStatus.NEW,
-				replayedAt: null,
-				replayedByUserId: null,
 				metadata: { stack: 'Error: provider down' }
 			});
+			expect(rowOf(id).replayedAt ?? null).toBeNull();
+			expect(rowOf(id).replayedByUserId ?? null).toBeNull();
 
 			await service.replay([id], MARIE);
 			expect(rowOf(id).status).toBe(DeadLetterStatus.REPLAYED);
@@ -375,10 +408,22 @@ describe('AdminDeadLettersService', () => {
 
 			expect(detail.payload).toEqual({ tenantId: ACME, messageId: 'm-1', accessToken: REDACTED_VALUE });
 			expect(detail.metadata).toEqual({ stack: 'Error: provider down' });
+			expect(detail.lastError).toBe('Error: provider down');
 			expect(missing).toMatchObject({
 				status: HttpStatus.NOT_FOUND,
 				code: ApiErrorCode.JOB_DEAD_LETTER_NOT_FOUND
 			});
+		});
+
+		it('masks a failure message that holds an email address or a token, in the list and in the detail', async () => {
+			const { service, letter } = world();
+			const id = letter({ lastError: 'Error: no mailbox for marie@example.com' });
+
+			const page = await service.list({});
+			const detail = await service.findOne(id);
+
+			expect(page.items[0].lastError).toBe(REDACTED_VALUE);
+			expect(detail.lastError).toBe(REDACTED_VALUE);
 		});
 
 		it('shows a letter asked for by its id in upper case', async () => {

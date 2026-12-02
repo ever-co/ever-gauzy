@@ -13,20 +13,43 @@ import { IInstallationSettingView, InstallationValueSource } from './installatio
 
 type GlobalSettings = Record<string, string | null | undefined>;
 
-/** A stored global value, decoded to the kind its reader reads it as: only `true` turns a switch on. */
-function decodeGlobalValue(kind: InstallationValueKind, stored: string): unknown {
-	if (kind === InstallationValueKind.SWITCH) {
+/**
+ * A stored global value, decoded as its reader reads it: by the setting's own parser where it has one, and otherwise
+ * only `true` turns a switch on.
+ */
+function decodeGlobalValue(definition: IInstallationSettingDefinition, stored: string): unknown {
+	if (definition.parseGlobalSetting) {
+		return definition.parseGlobalSetting(stored);
+	}
+	if (definition.kind === InstallationValueKind.SWITCH) {
 		return stored === 'true';
 	}
 	return stored;
 }
 
-function hasGlobalValue(definition: IInstallationSettingDefinition, globals: GlobalSettings): boolean {
+/** Whether this process reads the value's global setting: only a value that has one, and not while its plugin is out. */
+function readsGlobalSetting(definition: IInstallationSettingDefinition, installation: IInstallationProcess): boolean {
 	if (!definition.globalSetting) {
+		return false;
+	}
+	return definition.readsGlobalSetting?.(installation) ?? true;
+}
+
+function hasGlobalValue(
+	definition: IInstallationSettingDefinition,
+	globals: GlobalSettings,
+	installation: IInstallationProcess
+): boolean {
+	if (!readsGlobalSetting(definition, installation)) {
 		return false;
 	}
 	const stored = globals[definition.globalSetting];
 	return stored !== undefined && stored !== null;
+}
+
+/** Whether the operator may change a value here: one the console writes, which this process reads. */
+function isWritableHere(definition: IInstallationSettingDefinition, installation: IInstallationProcess): boolean {
+	return isWritableFromConsole(definition) && readsGlobalSetting(definition, installation);
 }
 
 function isStatedInEnvironment(definition: IInstallationSettingDefinition, env: IInstallationProcess['env']): boolean {
@@ -58,6 +81,14 @@ function refusedValue(key: string, expected: string): ApiException {
 	return new ApiException(HttpStatus.BAD_REQUEST, ApiErrorCode.VALIDATION_FAILED, `${key} must be ${expected}.`);
 }
 
+function notReadHere(key: string): ApiException {
+	return new ApiException(
+		HttpStatus.BAD_REQUEST,
+		ApiErrorCode.VALIDATION_FAILED,
+		`${key} would change nothing: this server did not load the plugin that reads it. Turn the plugin on where it is configured first.`
+	);
+}
+
 function switchToStore(key: string, value: unknown): string {
 	const isBoolean = typeof value === 'boolean';
 	const isSwitchText = value === 'true' || value === 'false';
@@ -74,7 +105,9 @@ function numberToStore(key: string, value: unknown): string {
 		throw refusedValue(key, 'a positive whole number');
 	}
 	const number = Number(value);
-	const isPositiveWhole = Number.isInteger(number) && number > 0;
+	// A safe integer is written in plain digits, which every reader parses back to it: `1e100` is written `1e+100`,
+	// which `parseInt` reads as 1.
+	const isPositiveWhole = Number.isSafeInteger(number) && number > 0;
 	if (!isPositiveWhole) {
 		throw refusedValue(key, 'a positive whole number');
 	}
@@ -106,13 +139,16 @@ function valueToStore(definition: IInstallationSettingDefinition, value: unknown
 }
 
 /** The global setting rows a change writes, every value checked before anything is written. */
-function rowsToWrite(values: Record<string, unknown>): Record<string, string> {
+function rowsToWrite(values: Record<string, unknown>, installation: IInstallationProcess): Record<string, string> {
 	const rows: Record<string, string> = {};
 	for (const [key, value] of Object.entries(values ?? {})) {
 		const definition = INSTALLATION_SETTINGS.find((candidate) => candidate.key === key);
 		const isWritable = Boolean(definition) && isWritableFromConsole(definition);
 		if (!isWritable) {
 			throw refusedKey(key);
+		}
+		if (!readsGlobalSetting(definition, installation)) {
+			throw notReadHere(key);
 		}
 		rows[definition.globalSetting] = valueToStore(definition, value);
 	}
@@ -151,7 +187,7 @@ export class InstallationSettingsService {
 	 * nothing is written then.
 	 */
 	async update(values: Record<string, unknown>): Promise<IInstallationSettingView[]> {
-		const rows = rowsToWrite(values);
+		const rows = rowsToWrite(values, this.installation);
 		const hasChange = Object.keys(rows).length > 0;
 		if (hasChange) {
 			await this.tenantSettings.assertMayWriteGlobalSettings();
@@ -178,12 +214,12 @@ export class InstallationSettingsService {
 			source,
 			environmentIgnored: isEnvironmentIgnored(definition, this.installation),
 			...presented,
-			writable: isWritableFromConsole(definition)
+			writable: isWritableHere(definition, this.installation)
 		};
 	}
 
 	private sourceOf(definition: IInstallationSettingDefinition, globals: GlobalSettings): InstallationValueSource {
-		if (hasGlobalValue(definition, globals)) {
+		if (hasGlobalValue(definition, globals, this.installation)) {
 			return SettingSource.GLOBAL;
 		}
 		const isStated = isStatedInEnvironment(definition, this.installation.env);
@@ -200,7 +236,7 @@ export class InstallationSettingsService {
 		source: InstallationValueSource
 	): unknown {
 		if (source === SettingSource.GLOBAL) {
-			return decodeGlobalValue(definition.kind, globals[definition.globalSetting]);
+			return decodeGlobalValue(definition, globals[definition.globalSetting]);
 		}
 		return definition.effective(this.installation);
 	}

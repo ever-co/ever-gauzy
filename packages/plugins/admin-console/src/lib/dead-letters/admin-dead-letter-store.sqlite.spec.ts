@@ -177,23 +177,6 @@ describe('AdminDeadLetterStoreService on two nodes sharing one database', () => 
 		expect(row.metadata).toEqual({ stack: 'Error: provider down', discardedByUserId: MARIE });
 	});
 
-	it('puts a replayed letter back to new as it was read, and nothing else', async () => {
-		const id = await newLetter(ACME, '2026-03-01T09:00:00.000Z');
-		const read = await readOn(nodeA, id);
-		const store = storeOn(nodeA);
-		await store.markReplayed(read, { replayedAt: new Date(), replayedByUserId: MARIE, replayedJobId: 'job-a' });
-
-		const unmarked = await store.unmarkReplayed(read);
-		const again = await store.unmarkReplayed(read);
-
-		expect([unmarked, again]).toEqual([true, false]);
-		const row = await rowOf(id);
-		expect(row.status).toBe(DeadLetterStatus.NEW);
-		expect(row.replayedAt).toBeNull();
-		expect(row.replayedByUserId).toBeNull();
-		expect(row.metadata).toEqual({ stack: 'Error: provider down' });
-	});
-
 	it('lists the letters of every tenant, newest failure first, by status', async () => {
 		const older = await newLetter(ACME, '2026-03-01T09:00:00.000Z');
 		const newer = await newLetter(GLOBEX, '2026-03-03T09:00:00.000Z');
@@ -210,5 +193,20 @@ describe('AdminDeadLetterStoreService on two nodes sharing one database', () => 
 		expect(all.total).toBe(3);
 		expect(waiting.items.map((row) => row.id)).toEqual([newer]);
 		expect(waiting.total).toBe(2);
+	});
+
+	it('reads a failure window from its start, included, to its end, left out', async () => {
+		const atStart = await newLetter(ACME, '2026-03-01T00:00:00.000Z');
+		const inside = await newLetter(GLOBEX, '2026-03-01T12:00:00.000Z');
+		await newLetter(ACME, '2026-03-02T00:00:00.000Z');
+		const failedAfter = new Date('2026-03-01T00:00:00.000Z');
+		const failedBefore = new Date('2026-03-02T00:00:00.000Z');
+
+		const window = await storeOn(nodeB).listPage({ failedAfter, failedBefore });
+		const untilEnd = await storeOn(nodeB).listPage({ failedBefore });
+
+		expect(window.items.map((row) => row.id)).toEqual([inside, atStart]);
+		expect(window.total).toBe(2);
+		expect(untilEnd.items.map((row) => row.id)).toEqual([inside, atStart]);
 	});
 });

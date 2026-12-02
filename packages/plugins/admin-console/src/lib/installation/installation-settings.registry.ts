@@ -1,8 +1,9 @@
 import { DEFAULT_POSTHOG_HOST } from '@gauzy/common';
-import { parseOnByDefaultSwitch } from '@gauzy/config';
+import { parseNonNegativeInt, parseOnByDefaultSwitch } from '@gauzy/config';
 import { FileStorageProviderEnum } from '@gauzy/contracts';
 import { GRAPHQL_MAX_BODY_BYTES_ENV, resolveGraphqlBodyLimit } from '@gauzy/core';
 import { isSchedulerQueueRootEnabled } from '@gauzy/scheduler';
+import { pluginClassName } from '../common/plugin-class-name';
 import { IInstallationProcess } from './installation-process';
 import { InstallationValueKind } from './installation-value-mask';
 import { InstallationSettingArea } from './installation.types';
@@ -28,6 +29,14 @@ export interface IInstallationSettingDefinition {
 	 * use. Every value that is set counts as taken when left out.
 	 */
 	takesEnvironment?(installation: IInstallationProcess): boolean;
+	/**
+	 * Whether this process reads the global setting at all, for a value only a plugin the process may leave out reads.
+	 * While it does not, the stored setting changes nothing: it is not answered as the value's source, nor written from
+	 * the console. Read as true when left out.
+	 */
+	readsGlobalSetting?(installation: IInstallationProcess): boolean;
+	/** The value the reader takes from the stored global setting, for a reader that parses the text its own way. */
+	parseGlobalSetting?(stored: string): unknown;
 }
 
 function fromEnvironment(
@@ -37,6 +46,33 @@ function fromEnvironment(
 	effective: (installation: IInstallationProcess) => unknown
 ): IInstallationSettingDefinition {
 	return { key: environmentVariable, area, kind, environmentVariable, effective };
+}
+
+/**
+ * Whether a number the platform reads as `parseInt(value) || default` is the one the environment states: a value with
+ * no number in front, or zero, leaves the default.
+ */
+function takesNonZeroInteger(environmentVariable: string): (installation: IInstallationProcess) => boolean {
+	// Without a radix, as the reader parses it: `0x10` is 16 there.
+	return ({ env }) => Boolean(Number.parseInt(env[environmentVariable] ?? ''));
+}
+
+/** Whether a count the platform reads with `parseNonNegativeInt` is the one the environment states. */
+function takesNonNegativeInteger(environmentVariable: string): (installation: IInstallationProcess) => boolean {
+	const refused = -1;
+	return ({ env }) => parseNonNegativeInt(env[environmentVariable], refused) !== refused;
+}
+
+function numberFromEnvironment(
+	area: InstallationSettingArea,
+	environmentVariable: string,
+	effective: (installation: IInstallationProcess) => unknown,
+	takesEnvironment: (environmentVariable: string) => (installation: IInstallationProcess) => boolean
+): IInstallationSettingDefinition {
+	return {
+		...fromEnvironment(area, Kind.NUMBER, environmentVariable, effective),
+		takesEnvironment: takesEnvironment(environmentVariable)
+	};
 }
 
 /** Whether the GraphQL body ceiling is the one the environment states: a value it cannot use is reported. */
@@ -88,6 +124,40 @@ function fromGlobalSetting(
 
 const Kind = InstallationValueKind;
 
+/** The class the API loads PostHog as: only while `POSTHOG_ENABLED` is `true` and `POSTHOG_KEY` is set. */
+const POSTHOG_PLUGIN = 'PosthogPlugin';
+
+/** The flush interval PostHog's settings reader falls back to for a stored value it reads no number from, or zero. */
+const POSTHOG_DEFAULT_FLUSH_INTERVAL_MS = 10_000;
+
+/**
+ * Whether this process loaded PostHog. Only the loaded plugin reads the installation's PostHog settings: the API leaves
+ * it out unless the environment switches it on with a key, and then a global setting turns nothing on.
+ */
+function loadsPosthog(installation: IInstallationProcess): boolean {
+	return installation.plugins().some((plugin) => pluginClassName(plugin) === POSTHOG_PLUGIN);
+}
+
+/** A PostHog value, which the platform reads from the installation's global setting only where PostHog is loaded. */
+function fromPosthogSetting(
+	kind: InstallationValueKind,
+	globalSetting: string,
+	environmentVariable: string,
+	effective: (installation: IInstallationProcess) => unknown,
+	fromGlobal?: (stored: string) => unknown
+): IInstallationSettingDefinition {
+	return {
+		...fromGlobalSetting(kind, globalSetting, environmentVariable, effective),
+		readsGlobalSetting: loadsPosthog,
+		...(fromGlobal ? { parseGlobalSetting: fromGlobal } : {})
+	};
+}
+
+/** The flush interval as PostHog's settings reader takes it from the stored text: `parseInt(text, 10) || 10000`. */
+function posthogFlushIntervalOf(stored: string): number {
+	return Number.parseInt(stored, 10) || POSTHOG_DEFAULT_FLUSH_INTERVAL_MS;
+}
+
 /**
  * The installation's effective configuration, as the platform reads it: limits, rate limits, registration, public
  * address, demo mode, queue mode and file storage from the environment, and the product analytics and error
@@ -125,29 +195,29 @@ export const INSTALLATION_SETTINGS: readonly IInstallationSettingDefinition[] = 
 		'THROTTLE_ENABLED',
 		({ environment }) => environment.THROTTLE_ENABLED
 	),
-	fromEnvironment(
+	numberFromEnvironment(
 		InstallationSettingArea.RATE_LIMITS,
-		Kind.NUMBER,
 		'THROTTLE_TTL',
-		({ environment }) => environment.THROTTLE_TTL
+		({ environment }) => environment.THROTTLE_TTL,
+		takesNonZeroInteger
 	),
-	fromEnvironment(
+	numberFromEnvironment(
 		InstallationSettingArea.RATE_LIMITS,
-		Kind.NUMBER,
 		'THROTTLE_LIMIT',
-		({ environment }) => environment.THROTTLE_LIMIT
+		({ environment }) => environment.THROTTLE_LIMIT,
+		takesNonZeroInteger
 	),
-	fromEnvironment(
+	numberFromEnvironment(
 		InstallationSettingArea.SIGN_IN_LIMITS,
-		Kind.NUMBER,
 		'AUTH_MAX_FAILED_ATTEMPTS',
-		({ environment }) => environment.AUTH_MAX_FAILED_ATTEMPTS
+		({ environment }) => environment.AUTH_MAX_FAILED_ATTEMPTS,
+		takesNonNegativeInteger
 	),
-	fromEnvironment(
+	numberFromEnvironment(
 		InstallationSettingArea.SIGN_IN_LIMITS,
-		Kind.NUMBER,
 		'AUTH_LOCKOUT_SECONDS',
-		({ environment }) => environment.AUTH_LOCKOUT_SECONDS
+		({ environment }) => environment.AUTH_LOCKOUT_SECONDS,
+		takesNonNegativeInteger
 	),
 	{
 		...fromEnvironment(InstallationSettingArea.UPLOADS, Kind.NUMBER, GRAPHQL_MAX_BODY_BYTES_ENV, ({ env }) =>
@@ -175,26 +245,24 @@ export const INSTALLATION_SETTINGS: readonly IInstallationSettingDefinition[] = 
 		),
 		choices: Object.values(FileStorageProviderEnum)
 	},
-	fromGlobalSetting(
-		Kind.SWITCH,
-		'posthogEnabled',
-		'POSTHOG_ENABLED',
-		({ environment }) => environment.posthog?.posthogEnabled ?? false
-	),
+	// PostHog runs where the API loaded it, which takes `POSTHOG_ENABLED` and a key: the global setting can then turn
+	// it off and on again, and without the plugin it turns nothing on.
+	fromPosthogSetting(Kind.SWITCH, 'posthogEnabled', 'POSTHOG_ENABLED', loadsPosthog),
 	// The analytics services send to their default host while no address is named, a blank one included.
-	fromGlobalSetting(
+	fromPosthogSetting(
 		Kind.URL,
 		'posthogHost',
 		'POSTHOG_HOST',
 		({ environment }) => environment.posthog?.posthogHost || DEFAULT_POSTHOG_HOST
 	),
-	fromGlobalSetting(
+	fromPosthogSetting(
 		Kind.NUMBER,
 		'posthogFlushInterval',
 		'POSTHOG_FLUSH_INTERVAL',
-		({ environment }) => environment.posthog?.posthogFlushInterval
+		({ environment }) => environment.posthog?.posthogFlushInterval,
+		posthogFlushIntervalOf
 	),
-	fromGlobalSetting(Kind.SECRET, 'posthogKey', 'POSTHOG_KEY', ({ environment }) => environment.posthog?.posthogKey),
+	fromPosthogSetting(Kind.SECRET, 'posthogKey', 'POSTHOG_KEY', ({ environment }) => environment.posthog?.posthogKey),
 	// Error tracking reports while a DSN is configured, unless the installation's setting turns it off.
 	fromGlobalSetting(Kind.SWITCH, 'sentryEnabled', undefined, ({ environment }) => Boolean(environment.sentry?.dsn)),
 	fromEnvironment(

@@ -44,10 +44,14 @@ export class AdminUserFactsReader implements IAdminUserFactsReader {
 	/**
 	 * Whole rows of the agent employees only: on MikroORM `userId` mirrors the `user` relation (`persist: false`) and
 	 * is filled only when the row is selected, never when a load names it in its fields.
+	 *
+	 * Retired (soft-deleted) agent employees are read too: their account stays an agent account, as the user
+	 * statistics count it (`UserService.countAgentUsers`).
 	 */
 	async agentUserIds(userIds: ID[]): Promise<ID[]> {
 		const agents = await this.employeeService.find({
-			where: { userId: In(userIds), kind: EmployeeKindEnum.AGENT }
+			where: { userId: In(userIds), kind: EmployeeKindEnum.AGENT },
+			withDeleted: true
 		});
 		return agents.map((employee) => employee.userId);
 	}

@@ -1,13 +1,14 @@
 /**
  * What the operator reads of a dead letter's payload: every field whose name marks a secret or personal data is
- * masked, at any depth, and the stored value a replay hands back to its queue is left whole.
+ * masked, at any depth, and so is every text that holds one, and the stored value a replay hands back to its queue is
+ * left whole.
  *
  * `@gauzy/core` is the request log's field matcher, which the mask reads by: its barrel boots the whole application.
  */
 jest.mock('@gauzy/core', () => jest.requireActual('@gauzy/core/src/lib/logger/http-request-logger/redact-request-url'));
 
 import { REDACTED_VALUE } from '@gauzy/core';
-import { maskDeadLetterJson, payloadSizeOf } from './dead-letter-mask';
+import { maskDeadLetterJson, maskDeadLetterText, payloadSizeOf } from './dead-letter-mask';
 
 const PAYLOAD = {
 	tenantId: '11111111-1111-4111-8111-111111111111',
@@ -28,6 +29,36 @@ describe('maskDeadLetterJson', () => {
 			attachments: [{ fileName: 'invoice.pdf', signedUrlSignature: REDACTED_VALUE }],
 			headers: { Authorization: REDACTED_VALUE, 'X-Request-Id': 'req-7' }
 		});
+	});
+
+	it('masks a text that holds an email address, a JWT, or JSON or a URL with a secret in it, whatever its field', () => {
+		const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtYXJpZSJ9.c2lnbmF0dXJl';
+		const payload = {
+			to: 'marie@example.com',
+			recipients: ['zoe@example.com', 'Ops team'],
+			note: `Retry with ${jwt}`,
+			callback: 'https://hooks.acme.example/orders?token=abc123',
+			body: '{"apiKey":"k-1"}',
+			target: 'https://hooks.acme.example/orders',
+			subject: 'Invoice 42 is due'
+		};
+
+		expect(maskDeadLetterJson(payload)).toEqual({
+			to: REDACTED_VALUE,
+			recipients: [REDACTED_VALUE, 'Ops team'],
+			note: REDACTED_VALUE,
+			callback: REDACTED_VALUE,
+			body: REDACTED_VALUE,
+			target: 'https://hooks.acme.example/orders',
+			subject: 'Invoice 42 is due'
+		});
+		expect(maskDeadLetterJson('marie@example.com')).toBe(REDACTED_VALUE);
+	});
+
+	it('masks a failure message by the same rule, and keeps one that holds nothing sensitive', () => {
+		expect(maskDeadLetterText('Error: no mailbox for marie@example.com')).toBe(REDACTED_VALUE);
+		expect(maskDeadLetterText('connect ECONNREFUSED 10.0.0.7:443')).toBe('connect ECONNREFUSED 10.0.0.7:443');
+		expect(maskDeadLetterText(null)).toBeNull();
 	});
 
 	it('leaves the stored payload whole, as a replay hands it back to the queue', () => {

@@ -18,6 +18,7 @@ import {
 	logAuthorizationSetup
 } from '../common/auth-types';
 import { sanitizeErrorMessage, sessionIdForLog } from '../common/error-utils';
+import { failureForLog, toolFailureForLog } from '../common/tool-failure-log';
 import { SecurityEvents, SecurityLogger } from '../common/security-logger';
 import { AuthorizationMiddleware, AuthorizedRequest } from '../common/authorization-middleware';
 import { runWithAuthKey } from '../common/auth-context';
@@ -921,7 +922,8 @@ export class HttpTransport {
 					});
 			}
 		} catch (error) {
-			logger.error(`Error in routeMcpRequest for method ${method}:`, error);
+			// A failed tool call is logged as the tool call itself logs it: without its message when its content is private
+			logger.error(`Error in routeMcpRequest for method ${method}:`, failureForLog(method, params, error));
 			transport.send({
 				jsonrpc: '2.0',
 				id,
@@ -995,7 +997,7 @@ export class HttpTransport {
 
 			return result;
 		} catch (error) {
-			logger.error('Error calling tool:', error);
+			logger.error('Error calling tool:', toolFailureForLog(params?.['name'], error));
 			throw error;
 		}
 	}

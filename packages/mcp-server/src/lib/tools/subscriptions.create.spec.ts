@@ -167,6 +167,7 @@ describe('subscriptions_create', () => {
 					id: PLAN,
 					code: 'PRO-MONTHLY',
 					name: 'Acme Pro',
+					isActive: true,
 					billingPeriod: 'MONTHLY',
 					billingInterval: 1,
 					currency: 'EUR',
@@ -215,6 +216,20 @@ describe('subscriptions_create', () => {
 			'When a subscription already exists for this order, the route answers it and creates nothing.'
 		]);
 		expect(parsed(answer).effects.subscription.status).toBe('ACTIVE');
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('warns that the route will refuse a plan naming no product or variant when the call names no items', async () => {
+		plan = { ...proPlan(), productId: null, variantId: null };
+
+		const withoutItems = await call(request);
+		const withItems = await call({ ...request, items: [{ variantId: VARIANT, quantity: '1' }] });
+
+		expect(parsed(withoutItems).warnings).toEqual([
+			'Plan PRO-MONTHLY names no product or variant and the call names no items: the route will refuse it ' +
+				'(SUBSCRIPTION_ITEMS_REQUIRED). Name the items to bill.'
+		]);
+		expect(parsed(withItems).warnings).toEqual([]);
 		expect(post).not.toHaveBeenCalled();
 	});
 
@@ -303,7 +318,8 @@ describe('subscriptions_create', () => {
 		['its discount', { discountPercentage: '0.250000' }],
 		['the variant it delivers', { variantId: OTHER_VARIANT }],
 		['the product it delivers', { productId: null, variantId: null }],
-		['its cycle limit', { maxBillingCycles: 6 }]
+		['its cycle limit', { maxBillingCycles: 6 }],
+		['whether it is active', { isActive: false }]
 	])('refuses a commit once %s changed since the preview, and writes nothing', async (_term, change) => {
 		const { previewToken } = parsed(await call(request));
 		plan = { ...proPlan(), ...change };

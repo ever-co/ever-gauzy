@@ -83,35 +83,16 @@ export class AdminDeadLetterStoreService extends CrudService<JobDeadLetter> {
 	}
 
 	/**
-	 * Marks a `NEW` letter replayed, before its job is put back on the queue.
+	 * Marks a `NEW` letter replayed, once its job is on the queue.
 	 *
 	 * @param deadLetter The row as it was read.
-	 * @param replay When, who, and the job the replay will enqueue.
+	 * @param replay When, who, and the job the replay enqueued.
 	 * @returns True when this call moved the row out of `NEW`; false when it had already left it.
 	 */
 	async markReplayed(deadLetter: JobDeadLetter, replay: IJobDeadLetterReplayRecord): Promise<boolean> {
 		const result = await this.update(
 			{ id: deadLetter.id, status: DeadLetterStatus.NEW },
 			jobDeadLetterReplayed(deadLetter, replay)
-		);
-		return oneRowWritten(result);
-	}
-
-	/**
-	 * Puts a letter this process marked replayed back to `NEW`, as it was read, when its queue did not take the job.
-	 *
-	 * @param deadLetter The row as it was read before it was marked.
-	 * @returns True when the row was still replayed and is `NEW` again.
-	 */
-	async unmarkReplayed(deadLetter: JobDeadLetter): Promise<boolean> {
-		const result = await this.update(
-			{ id: deadLetter.id, status: DeadLetterStatus.REPLAYED },
-			{
-				status: DeadLetterStatus.NEW,
-				replayedAt: null,
-				replayedByUserId: null,
-				metadata: deadLetter.metadata ?? null
-			}
 		);
 		return oneRowWritten(result);
 	}

@@ -1,7 +1,8 @@
 /**
  * A tool whose arguments hold a secret, such as a gift card's code and PIN, declares `privateArguments`: the server
  * and the HTTP and WebSocket transports log the names of its arguments only, and the server keeps its answer out of
- * the log too. Every other tool is logged as before.
+ * the log too. When it fails, they log the tool and the kind of error only, since the message can repeat what the call
+ * was given. Every other tool is logged as before.
  *
  * Env for mcp-server module load is set in `src/test-setup.ts`.
  */
@@ -29,6 +30,15 @@ function registerCardTools(server: McpServer): void {
 		read: async () => ({ balance: '25.000000', currency: 'EUR' })
 	});
 	registerReadTool(server, {
+		name: 'acme_card_redeem_check',
+		description: 'Whether an Acme card can be redeemed',
+		schema: { code: z.string(), pin: z.string().optional() },
+		metadata: { ...metadata, privateArguments: true },
+		read: async ({ code, pin }) => {
+			throw new Error(`Card ${code} refused PIN ${pin}`);
+		}
+	});
+	registerReadTool(server, {
 		name: 'acme_card_count',
 		description: 'How many Acme cards have a status',
 		schema: { status: z.string() },
@@ -51,9 +61,11 @@ function transportOf(prototype: object): { callTool: ToolCall } {
 
 const balanceCall = { name: 'acme_card_balance', arguments: { code: CODE, pin: PIN } };
 const countCall = { name: 'acme_card_count', arguments: { status: 'ACTIVE' } };
+const redeemCall = { name: 'acme_card_redeem_check', arguments: { code: CODE, pin: PIN } };
 
 describe('the log of a tool with private arguments', () => {
 	let debug: jest.SpyInstance;
+	let error: jest.SpyInstance;
 
 	/** What was logged next to the first debug line that starts with this text. */
 	const loggedWith = (start: string): unknown => {
@@ -67,6 +79,7 @@ describe('the log of a tool with private arguments', () => {
 
 	beforeEach(() => {
 		debug = jest.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+		error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 	});
 
 	afterEach(() => {
@@ -108,4 +121,43 @@ describe('the log of a tool with private arguments', () => {
 		expect(JSON.stringify(debug.mock.calls)).not.toContain(CODE);
 		expect(loggedWith('Calling tool: acme_card_count')).toEqual({ status: 'ACTIVE' });
 	});
+
+	it('logs only the tool and the kind of error when a tool with private arguments fails, on the server', async () => {
+		const { server } = createMcpServer();
+		registerCardTools(server);
+
+		const failed = await server.invokeTool(redeemCall.name, redeemCall.arguments).catch((thrown) => thrown);
+
+		expect(String(failed)).toContain(PIN);
+		expect(error).toHaveBeenCalledWith('Error invoking tool:', {
+			tool: 'acme_card_redeem_check',
+			error: 'Error',
+			message: '(not logged: private content)'
+		});
+		expect(JSON.stringify(error.mock.calls)).not.toContain(PIN);
+		expect(JSON.stringify(error.mock.calls)).not.toContain(CODE);
+	});
+
+	it.each([
+		['HTTP', HttpTransport.prototype],
+		['WebSocket', WebSocketTransport.prototype]
+	])(
+		'logs only the tool and the kind of error when a tool with private arguments fails, on the %s transport',
+		async (_, prototype) => {
+			const transport = transportOf(prototype);
+			const refusal = new Error(`Card ${CODE} refused PIN ${PIN}`);
+			(
+				transport as unknown as { mcpServer: { invokeTool: jest.Mock } }
+			).mcpServer.invokeTool.mockRejectedValueOnce(refusal);
+
+			await expect(transport.callTool(redeemCall, undefined, false)).rejects.toBe(refusal);
+
+			expect(JSON.stringify(error.mock.calls)).not.toContain(PIN);
+			expect(JSON.stringify(error.mock.calls)).not.toContain(CODE);
+			expect(error).toHaveBeenCalledWith(
+				'Error calling tool:',
+				expect.objectContaining({ tool: 'acme_card_redeem_check' })
+			);
+		}
+	);
 });

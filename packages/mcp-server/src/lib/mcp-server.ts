@@ -5,6 +5,7 @@ import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { version } from './common/version';
 import { sanitizeErrorMessage, sanitizeForLogging } from './common/error-utils';
+import { toolFailureForLog } from './common/tool-failure-log';
 import { TransportFactory, TransportResult } from './transports';
 import { sessionManager } from './session/session-manager';
 import { registerAllMcpTools } from './tools/register-all-tools';
@@ -273,8 +274,9 @@ export class ExtendedMcpServer extends McpServer {
 
 			return result;
 		} catch (error) {
-			// A tool that lets the HTTP client's error through would log its request headers, the person's token included
-			logger.error('Error invoking tool:', sanitizeForLogging(error));
+			// A tool that lets the HTTP client's error through would log its request headers, the person's token included;
+			// the error of a tool with private content is logged without its message, which can repeat a code or a PIN
+			logger.error('Error invoking tool:', toolFailureForLog(name, error));
 			throw error;
 		}
 	}

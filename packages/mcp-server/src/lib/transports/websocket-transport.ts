@@ -13,6 +13,7 @@ import { runWithAuthKey } from '../common/auth-context';
 import { filterCollaborationTools, isCollaborationTool, requestScopes, runWithCollaborationScopes } from '../tools/collaboration/scopes';
 import { filterGrantedTools, refuseToolNotGranted, requestToolGroupGrant, ToolGroupGrant } from '../tools/tool-group-grants';
 import { hasPrivateArguments } from '../tools/tool-metadata';
+import { failureForLog, toolFailureForLog } from '../common/tool-failure-log';
 import { isLocalCaller } from '../common/local-caller';
 import { authManager } from '../common/auth-manager';
 import { sessionIdForLog } from '../common/error-utils';
@@ -598,7 +599,11 @@ export class WebSocketTransport {
 			// Route the request to appropriate MCP server handler
 			await this.routeMcpRequest(method, enrichedParams, id, mockTransport, connection);
 		} catch (error) {
-			logger.error(`Error processing MCP method ${method} for ${connection.id}:`, error);
+			// A failed tool call is logged as the tool call itself logs it: without its message when its content is private
+			logger.error(
+				`Error processing MCP method ${method} for ${connection.id}:`,
+				failureForLog(method, params, error)
+			);
 			this.sendError(
 				connection,
 				id,
@@ -776,7 +781,7 @@ export class WebSocketTransport {
 
 			return result;
 		} catch (error) {
-			logger.error('Error calling tool:', error);
+			logger.error('Error calling tool:', toolFailureForLog(params?.['name'], error));
 			throw error;
 		}
 	}

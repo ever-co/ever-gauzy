@@ -20,13 +20,15 @@ import { InviteService } from './invite.service';
 
 /**
  * The users page shows who invited a user from their accepted invitations. It must never show an invitation the
- * invitation list (`GET /invite`) hides from the caller: none without ORG_INVITE_VIEW, and for a caller without
+ * invitation list (`GET /invite`) hides from the caller: none of another tenant, which the tenant-aware read the
+ * service makes leaves out, none without ORG_INVITE_VIEW, and for a caller without
  * ALL_ORG_VIEW, ALL_ORG_EDIT or CHANGE_SELECTED_EMPLOYEE, only the invitations of the teams they manage and of no team.
  * On MikroORM `userId` and `invitedByUserId` are `persist: false` mirrors of their relations, as the platform maps
  * them, and must still be answered.
  */
 
 const TENANT = 'tenant-1';
+const OTHER_TENANT = 'tenant-2';
 const ORGANIZATION = 'organization-1';
 const CALLER = 'caller-user';
 const EMPLOYEE = 'caller-employee';
@@ -64,6 +66,7 @@ interface ISpecInvite {
 	userId?: string;
 	invitedByUserId?: string;
 	createdAt: string;
+	tenant?: unknown;
 	user?: unknown;
 	invitedByUser?: unknown;
 	teams?: unknown;
@@ -109,6 +112,21 @@ class SpecInvite implements ISpecInvite {
 
 /** A store read through the CRUD base, as the service and its team service read theirs. */
 class SpecStore extends CrudService<BaseEntity> {}
+
+/** The invitations read through the tenant-aware base, which scopes every read of the service to the caller's tenant. */
+class SpecScopedStore extends TenantAwareCrudService<never> {}
+
+/** The tenant-aware read itself, kept before a spec replaces it on the prototype. */
+const tenantAwareFind = TenantAwareCrudService.prototype.find;
+
+const TYPEORM_TENANT = new TypeOrmEntitySchema<{ id: string; deletedAt?: Date }>({
+	name: 'AcceptedTenant',
+	tableName: 'tenant',
+	columns: {
+		id: { primary: true, type: 'varchar' },
+		deletedAt: { type: 'datetime', nullable: true, deleteDate: true }
+	}
+});
 
 const TYPEORM_ROLE = new TypeOrmEntitySchema<SpecRole>({
 	name: 'AcceptedRole',
@@ -157,6 +175,7 @@ const TYPEORM_INVITE = new TypeOrmEntitySchema<ISpecInvite>({
 		createdAt: { type: 'varchar' }
 	},
 	relations: {
+		tenant: { type: 'many-to-one', target: 'AcceptedTenant', joinColumn: { name: 'tenantId' } },
 		teams: {
 			type: 'many-to-many',
 			target: 'AcceptedTeam',
@@ -231,7 +250,10 @@ const MIKRO_ORM_INVITE = new MikroOrmEntitySchema<SpecInvite>({
 	}
 });
 
-/** The invitations stored: Zoe's of the caller's team and a later one of no team, Leo's of another team. */
+/**
+ * The invitations stored: Zoe's of the caller's team and a later one of no team, Leo's of another team, and one Zoe
+ * accepted in another tenant, which no read of the caller's tenant answers.
+ */
 const INVITES = [
 	{
 		id: 'invite-zoe-managed',
@@ -243,10 +265,27 @@ const INVITES = [
 	{ id: 'invite-leo-other', userId: LEO, status: InviteStatusEnum.ACCEPTED, at: '2026-10-02', teams: [OTHER_TEAM] },
 	{ id: 'invite-ana-none', userId: ANA, status: InviteStatusEnum.ACCEPTED, at: '2026-10-03', teams: [] },
 	{ id: 'invite-ana-rejected', userId: ANA, status: InviteStatusEnum.REJECTED, at: '2026-10-04', teams: [] },
-	{ id: 'invite-zoe-later', userId: ZOE, status: InviteStatusEnum.ACCEPTED, at: '2026-10-05', teams: [] }
+	{ id: 'invite-zoe-later', userId: ZOE, status: InviteStatusEnum.ACCEPTED, at: '2026-10-05', teams: [] },
+	{
+		id: 'invite-zoe-other-tenant',
+		userId: ZOE,
+		status: InviteStatusEnum.ACCEPTED,
+		at: '2026-10-06',
+		teams: [],
+		tenantId: OTHER_TENANT
+	}
 ];
 
-async function seed(execute: (sql: string, params: unknown[]) => Promise<unknown>, withUsers: boolean) {
+async function seed(
+	execute: (sql: string, params: unknown[]) => Promise<unknown>,
+	withUsers: boolean,
+	withTenants: boolean
+) {
+	if (withTenants) {
+		for (const id of [TENANT, OTHER_TENANT]) {
+			await execute('INSERT INTO tenant (id) VALUES (?)', [id]);
+		}
+	}
 	if (withUsers) {
 		for (const id of [MARIE, ZOE, LEO, ANA]) {
 			await execute('INSERT INTO "user" (id) VALUES (?)', [id]);
@@ -261,7 +300,8 @@ async function seed(execute: (sql: string, params: unknown[]) => Promise<unknown
 	await execute(member, ['member-manager', MANAGED_TEAM, EMPLOYEE, 1]);
 	for (const row of INVITES) {
 		const columns = 'id, email, tenantId, status, userId, invitedByUserId, createdAt';
-		const values = [row.id, `${row.id}@example.com`, TENANT, row.status, row.userId, MARIE, row.at];
+		const tenantId = row.tenantId ?? TENANT;
+		const values = [row.id, `${row.id}@example.com`, tenantId, row.status, row.userId, MARIE, row.at];
 		await execute(`INSERT INTO invite (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?)`, values);
 		for (const teamId of row.teams) {
 			await execute('INSERT INTO invite_organization_team (inviteId, organizationTeamId) VALUES (?, ?)', [
@@ -280,7 +320,7 @@ function signIn(permissions: PermissionsEnum[]) {
 describe.each([MultiORMEnum.TypeORM, MultiORMEnum.MikroORM])(
 	'InviteService.findAcceptedInvitationsInReach as %s reads it',
 	(orm) => {
-		let invites: SpecStore;
+		let invites: SpecScopedStore;
 		let teams: SpecStore;
 		let inviteRepository: unknown;
 		let close: () => Promise<void>;
@@ -289,15 +329,15 @@ describe.each([MultiORMEnum.TypeORM, MultiORMEnum.MikroORM])(
 			const dataSource = new DataSource({
 				type: 'better-sqlite3',
 				database: ':memory:',
-				entities: [TYPEORM_ROLE, TYPEORM_TEAM, TYPEORM_MEMBER, TYPEORM_INVITE],
+				entities: [TYPEORM_TENANT, TYPEORM_ROLE, TYPEORM_TEAM, TYPEORM_MEMBER, TYPEORM_INVITE],
 				synchronize: true,
 				logging: false,
 				invalidWhereValuesBehavior: TYPEORM_INVALID_WHERE_VALUES_BEHAVIOR
 			});
 			await dataSource.initialize();
-			await seed((sql, params) => dataSource.query(sql, params), false);
+			await seed((sql, params) => dataSource.query(sql, params), false, true);
 			inviteRepository = dataSource.getRepository(TYPEORM_INVITE);
-			invites = new SpecStore(inviteRepository as never, {} as never);
+			invites = new SpecScopedStore(inviteRepository as never, {} as never);
 			teams = new SpecStore(dataSource.getRepository(TYPEORM_TEAM), {} as never);
 			close = () => dataSource.destroy();
 		}
@@ -313,10 +353,10 @@ describe.each([MultiORMEnum.TypeORM, MultiORMEnum.MikroORM])(
 			});
 			await mikroOrm.schema.createSchema();
 			const connection = mikroOrm.em.getConnection();
-			await seed((sql, params) => connection.execute(sql, params as never[]), true);
+			await seed((sql, params) => connection.execute(sql, params as never[]), true, false);
 			const inviteStore = new MikroOrmBaseEntityRepository(mikroOrm.em.fork() as never, SpecInvite);
 			const teamStore = new MikroOrmBaseEntityRepository(mikroOrm.em.fork() as never, SpecTeam);
-			invites = new SpecStore({} as never, inviteStore as never);
+			invites = new SpecScopedStore({} as never, inviteStore as never);
 			teams = new SpecStore({} as never, teamStore as never);
 			close = () => mikroOrm.close(true);
 		}
@@ -335,8 +375,9 @@ describe.each([MultiORMEnum.TypeORM, MultiORMEnum.MikroORM])(
 
 		beforeEach(() => {
 			jest.spyOn(CrudService.prototype, 'ormType', 'get').mockReturnValue(orm);
+			// The service's own read, as the tenant-aware base runs it, over the invitation table of this spec.
 			jest.spyOn(TenantAwareCrudService.prototype, 'find').mockImplementation((options) =>
-				invites.find(options as never)
+				tenantAwareFind.call(invites, options)
 			);
 		});
 

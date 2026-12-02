@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { explained } from './error-utils';
 
 /**
@@ -35,6 +36,9 @@ describe('error-utils: an explained API call', () => {
 
 		expect(thrown).toBeInstanceOf(Error);
 		expect((thrown as { cause?: unknown }).cause).toBeUndefined();
-		expect(JSON.stringify(thrown, Object.getOwnPropertyNames(thrown))).not.toContain('token-of-marie');
+		// Nothing but its message and stack: an HTTP error kept under any name would carry its request with it
+		expect(Object.getOwnPropertyNames(thrown).sort()).toEqual(['message', 'stack']);
+		// And nothing anywhere inside it, read the way a logger reads an error, to any depth
+		expect(inspect(thrown, { showHidden: true, depth: null })).not.toContain('token-of-marie');
 	});
 });

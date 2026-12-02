@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiClient } from '../common/api-client';
-import { sanitizeErrorMessage } from '../common/error-utils';
+import { explained } from '../common/error-utils';
 import { registerReadTool } from './tool-conventions';
 import { McpToolGroup } from './tool-groups';
 import { ToolArgs } from './tool-helper';
@@ -96,15 +96,6 @@ export function rangeOf({ startDate, endDate }: Pick<TimesheetListArgs, 'startDa
 function isoDate(description: string) {
 	const date = z.string().refine(isCalendarDate, 'An ISO 8601 date that exists, for example 2026-03-01');
 	return date.optional().describe(description);
-}
-
-/** The route's error, without the HTTP error whose request headers hold the token, which the transports log in full. */
-async function explained<T>(failure: string, call: () => Promise<T>): Promise<T> {
-	try {
-		return await call();
-	} catch (error) {
-		throw new Error(`${failure}: ${sanitizeErrorMessage(error)}`);
-	}
 }
 
 /** The query the list route reads: the organization, and each filter only when it is given. */

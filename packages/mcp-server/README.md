@@ -677,7 +677,7 @@ API_BASE_URL=https://api.gauzy.co    # Gauzy API endpoint
   on every replica that serves the same clients
 - `GAUZY_MCP_PREVIEW_TOKEN_TTL_SECONDS`: how long a `previewToken` can commit,
   in seconds (default `900`, 15 minutes)
-- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration, tax, purchasing, timesheets and subscriptions scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
+- `GAUZY_MCP_TOOLS_SCOPES`: the collaboration, tax, purchasing, timesheets, pricing, promotions, subscriptions and admin-console scopes of a caller without a bearer token — stdio, a loopback caller, or a server with authorization off (default: every scope of the enabled groups); a token's own scopes always come first
 - `MCP_AUTH_REQUIRED_SCOPES`: the scopes every bearer token must hold (default `mcp.read`); while it is unset, a token holding collaboration scopes alone is admitted for the collaboration tools only
 
 ```bash

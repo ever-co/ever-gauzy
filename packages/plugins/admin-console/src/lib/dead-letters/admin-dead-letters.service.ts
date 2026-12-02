@@ -7,13 +7,14 @@ import {
 	BulkFailure,
 	BulkItemResult,
 	BulkResult,
+	IJobDeadLetterReplayRecord,
 	JobDeadLetter,
 	jobDeadLetterJsonObject
 } from '@gauzy/core';
 import { SchedulerQueueService } from '@gauzy/scheduler';
 import { AdminDeadLetterStoreService } from './admin-dead-letter-store.service';
 import { IAdminDeadLetter, IAdminDeadLetterDetail, IAdminDeadLettersFilter } from './admin-dead-letters.types';
-import { maskDeadLetterJson, payloadSizeOf } from './dead-letter-mask';
+import { maskDeadLetterJson, maskDeadLetterText, payloadSizeOf } from './dead-letter-mask';
 
 /** The resource a replay or a discard reports each letter it changed as. */
 const DEAD_LETTER_RESOURCE = 'job_dead_letter';
@@ -97,7 +98,7 @@ function textOf(value: unknown): string | null {
 	return null;
 }
 
-/** A stored letter as the dead-letters page lists it, without its payload. */
+/** A stored letter as the dead-letters page lists it, without its payload, its failure message masked like it. */
 export function toAdminDeadLetter(row: JobDeadLetter): IAdminDeadLetter {
 	const metadata = jobDeadLetterJsonObject(row.metadata);
 	return {
@@ -110,7 +111,7 @@ export function toAdminDeadLetter(row: JobDeadLetter): IAdminDeadLetter {
 		status: row.status,
 		attemptCount: row.attemptCount,
 		failedAt: row.failedAt,
-		lastError: row.lastError ?? null,
+		lastError: maskDeadLetterText(row.lastError),
 		payloadSize: payloadSizeOf(row.payload),
 		replayedAt: row.replayedAt ?? null,
 		replayedByUserId: row.replayedByUserId ?? null,
@@ -200,6 +201,16 @@ function queueRefused(index: number, deadLetter: JobDeadLetter): IDeadLetterOutc
 	);
 }
 
+function notMarked(index: number, deadLetter: JobDeadLetter, jobId: string): IDeadLetterOutcome {
+	return refused(
+		index,
+		deadLetter.id,
+		HttpStatus.SERVICE_UNAVAILABLE,
+		ApiErrorCode.SERVICE_UNAVAILABLE,
+		`Queue "${deadLetter.queueName}" took job ${jobId}, but dead letter ${deadLetter.id} could not be marked replayed and still reads new: replay it again to mark it. The queue does not take the same job twice while it still holds it.`
+	);
+}
+
 function noQueue(): ApiException {
 	return new ApiException(
 		HttpStatus.SERVICE_UNAVAILABLE,
@@ -252,9 +263,16 @@ function settled(total: number, outcomes: IDeadLetterOutcome[]): BulkResult<IAdm
  * discard of a selection.
  *
  * A letter is replayed or discarded once. Each change moves the row out of `NEW` in one conditional statement, so of
- * two operators acting on the same letter at once one is refused with 409. A replay marks the row first and then puts
- * the stored payload back on the letter's queue under {@link replayJobIdOf}; when the queue does not take it, the row
- * is put back to `NEW` and the letter answers 503.
+ * two operators acting on the same letter at once one is refused with 409.
+ *
+ * A replay puts the stored payload back on the letter's queue first, under {@link replayJobIdOf}, and marks the row
+ * only once the queue holds the job, as the store's own rule has it: a row marked first says a job was retried when
+ * none may have been, and a process stopped between the two steps would leave it so for good. When the queue does not
+ * take the job nothing is written and the letter answers 503. A replay stopped after the queue took the job leaves the
+ * letter `NEW` with its job on the queue; the next replay puts the same job id on the queue, which a queue still
+ * holding the job does not take again, and marks the row. For the same reason two operators replaying one letter at
+ * once queue one job. A replay and a discard of one letter at the same moment are the one race left: the discard wins
+ * the row and the job the replay queued runs anyway, so that replay is answered 409 and logged with the job's id.
  */
 @Injectable()
 export class AdminDeadLettersService {
@@ -349,17 +367,38 @@ export class AdminDeadLettersService {
 			return withoutPayload(index, id);
 		}
 		const replayedJobId = replayJobIdOf(id);
-		const replay = { replayedAt: new Date(), replayedByUserId: replayedById ?? undefined, replayedJobId };
-		const marked = await this.store.markReplayed(deadLetter, replay);
-		if (!marked) {
-			return handledMeanwhile(index, id);
-		}
 		const enqueued = await this.enqueue(deadLetter, replayedJobId);
 		if (!enqueued) {
-			await this.store.unmarkReplayed(deadLetter);
 			return queueRefused(index, deadLetter);
 		}
+		const replay = { replayedAt: new Date(), replayedByUserId: replayedById ?? undefined, replayedJobId };
+		const marked = await this.markReplayed(deadLetter, replay);
+		if (marked === null) {
+			return notMarked(index, deadLetter, replayedJobId);
+		}
+		if (!marked) {
+			this.logger.warn(
+				`Dead letter ${id} was replayed or discarded by someone else while this replay put job ${replayedJobId} on queue "${deadLetter.queueName}": a replay shares that job, a discard leaves it to run.`
+			);
+			return handledMeanwhile(index, id);
+		}
 		return applied(index, id);
+	}
+
+	/**
+	 * Marks a letter replayed once its job is on the queue.
+	 *
+	 * @returns Whether this call moved the row out of `NEW`, or null when the store could not be written.
+	 */
+	private async markReplayed(deadLetter: JobDeadLetter, replay: IJobDeadLetterReplayRecord): Promise<boolean | null> {
+		try {
+			return await this.store.markReplayed(deadLetter, replay);
+		} catch (error) {
+			this.logger.error(
+				`Dead letter ${deadLetter.id} could not be marked replayed after its job was queued: ${(error as Error)?.message}`
+			);
+			return null;
+		}
 	}
 
 	private async discardOne(
