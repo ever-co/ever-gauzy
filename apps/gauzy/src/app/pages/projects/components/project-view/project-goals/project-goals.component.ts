@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, type SimpleChanges } from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	ChangeDetectorRef,
+	Component,
+	ElementRef,
+	Input,
+	OnChanges,
+	OnDestroy,
+	ViewChild,
+	type SimpleChanges
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -17,25 +27,43 @@ import { ErrorHandlingService, GoalService, GoalSettingsService, KeyResultServic
 import { GoalsComponentsModule } from '../../../../goals/goals-components.module';
 import { EditObjectiveComponent } from '../../../../goals/edit-objective/edit-objective.component';
 import { EditKeyResultsComponent } from '../../../../goals/edit-keyresults/edit-keyresults.component';
+import { GoalDeleteConfirmComponent } from '../../../../goals/delete-confirm/delete-confirm.component';
+import type { IGoalDetailsChange } from '../../../../goals/goal-details/goal-details.component';
+import { KeyResultDetailsComponent } from '../../../../goals/keyresult-details/keyresult-details.component';
 import { GoalProgressComponent } from '../../../../goals/goal-progress/goal-progress.component';
 import { buildGoalRows, IGoalRow } from '../../../../goals/goal-rows';
 
 /** The key-result statuses the list knows how to show (`KEY_RESULT_PAGE.UPDATE.STATUS.*`). */
 const KEY_RESULT_STATUS_KEYS = ['ON_TRACK', 'NEEDS_ATTENTION', 'OFF_TRACK', 'NONE'];
 
-/** What the list reads of each objective: its owner and lead, and its key results with theirs. */
+/**
+ * What is read of each objective: what the Goals page reads, so the list and the objective's details beside it
+ * have the same owners, leads, key results, progress updates and alignments.
+ */
 const GOAL_RELATIONS = [
 	'keyResults',
+	'keyResults.updates',
+	'keyResults.goal',
+	'ownerEmployee',
+	'ownerEmployee.user',
+	'organization',
+	'ownerTeam',
+	'lead',
+	'lead.user',
 	'keyResults.owner',
 	'keyResults.owner.user',
 	'keyResults.lead',
 	'keyResults.lead.user',
-	'ownerEmployee',
-	'ownerEmployee.user',
-	'ownerTeam',
-	'organization',
-	'lead',
-	'lead.user'
+	'keyResults.kpi',
+	'alignedKeyResult',
+	'alignedKeyResult.goal',
+	'alignedKeyResult.goal.ownerEmployee',
+	'alignedKeyResult.goal.ownerEmployee.user',
+	'alignedKeyResult.goal.organization',
+	'alignedKeyResult.goal.ownerTeam',
+	'alignedKeyResult.owner',
+	'alignedKeyResult.lead',
+	'alignedKeyResult.updates'
 ];
 
 /** An objective linked to the project, with the key results that link it. */
@@ -94,6 +122,21 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	busy = false;
 	/** The objectives whose key results are hidden; the others show theirs, as they link the objective here. */
 	private readonly collapsedGoalIds = new Set<string>();
+	/** Every objective read, for the details of the one open beside the list. */
+	private allGoals: IGoal[] = [];
+	/** The objective whose details are open beside the list, if any. */
+	detailGoalId: string | null = null;
+
+	/** The details column, when an objective is open. */
+	@ViewChild('detailPane') readonly detailPane?: ElementRef<HTMLElement>;
+	/**
+	 * Below 1200px the details column lies over the list rather than beside it, as on the Goals page. While it does,
+	 * the list is inert, so the keyboard cannot reach the controls hidden under the column.
+	 */
+	private readonly overlayQuery: MediaQueryList | null =
+		typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 1200px)') : null;
+	private readonly onOverlayChange = () => (this.detailOverlays = !!this.overlayQuery?.matches);
+	detailOverlays = !!this.overlayQuery?.matches;
 
 	/** Every objective of the organization, for the objectives limit. */
 	private objectiveCount = 0;
@@ -110,8 +153,11 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 		private readonly errorHandlingService: ErrorHandlingService,
 		private readonly store: Store,
 		private readonly translateService: TranslateService,
-		private readonly cdr: ChangeDetectorRef
-	) {}
+		private readonly cdr: ChangeDetectorRef,
+		private readonly hostRef: ElementRef<HTMLElement>
+	) {
+		this.overlayQuery?.addEventListener('change', this.onOverlayChange);
+	}
 
 	ngOnChanges(changes: SimpleChanges): void {
 		// The page passes the project again after a refresh: only another project, or organization, starts empty.
@@ -124,13 +170,132 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 
 	ngOnDestroy(): void {
 		this.destroyed = true;
+		this.overlayQuery?.removeEventListener('change', this.onOverlayChange);
+	}
+
+	/**
+	 * The objective open beside the list, from the latest read: after every read the column is handed the fresh
+	 * object, so its key results, progress and updates follow the list.
+	 */
+	get detailGoal(): IGoal | null {
+		return this.detailGoalId ? (this.allGoals.find((goal) => goal.id === this.detailGoalId) ?? null) : null;
+	}
+
+	/** The details column is open and lies over the list. */
+	get detailCoversList(): boolean {
+		return this.detailOverlays && !!this.detailGoal;
+	}
+
+	/**
+	 * Opens the objective's details beside the list, as on the Goals page. Where the column lies over the list, focus
+	 * moves into it, since the list under it is inert.
+	 */
+	openGoalDetails(goal: IGoal): void {
+		this.detailGoalId = goal.id;
+		if (this.detailOverlays) {
+			// Once the column has rendered.
+			setTimeout(() => this.detailPane?.nativeElement.focus());
+		}
+	}
+
+	/** Closes the details; focus inside them goes back to the objective's row, not to the page. */
+	closeGoalDetails(): void {
+		const goalId = this.detailGoalId;
+		const pane = this.detailPane?.nativeElement;
+		const focusWasInPane = !!pane && pane.contains(document.activeElement);
+		this.detailGoalId = null;
+		if (goalId && (focusWasInPane || this.detailOverlays)) {
+			// Once the list is no longer inert.
+			setTimeout(() =>
+				this.hostRef.nativeElement.querySelector<HTMLElement>(`[data-goal-id="${CSS.escape(goalId)}"]`)?.focus()
+			);
+		}
+	}
+
+	/** Where the column lies over the list, Escape in it closes it, like a drawer. */
+	onDetailEscape(): void {
+		if (this.detailOverlays) this.closeGoalDetails();
+	}
+
+	/** Where the column lies over the list, a click on the uncovered part of the list closes the column. */
+	onWorkspaceClick(event: MouseEvent): void {
+		const pane = this.detailPane?.nativeElement;
+		if (this.detailCoversList && pane && !pane.contains(event.target as Node)) {
+			this.closeGoalDetails();
+		}
+	}
+
+	/**
+	 * The details deleted the objective, or changed one of its key results: the list reads again. A deletion closes
+	 * the details only if they still show that objective.
+	 */
+	onGoalDetailsChanged({ change, goalId }: IGoalDetailsChange): void {
+		if (change === 'deleted') {
+			if (this.detailGoalId === goalId) this.detailGoalId = null;
+			this.collapsedGoalIds.delete(goalId);
+			this.objectiveCount = Math.max(0, this.objectiveCount - 1);
+			this.toastrService.success('TOASTR.MESSAGE.OBJECTIVE_DELETED');
+		}
+		void this.load(true);
+	}
+
+	/** Edits the objective in the Goals page's dialog, from its details' Edit. */
+	async editGoal(goal: IGoal): Promise<void> {
+		if (!this.canEdit || this.busy) return;
+		this.busy = true;
+		try {
+			const response = await firstValueFrom(
+				this.dialogService.open(EditObjectiveComponent, {
+					hasScroll: true,
+					context: {
+						data: goal,
+						orgId: this.organizationId,
+						orgName: this.organizationName,
+						settings: this.settings
+					},
+					closeOnBackdropClick: false
+				}).onClose
+			);
+			if (!response || this.destroyed) return;
+			await this.goalService.update(goal.id, response);
+			this.toastrService.success('TOASTR.MESSAGE.OBJECTIVE_UPDATED');
+			void this.load(true);
+		} catch (error) {
+			this.errorHandlingService.handleError(error);
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/**
+	 * Opens a key result's details in the Goals page's dialog; a progress update, a task or a deletion filed there
+	 * is read back into the list.
+	 */
+	async openKeyResultDetails(keyResult: IKeyResult): Promise<void> {
+		const response = await firstValueFrom(
+			this.dialogService.open(KeyResultDetailsComponent, {
+				hasScroll: true,
+				context: { keyResult },
+				closeOnBackdropClick: false
+			}).onClose
+		);
+		if (!response || this.destroyed) return;
+		this.toastrService.success(
+			response === 'deleted' ? 'TOASTR.MESSAGE.KEY_RESULT_DELETED' : 'TOASTR.MESSAGE.KEY_RESULT_UPDATED'
+		);
+		void this.load(true);
+	}
+
+	/** Enter on a key result's row itself opens its details; Enter on one of its buttons is the button's own. */
+	onKeyResultRowEnter(event: Event, keyResult: IKeyResult): void {
+		if (event.target === event.currentTarget) void this.openKeyResultDetails(keyResult);
 	}
 
 	isExpanded(goal: IGoal): boolean {
 		return !this.collapsedGoalIds.has(goal.id);
 	}
 
-	/** The row's chevron, or a click on the row: shows or hides the objective's key results. */
+	/** The row's chevron: shows or hides the objective's key results. */
 	toggleExpanded(goal: IGoal): void {
 		if (this.collapsedGoalIds.has(goal.id)) {
 			this.collapsedGoalIds.delete(goal.id);
@@ -139,9 +304,9 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 		}
 	}
 
-	/** Enter on the row itself toggles it; Enter on one of its buttons is the button's own. */
+	/** Enter on the row itself opens its details; Enter on one of its buttons is the button's own. */
 	onGoalRowEnter(event: Event, goal: IGoal): void {
-		if (event.target === event.currentTarget) this.toggleExpanded(goal);
+		if (event.target === event.currentTarget) this.openGoalDetails(goal);
 	}
 
 	/** As the Goals page's actions: the objectives' edit permission. */
@@ -179,6 +344,9 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 			const items = response?.items ?? [];
 			this.settings = settings;
 			this.objectiveCount = items.length;
+			this.allGoals = items;
+			// The open objective was deleted elsewhere: its details close rather than show a stale copy.
+			if (this.detailGoalId && !items.some((goal) => goal.id === this.detailGoalId)) this.detailGoalId = null;
 			// The status and deadline of each objective and key result, worked out as the Goals page does.
 			this.rows = buildGoalRows(items, timeFrames);
 			this.goals = items
@@ -303,6 +471,60 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 		} finally {
 			this.busy = false;
 		}
+	}
+
+	/**
+	 * Deletes the objective, once confirmed in the Goals page's dialog: the objective goes for good, with all of its
+	 * key results, as on the Goals page.
+	 */
+	async deleteGoal(goal: IGoal): Promise<void> {
+		if (!this.canEdit || this.busy) return;
+		this.busy = true;
+		try {
+			if (!(await this.confirmDelete('GOALS_PAGE.DELETE_OBJECTIVE')) || this.destroyed) return;
+			await this.goalService.delete(goal.id);
+			this.collapsedGoalIds.delete(goal.id);
+			if (this.detailGoalId === goal.id) this.detailGoalId = null;
+			this.objectiveCount = Math.max(0, this.objectiveCount - 1);
+			this.toastrService.success('TOASTR.MESSAGE.OBJECTIVE_DELETED');
+			void this.load(true);
+		} catch (error) {
+			this.errorHandlingService.handleError(error);
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/** Deletes one of the objective's key results, once confirmed in the Goals page's dialog. */
+	async deleteKeyResult(keyResult: IKeyResult): Promise<void> {
+		if (!this.canEdit || this.busy) return;
+		this.busy = true;
+		try {
+			if (!(await this.confirmDelete('GOALS_PAGE.DELETE_KEY_RESULT')) || this.destroyed) return;
+			await this.keyResultService.delete(keyResult.id);
+			this.toastrService.success('TOASTR.MESSAGE.KEY_RESULT_DELETED');
+			void this.load(true);
+		} catch (error) {
+			this.errorHandlingService.handleError(error);
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/** Asks in the Goals page's delete dialog; whether the delete was confirmed. */
+	private async confirmDelete(title: string): Promise<boolean> {
+		const answer = await firstValueFrom(
+			this.dialogService.open(GoalDeleteConfirmComponent, {
+				context: {
+					data: {
+						title: this.translateService.instant(title),
+						message: this.translateService.instant('GOALS_PAGE.ARE_YOU_SURE')
+					}
+				},
+				closeOnBackdropClick: true
+			}).onClose
+		);
+		return answer === 'yes';
 	}
 
 	/**
