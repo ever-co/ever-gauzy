@@ -1,5 +1,14 @@
-<!-- The objectives with a key result on this project, each over those key results, drawn as the Goals page's list. -->
-<section class="panel project-view-panel" [nbSpinner]="loading" nbSpinnerSize="small" nbSpinnerStatus="basic">
+<!-- The objectives with a key result on this project, each over those key results, drawn as the Goals page's list; the
+     open objective's details sit in a column beside it, as on the Goals page. Where the column lies over the list, the
+     list is inert and a click on its uncovered part closes the column. -->
+<div class="goals-workspace" (click)="onWorkspaceClick($event)">
+<section
+	class="panel project-view-panel"
+	[nbSpinner]="loading"
+	nbSpinnerSize="small"
+	nbSpinnerStatus="basic"
+	[attr.inert]="detailCoversList ? '' : null"
+>
 	<header class="panel-header">
 		<div class="panel-heading">
 			<h5 class="panel-title panel-title--icon">
@@ -50,13 +59,15 @@
 			@for (item of goals; track item.goal.id) {
 			@let expanded = isExpanded(item.goal);
 			@let goalRow = rows.get(item.goal.id);
-			<!-- The objective: a click shows or hides its key results. -->
+			<!-- The objective: a click opens its details beside the list; the chevron shows or hides its key results. -->
 			<div
 				class="goals-row goal-row"
 				role="row"
 				tabindex="0"
+				[attr.data-goal-id]="item.goal.id"
+				[class.active]="detailGoalId === item.goal.id"
 				[attr.aria-expanded]="expanded"
-				(click)="toggleExpanded(item.goal)"
+				(click)="openGoalDetails(item.goal)"
 				(keydown.enter)="onGoalRowEnter($event, item.goal)"
 			>
 				<span role="cell" class="col-toggle">
@@ -104,15 +115,34 @@
 					>
 						<nb-icon icon="plus-outline"></nb-icon>
 					</button>
+					<button
+						type="button"
+						nbButton
+						ghost
+						size="tiny"
+						class="row-action"
+						[disabled]="busy"
+						[nbTooltip]="'GOALS_PAGE.DELETE_OBJECTIVE' | translate"
+						[attr.aria-label]="'GOALS_PAGE.DELETE_OBJECTIVE' | translate"
+						(click)="$event.stopPropagation(); deleteGoal(item.goal)"
+					>
+						<nb-icon status="danger" icon="trash-2-outline"></nb-icon>
+					</button>
 					}
 				</span>
 			</div>
 
 			@if (expanded) {
-			<!-- Its key results on this project, indented under it. -->
+			<!-- Its key results on this project, indented under it; a click opens the key result's details. -->
 			@for (keyResult of item.keyResults; track keyResult.id) {
 			@let keyResultRow = rows.get(keyResult.id);
-			<div class="goals-row key-result-row" role="row">
+			<div
+				class="goals-row key-result-row"
+				role="row"
+				tabindex="0"
+				(click)="openKeyResultDetails(keyResult)"
+				(keydown.enter)="onKeyResultRowEnter($event, keyResult)"
+			>
 				<span role="cell" class="col-toggle"></span>
 				<span role="cell" class="col-name">
 					<span class="name-text" [title]="keyResult.name">{{ keyResult.name }}</span>
@@ -143,9 +173,22 @@
 						[disabled]="busy"
 						[nbTooltip]="'KEY_RESULT_PAGE.TOOLTIPS.EDIT' | translate"
 						[attr.aria-label]="'KEY_RESULT_PAGE.TOOLTIPS.EDIT' | translate"
-						(click)="editKeyResult(item.goal, keyResult)"
+						(click)="$event.stopPropagation(); editKeyResult(item.goal, keyResult)"
 					>
 						<nb-icon icon="edit-outline"></nb-icon>
+					</button>
+					<button
+						type="button"
+						nbButton
+						ghost
+						size="tiny"
+						class="row-action"
+						[disabled]="busy"
+						[nbTooltip]="'GOALS_PAGE.DELETE_KEY_RESULT' | translate"
+						[attr.aria-label]="'GOALS_PAGE.DELETE_KEY_RESULT' | translate"
+						(click)="$event.stopPropagation(); deleteKeyResult(keyResult)"
+					>
+						<nb-icon status="danger" icon="trash-2-outline"></nb-icon>
 					</button>
 					}
 				</span>
@@ -157,6 +200,26 @@
 		}
 	</div>
 </section>
+
+@if (detailGoal; as goal) {
+<aside
+	#detailPane
+	class="goals-detail"
+	tabindex="-1"
+	[attr.aria-label]="'GOALS_PAGE.TOOLTIPS.DETAILS' | translate"
+	(keydown.escape)="onDetailEscape()"
+>
+	<ga-goal-details
+		[goal]="goal"
+		[embedded]="true"
+		(closed)="closeGoalDetails()"
+		(changed)="onGoalDetailsChanged($event)"
+		(editGoal)="editGoal(goal)"
+		(addKeyResult)="addKeyResult(goal)"
+	></ga-goal-details>
+</aside>
+}
+</div>
 
 <!-- A status: a dot and a word. -->
 <ng-template #statusTemplate let-key>
