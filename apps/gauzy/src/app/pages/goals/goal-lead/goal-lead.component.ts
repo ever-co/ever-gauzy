@@ -66,8 +66,8 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 	protected readonly cardId = personCardId();
 
 	private reads: IGoalLeadReads = { logs: null, teams: [] };
-	/** Whose day was last asked for, and when. */
-	private asked: { leadId: ID; at: number } | null = null;
+	/** What was last asked for (see `load`), and when. */
+	private asked: { key: string; at: number } | null = null;
 
 	ngOnChanges(changes: SimpleChanges): void {
 		// The page hands in a fresh object for the same lead after every re-read: what was read of them still holds.
@@ -120,14 +120,22 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 		if (!lead || !organization) {
 			return;
 		}
-		if (this.asked && Date.now() - this.asked.at < FRESH_FOR) {
+		const { id: organizationId, tenantId } = organization;
+		const timeZone = this.timeZoneService.currentTimeZone;
+		const day = {
+			startDate: toUtcOffset(moment().startOf('day'), timeZone).format(RANGE_FORMAT),
+			endDate: toUtcOffset(moment().endOf('day'), timeZone).format(RANGE_FORMAT)
+		};
+		// A read is reused only for the same lead, organization, time zone and day: another organization picked, the
+		// time zone changed or midnight passed reads again, however recent the last read.
+		const key = [lead.id, organizationId, tenantId, timeZone, day.startDate].join(' ');
+		if (this.asked?.key === key && Date.now() - this.asked.at < FRESH_FOR) {
 			return;
 		}
-		const asked = (this.asked = { leadId: lead.id, at: Date.now() });
-		const { id: organizationId, tenantId } = organization;
+		const asked = (this.asked = { key, at: Date.now() });
 		// Either can fail, or be refused, on its own: the card then leaves that part out.
 		const [logs, teams] = await Promise.all([
-			this.readLogs(lead.id, organizationId, tenantId).catch((): ITimeLog[] | null => null),
+			this.readLogs(lead.id, organizationId, tenantId, timeZone, day).catch((): ITimeLog[] | null => null),
 			this.readTeams(organizationId, tenantId).catch((): IOrganizationTeam[] => [])
 		]);
 		// Another lead, or a newer read, has taken over.
@@ -148,15 +156,20 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 		}
 	}
 
-	private readLogs(employeeId: ID, organizationId: ID, tenantId: ID): Promise<ITimeLog[]> {
-		const timeZone = this.timeZoneService.currentTimeZone;
+	private readLogs(
+		employeeId: ID,
+		organizationId: ID,
+		tenantId: ID,
+		timeZone: string,
+		{ startDate, endDate }: { startDate: string; endDate: string }
+	): Promise<ITimeLog[]> {
 		return this.timesheetService.getTimeLogs(
 			{
 				organizationId,
 				tenantId,
 				employeeIds: [employeeId],
-				startDate: toUtcOffset(moment().startOf('day'), timeZone).format(RANGE_FORMAT),
-				endDate: toUtcOffset(moment().endOf('day'), timeZone).format(RANGE_FORMAT),
+				startDate,
+				endDate,
 				timeZone
 			},
 			['project', 'task', 'timeSlots']

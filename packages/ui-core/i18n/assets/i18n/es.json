@@ -2614,7 +2614,7 @@
 			"ARCHIVE_KPI_TITLE": "Archivar KPI",
 			"ARCHIVE_TEMPLATE_TITLE": "Archivar plantilla de objetivo",
 			"ARCHIVE_KPI_TEMPLATE_TITLE": "Archivar plantilla de KPI",
-			"ARCHIVE_CONFIRMATION": "¿Seguro que desea archivar '{{ name }}'? Podrá restaurarlo desde la lista de archivados.",
+			"ARCHIVE_CONFIRMATION": "¿Seguro que desea archivar '{{ name }}'? Podrá restaurar el elemento desde la lista de archivados.",
 			"NO_KPI_TEMPLATE_HINT": "Añada primero una plantilla de KPI en la pestaña Plantillas de KPI.",
 			"ARCHIVED": "Archivados",
 			"GUIDE": {

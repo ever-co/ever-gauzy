@@ -13,6 +13,7 @@ describe('GoalLeadComponent — a key pressed before the card is ready', () => {
 		Object.assign(component, {
 			lead: { id: 'lead' },
 			store: { selectedOrganization: { id: 'org', tenantId: 'tenant' } },
+			timeZoneService: { currentTimeZone: 'UTC' },
 			asked: null,
 			ready: false,
 			wanted: true,
@@ -81,5 +82,74 @@ describe('GoalLeadComponent — a key pressed before the card is ready', () => {
 		component.ready = true;
 		press('Enter');
 		expect(component.cardKeyboard.onTriggerKeydown).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('GoalLeadComponent — a read reused within the minute', () => {
+	let component: any;
+	/** What `Date.now`, and so `moment()`, answers. */
+	let now: number;
+
+	/** The organization, time zone and first moment of the day of each time-log read. */
+	const reads = (): string[][] =>
+		component.readLogs.mock.calls.map(([, organizationId, , timeZone, day]: any[]) => [
+			organizationId,
+			timeZone,
+			day.startDate
+		]);
+
+	beforeEach(() => {
+		// Half a minute before midnight, in the machine's own zone, where `moment()` starts the day.
+		now = new Date(2026, 11, 1, 23, 59, 30).getTime();
+		jest.spyOn(Date, 'now').mockImplementation(() => now);
+		component = Object.create(GoalLeadComponent.prototype);
+		Object.assign(component, {
+			lead: { id: 'lead' },
+			store: { selectedOrganization: { id: 'org', tenantId: 'tenant' } },
+			timeZoneService: { currentTimeZone: 'UTC' },
+			asked: null,
+			ready: false,
+			wanted: false,
+			pendingTrigger: null,
+			cdr: { detectChanges: jest.fn() },
+			buildPerson: jest.fn(),
+			readLogs: jest.fn(async () => []),
+			readTeams: jest.fn(async () => [])
+		});
+	});
+
+	afterEach(() => jest.restoreAllMocks());
+
+	it('is reused for the same lead, organization, time zone and day, for a minute', async () => {
+		await component.load();
+		now += 20_000;
+		await component.load();
+		expect(component.readLogs).toHaveBeenCalledTimes(1);
+
+		now += 60_000;
+		await component.load();
+		expect(component.readLogs).toHaveBeenCalledTimes(2);
+	});
+
+	it('is not reused once another organization or time zone is picked', async () => {
+		await component.load();
+		component.store.selectedOrganization = { id: 'other', tenantId: 'tenant' };
+		await component.load();
+		component.timeZoneService.currentTimeZone = 'Asia/Tokyo';
+		await component.load();
+
+		expect(reads().map(([organizationId, timeZone]) => [organizationId, timeZone])).toEqual([
+			['org', 'UTC'],
+			['other', 'UTC'],
+			['other', 'Asia/Tokyo']
+		]);
+	});
+
+	it('is not reused past midnight', async () => {
+		await component.load();
+		now += 40_000;
+		await component.load();
+
+		expect(reads().map(([, , startDate]) => startDate)).toEqual(['2026-12-01 00:00:00', '2026-12-02 00:00:00']);
 	});
 });

@@ -2750,7 +2750,7 @@
 		"TIME_FRAME_VIEW": {
 			"TIME_ELAPSED": "זמן שחלף",
 			"AHEAD": "{{ count }}% לפני הקצב הצפוי",
-			"BEHIND": "{{ count }}% אחרי הקצב הצפוי",
+			"BEHIND": "{{ count }}% מאחורי הקצב הצפוי",
 			"ON_PACE": "בקצב הצפוי",
 			"COMPLETED": "הושלמו",
 			"IN_PROGRESS": "בתהליך",

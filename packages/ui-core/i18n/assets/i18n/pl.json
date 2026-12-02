@@ -2707,7 +2707,7 @@
 			"BY_TYPE": "Wyniki kluczowe według typu"
 		},
 		"TIME_FRAME_VIEW": {
-			"TIME_ELAPSED": "Upłynęło czasu",
+			"TIME_ELAPSED": "Upływ czasu",
 			"AHEAD": "{{ count }}% przed oczekiwanym tempem",
 			"BEHIND": "{{ count }}% za oczekiwanym tempem",
 			"ON_PACE": "W oczekiwanym tempie",
@@ -2723,7 +2723,7 @@
 		},
 		"KPI_VIEW": {
 			"TARGET_MET": "Cel osiągnięty",
-			"AWAY": "Do celu brakuje: {{ value }}",
+			"AWAY": "{{ value }} od celu",
 			"MEASURES": "Wyniki kluczowe mierzone tym KPI",
 			"MEASURES_NONE": "Żaden wynik kluczowy nie jest jeszcze mierzony tym KPI.",
 			"LOAD_FAILED": "Nie udało się wczytać wyników kluczowych.",
