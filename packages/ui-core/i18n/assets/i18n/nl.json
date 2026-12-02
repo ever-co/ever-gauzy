@@ -5522,7 +5522,17 @@
 			"END_DATE": "Einddatum",
 			"SELECT_END_DATE": "Einddatum",
 			"DESCRIPTION": "Beschrijving",
-			"IS_FAVORITE": "Favoriet"
+			"MANAGER": "Manager",
+			"ORGANIZATION_SPRINTS": "Organisatiesprints",
+			"SELECT_SPRINTS": "Sprints",
+			"IS_FAVORITE": "Favoriet",
+			"ADD_MODULE": "Module toevoegen",
+			"EDIT_MODULE": "Module bewerken",
+			"MEMBERS": "Leden",
+			"TASKS": "Taken",
+			"DURATION": "Duur",
+			"DURATION_DAY": "1 dag",
+			"DURATION_DAYS": "{{ count }} dagen"
 		}
 	},
 	"SETTINGS_FEATURES": {

@@ -6085,7 +6085,14 @@
 			"SELECT_MANAGER": "Manager",
 			"ORGANIZATION_SPRINTS": "Organization Sprints",
 			"SELECT_SPRINTS": "Sprints",
-			"IS_FAVORITE": "Favorite"
+			"IS_FAVORITE": "Favorite",
+			"ADD_MODULE": "Add Module",
+			"EDIT_MODULE": "Edit Module",
+			"MEMBERS": "Members",
+			"TASKS": "Tasks",
+			"DURATION": "Duration",
+			"DURATION_DAY": "1 day",
+			"DURATION_DAYS": "{{ count }} days"
 		}
 	},
 	"SETTINGS_FEATURES": {

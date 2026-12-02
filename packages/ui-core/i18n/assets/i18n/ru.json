@@ -5547,7 +5547,17 @@
 			"END_DATE": "Дата окончания",
 			"SELECT_END_DATE": "Дата окончания",
 			"DESCRIPTION": "Описание",
-			"IS_FAVORITE": "Избранное"
+			"MANAGER": "Руководитель",
+			"ORGANIZATION_SPRINTS": "Спринты организации",
+			"SELECT_SPRINTS": "Спринты",
+			"IS_FAVORITE": "Избранное",
+			"ADD_MODULE": "Добавить модуль",
+			"EDIT_MODULE": "Редактировать модуль",
+			"MEMBERS": "Участники",
+			"TASKS": "Задачи",
+			"DURATION": "Длительность",
+			"DURATION_DAY": "1 день",
+			"DURATION_DAYS": "{{ count }} дн."
 		}
 	},
 	"SETTINGS_FEATURES": {
