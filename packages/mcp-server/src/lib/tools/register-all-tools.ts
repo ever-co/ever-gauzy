@@ -29,6 +29,11 @@ import { registerPipelineTools } from './pipelines';
 import { registerSkillTools } from './skills';
 import { registerTaxTools } from './tax';
 import { registerPurchasingTools } from './purchasing';
+import { registerTimesheetTools } from './timesheets';
+import { registerPricingTools } from './pricing';
+import { registerPromotionTools } from './promotions';
+import { registerSubscriptionTools } from './subscriptions';
+import { registerAdminConsoleTools } from './admin-console';
 import { registerCollaborationTools } from './collaboration';
 import { collaborationScopesOf } from './collaboration/scopes';
 import {
@@ -80,7 +85,12 @@ const REGISTER_EXISTING_GROUP: Readonly<Record<ExistingToolGroupKey, RegisterGro
 /** The function that registers each group added since, off unless switched on. */
 const REGISTER_OPT_IN_GROUP: Readonly<Record<OptInToolGroupKey, RegisterGroup>> = {
 	tax: registerTaxTools,
-	purchasing: registerPurchasingTools
+	purchasing: registerPurchasingTools,
+	timesheets: registerTimesheetTools,
+	pricing: registerPricingTools,
+	promotions: registerPromotionTools,
+	subscriptions: registerSubscriptionTools,
+	'admin-console': registerAdminConsoleTools
 };
 
 /**

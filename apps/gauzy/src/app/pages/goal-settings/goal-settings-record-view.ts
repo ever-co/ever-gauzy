@@ -1,5 +1,3 @@
-import { Injector } from '@angular/core';
-import { TranslateService } from '@ngx-translate/core';
 import { differenceInCalendarDays } from 'date-fns';
 import {
 	GoalLevelEnum,
@@ -14,14 +12,7 @@ import {
 	KpiMetricEnum,
 	KpiOperatorEnum
 } from '@gauzy/contracts';
-import { GoalService, GoalSettingsService, GoalTemplatesService } from '@gauzy/ui-core/core';
-import {
-	IRecordViewField,
-	IRecordViewRouteData,
-	IRecordViewScope,
-	IRecordViewSection,
-	IRecordViewStatus
-} from '@gauzy/ui-core/shared';
+import { IRecordViewField, IRecordViewSection, IRecordViewStatus } from '@gauzy/ui-core/shared';
 import { clampPercent, elapsedPercent, kpiProgress, progressStatus, summarizeGoals } from '../goals/goal-rows';
 import { dueInWords } from '../projects/components/project-view/project-view.utils';
 import { inCreationOrder } from './goal-template-key-results';
@@ -74,17 +65,7 @@ export function translateKpiEnum(
 	return key ? translate(`${i18nPrefix}.${key}`) : value;
 }
 
-/** The time frames grid's status badge: active green, otherwise red. */
-export function timeFrameStatusBadge(
-	value: string,
-	translate: (key: string) => string
-): { text: string; class: string } {
-	return value === 'Active'
-		? { text: translate('PIPELINES_PAGE.ACTIVE'), class: 'success' }
-		: { text: translate('PIPELINES_PAGE.INACTIVE'), class: 'danger' };
-}
-
-/** A KPI, described for `ngx-record-view`. Shared by the goal settings drawer and the KPI's full page. */
+/** A KPI, described for `ngx-record-view`. */
 export function buildKpiViewSections(kpi: IKPI, translate: Translate): IRecordViewSection[] {
 	return kpiSections(kpi, translate, [
 		{ label: 'GOALS_PAGE.PROGRESS', type: 'status', value: progressValue(kpiProgress(kpi)) }
@@ -186,23 +167,33 @@ export function goalsOfTimeFrame(timeFrame: IGoalTimeFrame, goals: IGoal[] | nul
 	return goals && goals.filter(({ deadline }) => deadline === timeFrame.name);
 }
 
+/** How far off the end of a time frame is, as an i18n key and its count. */
+export interface ITimeFrameDue {
+	key: string;
+	count?: number;
+	overdue: boolean;
+}
+
 /** How far off the end of a time frame is. Nothing once its objectives are complete, or if it ended without any. */
-function timeFrameDeadline(
-	{ endDate }: IGoalTimeFrame,
-	progress: number | null,
-	translate: Translate
-): IRecordViewField[] {
+export function timeFrameDue({ endDate }: IGoalTimeFrame, progress: number | null): ITimeFrameDue | null {
 	const daysLeft = endDate ? differenceInCalendarDays(new Date(endDate), new Date()) : null;
 	const overdue = daysLeft !== null && daysLeft < 0;
 	if (daysLeft === null || progress === 100 || (overdue && progress === null)) {
+		return null;
+	}
+	return { ...dueInWords(daysLeft, false), overdue };
+}
+
+function timeFrameDeadline(timeFrame: IGoalTimeFrame, progress: number | null, translate: Translate): IRecordViewField[] {
+	const due = timeFrameDue(timeFrame, progress);
+	if (!due) {
 		return [];
 	}
-	const { key, count } = dueInWords(daysLeft, false);
 	return [
 		{
 			label: 'GOALS_PAGE.FORM.LABELS.DEADLINE',
-			value: translate(key, { count }),
-			tone: overdue ? 'danger' : undefined
+			value: translate(due.key, { count: due.count }),
+			tone: due.overdue ? 'danger' : undefined
 		}
 	];
 }
@@ -210,8 +201,7 @@ function timeFrameDeadline(
 /** A time frame and its objectives, described for `ngx-record-view`. */
 export function buildTimeFrameViewSections(
 	timeFrame: ITimeFrameWithGoals,
-	translate: Translate,
-	status?: { text: string; class: string }
+	translate: Translate
 ): IRecordViewSection[] {
 	const { goals } = timeFrame;
 	const { count, progress } = summarizeGoals(goals);
@@ -224,9 +214,8 @@ export function buildTimeFrameViewSections(
 				{ label: 'SM_TABLE.NAME', key: 'name' },
 				{ label: 'SM_TABLE.START_DATE', key: 'startDate', type: 'date' },
 				{ label: 'SM_TABLE.END_DATE', key: 'endDate', type: 'date' },
-				// The drawer's rows already carry the grid's `{ text, class }` badge as `status`; the page passes
-				// the badge it builds from the raw status, in the current language.
-				{ label: 'SM_TABLE.STATUS', type: 'badge', ...(status ? { value: status } : { key: 'status' }) },
+				// The drawer's rows already carry the grid's `{ text, class }` badge as `status`.
+				{ label: 'SM_TABLE.STATUS', type: 'badge', key: 'status' },
 				...timeFrameDeadline(timeFrame, progress, translate),
 				{ label: 'GOALS_PAGE.FORM.LABELS.OBJECTIVE', value: count ?? '—' },
 				{
@@ -249,77 +238,3 @@ export function buildTimeFrameViewSections(
 		{ variant: 'meta', fields: [CREATED, UPDATED] }
 	];
 }
-
-const translatorOf = (injector: Injector) => {
-	const translateService = injector.get(TranslateService);
-	return (key: string, params?: Record<string, unknown>): string => translateService.instant(key, params);
-};
-
-const settingsScope = (id: string, scope: IRecordViewScope) =>
-	({ id, organization: { id: scope.organizationId }, tenantId: scope.tenantId }) as any;
-
-/** `/pages/goals/settings/kpi/:id` — one KPI, full width. */
-export const KPI_RECORD_VIEW: IRecordViewRouteData<IKPI> = {
-	heading: 'GOALS_PAGE.SETTINGS.KPI',
-	backLink: '/pages/goals/settings',
-	load: async (id: string, injector: Injector, scope: IRecordViewScope) => {
-		const { items } = await injector.get(GoalSettingsService).getAllKPI(settingsScope(id, scope));
-		return items?.find((item) => item.id === id) ?? null;
-	},
-	sections: (kpi, injector) => buildKpiViewSections(kpi, translatorOf(injector)),
-	subtitle: (kpi) => kpi.name
-};
-
-/** `/pages/goals/settings/time-frame/:id` — one time frame, full width. */
-export const TIME_FRAME_RECORD_VIEW: IRecordViewRouteData<ITimeFrameWithGoals> = {
-	heading: 'GOALS_PAGE.SETTINGS.TIME_FRAME_PAGE_TITLE',
-	backLink: '/pages/goals/settings',
-	load: async (id: string, injector: Injector, scope: IRecordViewScope) => {
-		const { organizationId, tenantId } = scope;
-		const [{ items }, goals] = await Promise.all([
-			injector.get(GoalSettingsService).getAllTimeFrames(settingsScope(id, scope)),
-			// Without its objectives a time frame is still worth showing.
-			injector
-				.get(GoalService)
-				.getAllGoals([], { organizationId, tenantId })
-				.then((response) => response.items)
-				.catch((): null => null)
-		]);
-		const timeFrame = items?.find((item) => item.id === id);
-		return timeFrame ? { ...timeFrame, goals: goalsOfTimeFrame(timeFrame, goals) } : null;
-	},
-	// The badge is built with the sections, so a language change re-translates it (the raw status stays).
-	sections: (timeFrame, injector) => {
-		const translate = translatorOf(injector);
-		return buildTimeFrameViewSections(timeFrame, translate, timeFrameStatusBadge(timeFrame.status, translate));
-	},
-	subtitle: (timeFrame) => timeFrame.name
-};
-
-/** `/pages/goals/settings/template/:id` — one goal template, full width. */
-export const GOAL_TEMPLATE_RECORD_VIEW: IRecordViewRouteData<IGoalTemplate> = {
-	heading: 'GOALS_PAGE.SETTINGS.TEMPLATE',
-	backLink: '/pages/goals/settings',
-	load: async (id: string, injector: Injector, { organizationId, tenantId }: IRecordViewScope) => {
-		const { items } = await injector
-			.get(GoalTemplatesService)
-			.getAllGoalTemplates({ id, organizationId, tenantId });
-		return items?.find((item) => item.id === id) ?? null;
-	},
-	sections: (template, injector) => buildGoalTemplateViewSections(template, translatorOf(injector)),
-	subtitle: (template) => template.name
-};
-
-/** `/pages/goals/settings/kpi-template/:id` — one KPI template, full width. */
-export const KPI_TEMPLATE_RECORD_VIEW: IRecordViewRouteData<IGoalKPITemplate> = {
-	heading: 'GOALS_PAGE.SETTINGS.KPI_TEMPLATE',
-	backLink: '/pages/goals/settings',
-	load: async (id: string, injector: Injector, { organizationId, tenantId }: IRecordViewScope) => {
-		const { items } = await injector
-			.get(GoalTemplatesService)
-			.getAllGoalKpiTemplates({ id, organizationId, tenantId });
-		return items?.find((item) => item.id === id) ?? null;
-	},
-	sections: (kpiTemplate, injector) => buildKpiTemplateViewSections(kpiTemplate, translatorOf(injector)),
-	subtitle: (kpiTemplate) => kpiTemplate.name
-};

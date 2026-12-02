@@ -83,9 +83,52 @@ describe('the switch of a tool group', () => {
 	});
 
 	it('keeps every group added since off by default, purchasing switched by GAUZY_MCP_TOOLS_PURCHASING', () => {
-		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual(['tax', 'purchasing']);
+		expect(OPT_IN_TOOL_GROUPS.map((group) => group.key)).toEqual([
+			'tax',
+			'purchasing',
+			'timesheets',
+			'pricing',
+			'promotions',
+			'subscriptions',
+			'admin-console'
+		]);
 		expect(OPT_IN_TOOL_GROUPS.some((group) => isToolGroupEnabled(group, {}))).toBe(false);
 		expect(toolGroupSwitch('purchasing')).toBe('GAUZY_MCP_TOOLS_PURCHASING');
+	});
+
+	it('keeps the pricing and promotions groups off by default, each switched on by exactly true', () => {
+		const pricing = OPT_IN_TOOL_GROUPS.find((group) => group.key === 'pricing');
+		const promotions = OPT_IN_TOOL_GROUPS.find((group) => group.key === 'promotions');
+
+		expect(toolGroupSwitch('pricing')).toBe('GAUZY_MCP_TOOLS_PRICING');
+		expect(toolGroupSwitch('promotions')).toBe('GAUZY_MCP_TOOLS_PROMOTIONS');
+		expect(isToolGroupEnabled(pricing, {})).toBe(false);
+		expect(isToolGroupEnabled(pricing, { GAUZY_MCP_TOOLS_PRICING: 'TRUE' })).toBe(false);
+		expect(isToolGroupEnabled(pricing, { GAUZY_MCP_TOOLS_PRICING: 'true' })).toBe(true);
+		expect(isToolGroupEnabled(promotions, {})).toBe(false);
+		expect(isToolGroupEnabled(promotions, { GAUZY_MCP_TOOLS_PROMOTIONS: '1' })).toBe(false);
+		expect(isToolGroupEnabled(promotions, { GAUZY_MCP_TOOLS_PROMOTIONS: 'true' })).toBe(true);
+	});
+
+	it('keeps the subscriptions group off by default, switched on by exactly GAUZY_MCP_TOOLS_SUBSCRIPTIONS=true', () => {
+		const subscriptions = OPT_IN_TOOL_GROUPS.find((group) => group.key === 'subscriptions');
+
+		expect(toolGroupSwitch('subscriptions')).toBe('GAUZY_MCP_TOOLS_SUBSCRIPTIONS');
+		expect(isToolGroupEnabled(subscriptions, {})).toBe(false);
+		expect(isToolGroupEnabled(subscriptions, { GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'TRUE' })).toBe(false);
+		expect(isToolGroupEnabled(subscriptions, { GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'true' })).toBe(true);
+	});
+
+	it('keeps the admin console group off by default, switched on by exactly GAUZY_MCP_TOOLS_ADMIN_CONSOLE=true', () => {
+		const adminConsole = OPT_IN_TOOL_GROUPS.find((group) => group.key === 'admin-console');
+
+		expect(toolGroupSwitch('admin-console')).toBe('GAUZY_MCP_TOOLS_ADMIN_CONSOLE');
+		expect(adminConsole.enabledByDefault).toBe(false);
+		expect(adminConsole.writesNeedGroupScope).toBe(true);
+		expect(isToolGroupEnabled(adminConsole, {})).toBe(false);
+		expect(isToolGroupEnabled(adminConsole, { GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'TRUE' })).toBe(false);
+		expect(isToolGroupEnabled(adminConsole, { GAUZY_MCP_TOOLS_ADMIN_CONSOLE: '1' })).toBe(false);
+		expect(isToolGroupEnabled(adminConsole, { GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'true' })).toBe(true);
 	});
 });
 
@@ -169,6 +212,47 @@ const PURCHASING_TOOLS = [
 	'purchasing_send_order'
 ];
 const isPurchasingToolName = (name: string) => PURCHASING_TOOLS.includes(name);
+
+/** The tools of the pricing and promotions groups, sorted as `toolNames` answers them. */
+const PRICING_TOOLS = ['simulate_price_list'];
+const PROMOTION_TOOLS = ['get_gift_card_balance', 'list_promotions', 'validate_coupon'];
+const isPricingToolName = (name: string) => PRICING_TOOLS.includes(name);
+const isPromotionToolName = (name: string) => PROMOTION_TOOLS.includes(name);
+const isCommerceToolName = (name: string) => isPricingToolName(name) || isPromotionToolName(name);
+
+/** The tools of the subscriptions group, sorted as `toolNames` answers them. */
+const SUBSCRIPTION_READS = [
+	'subscription_billings_list',
+	'subscription_plans_list',
+	'subscriptions_get',
+	'subscriptions_search'
+];
+const SUBSCRIPTION_TOOLS = [...SUBSCRIPTION_READS, 'subscriptions_create'].sort();
+const isSubscriptionToolName = (name: string) => SUBSCRIPTION_TOOLS.includes(name);
+
+/** The tools of the administration console group, sorted as `toolNames` answers them. */
+const CONSOLE_READS = [
+	'admin_dead_letter_get',
+	'admin_dead_letters',
+	'admin_deployment_switches',
+	'admin_installation_settings',
+	'admin_job_get',
+	'admin_job_runs',
+	'admin_jobs_list',
+	'admin_plugins',
+	'admin_queues',
+	'admin_settings_hub',
+	'admin_workers'
+];
+const CONSOLE_WRITES = [
+	'admin_dead_letter_discard',
+	'admin_dead_letter_replay',
+	'admin_installation_settings_update',
+	'admin_job_control',
+	'admin_job_run_now'
+];
+const CONSOLE_TOOLS = [...CONSOLE_READS, ...CONSOLE_WRITES].sort();
+const isConsoleToolName = (name: string) => CONSOLE_TOOLS.includes(name);
 
 describe('the groups every server registers', () => {
 	const saved = { ...process.env };
@@ -308,6 +392,37 @@ describe('the groups every server registers', () => {
 		expect(unlisted).toContain('tax_determine');
 	});
 
+	it('registers the pricing and promotions tools only once each is switched on, every tool of today kept', () => {
+		const pricingOn = registeredUnder({ GAUZY_MCP_TOOLS_PRICING: 'true' });
+		const promotionsOn = registeredUnder({ GAUZY_MCP_TOOLS_PROMOTIONS: 'true' });
+		const bothOn = { GAUZY_MCP_TOOLS_PRICING: 'true', GAUZY_MCP_TOOLS_PROMOTIONS: 'true' };
+
+		expect(pricingOn).toEqual([...domainToolsOfToday, ...PRICING_TOOLS].sort());
+		expect(promotionsOn).toEqual([...domainToolsOfToday, ...PROMOTION_TOOLS].sort());
+		expect(registeredUnder(bothOn, 'session-marie').filter((name) => !isCommerceToolName(name))).toEqual(
+			domainToolsOfToday
+		);
+		expect(PRICING_TOOLS.every((name) => toolGroupOf(name) === 'pricing')).toBe(true);
+		expect(PROMOTION_TOOLS.every((name) => toolGroupOf(name) === 'promotions')).toBe(true);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_PRICING: 'TRUE', GAUZY_MCP_TOOLS_PROMOTIONS: '1' })).toEqual(
+			domainToolsOfToday
+		);
+	});
+
+	it('grants the pricing and promotions tools each under its own read scope, never under scopes of today', () => {
+		const env = { GAUZY_MCP_TOOLS_PRICING: 'true', GAUZY_MCP_TOOLS_PROMOTIONS: 'true' };
+		const tasksOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' }, 'session-omar');
+		const pricingOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'pricing:read' }, 'session-omar');
+		const promotionsOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'promotions:read' }, 'session-omar');
+		const unlisted = registeredUnder(env, 'session-omar');
+
+		expect(tasksOnly.filter(isCommerceToolName)).toEqual([]);
+		expect(pricingOnly.filter(isCommerceToolName)).toEqual(PRICING_TOOLS);
+		expect(promotionsOnly.filter(isCommerceToolName)).toEqual(PROMOTION_TOOLS);
+		expect(pricingOnly.filter((name) => !isCommerceToolName(name))).toEqual(domainToolsOfToday);
+		expect(unlisted.filter(isCommerceToolName)).toEqual([...PROMOTION_TOOLS, ...PRICING_TOOLS].sort());
+	});
+
 	it('registers tax_determine before the purchasing tools when both groups are switched on, as before', () => {
 		process.env = { ...saved, GAUZY_MCP_TOOLS_TAX: 'true', GAUZY_MCP_TOOLS_PURCHASING: 'true' };
 		const { server } = createMcpServer();
@@ -317,5 +432,55 @@ describe('the groups every server registers', () => {
 
 		expect(determineAt).toBeGreaterThanOrEqual(0);
 		expect(determineAt).toBeLessThan(firstPurchasingAt);
+	});
+
+	it('registers the subscription tools only once switched on exactly true, every tool of today kept', () => {
+		const switchedOn = registeredUnder({ GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'true' });
+
+		expect(registeredUnder({})).toEqual(domainToolsOfToday);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'TRUE' })).toEqual(domainToolsOfToday);
+		expect(switchedOn.filter(isSubscriptionToolName)).toEqual(SUBSCRIPTION_TOOLS);
+		expect(switchedOn.filter((name) => !isSubscriptionToolName(name))).toEqual(domainToolsOfToday);
+		expect(SUBSCRIPTION_TOOLS.every((name) => toolGroupOf(name) === 'subscriptions')).toBe(true);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'true' }, 'session-marie')).toEqual(switchedOn);
+	});
+
+	it('grants the subscription reads under subscriptions:read and the writes under subscriptions:write only', () => {
+		const env = { GAUZY_MCP_TOOLS_SUBSCRIPTIONS: 'true' };
+		const tasksOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' }, 'session-omar');
+		const purchasingOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'purchasing:write' }, 'session-omar');
+		const reads = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'subscriptions:read' }, 'session-omar');
+		const writes = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'subscriptions:write' }, 'session-omar');
+
+		expect(tasksOnly.filter(isSubscriptionToolName)).toEqual([]);
+		expect(purchasingOnly.filter(isSubscriptionToolName)).toEqual([]);
+		expect(reads.filter(isSubscriptionToolName)).toEqual(SUBSCRIPTION_READS);
+		expect(writes.filter(isSubscriptionToolName)).toEqual(SUBSCRIPTION_TOOLS);
+		expect(reads.filter((name) => !isSubscriptionToolName(name))).toEqual(domainToolsOfToday);
+	});
+
+	it('registers the admin console tools only once switched on exactly true, every tool of today kept', () => {
+		const switchedOn = registeredUnder({ GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'true' });
+
+		expect(registeredUnder({})).toEqual(domainToolsOfToday);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'TRUE' })).toEqual(domainToolsOfToday);
+		expect(switchedOn.filter(isConsoleToolName)).toEqual(CONSOLE_TOOLS);
+		expect(switchedOn.filter((name) => !isConsoleToolName(name))).toEqual(domainToolsOfToday);
+		expect(CONSOLE_TOOLS.every((name) => toolGroupOf(name) === 'admin-console')).toBe(true);
+		expect(registeredUnder({ GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'true' }, 'session-marie')).toEqual(switchedOn);
+	});
+
+	it('grants the console reads under admin-console:read and its writes under admin-console:write only', () => {
+		const env = { GAUZY_MCP_TOOLS_ADMIN_CONSOLE: 'true' };
+		const tasksOnly = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'tasks:write' }, 'session-omar');
+		const otherGroup = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'subscriptions:write' }, 'session-omar');
+		const reads = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'admin-console:read' }, 'session-omar');
+		const writes = registeredUnder({ ...env, GAUZY_MCP_TOOLS_SCOPES: 'admin-console:write' }, 'session-omar');
+
+		expect(tasksOnly.filter(isConsoleToolName)).toEqual([]);
+		expect(otherGroup.filter(isConsoleToolName)).toEqual([]);
+		expect(reads.filter(isConsoleToolName)).toEqual(CONSOLE_READS);
+		expect(writes.filter(isConsoleToolName)).toEqual(CONSOLE_TOOLS);
+		expect(reads.filter((name) => !isConsoleToolName(name))).toEqual(domainToolsOfToday);
 	});
 });

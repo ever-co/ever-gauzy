@@ -3093,6 +3093,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Tem certeza de que deseja excluir este modelo de objetivo e seus resultados-chave? Esta ação não pode ser desfeita.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Excluir modelo de KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Tem certeza de que deseja excluir este modelo de KPI? Esta ação não pode ser desfeita.",
+			"ARCHIVE_KPI_TITLE": "Arquivar KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Arquivar modelo de objetivo",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Arquivar modelo de KPI",
+			"ARCHIVE_CONFIRMATION": "Tem certeza de que deseja arquivar '{{ name }}'? Você poderá restaurá-lo na lista de arquivados.",
 			"NO_KPI_TEMPLATE_HINT": "Adicione primeiro um modelo de KPI na aba Modelos de KPI.",
 			"ARCHIVED": "Arquivados",
 			"GUIDE": {
@@ -3178,6 +3182,38 @@
 			"SALES": "Vendas",
 			"HR": "RH",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Usar modelo",
+			"WITH_TARGET": "Com um valor alvo",
+			"RELATED": "Mais modelos nesta categoria",
+			"CREATES": "O que ele cria",
+			"CREATES_HINT": "Você escolhe o responsável e o prazo ao usar o modelo.",
+			"BY_TYPE": "Resultados-chave por tipo"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Tempo decorrido",
+			"AHEAD": "{{ count }}% à frente do ritmo esperado",
+			"BEHIND": "{{ count }}% atrás do ritmo esperado",
+			"ON_PACE": "No ritmo esperado",
+			"COMPLETED": "Concluídos",
+			"IN_PROGRESS": "Em andamento",
+			"NOT_STARTED": "Não iniciados",
+			"OBJECTIVES_BY_PROGRESS": "Objetivos por progresso",
+			"KEY_RESULTS_BY_STATUS": "Resultados-chave por status",
+			"VIEW_OBJECTIVES": "Ver objetivos",
+			"NO_OBJECTIVES": "Ainda não há objetivos previstos para este período.",
+			"LOAD_FAILED": "Não foi possível carregar os objetivos.",
+			"OTHERS": "Outros períodos"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Meta atingida",
+			"AWAY": "A {{ value }} da meta",
+			"MEASURES": "Resultados-chave medidos por este KPI",
+			"MEASURES_NONE": "Nenhum resultado-chave é medido por este KPI ainda.",
+			"LOAD_FAILED": "Não foi possível carregar os resultados-chave.",
+			"OTHERS": "Outros KPIs",
+			"OTHER_TEMPLATES": "Outros modelos de KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -3685,6 +3721,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Gerentes",
 				"MEMBERS": "Membros",
+				"FORM": {
+					"DEFAULT_PROJECT": "Projeto padrão",
+					"DEFAULT_PROJECT_HINT": "O tempo registrado vai para este projeto quando a organização exige um projeto e a tarefa não tem nenhum.",
+					"PUBLIC_HINT": "Qualquer pessoa com o link pode abrir a página pública da equipe.",
+					"PRIVATE_HINT": "A equipe não tem página pública.",
+					"COLOR_INVALID": "Insira uma cor como #3E63DD",
+					"EMOJI_CHOOSE": "Escolher um emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Detalhes"
@@ -9583,6 +9627,17 @@
 		"MODULE_TASKS": "{{ count }} tarefas"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Tela cheia",
+		"EXIT_FULL_SCREEN": "Sair da tela cheia",
+		"MAKE_PUBLIC": "Tornar público",
+		"MAKE_PRIVATE": "Tornar privado",
+		"MAKE_PUBLIC_CONFIRM": "Tem certeza de que deseja tornar este projeto público?",
+		"MAKE_PUBLIC_HINT": "Todos na organização podem ver um projeto público, não apenas os seus membros.",
+		"DELETE": {
+			"TITLE": "Excluir projeto",
+			"WARNING": "O projeto é excluído definitivamente, com suas tarefas, sprints, módulos e despesas. O tempo registrado é mantido, sem projeto.",
+			"ACKNOWLEDGE": "Entendo que esta ação não pode ser desfeita"
+		},
 		"TABS": {
 			"OVERVIEW": "Visão geral",
 			"BOARD": "Quadro",

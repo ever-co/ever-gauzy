@@ -2,6 +2,7 @@
  * Public API Surface of @gauzy/core
  */
 export { bootstrap, registerPluginConfig } from './lib/bootstrap';
+export { GRAPHQL_MAX_BODY_BYTES_ENV, resolveGraphqlBodyLimit } from './lib/bootstrap/body-parsers';
 export * from './lib/core';
 export {
 	ALLOWED_ARCHIVE_EXTENSIONS,
@@ -212,6 +213,10 @@ export { UserModule, UserService } from './lib/user';
 // The command that invites people through the platform's own invite flow (its e-mail, its role rules, its accept
 // path), for a package that invites someone it found elsewhere: the Ever Works integration's "invite to Gauzy".
 export { InviteBulkCreateCommand } from './lib/invite/commands/invite.bulk.create.command';
+// The invitations, read through their own tenant- and organization-scoped service by a package that shows who
+// invited a user: the administration console's sign-in facts of the users page.
+export { InviteModule } from './lib/invite/invite.module';
+export { InviteService } from './lib/invite/invite.service';
 // The commands that create an organization and a team through the platform's own paths (their seeding, their
 // admin memberships), for a package that creates a workspace a person confirmed elsewhere: the Ever ID sign-in
 // plugin's workspace provisioning. `@nestjs/cqrs` dispatches on the constructor, so a copy would reach no handler.
@@ -399,6 +404,13 @@ export {
 	TaskDueReminderScheduleModule,
 	TaskDueReminderService
 } from './lib/tasks/due-reminder';
+// How the core reads the switches of its other code paths, for the administration console, which shows each switch
+// read by the same function its code path asks (the reminder and follower switches above are exported already).
+export { isTaskTrashEnabled } from './lib/tasks/task-trash-enabled';
+export { isTaskViewsEnabled } from './lib/tasks/task-views-enabled';
+export { isUserApiTokensEnabled, USER_API_TOKENS_ENV } from './lib/auth/user-api-token/user-api-token.utils';
+export { EMBED_TOKENS_ENV, isEmbedEnabled } from './lib/embed/embed.utils';
+export { resolveApiCallLogEnabled } from './lib/api-call-log/api-call-log.settings';
 // A team's defaults under its members' own notification preferences, which the Inbox delivery reads too.
 export {
 	teamNotificationDefaultsByEmployee,

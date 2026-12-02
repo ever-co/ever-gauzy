@@ -8,6 +8,7 @@ import {
 	IJobExecutionFinishInput,
 	IJobExecutionSkipOverlapInput,
 	IPagination,
+	JobExecutionSkipStatus,
 	JobExecutionStatus,
 	JobTrigger
 } from '@gauzy/contracts';
@@ -65,7 +66,8 @@ export class JobExecutionService extends TenantAwareCrudService<JobExecution> {
 		JobExecutionStatus.SUCCEEDED,
 		JobExecutionStatus.FAILED,
 		JobExecutionStatus.CANCELLED,
-		JobExecutionStatus.SKIPPED_OVERLAP
+		JobExecutionStatus.SKIPPED_OVERLAP,
+		JobExecutionStatus.SKIPPED_PAUSED
 	];
 
 	/**
@@ -271,8 +273,11 @@ export class JobExecutionService extends TenantAwareCrudService<JobExecution> {
 	 * `beginRun` that silently wrote a skip row would make the refusal unobservable to the caller that
 	 * wanted to log it.
 	 *
+	 * A tick refused because an operator paused the job is the same row with `SKIPPED_PAUSED`, when the
+	 * caller states it; any other stated status records an overlap, since this write never records a run.
+	 *
 	 * @param input The job whose tick was skipped, and why.
-	 * @returns The stored run, `SKIPPED_OVERLAP`.
+	 * @returns The stored run, `SKIPPED_OVERLAP` or `SKIPPED_PAUSED`.
 	 * @throws BadRequestException `JOB_EXECUTION_STATE_INVALID` when the job id is missing.
 	 */
 	async recordSkippedOverlap(input: IJobExecutionSkipOverlapInput): Promise<IJobExecution> {
@@ -287,7 +292,7 @@ export class JobExecutionService extends TenantAwareCrudService<JobExecution> {
 			jobId,
 			jobName,
 			trigger: input?.trigger ?? JobTrigger.SCHEDULED,
-			status: JobExecutionStatus.SKIPPED_OVERLAP,
+			status: this.skipStatusOf(input?.status),
 			attemptCount: this.normalizeAttemptCount(input?.attemptCount),
 			startedAt: observedAt,
 			finishedAt: observedAt,
@@ -629,6 +634,20 @@ export class JobExecutionService extends TenantAwareCrudService<JobExecution> {
 		const trimmed = String(value).trim();
 
 		return trimmed.length > 0 ? trimmed.slice(0, 128) : undefined;
+	}
+
+	/**
+	 * The status a skipped tick is stored with.
+	 *
+	 * @param value The stated status.
+	 * @returns `SKIPPED_PAUSED` when stated, otherwise `SKIPPED_OVERLAP`.
+	 */
+	private skipStatusOf(value?: JobExecutionSkipStatus): JobExecutionSkipStatus {
+		if (value === JobExecutionStatus.SKIPPED_PAUSED) {
+			return JobExecutionStatus.SKIPPED_PAUSED;
+		}
+
+		return JobExecutionStatus.SKIPPED_OVERLAP;
 	}
 
 	/**

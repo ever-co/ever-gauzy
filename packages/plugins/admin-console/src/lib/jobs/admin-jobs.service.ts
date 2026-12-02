@@ -109,10 +109,17 @@ export class AdminJobsService {
 		return jobOf(jobId, summary, control, pending);
 	}
 
-	/** @throws ApiException 404 for a job the installation knows nothing of. */
+	/**
+	 * A page of a job's attempts, newest first, each manual run naming the operator whose request started it.
+	 *
+	 * @throws ApiException 404 for a job the installation knows nothing of.
+	 */
 	async listRuns(jobId: string, filter: IAdminJobRunsFilter): Promise<IPagination<IAdminJobRun>> {
 		await this.assertKnown(jobId, await this.summaries.findSummary(jobId));
-		return this.ledger.paginateRuns(jobId, filter);
+		const page = await this.ledger.paginateRuns(jobId, filter);
+		const requesters = await this.runRequests.requestersOf(page.items.map((run) => run.id));
+		const items = page.items.map((run) => ({ ...run, requestedById: requesters.get(run.id) ?? null }));
+		return { ...page, items };
 	}
 
 	/** @throws ApiException 404 for a job the installation knows nothing of; see `AdminJobControlService.change`. */

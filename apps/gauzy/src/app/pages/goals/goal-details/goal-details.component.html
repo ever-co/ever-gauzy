@@ -58,24 +58,35 @@
 				<div class="field">
 					<dt>{{ 'GOALS_PAGE.FORM.LABELS.OWNER' | translate }}</dt>
 					<dd>
+						<!-- Opens the owner's page, for those who may see it; plain for others, who it would only turn away. -->
+						@if (ownerLink; as link) {
+						<a class="person-link" [routerLink]="link">
+							<ng-container
+								*ngTemplateOutlet="person; context: { name: ownerName, image: src }"
+							></ng-container>
+						</a>
+						} @else {
 						<ng-container
 							*ngTemplateOutlet="person; context: { name: ownerName, image: src }"
 						></ng-container>
+						}
 					</dd>
 				</div>
 				<div class="field">
 					<dt>{{ 'GOALS_PAGE.FORM.LABELS.LEAD' | translate }}</dt>
 					<dd>
 						@if (goal.lead) {
-						<ng-container
-							*ngTemplateOutlet="
-								person;
-								context: {
-									name: goal.lead.user?.name || goal.lead.fullName,
-									image: goal.lead.user?.imageUrl
-								}
-							"
-						></ng-container>
+						<ga-goal-lead [lead]="goal.lead">
+							<ng-container
+								*ngTemplateOutlet="
+									person;
+									context: {
+										name: goal.lead.user?.name || goal.lead.fullName,
+										image: goal.lead.user?.imageUrl
+									}
+								"
+							></ng-container>
+						</ga-goal-lead>
 						} @else {
 						<span class="none">—</span>
 						}

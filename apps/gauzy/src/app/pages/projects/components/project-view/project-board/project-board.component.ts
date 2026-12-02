@@ -177,6 +177,9 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 	/** The next page failed: the board's end offers to read it again, rather than asking again by itself. */
 	public loadMoreFailed = false;
 	private _sequence = 0;
+	/** The moves being saved, and how many there were: a reload must not bring back a status one of them replaces. */
+	private readonly _saves = new Set<Promise<unknown>>();
+	private _moves = 0;
 	/** The tasks asked of the server so far, where the next page starts. */
 	private _offset = 0;
 	/** The tasks on the board: tasks created or deleted while paging bring rows already read into the next page. */
@@ -319,16 +322,19 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 		// Where the column's order puts it, as a reload will: the parent's card stays first.
 		this.sortCards(target);
 		card.saving = true;
+		// The status alone: a title or anything else read when the board loaded would undo a newer edit.
+		const save = firstValueFrom(
+			this._http.put<ITask>(`${API_PREFIX}/tasks/${card.id}/status`, {
+				status: target.value,
+				taskStatusId: target.statusId,
+				organizationId: this.organizationId,
+				tenantId: this.tenantId
+			})
+		);
+		this._moves++;
+		this._saves.add(save);
 		try {
-			// The status alone: a title or anything else read when the board loaded would undo a newer edit.
-			await firstValueFrom(
-				this._http.put<ITask>(`${API_PREFIX}/tasks/${card.id}/status`, {
-					status: target.value,
-					taskStatusId: target.statusId,
-					organizationId: this.organizationId,
-					tenantId: this.tenantId
-				})
-			);
+			await save;
 			this.taskMoved.emit(card.id);
 		} catch (error) {
 			// A reload since the drop replaced the board: there is no card left to put back. A reload of the same
@@ -341,6 +347,7 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 			this.setDone(card, wasDone);
 			this._toastrService.danger(error);
 		} finally {
+			this._saves.delete(save);
 			card.saving = false;
 			this._changeDetectorRef.markForCheck();
 		}
@@ -464,6 +471,12 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 		this.loadMoreFailed = false;
 		this._worked = null;
 		this._projectWorked = undefined;
+		// Cards dropped and still saving, meanwhile too: read before its save, a task would go back to its old column.
+		while (keepsShown && this._saves.size) {
+			await Promise.allSettled([...this._saves]);
+			if (sequence !== this._sequence) return;
+		}
+		const moves = this._moves;
 		try {
 			const [statuses, page, parent] = await Promise.all([
 				this.fetchStatuses().catch((): ITaskStatus[] => []),
@@ -478,6 +491,11 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 					: Promise.resolve<ITask | null>(null)
 			]);
 			if (sequence !== this._sequence) return;
+			// A card was dropped while the board was read: what was read may be from before its save.
+			if (keepsShown && moves !== this._moves) {
+				await this.load(true);
+				return;
+			}
 			this.resetPages();
 			const columns = this.toColumns(statuses);
 			// The parent goes on before the pages, which read its subtasks only.

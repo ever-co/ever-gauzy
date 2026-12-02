@@ -143,7 +143,15 @@ describe('console routes with FEATURE_ADMIN_CONSOLE off', () => {
 	});
 
 	it("checks the console's own controllers, and none of the kernel modules it imports", () => {
-		expect(controllersOf(AdminConsoleModule).map((controller) => controller.name)).toEqual(['AdminJobsController']);
+		expect(controllersOf(AdminConsoleModule).map((controller) => controller.name)).toEqual([
+			'AdminJobsController',
+			'AdminDeadLettersController',
+			'AdminWorkersController',
+			'AdminPluginsController',
+			'SettingsHubController',
+			'DeploymentSwitchesController',
+			'InstallationSettingsController'
+		]);
 	});
 
 	it('finds a route left without the guard or gated by another feature, in an imported module too', () => {

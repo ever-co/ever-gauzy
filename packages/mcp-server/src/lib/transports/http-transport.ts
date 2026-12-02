@@ -18,11 +18,13 @@ import {
 	logAuthorizationSetup
 } from '../common/auth-types';
 import { sanitizeErrorMessage, sessionIdForLog } from '../common/error-utils';
+import { failureForLog, toolFailureForLog } from '../common/tool-failure-log';
 import { SecurityEvents, SecurityLogger } from '../common/security-logger';
 import { AuthorizationMiddleware, AuthorizedRequest } from '../common/authorization-middleware';
 import { runWithAuthKey } from '../common/auth-context';
 import { filterCollaborationTools, isCollaborationTool, requestScopes, runWithCollaborationScopes } from '../tools/collaboration/scopes';
 import { filterGrantedTools, refuseToolNotGranted, requestToolGroupGrant } from '../tools/tool-group-grants';
+import { hasPrivateArguments } from '../tools/tool-metadata';
 import { isLocalCaller } from '../common/local-caller';
 import { authManager } from '../common/auth-manager';
 
@@ -920,7 +922,8 @@ export class HttpTransport {
 					});
 			}
 		} catch (error) {
-			logger.error(`Error in routeMcpRequest for method ${method}:`, error);
+			// A failed tool call is logged as the tool call itself logs it: without its message when its content is private
+			logger.error(`Error in routeMcpRequest for method ${method}:`, failureForLog(method, params, error));
 			transport.send({
 				jsonrpc: '2.0',
 				id,
@@ -975,11 +978,13 @@ export class HttpTransport {
 					Object.keys((args as Record<string, unknown>) || {})
 				);
 			} else {
-				// A collaboration tool carries people's messages and pages: only the argument names are logged.
-				logger.debug(
-					`Calling tool: ${name} with args:`,
-					isCollaborationTool(name) ? { keys: Object.keys((args as Record<string, unknown>) || {}) } : validation.sanitized
-				);
+				// A collaboration tool carries people's messages and pages, a tool with private arguments a secret such
+				// as a gift card's PIN: only the argument names are logged.
+				let loggedArgs: unknown = validation.sanitized;
+				if (isCollaborationTool(name) || hasPrivateArguments(name)) {
+					loggedArgs = { keys: Object.keys((args as Record<string, unknown>) || {}) };
+				}
+				logger.debug(`Calling tool: ${name} with args:`, loggedArgs);
 			}
 
 			// Pass the original args, as stdio does: the API would store the HTML-escaped copy as is
@@ -992,7 +997,7 @@ export class HttpTransport {
 
 			return result;
 		} catch (error) {
-			logger.error('Error calling tool:', error);
+			logger.error('Error calling tool:', toolFailureForLog(params?.['name'], error));
 			throw error;
 		}
 	}

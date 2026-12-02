@@ -2608,6 +2608,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Czy na pewno chcesz usunąć ten szablon celu i jego kluczowe rezultaty? Tej operacji nie można cofnąć.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Usuń szablon KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Czy na pewno chcesz usunąć ten szablon KPI? Tej operacji nie można cofnąć.",
+			"ARCHIVE_KPI_TITLE": "Archiwizuj wskaźnik KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Archiwizuj szablon celu",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Archiwizuj szablon KPI",
+			"ARCHIVE_CONFIRMATION": "Czy na pewno chcesz zarchiwizować '{{ name }}'? Możesz przywrócić ten element z listy zarchiwizowanych.",
 			"NO_KPI_TEMPLATE_HINT": "Najpierw dodaj szablon KPI na karcie Szablony KPI.",
 			"ARCHIVED": "Zarchiwizowane",
 			"GUIDE": {
@@ -2693,6 +2697,38 @@
 			"SALES": "Sprzedaż",
 			"HR": "HR",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Użyj szablonu",
+			"WITH_TARGET": "Z wartością docelową",
+			"RELATED": "Więcej szablonów w tej kategorii",
+			"CREATES": "Co tworzy",
+			"CREATES_HINT": "Właściciela i termin wybierasz podczas używania szablonu.",
+			"BY_TYPE": "Wyniki kluczowe według typu"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Upływ czasu",
+			"AHEAD": "{{ count }}% przed oczekiwanym tempem",
+			"BEHIND": "{{ count }}% za oczekiwanym tempem",
+			"ON_PACE": "W oczekiwanym tempie",
+			"COMPLETED": "Ukończone",
+			"IN_PROGRESS": "W toku",
+			"NOT_STARTED": "Nierozpoczęte",
+			"OBJECTIVES_BY_PROGRESS": "Cele według postępu",
+			"KEY_RESULTS_BY_STATUS": "Wyniki kluczowe według statusu",
+			"VIEW_OBJECTIVES": "Zobacz cele",
+			"NO_OBJECTIVES": "W tym okresie nie ma jeszcze żadnych celów.",
+			"LOAD_FAILED": "Nie udało się wczytać celów.",
+			"OTHERS": "Inne okresy"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Cel osiągnięty",
+			"AWAY": "{{ value }} od celu",
+			"MEASURES": "Wyniki kluczowe mierzone tym KPI",
+			"MEASURES_NONE": "Żaden wynik kluczowy nie jest jeszcze mierzony tym KPI.",
+			"LOAD_FAILED": "Nie udało się wczytać wyników kluczowych.",
+			"OTHERS": "Inne KPI",
+			"OTHER_TEMPLATES": "Inne szablony KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -3184,6 +3220,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Menedżerowie",
 				"MEMBERS": "Członkowie",
+				"FORM": {
+					"DEFAULT_PROJECT": "Projekt domyślny",
+					"DEFAULT_PROJECT_HINT": "Zarejestrowany czas trafia do tego projektu, gdy organizacja wymaga projektu, a zadanie go nie ma.",
+					"PUBLIC_HINT": "Każdy, kto ma link, może otworzyć publiczną stronę zespołu.",
+					"PRIVATE_HINT": "Zespół nie ma publicznej strony.",
+					"COLOR_INVALID": "Wpisz kolor, np. #3E63DD",
+					"EMOJI_CHOOSE": "Wybierz emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Szczegóły"
@@ -8254,6 +8298,17 @@
 		"MODULE_TASKS": "{{ count }} zadań"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Pełny ekran",
+		"EXIT_FULL_SCREEN": "Zamknij pełny ekran",
+		"MAKE_PUBLIC": "Ustaw jako publiczny",
+		"MAKE_PRIVATE": "Ustaw jako prywatny",
+		"MAKE_PUBLIC_CONFIRM": "Czy na pewno chcesz ustawić ten projekt jako publiczny?",
+		"MAKE_PUBLIC_HINT": "Projekt publiczny widzą wszyscy w organizacji, nie tylko jego członkowie.",
+		"DELETE": {
+			"TITLE": "Usuń projekt",
+			"WARNING": "Projekt zostanie trwale usunięty wraz z zadaniami, sprintami, modułami i wydatkami. Zarejestrowany czas zostanie zachowany, bez projektu.",
+			"ACKNOWLEDGE": "Rozumiem, że tej operacji nie można cofnąć"
+		},
 		"TABS": {
 			"OVERVIEW": "Przegląd",
 			"BOARD": "Tablica",

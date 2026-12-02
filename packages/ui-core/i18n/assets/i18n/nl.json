@@ -2609,6 +2609,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Weet u zeker dat u dit doelsjabloon en de bijbehorende kernresultaten wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
 			"DELETE_KPI_TEMPLATE_TITLE": "KPI-sjabloon verwijderen",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Weet u zeker dat u dit KPI-sjabloon wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+			"ARCHIVE_KPI_TITLE": "KPI archiveren",
+			"ARCHIVE_TEMPLATE_TITLE": "Doelsjabloon archiveren",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "KPI-sjabloon archiveren",
+			"ARCHIVE_CONFIRMATION": "Weet u zeker dat u '{{ name }}' wilt archiveren? U kunt dit herstellen vanuit de lijst met gearchiveerde items.",
 			"NO_KPI_TEMPLATE_HINT": "Voeg eerst een KPI-sjabloon toe op het tabblad KPI-sjablonen.",
 			"ARCHIVED": "Gearchiveerd",
 			"GUIDE": {
@@ -2694,6 +2698,38 @@
 			"SALES": "Verkoop",
 			"HR": "HR",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Sjabloon gebruiken",
+			"WITH_TARGET": "Met een doelwaarde",
+			"RELATED": "Meer sjablonen in deze categorie",
+			"CREATES": "Wat het aanmaakt",
+			"CREATES_HINT": "U kiest de eigenaar en de deadline wanneer u het sjabloon gebruikt.",
+			"BY_TYPE": "Belangrijkste resultaten per type"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Verstreken tijd",
+			"AHEAD": "{{ count }}% voor op het verwachte tempo",
+			"BEHIND": "{{ count }}% achter op het verwachte tempo",
+			"ON_PACE": "Op het verwachte tempo",
+			"COMPLETED": "Voltooid",
+			"IN_PROGRESS": "In uitvoering",
+			"NOT_STARTED": "Niet gestart",
+			"OBJECTIVES_BY_PROGRESS": "Doelstellingen naar voortgang",
+			"KEY_RESULTS_BY_STATUS": "Belangrijkste resultaten naar status",
+			"VIEW_OBJECTIVES": "Doelstellingen bekijken",
+			"NO_OBJECTIVES": "Er zijn nog geen doelstellingen voor deze periode.",
+			"LOAD_FAILED": "De doelstellingen konden niet worden geladen.",
+			"OTHERS": "Andere perioden"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Doel bereikt",
+			"AWAY": "{{ value }} verwijderd van het doel",
+			"MEASURES": "Belangrijkste resultaten gemeten met deze KPI",
+			"MEASURES_NONE": "Er wordt nog geen belangrijkste resultaat met deze KPI gemeten.",
+			"LOAD_FAILED": "De belangrijkste resultaten konden niet worden geladen.",
+			"OTHERS": "Andere KPI's",
+			"OTHER_TEMPLATES": "Andere KPI-sjablonen"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -3185,6 +3221,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Managers",
 				"MEMBERS": "Leden",
+				"FORM": {
+					"DEFAULT_PROJECT": "Standaardproject",
+					"DEFAULT_PROJECT_HINT": "Geregistreerde tijd gaat naar dit project wanneer uw organisatie een project vereist en de taak er geen heeft.",
+					"PUBLIC_HINT": "Iedereen met de link kan de openbare pagina van het team openen.",
+					"PRIVATE_HINT": "Het team heeft geen openbare pagina.",
+					"COLOR_INVALID": "Voer een kleur in zoals #3E63DD",
+					"EMOJI_CHOOSE": "Kies een emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Details"
@@ -8255,6 +8299,17 @@
 		"MODULE_TASKS": "{{ count }} taken"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Volledig scherm",
+		"EXIT_FULL_SCREEN": "Volledig scherm sluiten",
+		"MAKE_PUBLIC": "Openbaar maken",
+		"MAKE_PRIVATE": "Privé maken",
+		"MAKE_PUBLIC_CONFIRM": "Weet u zeker dat u dit project openbaar wilt maken?",
+		"MAKE_PUBLIC_HINT": "Iedereen in de organisatie kan een openbaar project zien, niet alleen de leden.",
+		"DELETE": {
+			"TITLE": "Project verwijderen",
+			"WARNING": "Het project wordt definitief verwijderd, met zijn taken, sprints, modules en uitgaven. De geregistreerde tijd blijft bewaard, zonder project.",
+			"ACKNOWLEDGE": "Ik begrijp dat dit niet ongedaan kan worden gemaakt"
+		},
 		"TABS": {
 			"OVERVIEW": "Overzicht",
 			"BOARD": "Bord",

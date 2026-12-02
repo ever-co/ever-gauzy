@@ -1,14 +1,18 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { FindOptionsOrder, IsNull } from 'typeorm';
+import { FindOptionsOrder, In, IsNull } from 'typeorm';
 import { AdminJobRunRequestStatus, ID } from '@gauzy/contracts';
 import { ApiErrorCode, ApiException, CrudService } from '@gauzy/core';
+import { oneRowWritten } from '../common/one-row-written';
 import { AdminJobLedgerService } from './admin-job-ledger.service';
 import { AdminJobRunRequest } from './admin-job-run-request.entity';
-import { IAdminJobRunRequestView } from './admin-jobs.types';
+import { IAdminJobRunRequestOutcome, IAdminJobRunRequestView } from './admin-jobs.types';
 import { MikroOrmAdminJobRunRequestRepository } from './repository/mikro-orm-admin-job-run-request.repository';
 import { TypeOrmAdminJobRunRequestRepository } from './repository/type-orm-admin-job-run-request.repository';
 
 const OLDEST_FIRST = { createdAt: 'ASC', id: 'ASC' } as FindOptionsOrder<AdminJobRunRequest>;
+
+/** The longest process name the request's `takenByNode` holds. */
+const NODE_ID_LENGTH = 128;
 
 function runInFlight(jobId: string, executionId: ID): ApiException {
 	return new ApiException(
@@ -94,6 +98,75 @@ export class AdminJobRunRequestService extends CrudService<AdminJobRunRequest> {
 		await this.assertNothingLive(jobId, now);
 		const written = await this.writePending(jobId, requestedById);
 		return toAdminJobRunRequestView(written);
+	}
+
+	/**
+	 * Who asked for each of the runs: the operator of the request that started it.
+	 *
+	 * @param executionIds The ledger rows.
+	 * @returns The requester of each row a request started; a row no request started is absent.
+	 */
+	async requestersOf(executionIds: ID[]): Promise<Map<ID, ID | null>> {
+		if (executionIds.length === 0) {
+			return new Map();
+		}
+		const rows = await this.find({ where: { executionId: In(executionIds), tenantId: IsNull() } });
+		return new Map(rows.map((row) => [row.executionId, row.requestedById ?? null]));
+	}
+
+	/**
+	 * Takes a pending request for the process that will run it.
+	 *
+	 * The status is compared and set in one statement, so of two processes that read the same pending request and
+	 * take it at once, exactly one is answered true: the request runs once whatever the number of processes.
+	 *
+	 * @param requestId The request.
+	 * @param nodeId The process taking it, named as its runs name it.
+	 * @returns True when this call took the request; false when another process took it first, or it is no longer
+	 * pending.
+	 */
+	async take(requestId: ID, nodeId: string): Promise<boolean> {
+		const result = await this.update(
+			{ id: requestId, status: AdminJobRunRequestStatus.PENDING, tenantId: IsNull() },
+			{ status: AdminJobRunRequestStatus.TAKEN, takenByNode: nodeId.slice(0, NODE_ID_LENGTH) }
+		);
+		return oneRowWritten(result);
+	}
+
+	/**
+	 * Gives back a request this process took and did not run, because the job started running here meanwhile: it is
+	 * pending again, for a later pass to take once that run is over.
+	 *
+	 * @param requestId The request, `TAKEN`.
+	 * @param nodeId The process that took it, named as it took it.
+	 * @returns True when the request was still taken by this process and is pending again.
+	 */
+	async giveBack(requestId: ID, nodeId: string): Promise<boolean> {
+		const result = await this.update(
+			{
+				id: requestId,
+				status: AdminJobRunRequestStatus.TAKEN,
+				takenByNode: nodeId.slice(0, NODE_ID_LENGTH),
+				tenantId: IsNull()
+			},
+			{ status: AdminJobRunRequestStatus.PENDING, takenByNode: null }
+		);
+		return oneRowWritten(result);
+	}
+
+	/**
+	 * Records what became of a request this process took: the run it started, or the skipped tick that refused it.
+	 *
+	 * @param requestId The request, `TAKEN`.
+	 * @param outcome `DONE` or `REFUSED`, and the ledger row.
+	 * @returns True when the request was still taken and now records the outcome.
+	 */
+	async settle(requestId: ID, outcome: IAdminJobRunRequestOutcome): Promise<boolean> {
+		const result = await this.update(
+			{ id: requestId, status: AdminJobRunRequestStatus.TAKEN, tenantId: IsNull() },
+			{ status: outcome.status, executionId: outcome.executionId }
+		);
+		return oneRowWritten(result);
 	}
 
 	private async assertNothingLive(jobId: string, now: Date): Promise<void> {

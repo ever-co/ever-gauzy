@@ -2609,6 +2609,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Möchten Sie diese Zielvorlage und ihre Schlüsselergebnisse wirklich löschen? Das kann nicht rückgängig gemacht werden.",
 			"DELETE_KPI_TEMPLATE_TITLE": "KPI-Vorlage löschen",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Möchten Sie diese KPI-Vorlage wirklich löschen? Das kann nicht rückgängig gemacht werden.",
+			"ARCHIVE_KPI_TITLE": "KPI archivieren",
+			"ARCHIVE_TEMPLATE_TITLE": "Zielvorlage archivieren",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "KPI-Vorlage archivieren",
+			"ARCHIVE_CONFIRMATION": "Möchten Sie '{{ name }}' wirklich archivieren? Die Wiederherstellung ist über die Liste der archivierten Einträge möglich.",
 			"NO_KPI_TEMPLATE_HINT": "Fügen Sie zuerst im Tab KPI-Vorlagen eine KPI-Vorlage hinzu.",
 			"ARCHIVED": "Archiviert",
 			"GUIDE": {
@@ -2694,6 +2698,38 @@
 			"SALES": "Vertrieb",
 			"HR": "Personal",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Vorlage verwenden",
+			"WITH_TARGET": "Mit Zielwert",
+			"RELATED": "Weitere Vorlagen in dieser Kategorie",
+			"CREATES": "Was die Vorlage erstellt",
+			"CREATES_HINT": "Verantwortliche und Frist wählen Sie beim Verwenden der Vorlage.",
+			"BY_TYPE": "Schlüsselergebnisse nach Typ"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Verstrichene Zeit",
+			"AHEAD": "{{ count }} % vor dem erwarteten Tempo",
+			"BEHIND": "{{ count }} % hinter dem erwarteten Tempo",
+			"ON_PACE": "Im erwarteten Tempo",
+			"COMPLETED": "Abgeschlossen",
+			"IN_PROGRESS": "In Bearbeitung",
+			"NOT_STARTED": "Nicht begonnen",
+			"OBJECTIVES_BY_PROGRESS": "Ziele nach Fortschritt",
+			"KEY_RESULTS_BY_STATUS": "Schlüsselergebnisse nach Status",
+			"VIEW_OBJECTIVES": "Ziele anzeigen",
+			"NO_OBJECTIVES": "In diesem Zeitraum sind noch keine Ziele fällig.",
+			"LOAD_FAILED": "Die Ziele konnten nicht geladen werden.",
+			"OTHERS": "Andere Zeiträume"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Ziel erreicht",
+			"AWAY": "{{ value }} vom Ziel entfernt",
+			"MEASURES": "Mit diesem KPI gemessene Schlüsselergebnisse",
+			"MEASURES_NONE": "Mit diesem KPI wird noch kein Schlüsselergebnis gemessen.",
+			"LOAD_FAILED": "Die Schlüsselergebnisse konnten nicht geladen werden.",
+			"OTHERS": "Andere KPIs",
+			"OTHER_TEMPLATES": "Andere KPI-Vorlagen"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -3181,6 +3217,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Manager",
 				"MEMBERS": "Mitglieder",
+				"FORM": {
+					"DEFAULT_PROJECT": "Standardprojekt",
+					"DEFAULT_PROJECT_HINT": "Erfasste Zeit wird diesem Projekt zugeordnet, wenn Ihre Organisation ein Projekt verlangt und die Aufgabe keines hat.",
+					"PUBLIC_HINT": "Jeder mit dem Link kann die öffentliche Seite des Teams öffnen.",
+					"PRIVATE_HINT": "Das Team hat keine öffentliche Seite.",
+					"COLOR_INVALID": "Geben Sie eine Farbe wie #3E63DD ein",
+					"EMOJI_CHOOSE": "Emoji auswählen"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Details"
@@ -8251,6 +8295,17 @@
 		"MODULE_TASKS": "{{ count }} Aufgaben"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Vollbild",
+		"EXIT_FULL_SCREEN": "Vollbild beenden",
+		"MAKE_PUBLIC": "Öffentlich machen",
+		"MAKE_PRIVATE": "Privat machen",
+		"MAKE_PUBLIC_CONFIRM": "Möchten Sie dieses Projekt wirklich öffentlich machen?",
+		"MAKE_PUBLIC_HINT": "Ein öffentliches Projekt ist für alle in der Organisation sichtbar, nicht nur für seine Mitglieder.",
+		"DELETE": {
+			"TITLE": "Projekt löschen",
+			"WARNING": "Das Projekt wird endgültig gelöscht, samt Aufgaben, Sprints, Modulen und Ausgaben. Die erfasste Zeit bleibt ohne Projekt erhalten.",
+			"ACKNOWLEDGE": "Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann"
+		},
 		"TABS": {
 			"OVERVIEW": "Übersicht",
 			"BOARD": "Board",

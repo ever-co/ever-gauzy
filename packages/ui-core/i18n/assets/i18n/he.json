@@ -2649,6 +2649,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "האם למחוק את תבנית המטרה ואת תוצאות המפתח שלה? לא ניתן לבטל פעולה זו.",
 			"DELETE_KPI_TEMPLATE_TITLE": "מחיקת תבנית KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "האם למחוק את תבנית ה-KPI? לא ניתן לבטל פעולה זו.",
+			"ARCHIVE_KPI_TITLE": "העברת KPI לארכיון",
+			"ARCHIVE_TEMPLATE_TITLE": "העברת תבנית מטרה לארכיון",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "העברת תבנית KPI לארכיון",
+			"ARCHIVE_CONFIRMATION": "להעביר את '{{ name }}' לארכיון? ניתן לשחזר מרשימת הפריטים שבארכיון.",
 			"NO_KPI_TEMPLATE_HINT": "הוסיפו תחילה תבנית KPI בלשונית תבניות KPI.",
 			"ARCHIVED": "בארכיון",
 			"GUIDE": {
@@ -2734,6 +2738,38 @@
 			"SALES": "מכירות",
 			"HR": "משאבי אנוש",
 			"MARKETING": "שיווק"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "שימוש בתבנית",
+			"WITH_TARGET": "עם ערך יעד",
+			"RELATED": "תבניות נוספות בקטגוריה זו",
+			"CREATES": "מה התבנית יוצרת",
+			"CREATES_HINT": "בוחרים את האחראי ואת המועד האחרון בעת השימוש בתבנית.",
+			"BY_TYPE": "תוצאות מפתח לפי סוג"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "זמן שחלף",
+			"AHEAD": "{{ count }}% לפני הקצב הצפוי",
+			"BEHIND": "{{ count }}% מאחורי הקצב הצפוי",
+			"ON_PACE": "בקצב הצפוי",
+			"COMPLETED": "הושלמו",
+			"IN_PROGRESS": "בתהליך",
+			"NOT_STARTED": "לא התחילו",
+			"OBJECTIVES_BY_PROGRESS": "יעדים לפי התקדמות",
+			"KEY_RESULTS_BY_STATUS": "תוצאות מפתח לפי סטטוס",
+			"VIEW_OBJECTIVES": "הצגת היעדים",
+			"NO_OBJECTIVES": "אין עדיין יעדים לתקופה זו.",
+			"LOAD_FAILED": "לא ניתן היה לטעון את היעדים.",
+			"OTHERS": "תקופות אחרות"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "היעד הושג",
+			"AWAY": "{{ value }} מהיעד",
+			"MEASURES": "תוצאות מפתח הנמדדות במדד זה",
+			"MEASURES_NONE": "אין עדיין תוצאות מפתח הנמדדות במדד זה.",
+			"LOAD_FAILED": "לא ניתן היה לטעון את תוצאות המפתח.",
+			"OTHERS": "מדדים אחרים",
+			"OTHER_TEMPLATES": "תבניות KPI אחרות"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -3211,6 +3247,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Managers",
 				"MEMBERS": "Members",
+				"FORM": {
+					"DEFAULT_PROJECT": "פרויקט ברירת מחדל",
+					"DEFAULT_PROJECT_HINT": "זמן שנרשם משויך לפרויקט זה כאשר הארגון דורש פרויקט ולמשימה אין פרויקט.",
+					"PUBLIC_HINT": "כל מי שיש לו את הקישור יכול לפתוח את הדף הציבורי של הצוות.",
+					"PRIVATE_HINT": "לצוות אין דף ציבורי.",
+					"COLOR_INVALID": "הזינו צבע כמו ‎#3E63DD",
+					"EMOJI_CHOOSE": "בחרו אמוג'י"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "פרטים"
@@ -8263,6 +8307,17 @@
 		"MODULE_TASKS": "{{ count }} משימות"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "מסך מלא",
+		"EXIT_FULL_SCREEN": "יציאה ממסך מלא",
+		"MAKE_PUBLIC": "הפיכה לציבורי",
+		"MAKE_PRIVATE": "הפיכה לפרטי",
+		"MAKE_PUBLIC_CONFIRM": "האם אתה בטוח שברצונך להפוך פרויקט זה לציבורי?",
+		"MAKE_PUBLIC_HINT": "כל מי שבארגון יכול לראות פרויקט ציבורי, לא רק חבריו.",
+		"DELETE": {
+			"TITLE": "מחיקת הפרויקט",
+			"WARNING": "הפרויקט נמחק לצמיתות, יחד עם המשימות, הספרינטים, המודולים וההוצאות שלו. הזמן שנרשם נשמר, ללא פרויקט.",
+			"ACKNOWLEDGE": "ברור לי שלא ניתן לבטל פעולה זו"
+		},
 		"TABS": {
 			"OVERVIEW": "סקירה",
 			"BOARD": "לוח",

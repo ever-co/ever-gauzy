@@ -2610,6 +2610,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "Voulez-vous vraiment supprimer ce modèle d'objectif et ses résultats clés ? Cette action est irréversible.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Supprimer le modèle de KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "Voulez-vous vraiment supprimer ce modèle de KPI ? Cette action est irréversible.",
+			"ARCHIVE_KPI_TITLE": "Archiver le KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Archiver le modèle d'objectif",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Archiver le modèle de KPI",
+			"ARCHIVE_CONFIRMATION": "Voulez-vous vraiment archiver '{{ name }}' ? Vous pourrez le restaurer depuis la liste des archivés.",
 			"NO_KPI_TEMPLATE_HINT": "Ajoutez d'abord un modèle de KPI dans l'onglet Modèles de KPI.",
 			"ARCHIVED": "Archivés",
 			"GUIDE": {
@@ -2695,6 +2699,38 @@
 			"SALES": "Ventes",
 			"HR": "RH",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Utiliser le modèle",
+			"WITH_TARGET": "Avec une valeur cible",
+			"RELATED": "Autres modèles de cette catégorie",
+			"CREATES": "Ce que le modèle crée",
+			"CREATES_HINT": "Vous choisissez le responsable et l'échéance lorsque vous utilisez le modèle.",
+			"BY_TYPE": "Résultats clés par type"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Temps écoulé",
+			"AHEAD": "{{ count }} % d'avance sur le rythme attendu",
+			"BEHIND": "{{ count }} % de retard sur le rythme attendu",
+			"ON_PACE": "Au rythme attendu",
+			"COMPLETED": "Terminés",
+			"IN_PROGRESS": "En cours",
+			"NOT_STARTED": "Non commencés",
+			"OBJECTIVES_BY_PROGRESS": "Objectifs par progression",
+			"KEY_RESULTS_BY_STATUS": "Résultats clés par statut",
+			"VIEW_OBJECTIVES": "Voir les objectifs",
+			"NO_OBJECTIVES": "Aucun objectif n'est encore prévu pour cette période.",
+			"LOAD_FAILED": "Les objectifs n'ont pas pu être chargés.",
+			"OTHERS": "Autres périodes"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Cible atteinte",
+			"AWAY": "À {{ value }} de la cible",
+			"MEASURES": "Résultats clés mesurés par ce KPI",
+			"MEASURES_NONE": "Aucun résultat clé n'est encore mesuré par ce KPI.",
+			"LOAD_FAILED": "Les résultats clés n'ont pas pu être chargés.",
+			"OTHERS": "Autres KPI",
+			"OTHER_TEMPLATES": "Autres modèles de KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -3186,6 +3222,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Managers",
 				"MEMBERS": "Membres",
+				"FORM": {
+					"DEFAULT_PROJECT": "Projet par défaut",
+					"DEFAULT_PROJECT_HINT": "Le temps suivi va à ce projet lorsque votre organisation exige un projet et que la tâche n'en a pas.",
+					"PUBLIC_HINT": "Toute personne disposant du lien peut ouvrir la page publique de l'équipe.",
+					"PRIVATE_HINT": "L'équipe n'a pas de page publique.",
+					"COLOR_INVALID": "Saisissez une couleur comme #3E63DD",
+					"EMOJI_CHOOSE": "Choisir un emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Détails"
@@ -8252,6 +8296,17 @@
 		"MODULE_TASKS": "{{ count }} tâches"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Plein écran",
+		"EXIT_FULL_SCREEN": "Quitter le plein écran",
+		"MAKE_PUBLIC": "Rendre public",
+		"MAKE_PRIVATE": "Rendre privé",
+		"MAKE_PUBLIC_CONFIRM": "Voulez-vous vraiment rendre ce projet public ?",
+		"MAKE_PUBLIC_HINT": "Tous les membres de l'organisation peuvent voir un projet public, pas seulement les membres du projet.",
+		"DELETE": {
+			"TITLE": "Supprimer le projet",
+			"WARNING": "Le projet est supprimé définitivement, avec ses tâches, sprints, modules et dépenses. Son temps suivi est conservé, sans projet.",
+			"ACKNOWLEDGE": "Je comprends que cette action est irréversible"
+		},
 		"TABS": {
 			"OVERVIEW": "Aperçu",
 			"BOARD": "Tableau",

@@ -27,6 +27,14 @@ function generalAccessOf(scopes: ReadonlySet<string>): McpToolGroupAccess {
 	return { read: reads, write: writes };
 }
 
+/** What the general scopes of a token allow in a group: its reads only, for a group whose writes need its own scope. */
+function generalGroupAccessOf(group: McpToolGroup, access: McpToolGroupAccess): McpToolGroupAccess {
+	if (group.writesNeedGroupScope !== true) {
+		return access;
+	}
+	return { read: access.read, write: false };
+}
+
 /** A bearer token holds the group scopes it names (`purchasing:read`, …), else what its general scopes allow. */
 export function tokenToolGroupGrant(tokenScopes: readonly unknown[]): ToolGroupGrant {
 	const scopes = new Set(tokenScopes.map(String));
@@ -34,7 +42,7 @@ export function tokenToolGroupGrant(tokenScopes: readonly unknown[]): ToolGroupG
 		return (group) => toolGroupAccess(group, scopes, GROUPS_GRANTED_WITH_OPT_IN);
 	}
 	const access = generalAccessOf(scopes);
-	return () => access;
+	return (group) => generalGroupAccessOf(group, access);
 }
 
 const EVERYTHING: McpToolGroupAccess = Object.freeze({ read: true, write: true });

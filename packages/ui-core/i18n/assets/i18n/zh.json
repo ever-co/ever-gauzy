@@ -3095,6 +3095,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "确定要删除此目标模板及其关键结果吗?此操作无法撤销。",
 			"DELETE_KPI_TEMPLATE_TITLE": "删除KPI模板",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "确定要删除此KPI模板吗?此操作无法撤销。",
+			"ARCHIVE_KPI_TITLE": "归档 KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "归档目标模板",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "归档 KPI 模板",
+			"ARCHIVE_CONFIRMATION": "确定要归档 '{{ name }}' 吗?您可以从已归档列表中恢复。",
 			"NO_KPI_TEMPLATE_HINT": "请先在“KPI模板”选项卡中添加KPI模板。",
 			"ARCHIVED": "已归档",
 			"GUIDE": {
@@ -3180,6 +3184,38 @@
 			"SALES": "销售",
 			"HR": "人力资源",
 			"MARKETING": "市场营销"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "使用模板",
+			"WITH_TARGET": "有目标值",
+			"RELATED": "此类别中的更多模板",
+			"CREATES": "将创建的内容",
+			"CREATES_HINT": "使用模板时选择负责人和截止日期。",
+			"BY_TYPE": "按类型划分的关键结果"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "已用时间",
+			"AHEAD": "比预期进度超前 {{ count }}%",
+			"BEHIND": "比预期进度落后 {{ count }}%",
+			"ON_PACE": "符合预期进度",
+			"COMPLETED": "已完成",
+			"IN_PROGRESS": "进行中",
+			"NOT_STARTED": "未开始",
+			"OBJECTIVES_BY_PROGRESS": "按进度划分的目标",
+			"KEY_RESULTS_BY_STATUS": "按状态划分的关键结果",
+			"VIEW_OBJECTIVES": "查看目标",
+			"NO_OBJECTIVES": "此时间段内还没有目标。",
+			"LOAD_FAILED": "无法加载目标。",
+			"OTHERS": "其他时间段"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "已达到目标",
+			"AWAY": "与目标相差 {{ value }}",
+			"MEASURES": "由此 KPI 衡量的关键结果",
+			"MEASURES_NONE": "尚无由此 KPI 衡量的关键结果。",
+			"LOAD_FAILED": "无法加载关键结果。",
+			"OTHERS": "其他 KPI",
+			"OTHER_TEMPLATES": "其他 KPI 模板"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -3688,6 +3724,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "经理们",
 				"MEMBERS": "成员",
+				"FORM": {
+					"DEFAULT_PROJECT": "默认项目",
+					"DEFAULT_PROJECT_HINT": "当组织要求填写项目而任务没有项目时，记录的时间会归入此项目。",
+					"PUBLIC_HINT": "拥有链接的任何人都可以打开团队的公开页面。",
+					"PRIVATE_HINT": "该团队没有公开页面。",
+					"COLOR_INVALID": "请输入颜色，例如 #3E63DD",
+					"EMOJI_CHOOSE": "选择表情符号"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "详情"
@@ -9579,6 +9623,17 @@
 		"MODULE_TASKS": "{{ count }} 个任务"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "全屏",
+		"EXIT_FULL_SCREEN": "退出全屏",
+		"MAKE_PUBLIC": "设为公开",
+		"MAKE_PRIVATE": "设为私有",
+		"MAKE_PUBLIC_CONFIRM": "确定要将此项目设为公开吗？",
+		"MAKE_PUBLIC_HINT": "组织中的所有人都可以看到公开项目，而不仅仅是项目成员。",
+		"DELETE": {
+			"TITLE": "删除项目",
+			"WARNING": "项目及其任务、冲刺、模块和支出将被永久删除。已记录的时间会保留，但不再归属任何项目。",
+			"ACKNOWLEDGE": "我明白此操作无法撤销"
+		},
 		"TABS": {
 			"OVERVIEW": "概览",
 			"BOARD": "看板",

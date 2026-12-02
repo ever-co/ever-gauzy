@@ -1,12 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiClient } from '../common/api-client';
-import { sanitizeErrorMessage } from '../common/error-utils';
+import { explained } from '../common/error-utils';
 import { registerReadTool, registerWriteTool, WriteCommitContext, WritePreview } from './tool-conventions';
 import { ToolArgs } from './tool-helper';
 import { TOOL_HINTS } from './tool-hints';
 import { McpToolRoute } from './tool-metadata';
-import { buildListQuery, validateOrganizationContext } from './utils';
+import { buildListQuery, pageAnswerOf, validateOrganizationContext } from './utils';
 
 const PURCHASE_ORDERS_PATH = '/api/purchase-orders';
 const GOODS_RECEIPTS_PATH = '/api/goods-receipts';
@@ -121,16 +121,6 @@ interface Arriving {
 	emptyEntries: number;
 }
 
-/** Makes an API call; a failure is answered with what was being done and the reason the API gave. */
-async function explained<T>(action: string, call: () => Promise<T>): Promise<T> {
-	try {
-		return await call();
-	} catch (error) {
-		// No cause: the HTTP error holds the request headers (the token), which the transports log in full
-		throw new Error(`${action}: ${sanitizeErrorMessage(error)}`);
-	}
-}
-
 /** The order a call names: its id, else the order of the caller's organization with that number. */
 async function purchaseOrderIdOf({ purchaseOrderId, number }: PurchaseOrderStatusArgs): Promise<string> {
 	if (purchaseOrderId) {
@@ -157,24 +147,13 @@ async function readPurchaseOrderStatus(args: PurchaseOrderStatusArgs) {
 	return { order, flow };
 }
 
-/** The page after this one, or nothing when this one holds the last rows. */
-function nextPageOf(total: number, page: number, limit: number): number | null {
-	if (page * limit >= total) {
-		return null;
-	}
-	return page + 1;
-}
-
 async function listVendorTerms(args: VendorTermListArgs) {
 	const { page = 1, limit = DEFAULT_PAGE_SIZE, vendorId, variantId, status, currency, vendorProductCode } = args;
 	const scope = validateOrganizationContext();
 	const where = { vendorId, variantId, status, currency, vendorProductCode };
 	const params = buildListQuery(scope, where, { page, limit });
 	const answer = await apiClient.get<ListPage>(VENDOR_TERMS_PATH, { params });
-	const items = answer?.items ?? [];
-	const total = answer?.total ?? items.length;
-	const nextPage = nextPageOf(total, page, limit);
-	return { items, total, page, limit, nextPage };
+	return pageAnswerOf(answer, page, limit);
 }
 
 /** An input the purchasing routes take as an exact decimal string. */

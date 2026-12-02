@@ -37,6 +37,8 @@ export interface McpToolMetadata {
 	derivedEffects: boolean;
 	/** Registered before this metadata existed: derived from the tool's hints, nothing declared. */
 	legacy: boolean;
+	/** The arguments hold a secret, such as a gift card's code and PIN: only their names are logged, never the answer. */
+	privateArguments?: boolean;
 }
 
 /** What a new tool declares: the rest follows from how it is registered. */
@@ -86,6 +88,14 @@ export function declareToolMetadata(name: string, metadata: McpToolMetadata): vo
 /** The metadata a new tool declared, if it declared any. */
 export function declaredToolMetadata(name: string): McpToolMetadata | undefined {
 	return declaredTools.get(name);
+}
+
+/** Whether a tool declared that its arguments hold a secret, so that only their names are logged. */
+export function hasPrivateArguments(name: unknown): boolean {
+	if (typeof name !== 'string') {
+		return false;
+	}
+	return declaredTools.get(name)?.privateArguments === true;
 }
 
 /** The names of the tools that declared their metadata. */

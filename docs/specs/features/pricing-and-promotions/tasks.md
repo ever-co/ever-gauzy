@@ -172,10 +172,16 @@
 
 ## Phase 4 — MCP, SDKs, integrations, docs
 
-- [ ] **T28**. MCP `packages/mcp-server/src/lib/tools/pricing.ts` (`simulate_price_list` over the existing
+- [x] **T28**. MCP `packages/mcp-server/src/lib/tools/pricing.ts`
+  (`simulate_price_list` over the existing
   `POST /price-lists/:id/simulate`) and `promotions.ts` (`list_promotions`, `validate_coupon`, `get_gift_card_balance`);
   registered. Files: `packages/mcp-server/src/lib/tools/{pricing.ts,promotions.ts,register-all-tools.ts}`. Test:
   `packages/mcp-server/src/lib/tools/pricing.spec.ts` and `promotions.spec.ts` schema tests. [1]
+  T28 done in PR #12298: groups pricing and promotions (GAUZY_MCP_TOOLS_PRICING,
+  GAUZY_MCP_TOOLS_PROMOTIONS; scopes pricing:read, promotions:read), off by
+  default. simulate_price_list answers the list's price per variant (live vs
+  draft is the later /pricing/compare); validate_coupon takes code and customer
+  (the route ignores cartId); list_promotions reads /promotions/pagination.
 - [ ] **T29**. OpenAPI regenerated; SDK regeneration noted. Files: `packages/core/src/lib/bootstrap/swagger.ts`. Test: OpenAPI diff is additive. [2]
 - [ ] **T30**. User docs (price lists, rules, slabs, coupons, guards) and the `docs/specs/README.md` row. Files: `docs/specs/README.md`. Test: docs build. [2]
 - [ ] **T42**. MCP `price_basket` over `/pricing/quote` of T16, gated by `FEATURE_PRICING_RULES` like its route.

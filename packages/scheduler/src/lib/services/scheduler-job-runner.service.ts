@@ -12,6 +12,7 @@ import {
 } from '../interfaces/scheduler-run-recorder.interface';
 import { ResolvedSchedulerModuleOptions } from '../interfaces/scheduler-module-options.interface';
 import { SchedulerRunOptions, SchedulerRunStartTrigger } from '../interfaces/scheduler-run-options.interface';
+import { schedulerNodeId } from '../utils/scheduler-node-id';
 import { SchedulerQueueService } from './scheduler-queue.service';
 
 /** The reason a paused job's skipped tick is recorded with, as operators read it in the ledger. */
@@ -94,6 +95,11 @@ export class SchedulerJobRunnerService {
 	/** Whether this process currently asks a gate before each run. */
 	hasJobGate(): boolean {
 		return this.jobGate !== null;
+	}
+
+	/** Whether this process runs its jobs: false where the scheduler root is registered disabled. */
+	isEnabled(): boolean {
+		return this.moduleOptions.enabled;
 	}
 
 	isRunning(jobId: string): boolean {
@@ -227,6 +233,10 @@ export class SchedulerJobRunnerService {
 			}
 
 			const handle = begin.outcome === 'recorded' ? begin.handle : null;
+			const isFirstAttempt = attempt === 1;
+			if (isFirstAttempt) {
+				this.announceStart(job, run, handle);
+			}
 
 			try {
 				await this.executeSingleAttempt(job);
@@ -250,6 +260,36 @@ export class SchedulerJobRunnerService {
 		}
 
 		throw lastError;
+	}
+
+	/**
+	 * Tells the caller that started the run that it started, with its first attempt's ledger row. A listener that
+	 * throws, or whose promise rejects, is logged and never stops the run.
+	 *
+	 * @param job The job about to run.
+	 * @param run What the caller stated about the run.
+	 * @param firstAttempt The row the ledger opened, or null when none recorded it.
+	 */
+	private announceStart(
+		job: DiscoveredScheduledJob,
+		run: SchedulerRunOptions,
+		firstAttempt: SchedulerRunHandle | null
+	): void {
+		if (!run.onStart) {
+			return;
+		}
+		try {
+			// Typed as returning nothing, so any listener fits; an async one answers a promise all the same. Taken in
+			// by `Promise.resolve`, so a thenable, or a promise of another realm, that rejects is logged too.
+			const answer: unknown = run.onStart(firstAttempt);
+			Promise.resolve(answer).catch((error) => this.logStartNotTold(job, error));
+		} catch (error) {
+			this.logStartNotTold(job, error);
+		}
+	}
+
+	private logStartNotTold(job: DiscoveredScheduledJob, error: unknown): void {
+		this.logger.error(`The caller of "${job.id}" could not be told that its run started.`, describeError(error));
 	}
 
 	private async executeSingleAttempt(job: DiscoveredScheduledJob): Promise<void> {
@@ -314,7 +354,7 @@ export class SchedulerJobRunnerService {
 				jobName: job.id,
 				trigger: this.triggerOf(attempt, run),
 				attemptCount: attempt,
-				nodeId: this.nodeId(),
+				nodeId: schedulerNodeId(),
 				startedAt,
 				...requesterOf(run)
 			});
@@ -419,11 +459,6 @@ export class SchedulerJobRunnerService {
 		}
 
 		return startTriggerOf(run);
-	}
-
-	/** This instance, as far as the process can name itself. */
-	private nodeId(): string {
-		return `${process.env['HOSTNAME'] ?? process.env['COMPUTERNAME'] ?? 'unknown-host'}:${process.pid}`;
 	}
 }
 

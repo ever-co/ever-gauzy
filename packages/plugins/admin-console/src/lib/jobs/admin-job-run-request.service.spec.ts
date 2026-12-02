@@ -184,3 +184,68 @@ describe('AdminJobRunRequestService', () => {
 		expect(await service.findPending(JOB)).toEqual(expect.objectContaining({ status: PENDING }));
 	});
 });
+
+describe('AdminJobRunRequestService: taking a request', () => {
+	const NODE_A = 'worker-a:41';
+	const NODE_B = 'worker-b:42';
+	const RUN = '7a2d0c10-0000-4000-8000-000000000001';
+
+	it('takes a pending request for the process that runs it, naming the process', async () => {
+		const { service, repository } = requestsOver({ requests: [{ jobId: JOB, status: PENDING, tenantId: null }] });
+
+		await expect(service.take(repository.rows[0].id as string, NODE_A)).resolves.toBe(true);
+
+		expect(repository.rows[0]).toEqual(expect.objectContaining({ status: TAKEN, takenByNode: NODE_A }));
+	});
+
+	it('answers false to the second of two processes that read the request pending, and keeps the first one', async () => {
+		const { service, repository } = requestsOver({ requests: [{ jobId: JOB, status: PENDING, tenantId: null }] });
+		const [pendingForA] = await service.listPending();
+		const [pendingForB] = await service.listPending();
+
+		const taken = await Promise.all([service.take(pendingForA.id, NODE_A), service.take(pendingForB.id, NODE_B)]);
+
+		expect(taken).toEqual([true, false]);
+		expect(repository.rows[0]).toEqual(expect.objectContaining({ status: TAKEN, takenByNode: NODE_A }));
+	});
+
+	it('leaves a request that is no longer pending alone', async () => {
+		const { service, repository } = requestsOver({ requests: [{ jobId: JOB, status: DONE, tenantId: null }] });
+
+		await expect(service.take(repository.rows[0].id as string, NODE_A)).resolves.toBe(false);
+
+		expect(repository.rows[0]).toEqual(expect.objectContaining({ status: DONE }));
+		expect(repository.rows[0].takenByNode).toBeUndefined();
+	});
+
+	it('bounds the process name to the column', async () => {
+		const { service, repository } = requestsOver({ requests: [{ jobId: JOB, status: PENDING, tenantId: null }] });
+
+		await service.take(repository.rows[0].id as string, `${'h'.repeat(200)}:7`);
+
+		expect(String(repository.rows[0].takenByNode)).toHaveLength(128);
+	});
+
+	it('records the run a taken request started, once', async () => {
+		const { service, repository } = requestsOver({ requests: [{ jobId: JOB, status: TAKEN, tenantId: null }] });
+		const id = repository.rows[0].id as string;
+
+		await expect(service.settle(id, { status: DONE, executionId: RUN })).resolves.toBe(true);
+		await expect(service.settle(id, { status: REFUSED, executionId: null })).resolves.toBe(false);
+
+		expect(repository.rows[0]).toEqual(expect.objectContaining({ status: DONE, executionId: RUN }));
+	});
+
+	it('gives a request back, pending, only to the process that took it, and only while it is taken', async () => {
+		const { service, repository } = requestsOver({ requests: [{ jobId: JOB, status: PENDING, tenantId: null }] });
+		const id = repository.rows[0].id as string;
+		await service.take(id, NODE_A);
+
+		await expect(service.giveBack(id, NODE_B)).resolves.toBe(false);
+		await expect(service.giveBack(id, NODE_A)).resolves.toBe(true);
+		await expect(service.giveBack(id, NODE_A)).resolves.toBe(false);
+
+		expect(repository.rows[0]).toEqual(expect.objectContaining({ status: PENDING, takenByNode: null }));
+		expect((await service.listPending()).map((request) => request.id)).toEqual([id]);
+	});
+});

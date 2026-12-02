@@ -1,11 +1,45 @@
-<!-- A project's own page: the list's back button, a favorite star and the period, then tabs — Overview,
+<!-- A project's own page: the list's back button, the projects either side, the period and the actions, then tabs — Overview,
      Board, Activity and Comments — in the manner of Jira's project pages. -->
 <ngx-record-view-page
 	heading="SM_TABLE.PROJECT"
+	[class.is-full-screen]="isFullScreen"
 	[backLink]="backLink"
 	[state]="state"
 	(retry)="load()"
 >
+	<!-- The projects either side of this one, by name; the styles set them beside the back button. -->
+	@if (card) {
+	<div recordPageActions class="project-page-step">
+		<button
+			nbButton
+			ghost
+			size="tiny"
+			status="basic"
+			type="button"
+			[disabled]="!previousProject"
+			[nbTooltip]="'BUTTONS.PREVIOUS' | translate"
+			nbTooltipPlacement="top"
+			[attr.aria-label]="'BUTTONS.PREVIOUS' | translate"
+			(click)="openProject(previousProject)"
+		>
+			<nb-icon icon="arrow-ios-back-outline"></nb-icon>
+		</button>
+		<button
+			nbButton
+			ghost
+			size="tiny"
+			status="basic"
+			type="button"
+			[disabled]="!nextProject"
+			[nbTooltip]="'BUTTONS.NEXT' | translate"
+			nbTooltipPlacement="top"
+			[attr.aria-label]="'BUTTONS.NEXT' | translate"
+			(click)="openProject(nextProject)"
+		>
+			<nb-icon icon="arrow-ios-forward-outline"></nb-icon>
+		</button>
+	</div>
+	}
 	@if (card) {
 	<div recordPageActions class="project-page-actions">
 		@if (isArchived) {
@@ -14,15 +48,6 @@
 			{{ 'ORGANIZATIONS_PAGE.ARCHIVED' | translate }}
 		</span>
 		}
-		<ngx-favorite-toggle
-			[entityType]="'OrganizationProject'"
-			[entityId]="card.id"
-			[entityName]="card.name"
-			size="tiny"
-			status="basic"
-			appearance="ghost"
-			spacing="list"
-		></ngx-favorite-toggle>
 		<!-- The period, on the tabs whose figures read over it. -->
 		@if (showsPeriod) {
 		<span class="project-page-range">
@@ -41,6 +66,139 @@
 			}
 		</nb-select>
 		}
+		<div class="project-page-buttons">
+			<ngx-favorite-toggle
+				[entityType]="'OrganizationProject'"
+				[entityId]="card.id"
+				[entityName]="card.name"
+				size="tiny"
+				status="basic"
+				appearance="ghost"
+				spacing="list"
+			></ngx-favorite-toggle>
+			@if (canEdit) {
+			<button
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[disabled]="busy"
+				[nbTooltip]="(isPublic ? 'PROJECT_VIEW.MAKE_PRIVATE' : 'PROJECT_VIEW.MAKE_PUBLIC') | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="(isPublic ? 'PROJECT_VIEW.MAKE_PRIVATE' : 'PROJECT_VIEW.MAKE_PUBLIC') | translate"
+				(click)="toggleVisibility()"
+			>
+				<nb-icon [icon]="isPublic ? 'globe-outline' : 'lock-outline'"></nb-icon>
+			</button>
+			}
+			<button
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[nbTooltip]="'BUTTONS.COPY_LINK' | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="'BUTTONS.COPY_LINK' | translate"
+				(click)="copyLink()"
+			>
+				<nb-icon icon="link-2-outline"></nb-icon>
+			</button>
+			<button
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[disabled]="refreshing || busy"
+				[nbTooltip]="'BUTTONS.REFRESH' | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="'BUTTONS.REFRESH' | translate"
+				(click)="refresh()"
+			>
+				<nb-icon icon="refresh-outline" [class.is-turning]="refreshing"></nb-icon>
+			</button>
+			<button
+				#fullScreenTooltip="nbTooltip"
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[nbTooltip]="(isFullScreen ? 'PROJECT_VIEW.EXIT_FULL_SCREEN' : 'PROJECT_VIEW.FULL_SCREEN') | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="(isFullScreen ? 'PROJECT_VIEW.EXIT_FULL_SCREEN' : 'PROJECT_VIEW.FULL_SCREEN') | translate"
+				(click)="toggleFullScreen(); hideTooltip(fullScreenTooltip)"
+			>
+				<nb-icon [icon]="isFullScreen ? 'collapse-outline' : 'expand-outline'"></nb-icon>
+			</button>
+			@if (canEdit) {
+			@if (isArchived) {
+			<button
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[disabled]="busy"
+				[nbTooltip]="'BUTTONS.UNARCHIVE' | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="'BUTTONS.UNARCHIVE' | translate"
+				(click)="unarchive()"
+			>
+				<nb-icon icon="undo-outline"></nb-icon>
+			</button>
+			} @else {
+			<button
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[disabled]="busy"
+				[nbTooltip]="'BUTTONS.ARCHIVE' | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="'BUTTONS.ARCHIVE' | translate"
+				(click)="archive()"
+			>
+				<nb-icon icon="archive-outline"></nb-icon>
+			</button>
+			}
+			}
+			@if (canDelete) {
+			<button
+				nbButton
+				ghost
+				size="tiny"
+				status="danger"
+				type="button"
+				[disabled]="busy"
+				[nbTooltip]="'BUTTONS.DELETE' | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="'BUTTONS.DELETE' | translate"
+				(click)="delete()"
+			>
+				<nb-icon icon="trash-2-outline"></nb-icon>
+			</button>
+			}
+			@if (canEdit) {
+			<button
+				nbButton
+				ghost
+				size="tiny"
+				status="basic"
+				type="button"
+				[disabled]="busy"
+				[nbTooltip]="'BUTTONS.EDIT' | translate"
+				nbTooltipPlacement="top"
+				[attr.aria-label]="'BUTTONS.EDIT' | translate"
+				(click)="edit()"
+			>
+				<nb-icon icon="edit-outline"></nb-icon>
+			</button>
+			}
+		</div>
 	</div>
 	}
 	@if (card) {
@@ -112,6 +270,7 @@
 				[organizationId]="organization?.id"
 				[tenantId]="organization?.tenantId"
 				[filterable]="true"
+				[reloadKey]="reloadKey"
 				(taskMoved)="quickLook?.reloadTasks()"
 			></ga-project-board>
 		</div>
@@ -132,6 +291,7 @@
 				[entityName]="card.name"
 				[organizationId]="organization?.id"
 				[tenantId]="organization?.tenantId"
+				[reloadKey]="reloadKey"
 				(countChange)="onCommentCount($event)"
 			></ga-entity-comments>
 		</div>
@@ -164,6 +324,7 @@
 				[projectName]="card.name"
 				[organizationId]="organization?.id"
 				[tenantId]="organization?.tenantId"
+				[reloadKey]="reloadKey"
 			></ga-project-activity>
 		</div>
 		}

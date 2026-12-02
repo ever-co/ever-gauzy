@@ -9,7 +9,11 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { sessionManager } from '../session/session-manager';
+import { registerAdminConsoleTools } from './admin-console';
+import { registerPricingTools } from './pricing';
+import { registerPromotionTools } from './promotions';
 import { registerPurchasingTools } from './purchasing';
+import { registerSubscriptionTools } from './subscriptions';
 import { registerTaxTools } from './tax';
 import { EXISTING_TOOL_GROUPS, OPT_IN_TOOL_GROUPS, toolGroupAccess } from './tool-groups';
 import {
@@ -24,6 +28,8 @@ import {
 const optInGroup = (key: string) => OPT_IN_TOOL_GROUPS.find((group) => group.key === key);
 const PURCHASING = optInGroup('purchasing');
 const TAX = optInGroup('tax');
+const PRICING = optInGroup('pricing');
+const PROMOTIONS = optInGroup('promotions');
 const NOTHING = { read: false, write: false };
 const READS = { read: true, write: false };
 const EVERYTHING = { read: true, write: true };
@@ -192,5 +198,258 @@ describe('the grant of the tax group', () => {
 		expect(filterGrantedTools(tools, tasksOnly).map((tool) => tool.name)).toEqual(['create_task']);
 		expect(() => refuseToolNotGranted('tax_determine', tasksOnly)).toThrow("Tool 'tax_determine' not found");
 		expect(() => refuseToolNotGranted('tax_determine', tokenToolGroupGrant(['tax:read']))).not.toThrow();
+	});
+});
+
+describe('the grant of the pricing and promotions groups', () => {
+	const saved = { ...process.env };
+	const newServer = () => new McpServer({ name: 'grants-spec', version: '0.0.0' }, { capabilities: { tools: {} } });
+
+	beforeAll(() => {
+		// Declares the metadata of the pricing and promotion tools, which says their group and that each only reads.
+		registerPricingTools(newServer());
+		registerPromotionTools(newServer());
+	});
+
+	beforeEach(() => {
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('gives a bearer token the pricing and promotions scopes it names, each group under its own scope only', () => {
+		expect(tokenToolGroupGrant(['pricing:read'])(PRICING)).toEqual(READS);
+		expect(tokenToolGroupGrant(['pricing:read'])(PROMOTIONS)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['promotions:read'])(PROMOTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['promotions:read'])(PRICING)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['mcp.write', 'purchasing:write'])(PRICING)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['mcp.read', 'tasks:read'])(PROMOTIONS)).toEqual(NOTHING);
+	});
+
+	it('gives a bearer token that names no group scope what mcp.read allows', () => {
+		expect(tokenToolGroupGrant(['mcp.read'])(PRICING)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.read'])(PROMOTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant([])(PROMOTIONS)).toEqual(NOTHING);
+	});
+
+	it.each([
+		[undefined, EVERYTHING, EVERYTHING],
+		['promotions:read', NOTHING, READS],
+		['pricing:read', READS, NOTHING],
+		['chat:read', NOTHING, NOTHING]
+	])('gives a caller without a token under the list %s only the scopes it names', (scopes, pricing, promotions) => {
+		if (scopes !== undefined) {
+			process.env['GAUZY_MCP_TOOLS_SCOPES'] = scopes;
+		}
+
+		expect(sessionToolGroupGrant()(PRICING)).toEqual(pricing);
+		expect(sessionToolGroupGrant()(PROMOTIONS)).toEqual(promotions);
+	});
+
+	it('lists and calls the tools of the granted group only, refusing the others as not found', () => {
+		const promotionsOnly = tokenToolGroupGrant(['promotions:read']);
+		const tools = [
+			{ name: 'simulate_price_list' },
+			{ name: 'list_promotions' },
+			{ name: 'validate_coupon' },
+			{ name: 'get_gift_card_balance' },
+			{ name: 'create_task' }
+		];
+
+		expect(filterGrantedTools(tools, promotionsOnly).map((tool) => tool.name)).toEqual([
+			'list_promotions',
+			'validate_coupon',
+			'get_gift_card_balance',
+			'create_task'
+		]);
+		expect(() => refuseToolNotGranted('simulate_price_list', promotionsOnly)).toThrow(
+			"Tool 'simulate_price_list' not found"
+		);
+		expect(() => refuseToolNotGranted('get_gift_card_balance', tokenToolGroupGrant(['pricing:read']))).toThrow(
+			"Tool 'get_gift_card_balance' not found"
+		);
+		expect(() => refuseToolNotGranted('simulate_price_list', tokenToolGroupGrant(['pricing:read']))).not.toThrow();
+	});
+});
+
+describe('the grant of the subscriptions group', () => {
+	const SUBSCRIPTIONS = optInGroup('subscriptions');
+	const saved = { ...process.env };
+
+	beforeAll(() => {
+		// Declares the metadata of the subscription tools, which says their group and whether each writes.
+		registerSubscriptionTools(
+			new McpServer({ name: 'grants-spec', version: '0.0.0' }, { capabilities: { tools: {} } })
+		);
+	});
+
+	beforeEach(() => {
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('gives a bearer token the subscriptions scopes it names, and none to one that names only other groups', () => {
+		expect(tokenToolGroupGrant(['subscriptions:read'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.write', 'subscriptions:read'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['subscriptions:write'])(SUBSCRIPTIONS)).toEqual(EVERYTHING);
+		expect(tokenToolGroupGrant(['mcp.write', 'purchasing:write'])(SUBSCRIPTIONS)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['subscriptions:write'])(PURCHASING)).toEqual(NOTHING);
+	});
+
+	it.each([
+		['subscriptions:read', READS],
+		['subscriptions:write', EVERYTHING],
+		['chat:read', NOTHING],
+		['tax:read', NOTHING]
+	])('gives a caller without a token under the list %s only the subscriptions scopes it names', (scopes, access) => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = scopes;
+
+		expect(sessionToolGroupGrant()(SUBSCRIPTIONS)).toEqual(access);
+	});
+
+	it('lets a read grant reach the subscription reads, and hides and refuses its writes as not found', () => {
+		const reads = tokenToolGroupGrant(['subscriptions:read']);
+		const tools = [
+			{ name: 'subscriptions_get' },
+			{ name: 'subscription_plans_list' },
+			{ name: 'subscriptions_create' },
+			{ name: 'create_task' }
+		];
+
+		expect(filterGrantedTools(tools, reads).map((tool) => tool.name)).toEqual([
+			'subscriptions_get',
+			'subscription_plans_list',
+			'create_task'
+		]);
+		expect(() => refuseToolNotGranted('subscriptions_create', reads)).toThrow(
+			"Tool 'subscriptions_create' not found"
+		);
+		expect(() => refuseToolNotGranted('subscriptions_get', reads)).not.toThrow();
+	});
+
+	it('reaches the subscription writes under subscriptions:write', () => {
+		const writes = tokenToolGroupGrant(['subscriptions:write']);
+
+		expect(grantsTool('subscriptions_create', writes)).toBe(true);
+	});
+
+	it('gives a bearer token that names no group scope the subscription reads, never its writes', () => {
+		expect(tokenToolGroupGrant(['mcp.read'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.write'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.read', 'mcp.write', 'mcp.admin'])(SUBSCRIPTIONS)).toEqual(READS);
+		expect(grantsTool('subscriptions_get', tokenToolGroupGrant(['mcp.write']))).toBe(true);
+		expect(grantsTool('subscriptions_create', tokenToolGroupGrant(['mcp.write']))).toBe(false);
+		expect(grantsTool('subscriptions_create', tokenToolGroupGrant(['mcp.admin']))).toBe(false);
+		expect(() => refuseToolNotGranted('subscriptions_create', tokenToolGroupGrant(['mcp.admin']))).toThrow(
+			"Tool 'subscriptions_create' not found"
+		);
+	});
+
+	it.each(['tax', 'purchasing', 'timesheets', 'pricing', 'promotions'])(
+		'leaves the general scopes of the %s group as they were',
+		(key) => {
+			const group = optInGroup(key);
+
+			expect(tokenToolGroupGrant(['mcp.read'])(group)).toEqual(READS);
+			expect(tokenToolGroupGrant(['mcp.write'])(group)).toEqual(EVERYTHING);
+			expect(tokenToolGroupGrant(['mcp.admin'])(group)).toEqual(EVERYTHING);
+		}
+	);
+});
+
+describe('the grant of the admin console group', () => {
+	const ADMIN_CONSOLE = optInGroup('admin-console');
+	const CONSOLE_WRITES = [
+		'admin_dead_letter_discard',
+		'admin_dead_letter_replay',
+		'admin_installation_settings_update',
+		'admin_job_control',
+		'admin_job_run_now'
+	];
+	const saved = { ...process.env };
+
+	beforeAll(() => {
+		// Declares the metadata of the console tools, which says their group and whether each writes.
+		registerAdminConsoleTools(
+			new McpServer({ name: 'grants-spec', version: '0.0.0' }, { capabilities: { tools: {} } })
+		);
+	});
+
+	beforeEach(() => {
+		delete process.env['GAUZY_MCP_TOOLS_SCOPES'];
+	});
+
+	afterEach(() => {
+		process.env = { ...saved };
+	});
+
+	it('gives a bearer token the console scopes it names, and none to one that names only other groups', () => {
+		expect(tokenToolGroupGrant(['admin-console:read'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.admin', 'admin-console:read'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(tokenToolGroupGrant(['admin-console:write'])(ADMIN_CONSOLE)).toEqual(EVERYTHING);
+		expect(tokenToolGroupGrant(['mcp.admin', 'subscriptions:write'])(ADMIN_CONSOLE)).toEqual(NOTHING);
+		expect(tokenToolGroupGrant(['admin-console:write'])(PURCHASING)).toEqual(NOTHING);
+	});
+
+	it.each([
+		['admin-console:read', READS],
+		['admin-console:write', EVERYTHING],
+		['tasks:write', NOTHING],
+		['subscriptions:write', NOTHING]
+	])('gives a caller without a token under the list %s only the console scopes it names', (scopes, access) => {
+		process.env['GAUZY_MCP_TOOLS_SCOPES'] = scopes;
+
+		expect(sessionToolGroupGrant()(ADMIN_CONSOLE)).toEqual(access);
+	});
+
+	it('lets admin-console:read reach the console reads, and hides and refuses every console write as not found', () => {
+		const reads = tokenToolGroupGrant(['admin-console:read']);
+		const tools = [
+			{ name: 'admin_jobs_list' },
+			{ name: 'admin_dead_letters' },
+			...CONSOLE_WRITES.map((name) => ({ name })),
+			{ name: 'create_task' }
+		];
+
+		expect(filterGrantedTools(tools, reads).map((tool) => tool.name)).toEqual([
+			'admin_jobs_list',
+			'admin_dead_letters',
+			'create_task'
+		]);
+		for (const name of CONSOLE_WRITES) {
+			expect(() => refuseToolNotGranted(name, reads)).toThrow(`Tool '${name}' not found`);
+		}
+		expect(() => refuseToolNotGranted('admin_jobs_list', reads)).not.toThrow();
+	});
+
+	it('reaches every console write under admin-console:write', () => {
+		const writes = tokenToolGroupGrant(['admin-console:write']);
+
+		expect(CONSOLE_WRITES.every((name) => grantsTool(name, writes))).toBe(true);
+	});
+
+	it('gives a bearer token that names no group scope the console reads, never its writes', () => {
+		expect(tokenToolGroupGrant(['mcp.read'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.write'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(tokenToolGroupGrant(['mcp.read', 'mcp.write', 'mcp.admin'])(ADMIN_CONSOLE)).toEqual(READS);
+		expect(grantsTool('admin_jobs_list', tokenToolGroupGrant(['mcp.read']))).toBe(true);
+		for (const name of CONSOLE_WRITES) {
+			expect(grantsTool(name, tokenToolGroupGrant(['mcp.write']))).toBe(false);
+			expect(() => refuseToolNotGranted(name, tokenToolGroupGrant(['mcp.admin']))).toThrow(
+				`Tool '${name}' not found`
+			);
+		}
+	});
+
+	it('leaves the subscription writes to their own scope, as before', () => {
+		const subscriptions = optInGroup('subscriptions');
+
+		expect(tokenToolGroupGrant(['mcp.admin'])(subscriptions)).toEqual(READS);
+		expect(tokenToolGroupGrant(['admin-console:write'])(subscriptions)).toEqual(NOTHING);
 	});
 });

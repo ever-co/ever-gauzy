@@ -178,6 +178,36 @@ describe('GoalSettingsComponent', () => {
 			expect(component.goalSettingService.deleteKPI.mock.calls).toEqual([['kpi-1']]);
 		});
 
+		it('is archived only once confirmed, by its name', async () => {
+			// Writes the parameters into the text, as the translation does.
+			const component = build('kpi', {
+				getTranslation: (key: string, params?: Record<string, string>) =>
+					params ? `${key} ${JSON.stringify(params)}` : key
+			});
+			component.dialogService.open.mockReturnValue({ onClose: of('no') });
+
+			await component.archive(kpi);
+			// A click outside of the dialog answers nothing.
+			component.dialogService.open.mockReturnValue({ onClose: of(undefined) });
+			await component.archive(kpi);
+
+			const asked = component.dialogService.open.mock.calls.map(([, { context }]: any[]) => context.data);
+			expect(asked).toEqual([
+				{
+					title: 'GOALS_PAGE.SETTINGS.ARCHIVE_KPI_TITLE',
+					message: 'GOALS_PAGE.SETTINGS.ARCHIVE_CONFIRMATION {"name":"Speed"}',
+					action: 'archive'
+				},
+				{
+					title: 'GOALS_PAGE.SETTINGS.ARCHIVE_KPI_TITLE',
+					message: 'GOALS_PAGE.SETTINGS.ARCHIVE_CONFIRMATION {"name":"Speed"}',
+					action: 'archive'
+				}
+			]);
+			expect(component.goalSettingService.archiveKPI).not.toHaveBeenCalled();
+			expect(component._reload).not.toHaveBeenCalled();
+		});
+
 		it('is archived once none measures it', async () => {
 			const component = build('kpi');
 			await component.archive(kpi);

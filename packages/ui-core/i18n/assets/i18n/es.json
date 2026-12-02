@@ -2611,6 +2611,10 @@
 			"DELETE_TEMPLATE_CONFIRMATION": "¿Seguro que desea eliminar esta plantilla de objetivo y sus resultados clave? Esta acción no se puede deshacer.",
 			"DELETE_KPI_TEMPLATE_TITLE": "Eliminar plantilla de KPI",
 			"DELETE_KPI_TEMPLATE_CONFIRMATION": "¿Seguro que desea eliminar esta plantilla de KPI? Esta acción no se puede deshacer.",
+			"ARCHIVE_KPI_TITLE": "Archivar KPI",
+			"ARCHIVE_TEMPLATE_TITLE": "Archivar plantilla de objetivo",
+			"ARCHIVE_KPI_TEMPLATE_TITLE": "Archivar plantilla de KPI",
+			"ARCHIVE_CONFIRMATION": "¿Seguro que desea archivar '{{ name }}'? Podrá restaurar el elemento desde la lista de archivados.",
 			"NO_KPI_TEMPLATE_HINT": "Añada primero una plantilla de KPI en la pestaña Plantillas de KPI.",
 			"ARCHIVED": "Archivados",
 			"GUIDE": {
@@ -2696,6 +2700,38 @@
 			"SALES": "Ventas",
 			"HR": "RR. HH.",
 			"MARKETING": "Marketing"
+		},
+		"TEMPLATE_VIEW": {
+			"USE_TEMPLATE": "Usar plantilla",
+			"WITH_TARGET": "Con un valor objetivo",
+			"RELATED": "Más plantillas de esta categoría",
+			"CREATES": "Qué crea",
+			"CREATES_HINT": "Usted elige el responsable y la fecha límite al usar la plantilla.",
+			"BY_TYPE": "Resultados clave por tipo"
+		},
+		"TIME_FRAME_VIEW": {
+			"TIME_ELAPSED": "Tiempo transcurrido",
+			"AHEAD": "{{ count }} % por delante del ritmo esperado",
+			"BEHIND": "{{ count }} % por detrás del ritmo esperado",
+			"ON_PACE": "Al ritmo esperado",
+			"COMPLETED": "Completados",
+			"IN_PROGRESS": "En progreso",
+			"NOT_STARTED": "Sin empezar",
+			"OBJECTIVES_BY_PROGRESS": "Objetivos por progreso",
+			"KEY_RESULTS_BY_STATUS": "Resultados clave por estado",
+			"VIEW_OBJECTIVES": "Ver objetivos",
+			"NO_OBJECTIVES": "Aún no hay objetivos previstos para este período.",
+			"LOAD_FAILED": "No se pudieron cargar los objetivos.",
+			"OTHERS": "Otros períodos"
+		},
+		"KPI_VIEW": {
+			"TARGET_MET": "Objetivo alcanzado",
+			"AWAY": "A {{ value }} del objetivo",
+			"MEASURES": "Resultados clave medidos por este KPI",
+			"MEASURES_NONE": "Aún no hay resultados clave medidos por este KPI.",
+			"LOAD_FAILED": "No se pudieron cargar los resultados clave.",
+			"OTHERS": "Otros KPI",
+			"OTHER_TEMPLATES": "Otras plantillas de KPI"
 		}
 	},
 	"KEY_RESULT_PAGE": {
@@ -3187,6 +3223,14 @@
 			"TEAMS_PAGE": {
 				"MANAGERS": "Gerentes.",
 				"MEMBERS": "Miembros",
+				"FORM": {
+					"DEFAULT_PROJECT": "Proyecto predeterminado",
+					"DEFAULT_PROJECT_HINT": "El tiempo registrado va a este proyecto cuando su organización exige un proyecto y la tarea no tiene ninguno.",
+					"PUBLIC_HINT": "Cualquiera con el enlace puede abrir la página pública del equipo.",
+					"PRIVATE_HINT": "El equipo no tiene página pública.",
+					"COLOR_INVALID": "Introduzca un color como #3E63DD",
+					"EMOJI_CHOOSE": "Elegir un emoji"
+				},
 				"VIEW": {
 					"TABS": {
 						"DETAILS": "Detalles"
@@ -8257,6 +8301,17 @@
 		"MODULE_TASKS": "{{ count }} tareas"
 	},
 	"PROJECT_VIEW": {
+		"FULL_SCREEN": "Pantalla completa",
+		"EXIT_FULL_SCREEN": "Salir de pantalla completa",
+		"MAKE_PUBLIC": "Hacer público",
+		"MAKE_PRIVATE": "Hacer privado",
+		"MAKE_PUBLIC_CONFIRM": "¿Seguro que quiere hacer público este proyecto?",
+		"MAKE_PUBLIC_HINT": "Cualquier persona de la organización puede ver un proyecto público, no solo sus miembros.",
+		"DELETE": {
+			"TITLE": "Eliminar proyecto",
+			"WARNING": "El proyecto se elimina definitivamente, con sus tareas, sprints, módulos y gastos. El tiempo registrado se conserva, sin proyecto.",
+			"ACKNOWLEDGE": "Entiendo que esta acción no se puede deshacer"
+		},
 		"TABS": {
 			"OVERVIEW": "Resumen",
 			"BOARD": "Tablero",

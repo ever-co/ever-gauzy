@@ -120,6 +120,38 @@ export const TOOLS_REGISTRY: ToolRegistry = {
 		'purchasing_send_order',
 		'purchasing_record_receipt'
 	],
+	// The timesheets group: registered only where enabled (GAUZY_MCP_TOOLS_TIMESHEETS=true).
+	timesheets: ['timesheets_list', 'timesheets_get'],
+	// The pricing and promotions groups: registered only where enabled (GAUZY_MCP_TOOLS_PRICING / _PROMOTIONS=true).
+	pricing: ['simulate_price_list'],
+	promotions: ['list_promotions', 'validate_coupon', 'get_gift_card_balance'],
+	// The subscriptions group: registered only where enabled (GAUZY_MCP_TOOLS_SUBSCRIPTIONS=true).
+	subscriptions: [
+		'subscription_plans_list',
+		'subscriptions_search',
+		'subscriptions_get',
+		'subscription_billings_list',
+		'subscriptions_create'
+	],
+	// The administration console group: registered only where enabled (GAUZY_MCP_TOOLS_ADMIN_CONSOLE=true).
+	adminConsole: [
+		'admin_jobs_list',
+		'admin_job_get',
+		'admin_job_runs',
+		'admin_job_run_now',
+		'admin_job_control',
+		'admin_dead_letters',
+		'admin_dead_letter_get',
+		'admin_dead_letter_replay',
+		'admin_dead_letter_discard',
+		'admin_workers',
+		'admin_queues',
+		'admin_plugins',
+		'admin_settings_hub',
+		'admin_deployment_switches',
+		'admin_installation_settings',
+		'admin_installation_settings_update'
+	],
 	test: ['test_api_connection', 'get_server_info', 'test_mcp_capabilities']
 };
 

@@ -249,6 +249,7 @@ export * from './lib/tree-node.model';
 export * from './lib/upwork.model';
 export * from './lib/usage-meter.model';
 export * from './lib/user-organization.model';
+export * from './lib/user-sign-in-facts.model';
 export * from './lib/user.model';
 export * from './lib/wakatime.model';
 export * from './lib/webhook.model';

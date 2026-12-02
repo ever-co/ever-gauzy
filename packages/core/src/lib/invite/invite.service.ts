@@ -1173,6 +1173,31 @@ export class InviteService extends TenantAwareCrudService<Invite> {
 	}
 
 	/**
+	 * The accepted invitations of the given users that the invitation list (`GET /invite`, {@link findAllInvites})
+	 * shows the caller, oldest first: none without the list's permission, ORG_INVITE_VIEW, and, for a caller confined to
+	 * the teams they manage, those of their teams and of no team only. Scoped to the tenant and the caller's organization
+	 * as every read of this service. Read for the users page, which shows who invited a user; the rows never leave the
+	 * server as they are.
+	 *
+	 * Whole rows are read: on MikroORM `userId` and `invitedByUserId` mirror their relations (`persist: false`), which a
+	 * load fills only when it selects the row, never when it names them in its fields.
+	 *
+	 * @param userIds - The users, at least one.
+	 * @returns Their accepted invitations in the caller's reach.
+	 */
+	public async findAcceptedInvitationsInReach(userIds: ID[]): Promise<IInvite[]> {
+		if (isEmpty(userIds)) {
+			return [];
+		}
+		if (!RequestContext.hasPermission(PermissionsEnum.ORG_INVITE_VIEW)) {
+			return [];
+		}
+		const accepted: FindOptionsWhere<Invite> = { userId: In(userIds), status: InviteStatusEnum.ACCEPTED };
+		const where = await this.keepTeamsInReach([accepted]);
+		return await this.find({ where, order: { createdAt: 'ASC' } });
+	}
+
+	/**
 	 * The role stored for the signed-in user, which is what `createBulk` ranks an inviter by. The request context's
 	 * role (`RequestContext.currentRoleName()`) is the same row by default, but with `JWT_AUTHENTICATED_USER_TTL_MS` set
 	 * it may come from a validated context reused for up to five minutes, i.e. from before a role change.

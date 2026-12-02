@@ -1,5 +1,6 @@
 <nb-card
 	class="confirm"
+	[class.is-compact]="compact"
 	role="alertdialog"
 	aria-modal="true"
 	[attr.aria-labelledby]="titleId"
@@ -7,7 +8,7 @@
 >
 	<nb-card-body>
 		<div class="head">
-			<nb-icon class="icon" icon="alert-triangle" status="danger" aria-hidden="true"></nb-icon>
+			<nb-icon class="icon" icon="alert-triangle" [status]="isArchive ? 'warning' : 'danger'" aria-hidden="true"></nb-icon>
 			<h5 class="title" [id]="titleId">{{ data?.title }}</h5>
 		</div>
 		<p class="message" [id]="messageId">{{ data?.message }}</p>
@@ -16,8 +17,14 @@
 		<button type="button" nbButton ghost status="basic" size="small" (click)="close('no')">
 			{{ 'BUTTONS.CANCEL' | translate }}
 		</button>
+		@if (isArchive) {
+		<button type="button" nbButton status="primary" size="small" (click)="close('yes')">
+			{{ 'BUTTONS.ARCHIVE' | translate }}
+		</button>
+		} @else {
 		<button type="button" nbButton status="danger" size="small" (click)="close('yes')">
 			{{ 'BUTTONS.DELETE' | translate }}
 		</button>
+		}
 	</nb-card-footer>
 </nb-card>
