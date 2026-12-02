@@ -86,12 +86,22 @@ export class TarballUtil {
 	}
 
 	/**
-	 * The first part of an archive entry's path. Archive paths always use `/`, whatever the platform (`\` is an
-	 * ordinary character in a member name), and tar strips a leading `/` or `./` only after `onEntry` has seen the
-	 * path, so skip those empty and `.` parts here.
+	 * The first part of an archive entry's path, as tar writes it. `onEntry` sees the path before tar's checks, so
+	 * apply them here the way tar 8's `Unpack` does, on every platform:
+	 * - tar strips each absolute root (`/`, `C:`, `C:/`, `//?/C:/`) and extracts the rest;
+	 * - tar refuses an entry with a `..` part (there it reads `\` as a separator too), so that entry names nothing;
+	 * - otherwise archive paths use `/` (`\` is an ordinary character in a member name); skip empty and `.` parts.
 	 */
 	private static topLevelDirectory(entryPath: string | undefined): string | null {
-		return (entryPath ?? '').split('/').find((part) => part !== '' && part !== '.') ?? null;
+		let rest = entryPath ?? '';
+		for (let root = path.win32.parse(rest).root; root; root = path.win32.parse(rest).root) {
+			// Windows reads `//x/y/` as the root of `//x/y/z`: tar removes only the first slash, but all of `//?/c:/`.
+			rest = rest.slice(rest.charAt(0) === '/' && rest.slice(0, 4) !== '//?/' ? 1 : root.length);
+		}
+		if (rest.replace(/\\/g, '/').split('/').includes('..')) {
+			return null;
+		}
+		return rest.split('/').find((part) => part !== '' && part !== '.') ?? null;
 	}
 
 	// Full download and extraction process

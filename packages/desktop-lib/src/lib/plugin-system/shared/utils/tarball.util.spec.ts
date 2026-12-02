@@ -62,6 +62,28 @@ describe('TarballUtil.extractTarball (tar 8)', () => {
 		await expectPluginIn(await extract(archive));
 	});
 
+	it('answers the package directory when entries carry absolute roots, which tar strips', async () => {
+		const archive = path.join(work, 'absolute.tar');
+		await tar.create({ file: archive, preservePaths: true }, [
+			new tar.WriteEntry({ path: 'C:/package/manifest.json', mode: 0o644 }, '{"name":"plugin"}'),
+			new tar.WriteEntry({ path: '/package/dist/index.js', mode: 0o644 }, 'module.exports = 1;')
+		]);
+
+		await expectPluginIn(await extract(archive));
+	});
+
+	it('ignores a first entry with a ".." part, which tar refuses', async () => {
+		const archive = path.join(work, 'dot-dot.tar');
+		await tar.create({ file: archive, preservePaths: true }, [
+			new tar.WriteEntry({ path: './../outside.txt', mode: 0o644 }, 'outside'),
+			new tar.WriteEntry({ path: 'package/manifest.json', mode: 0o644 }, '{"name":"plugin"}'),
+			new tar.WriteEntry({ path: 'package/dist/index.js', mode: 0o644 }, 'module.exports = 1;')
+		]);
+
+		await expectPluginIn(await extract(archive));
+		await expect(readFile(path.join(work, 'outside.txt'), 'utf8')).rejects.toThrow();
+	});
+
 	it('rejects an archive it cannot read', async () => {
 		const archive = path.join(work, 'corrupt.tgz');
 		await writeFile(archive, 'not a tarball');
@@ -84,6 +106,22 @@ describe('TarballUtil.extractTarball (tar 8)', () => {
 			expect(topLevelDirectory('/package/manifest.json')).toBe('package');
 			expect(topLevelDirectory('./package/manifest.json')).toBe('package');
 			expect(topLevelDirectory('.//package/manifest.json')).toBe('package');
+		});
+
+		it('strips the absolute roots tar strips: drives, UNC long paths, slashes', () => {
+			expect(topLevelDirectory('C:/package/manifest.json')).toBe('package');
+			expect(topLevelDirectory('c:package/manifest.json')).toBe('package');
+			expect(topLevelDirectory('C:\\package/manifest.json')).toBe('package');
+			expect(topLevelDirectory('//?/C:/package/manifest.json')).toBe('package');
+			// tar removes only the slashes of `//host/share/...` and extracts `host/share/...`
+			expect(topLevelDirectory('//host/share/manifest.json')).toBe('host');
+		});
+
+		it('answers null for a path with a ".." part, which tar refuses', () => {
+			expect(topLevelDirectory('./../package/manifest.json')).toBeNull();
+			expect(topLevelDirectory('package/../manifest.json')).toBeNull();
+			expect(topLevelDirectory('package\\..\\x/manifest.json')).toBeNull();
+			expect(topLevelDirectory('C:../package/manifest.json')).toBeNull();
 		});
 
 		it('answers null for an empty path', () => {
