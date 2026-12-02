@@ -7,11 +7,12 @@ import {
 	OnInit,
 	ViewChild
 } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NbDialogService, NbTooltipDirective } from '@nebular/theme';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import { BehaviorSubject, combineLatest, firstValueFrom } from 'rxjs';
-import { distinctUntilChanged, filter, map } from 'rxjs/operators';
+import { distinctUntilChanged, filter, first, map } from 'rxjs/operators';
 import { TranslateService } from '@ngx-translate/core';
 import * as moment from 'moment-timezone';
 import {
@@ -21,9 +22,13 @@ import {
 	ID,
 	IOrganization,
 	IOrganizationProject,
+	IPagination,
 	ITask,
-	PermissionsEnum
+	ITaskStatus,
+	PermissionsEnum,
+	TaskStatusEnum
 } from '@gauzy/contracts';
+import { API_PREFIX, toParams } from '@gauzy/ui-core/common';
 import {
 	CommentService,
 	ErrorHandlingService,
@@ -37,6 +42,7 @@ import {
 import { TranslationBaseComponent } from '@gauzy/ui-core/i18n';
 import { DocumentLinksPanelComponent } from '@gauzy/plugin-docs-ui';
 import {
+	AddTaskDialogComponent,
 	ArchiveConfirmationComponent,
 	HashNumberPipe,
 	IRecordViewSection,
@@ -49,6 +55,7 @@ import {
 	taskStatusOf,
 	TASK_VIEW_RELATIONS
 } from '../../../tasks/components/task-view/task-view-sections';
+import { newTaskStatusOf } from '../../../tasks/components/task-view/task-view-page.utils';
 import { IProjectQuickLookCard, ProjectQuickLookComponent } from '../project-quick-look/project-quick-look.component';
 import { ProjectDeleteDialogComponent } from './project-delete-dialog/project-delete-dialog.component';
 import { ProjectPublicDialogComponent } from './project-public-dialog/project-public-dialog.component';
@@ -57,6 +64,7 @@ import {
 	ITaskProgress,
 	ITaskWorker,
 	projectWorkedTimeOf,
+	scopedTaskStatusesOf,
 	taskProgressOf,
 	taskWorkersOf
 } from './project-view.utils';
@@ -115,6 +123,8 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 
 	/** An archive or a delete is being confirmed or saved: the header's actions wait for it. */
 	busy = false;
+	/** The task dialog is being opened or its task saved: a second press opens no second one. */
+	addingTask = false;
 	/** The page is being read again. */
 	refreshing = false;
 	/** Bumped by a refresh: the board, the activity and the comments read again, keeping what is on screen. */
@@ -204,6 +214,7 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		private readonly dialogService: NbDialogService,
 		private readonly toastrService: ToastrService,
 		private readonly errorHandlingService: ErrorHandlingService,
+		private readonly http: HttpClient,
 		private readonly cdr: ChangeDetectorRef
 	) {
 		super(translateService);
@@ -449,6 +460,78 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 			this.isManager ||
 			this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_PROJECT_DELETE)
 		);
+	}
+
+	/** As on the task list: the tasks' own permission, or the one over the whole organization. */
+	get canAddTask(): boolean {
+		return this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_ADD);
+	}
+
+	/**
+	 * Opens the task dialog on a new task of this project: the project filled in, with the project's opening status.
+	 * The task is saved on the project picked in the dialog — this one unless it was changed — and the Board and the
+	 * Overview read their tasks again.
+	 */
+	async addTask(): Promise<void> {
+		const { project, organization } = this;
+		if (!project || !organization || this.addingTask) return;
+		const sequence = this.loadSequence;
+		const isCurrent = () => sequence === this.loadSequence && !this.destroyed;
+		this.addingTask = true;
+		try {
+			const statuses = await this.readStatuses(project.id).catch((): ITaskStatus[] => []);
+			if (!isCurrent()) return;
+			const selectedTask = {
+				project,
+				projectId: project.id,
+				status: TaskStatusEnum.OPEN,
+				taskStatus: newTaskStatusOf(statuses)
+			} as ITask;
+			const dialog = this.dialogService.open(AddTaskDialogComponent, { context: { selectedTask } });
+			const data: any = await firstValueFrom(dialog.onClose.pipe(first()));
+			if (!data || this.destroyed) return;
+			// A project cleared in the dialog falls back to this one: the task is added from its page.
+			const onProject = data.projectId ? { projectId: data.projectId } : { project, projectId: project.id };
+			await firstValueFrom(
+				this.tasksService.createTask({
+					...data,
+					...onProject,
+					status: data.status || TaskStatusEnum.OPEN,
+					estimate: this.estimateOf(data),
+					organizationId: organization.id,
+					tenantId: organization.tenantId
+				})
+			);
+			if (!isCurrent()) return;
+			this.reloadKey++;
+			this.reloadOverview();
+		} catch {
+			// The service has shown the error.
+		} finally {
+			this.addingTask = false;
+		}
+	}
+
+	/** The seconds the task dialog's estimate fields add up to, or none when they are blank. */
+	private estimateOf({ estimateDays, estimateHours, estimateMinutes }: any): number | null {
+		const estimate =
+			(Number(estimateDays) || 0) * 24 * 60 * 60 +
+			(Number(estimateHours) || 0) * 60 * 60 +
+			(Number(estimateMinutes) || 0) * 60;
+		return estimate || null;
+	}
+
+	/** The statuses the project's tasks take, in their order, as the Board's columns. */
+	private async readStatuses(projectId: string): Promise<ITaskStatus[]> {
+		const { id: organizationId, tenantId } = this.organization;
+		const read = async (where: Record<string, string>) =>
+			(
+				await firstValueFrom(
+					this.http.get<IPagination<ITaskStatus>>(`${API_PREFIX}/task-statuses`, { params: toParams(where) })
+				)
+			)?.items || [];
+		const statuses = await scopedTaskStatusesOf(read, { organizationId, tenantId, projectId });
+		return [...statuses].sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
 	}
 
 	/** Whether the viewer manages the project; a failed read leaves them with their permissions alone. */
