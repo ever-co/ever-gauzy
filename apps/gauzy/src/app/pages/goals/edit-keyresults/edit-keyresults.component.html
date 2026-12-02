@@ -48,6 +48,17 @@
 					></textarea>
 				</div>
 
+				<!-- Opened from a project's page: the key result is on that project, which is what links its objective
+				     there, so the project is shown and cannot be changed. -->
+				@if (project) {
+				<div class="field span-6">
+					<label for="key-result-project" class="label">
+						{{ 'KEY_RESULT_PAGE.FORM.LABELS.SELECT_PROJECT' | translate }}
+					</label>
+					<input type="text" id="key-result-project" nbInput fullWidth readonly [value]="project.name" />
+				</div>
+				}
+
 				<!-- Type, and whatever that type needs: its fields are items of this grid. -->
 				<ga-keyresult-type-select
 					[parentFormGroup]="keyResultsForm"
@@ -55,6 +66,7 @@
 					[orgId]="orgId"
 					[settings]="settings"
 					[KPIs]="KPIs"
+					[lockedProjectId]="project?.id ?? null"
 				></ga-keyresult-type-select>
 
 				<div
