@@ -132,6 +132,14 @@ export class GoalLeadComponent implements OnChanges, OnDestroy {
 		if (this.asked?.key === key && Date.now() - this.asked.at < FRESH_FOR) {
 			return;
 		}
+		if (this.asked && this.asked.key !== key) {
+			// What was read belongs to the old organization, time zone or day: the card waits for the new read rather
+			// than show the new organization with the old one's teams and time, as it does for a new lead.
+			this.reads = { logs: null, teams: [] };
+			this.ready = false;
+			this.popover?.hide();
+			this.buildPerson();
+		}
 		const asked = (this.asked = { key, at: Date.now() });
 		// Either can fail, or be refused, on its own: the card then leaves that part out.
 		const [logs, teams] = await Promise.all([

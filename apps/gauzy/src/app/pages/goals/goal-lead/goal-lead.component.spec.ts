@@ -112,6 +112,7 @@ describe('GoalLeadComponent — a read reused within the minute', () => {
 			wanted: false,
 			pendingTrigger: null,
 			cdr: { detectChanges: jest.fn() },
+			popover: { show: jest.fn(), hide: jest.fn() },
 			buildPerson: jest.fn(),
 			readLogs: jest.fn(async () => []),
 			readTeams: jest.fn(async () => [])
@@ -121,14 +122,48 @@ describe('GoalLeadComponent — a read reused within the minute', () => {
 	afterEach(() => jest.restoreAllMocks());
 
 	it('is reused for the same lead, organization, time zone and day, for a minute', async () => {
+		// At midday, so only the minute runs out: the day stays the same.
+		now = new Date(2026, 11, 1, 12, 0, 0).getTime();
+		const first = now;
 		await component.load();
-		now += 20_000;
+		now = first + 59_999;
 		await component.load();
 		expect(component.readLogs).toHaveBeenCalledTimes(1);
 
-		now += 60_000;
+		now = first + 60_000;
 		await component.load();
 		expect(component.readLogs).toHaveBeenCalledTimes(2);
+		expect(reads().map(([, , startDate]) => startDate)).toEqual(['2026-12-01 00:00:00', '2026-12-01 00:00:00']);
+	});
+
+	it('drops the card of the old organization while the new one is read, and shows the new one', async () => {
+		await component.load();
+		expect(component.ready).toBe(true);
+		let answer: (logs: unknown[]) => void = () => undefined;
+		component.readLogs.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+
+		component.store.selectedOrganization = { id: 'other', tenantId: 'tenant' };
+		const loading = component.load();
+
+		expect(component.ready).toBe(false);
+		expect(component.reads).toEqual({ logs: null, teams: [] });
+		expect(component.popover.hide).toHaveBeenCalledTimes(1);
+
+		answer(['log']);
+		await loading;
+		expect(component.ready).toBe(true);
+		expect(component.reads.logs).toEqual(['log']);
+	});
+
+	it('keeps the card while the same read is only renewed', async () => {
+		now = new Date(2026, 11, 1, 12, 0, 0).getTime();
+		await component.load();
+		now += 60_000;
+		component.readLogs.mockImplementationOnce(() => new Promise(() => undefined));
+		component.load();
+
+		expect(component.ready).toBe(true);
+		expect(component.popover.hide).not.toHaveBeenCalled();
 	});
 
 	it('is not reused once another organization or time zone is picked', async () => {
