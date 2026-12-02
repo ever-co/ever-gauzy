@@ -361,7 +361,26 @@
 	@if (viewedTask) {
 	<ngx-record-view [record]="viewedTask" [sections]="viewSections" [placeholder]="'SM_TABLE.NONE' | translate">
 		<div recordViewHeader class="project-task-head">
-			<ga-task-view-header [task]="viewedTask" [status]="viewStatus"></ga-task-view-header>
+			<!-- The task's header, with an Edit beside it that opens the task dialog, as the task's own page does. -->
+			<div class="project-task-title-row">
+				<ga-task-view-header [task]="viewedTask" [status]="viewStatus"></ga-task-view-header>
+				@if (canEditTask) {
+				<button
+					nbButton
+					ghost
+					size="tiny"
+					status="basic"
+					type="button"
+					class="project-task-edit"
+					[disabled]="editingTask"
+					[attr.aria-label]="'BUTTONS.EDIT' | translate"
+					(click)="editTask()"
+				>
+					<nb-icon icon="edit-outline"></nb-icon>
+					{{ 'BUTTONS.EDIT' | translate }}
+				</button>
+				}
+			</div>
 			<!-- Time worked against the estimate, as the "Most worked tasks" rows draw it: label, a thin bar, then
 			     the time worked over its share. Without an estimate, the share is of the project's tracked time.
 			     The bar always fills to the share. -->
