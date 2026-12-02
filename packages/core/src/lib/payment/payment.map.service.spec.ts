@@ -12,8 +12,10 @@ const row = (overrides: Record<string, unknown>): IPayment =>
 
 /** The percentages of the rows `mapByDate` answers for one day, one client and one project. */
 const percentagesOf = (payments: IPayment[]): unknown[] => {
-	const [day] = new PaymentMapService().mapByDate(payments);
-	return day.clients[0].projects[0].payments.map((payment: IPayment) => payment['duration_percentage']);
+	// The runtime shape (clients, with a list of rows per project) differs from the declared report type, so read it through a local type.
+	type Day = { clients: { projects: { payments: { duration_percentage?: unknown }[] }[] }[] };
+	const [day] = new PaymentMapService().mapByDate(payments) as unknown as Day[];
+	return day.clients[0].projects[0].payments.map((payment) => payment.duration_percentage);
 };
 
 describe('PaymentMapService duration percentage', () => {

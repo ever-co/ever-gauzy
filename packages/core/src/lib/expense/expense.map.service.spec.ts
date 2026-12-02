@@ -12,8 +12,10 @@ const row = (overrides: Record<string, unknown>): IExpense =>
 
 /** The percentages of the rows `mapByDate` answers for one day, one employee and one project. */
 const percentagesOf = (expenses: IExpense[]): unknown[] => {
-	const [day] = new ExpenseMapService().mapByDate(expenses);
-	return day.employees[0].projects[0].expanse.map((expense: IExpense) => expense['duration_percentage']);
+	// The runtime shape (a list of rows per project) is wider than the declared report type, so read it through a local type.
+	type Day = { employees: { projects: { expanse: { duration_percentage?: unknown }[] }[] }[] };
+	const [day] = new ExpenseMapService().mapByDate(expenses) as unknown as Day[];
+	return day.employees[0].projects[0].expanse.map((expense) => expense.duration_percentage);
 };
 
 describe('ExpenseMapService duration percentage', () => {
