@@ -164,8 +164,9 @@
   T20 partly done in PR #12307: sign-in facts on GET /user, /user/pagination and
   /user-organization behind includeSignInFacts=true, ORG_USERS_VIEW and the
   console feature. The bulk actions wait for the access-control user state
-  routes; invite.actionDate is never written, so the facts give the sending
-  date.
+  routes. The facts give invite.createdAt as the invitation date:
+  invite.actionDate holds the start or applied date given with the invite
+  (InviteService.createBulk), not when it was sent.
 - [ ] **T21**. Checklists: contributions, assignment, per-user and shared progress, auto-ticks from outbox events,
       reset. Files: `packages/plugins/admin-console/src/lib/checklists/admin-checklists.service.ts`,
       `checklists/admin-checklists.controller.ts`, `checklists/checklist-autotick.consumer.ts`,

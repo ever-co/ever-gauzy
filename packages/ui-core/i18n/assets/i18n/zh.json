@@ -3210,7 +3210,7 @@
 		},
 		"KPI_VIEW": {
 			"TARGET_MET": "已达到目标",
-			"AWAY": "距目标还差 {{ value }}",
+			"AWAY": "与目标相差 {{ value }}",
 			"MEASURES": "由此 KPI 衡量的关键结果",
 			"MEASURES_NONE": "尚无由此 KPI 衡量的关键结果。",
 			"LOAD_FAILED": "无法加载关键结果。",

@@ -48,10 +48,20 @@ describe('goalLeadPerson', () => {
 			teamName: 'Team 1',
 			isManager: false
 		});
-		const logs = [log({ organizationTeamId: '2' })];
+		// Time on both teams: the larger total wins, over the first team and over the team of the latest log.
+		const logs = [
+			log({ organizationTeamId: '1', duration: 600, startedAt: '2026-12-01T08:00:00Z' }),
+			log({ organizationTeamId: '2', duration: 3600, startedAt: '2026-12-01T09:00:00Z' }),
+			log({ organizationTeamId: '1', duration: 1200, startedAt: '2026-12-01T11:00:00Z' })
+		];
 		expect(goalLeadPerson(lead, { logs, teams }, access, organization)).toMatchObject({
 			teamName: 'Team 2',
 			isManager: true
+		});
+		const moreOnTeam1 = [...logs, log({ organizationTeamId: '1', duration: 2400 })];
+		expect(goalLeadPerson(lead, { logs: moreOnTeam1, teams }, access, organization)).toMatchObject({
+			teamName: 'Team 1',
+			isManager: false
 		});
 	});
 
