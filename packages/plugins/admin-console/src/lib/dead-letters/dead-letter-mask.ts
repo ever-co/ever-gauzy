@@ -41,12 +41,39 @@ function storedValueOf(value: unknown): unknown {
 const EMBEDDED_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>`]+/gi;
 
 /**
- * A `name: value` or `name=value` pair in a text, the name quoted or not: `password=hunter2`, `"apiKey":"k-1"`, and the
- * cut-short `{"apiKey":"k-1` of a message that is no JSON. The value runs to its closing quote, or to the end of an
- * unclosed one, or to the next space or separator.
+ * The name and separator of a `name: value` or `name=value` pair in a text, the name quoted or not: `password=`,
+ * `"apiKey":`. Only the name is matched here, so the value of a pair with an ordinary name (`Error: password=…`) is still
+ * scanned for pairs of its own.
  */
-const NAMED_VALUE =
-	/(["']?)([A-Za-z_][\w.-]{0,63})\1(\s*[:=]\s*)("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^\s,;&)}\]]+)/g;
+const PAIR_NAME = /(["']?)([A-Za-z_][\w.-]{0,63})\1(\s*[:=]\s*)/g;
+
+/**
+ * The value of a pair, read from where its separator ends: to its closing quote, to the end of an unclosed one (the
+ * cut-short `{"apiKey":"k-1` of a message that is no JSON), or to the next space or separator.
+ */
+const PAIR_VALUE = /"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^\s,;&)}\]]+/y;
+
+/** The text with the value of every pair whose name marks a secret masked. */
+function maskSensitivePairs(text: string): string {
+	let masked = '';
+	let kept = 0;
+	PAIR_NAME.lastIndex = 0;
+	for (let pair = PAIR_NAME.exec(text); pair; pair = PAIR_NAME.exec(text)) {
+		if (!isSensitiveField(pair[2])) {
+			continue;
+		}
+		const valueStart = pair.index + pair[0].length;
+		PAIR_VALUE.lastIndex = valueStart;
+		const value = PAIR_VALUE.exec(text)?.[0];
+		if (!value || isMaskedAlready(value)) {
+			continue;
+		}
+		masked += text.slice(kept, valueStart) + REDACTED_VALUE;
+		kept = valueStart + value.length;
+		PAIR_NAME.lastIndex = kept;
+	}
+	return masked + text.slice(kept);
+}
 
 /** A URL whose authority carries credentials: `postgres://gauzy:secret@pg-rw/db`, `http://key@minio:9000/`. */
 const URL_WITH_CREDENTIALS = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s@]+@/i;
@@ -67,19 +94,15 @@ function isUnparsedStructure(value: string): boolean {
  * value of every pair whose name marks a secret (`password=…`, `"apiKey":"…"`).
  */
 function maskWithinText(value: string): string {
-	return value
+	const withoutCredentials = value
 		.replace(
 			SCHEME_CREDENTIAL,
 			(_credential, scheme: string, space: string) => `${scheme}${space}${REDACTED_VALUE}`
 		)
 		.replace(EMBEDDED_URL, (url) =>
 			URL_WITH_CREDENTIALS.test(url) || isSensitiveText(url, isSensitiveField) ? REDACTED_VALUE : url
-		)
-		.replace(NAMED_VALUE, (pair, quote: string, name: string, separator: string, pairValue: string) =>
-			isSensitiveField(name) && !isMaskedAlready(pairValue)
-				? `${quote}${name}${quote}${separator}${REDACTED_VALUE}`
-				: pair
 		);
+	return maskSensitivePairs(withoutCredentials);
 }
 
 /** A pair's value the steps before already dealt with: the mask, or the scheme word of `Authorization: Bearer [mask]`. */

@@ -86,6 +86,13 @@ describe('maskDeadLetterJson', () => {
 		expect(maskDeadLetterText('Upstream said password=hunter2; retrying')).toBe(
 			`Upstream said password=${REDACTED_VALUE}; retrying`
 		);
+		// An ordinary pair does not swallow the secret one after it.
+		expect(maskDeadLetterText('Error: password=hunter2; retrying')).toBe(
+			`Error: password=${REDACTED_VALUE}; retrying`
+		);
+		expect(maskDeadLetterText('status: 401 detail=token=abc123def')).toBe(
+			`status: 401 detail=token=${REDACTED_VALUE}`
+		);
 		expect(maskDeadLetterText('Rejected "clientSecret": "s3cr3t", status: 401')).toBe(
 			`Rejected "clientSecret": ${REDACTED_VALUE}, status: 401`
 		);
