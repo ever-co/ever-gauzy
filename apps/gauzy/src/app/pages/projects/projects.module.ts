@@ -14,6 +14,7 @@ import {
 import { NgxPermissionsModule } from 'ngx-permissions';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
+	AddTaskDialogModule,
 	SmartDataViewLayoutModule,
 	CardGridModule,
 	EntityWithMembersModule,
@@ -62,6 +63,8 @@ import { TaskViewHeaderComponent } from '../tasks/components/task-view/task-view
 		FavoriteToggleModule,
 		ProjectMutationModule,
 		ProjectModuleMutationModule,
+		// The project page's "Create Task": the task dialog the task lists open.
+		AddTaskDialogModule,
 		DocumentLinksPanelComponent,
 		// The project page's shell (back button, heading, not-found / no-access states).
 		RecordViewModule,
