@@ -67,9 +67,8 @@ export class TarballUtil {
 				file: pathToTarball,
 				cwd: extractDir,
 				onEntry: (entry) => {
-					if (!rootDir && entry.path) {
-						// Archive paths always use `/`, whatever the platform, so do not split on `path.sep`.
-						rootDir = entry.path.split(/[\\/]/)[0]; // Get the top-level directory
+					if (!rootDir) {
+						rootDir = TarballUtil.topLevelDirectory(entry.path);
 					}
 				}
 			});
@@ -84,6 +83,15 @@ export class TarballUtil {
 
 		logger.info(`✔ Tarball extracted to ${extractDir}`);
 		return path.join(extractDir, rootDir);
+	}
+
+	/**
+	 * The first part of an archive entry's path. Archive paths always use `/`, whatever the platform (`\` is an
+	 * ordinary character in a member name), and tar strips a leading `/` or `./` only after `onEntry` has seen the
+	 * path, so skip those empty and `.` parts here.
+	 */
+	private static topLevelDirectory(entryPath: string | undefined): string | null {
+		return (entryPath ?? '').split('/').find((part) => part !== '' && part !== '.') ?? null;
 	}
 
 	// Full download and extraction process
