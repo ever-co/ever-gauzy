@@ -5522,7 +5522,14 @@
 			"END_DATE": "Einddatum",
 			"SELECT_END_DATE": "Einddatum",
 			"DESCRIPTION": "Beschrijving",
-			"IS_FAVORITE": "Favoriet"
+			"IS_FAVORITE": "Favoriet",
+			"ADD_MODULE": "Module toevoegen",
+			"EDIT_MODULE": "Module bewerken",
+			"MEMBERS": "Leden",
+			"TASKS": "Taken",
+			"DURATION": "Duur",
+			"DURATION_DAYS": "{{ count }} dagen",
+			"VISIBILITY": "Zichtbaarheid"
 		}
 	},
 	"SETTINGS_FEATURES": {

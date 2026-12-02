@@ -5520,7 +5520,14 @@
 			"END_DATE": "تاريخ الانتهاء",
 			"SELECT_END_DATE": "تاريخ الانتهاء",
 			"DESCRIPTION": "الوصف",
-			"IS_FAVORITE": "مفضل"
+			"IS_FAVORITE": "مفضل",
+			"ADD_MODULE": "إضافة وحدة",
+			"EDIT_MODULE": "تعديل الوحدة",
+			"MEMBERS": "الأعضاء",
+			"TASKS": "المهام",
+			"DURATION": "المدة",
+			"DURATION_DAYS": "{{ count }} يوم",
+			"VISIBILITY": "الظهور"
 		}
 	},
 	"SETTINGS_FEATURES": {

@@ -5573,7 +5573,14 @@
 			"END_DATE": "Крайна дата",
 			"SELECT_END_DATE": "Крайна дата",
 			"DESCRIPTION": "Описание",
-			"IS_FAVORITE": "Любим"
+			"IS_FAVORITE": "Любим",
+			"ADD_MODULE": "Добавяне на модул",
+			"EDIT_MODULE": "Редактиране на модул",
+			"MEMBERS": "Членове",
+			"TASKS": "Задачи",
+			"DURATION": "Продължителност",
+			"DURATION_DAYS": "{{ count }} дни",
+			"VISIBILITY": "Видимост"
 		}
 	},
 	"SETTINGS_FEATURES": {

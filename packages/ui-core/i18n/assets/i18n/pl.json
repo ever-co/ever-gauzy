@@ -5521,7 +5521,14 @@
 			"END_DATE": "Data zakończenia",
 			"SELECT_END_DATE": "Data zakończenia",
 			"DESCRIPTION": "Opis",
-			"IS_FAVORITE": "Ulubione"
+			"IS_FAVORITE": "Ulubione",
+			"ADD_MODULE": "Dodaj moduł",
+			"EDIT_MODULE": "Edytuj moduł",
+			"MEMBERS": "Członkowie",
+			"TASKS": "Zadania",
+			"DURATION": "Czas trwania",
+			"DURATION_DAYS": "{{ count }} dni",
+			"VISIBILITY": "Widoczność"
 		}
 	},
 	"SETTINGS_FEATURES": {

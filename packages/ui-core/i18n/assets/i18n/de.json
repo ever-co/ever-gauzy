@@ -5518,7 +5518,14 @@
 			"END_DATE": "Enddatum",
 			"SELECT_END_DATE": "Enddatum",
 			"DESCRIPTION": "Beschreibung",
-			"IS_FAVORITE": "Favorit"
+			"IS_FAVORITE": "Favorit",
+			"ADD_MODULE": "Modul hinzufügen",
+			"EDIT_MODULE": "Modul bearbeiten",
+			"MEMBERS": "Mitglieder",
+			"TASKS": "Aufgaben",
+			"DURATION": "Dauer",
+			"DURATION_DAYS": "{{ count }} Tage",
+			"VISIBILITY": "Sichtbarkeit"
 		}
 	},
 	"SETTINGS_FEATURES": {

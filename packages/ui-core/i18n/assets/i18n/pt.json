@@ -6085,7 +6085,14 @@
 			"SELECT_MANAGER": "Gerente",
 			"ORGANIZATION_SPRINTS": "Sprints da organização",
 			"SELECT_SPRINTS": "Sprints",
-			"IS_FAVORITE": "Favorito"
+			"IS_FAVORITE": "Favorito",
+			"ADD_MODULE": "Adicionar módulo",
+			"EDIT_MODULE": "Editar módulo",
+			"MEMBERS": "Membros",
+			"TASKS": "Tarefas",
+			"DURATION": "Duração",
+			"DURATION_DAYS": "{{ count }} dias",
+			"VISIBILITY": "Visibilidade"
 		}
 	},
 	"SETTINGS_FEATURES": {

@@ -5523,7 +5523,14 @@
 			"END_DATE": "Date de fin",
 			"SELECT_END_DATE": "Date de fin",
 			"DESCRIPTION": "Description",
-			"IS_FAVORITE": "Favori"
+			"IS_FAVORITE": "Favori",
+			"ADD_MODULE": "Ajouter un module",
+			"EDIT_MODULE": "Modifier le module",
+			"MEMBERS": "Membres",
+			"TASKS": "Tâches",
+			"DURATION": "Durée",
+			"DURATION_DAYS": "{{ count }} jours",
+			"VISIBILITY": "Visibilité"
 		}
 	},
 	"SETTINGS_FEATURES": {

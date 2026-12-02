@@ -5524,7 +5524,14 @@
 			"END_DATE": "Fecha de finalización",
 			"SELECT_END_DATE": "Fecha de finalización",
 			"DESCRIPTION": "Descripción",
-			"IS_FAVORITE": "Favorito"
+			"IS_FAVORITE": "Favorito",
+			"ADD_MODULE": "Añadir módulo",
+			"EDIT_MODULE": "Editar módulo",
+			"MEMBERS": "Miembros",
+			"TASKS": "Tareas",
+			"DURATION": "Duración",
+			"DURATION_DAYS": "{{ count }} días",
+			"VISIBILITY": "Visibilidad"
 		}
 	},
 	"SETTINGS_FEATURES": {

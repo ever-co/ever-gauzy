@@ -5522,7 +5522,14 @@
 			"END_DATE": "Data di fine",
 			"SELECT_END_DATE": "Data di fine",
 			"DESCRIPTION": "Descrizione",
-			"IS_FAVORITE": "Preferito"
+			"IS_FAVORITE": "Preferito",
+			"ADD_MODULE": "Aggiungi modulo",
+			"EDIT_MODULE": "Modifica modulo",
+			"MEMBERS": "Membri",
+			"TASKS": "Attività",
+			"DURATION": "Durata",
+			"DURATION_DAYS": "{{ count }} giorni",
+			"VISIBILITY": "Visibilità"
 		}
 	},
 	"SETTINGS_FEATURES": {

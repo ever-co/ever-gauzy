@@ -5547,7 +5547,14 @@
 			"END_DATE": "Дата окончания",
 			"SELECT_END_DATE": "Дата окончания",
 			"DESCRIPTION": "Описание",
-			"IS_FAVORITE": "Избранное"
+			"IS_FAVORITE": "Избранное",
+			"ADD_MODULE": "Добавить модуль",
+			"EDIT_MODULE": "Редактировать модуль",
+			"MEMBERS": "Участники",
+			"TASKS": "Задачи",
+			"DURATION": "Длительность",
+			"DURATION_DAYS": "{{ count }} дн.",
+			"VISIBILITY": "Видимость"
 		}
 	},
 	"SETTINGS_FEATURES": {
