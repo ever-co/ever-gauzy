@@ -82,6 +82,19 @@ export type ProjectViewTab = 'overview' | 'board' | 'activity' | 'comments' | 'd
 
 const TABS: ProjectViewTab[] = ['overview', 'board', 'activity', 'comments', 'documents'];
 
+/** The task dialog's estimate, in the separate fields it asks it in. */
+interface ITaskEstimateFields {
+	estimateDays?: number | null;
+	estimateHours?: number | null;
+	estimateMinutes?: number | null;
+}
+
+/**
+ * What the task dialog answers on Save: the task's fields, its title always set (the form requires it), with the
+ * estimate in its separate fields; the page adds the estimate in seconds, the organization and, for an edit, the id.
+ */
+type TaskDialogResult = Omit<Partial<ITask>, 'title' | 'estimate'> & Pick<ITask, 'title'> & ITaskEstimateFields;
+
 /** Tabs whose figures read over the period, and so show the period switcher. */
 const PERIOD_TABS = new Set<ProjectViewTab>(['overview']);
 
@@ -472,13 +485,18 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		return this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_ADD);
 	}
 
+	/** As the server's create route for modules: the modules' own create permission, or the one over the whole organization. */
+	get canAddModule(): boolean {
+		return this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.PROJECT_MODULE_CREATE);
+	}
+
 	/**
 	 * Opens the module dialog on a new module of this project, as the project list's Add Module does; the dialog saves
 	 * it. The opened tabs then read the project's tasks again, a module's tasks among them.
 	 */
 	async addModule(): Promise<void> {
 		const { project } = this;
-		if (!project || this.addingModule) return;
+		if (!project || !this.canAddModule || this.addingModule) return;
 		const sequence = this.loadSequence;
 		this.addingModule = true;
 		try {
@@ -525,7 +543,7 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 			// The drawer moved on to another task, or closed, while the read was under way.
 			if (!selectedTask?.id || !isCurrent()) return;
 			const dialog = this.dialogService.open(AddTaskDialogComponent, { context: { selectedTask } });
-			const data: any = await firstValueFrom(dialog.onClose.pipe(first()));
+			const data: TaskDialogResult | undefined = await firstValueFrom(dialog.onClose.pipe(first()));
 			if (!data || this.destroyed) return;
 			await firstValueFrom(
 				this.tasksService.editTask({
@@ -568,7 +586,7 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 				taskStatus: newTaskStatusOf(statuses)
 			} as ITask;
 			const dialog = this.dialogService.open(AddTaskDialogComponent, { context: { selectedTask } });
-			const data: any = await firstValueFrom(dialog.onClose.pipe(first()));
+			const data: TaskDialogResult | undefined = await firstValueFrom(dialog.onClose.pipe(first()));
 			if (!data || this.destroyed) return;
 			// A project cleared in the dialog falls back to this one: the task is added from its page.
 			const onProject = data.projectId ? { projectId: data.projectId } : { project, projectId: project.id };
@@ -593,7 +611,7 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	}
 
 	/** The seconds the task dialog's estimate fields add up to, or none when they are blank. */
-	private estimateOf({ estimateDays, estimateHours, estimateMinutes }: any): number | null {
+	private estimateOf({ estimateDays, estimateHours, estimateMinutes }: ITaskEstimateFields): number | null {
 		const estimate =
 			(Number(estimateDays) || 0) * 24 * 60 * 60 +
 			(Number(estimateHours) || 0) * 60 * 60 +

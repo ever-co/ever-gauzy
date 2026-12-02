@@ -5520,14 +5520,17 @@
 			"END_DATE": "تاريخ الانتهاء",
 			"SELECT_END_DATE": "تاريخ الانتهاء",
 			"DESCRIPTION": "الوصف",
+			"MANAGER": "المدير",
+			"ORGANIZATION_SPRINTS": "سباقات المؤسسة",
+			"SELECT_SPRINTS": "السباقات",
 			"IS_FAVORITE": "مفضل",
 			"ADD_MODULE": "إضافة وحدة",
 			"EDIT_MODULE": "تعديل الوحدة",
 			"MEMBERS": "الأعضاء",
 			"TASKS": "المهام",
 			"DURATION": "المدة",
-			"DURATION_DAYS": "{{ count }} يوم",
-			"VISIBILITY": "الظهور"
+			"DURATION_DAY": "يوم واحد",
+			"DURATION_DAYS": "{{ count }} يوم"
 		}
 	},
 	"SETTINGS_FEATURES": {

@@ -27,6 +27,7 @@
               [skipGlobalChange]="true"
               [defaultSelected]="false"
               [showAllOption]="false"
+              (onChanged)="onProjectPicked($event)"
             ></ga-project-selector>
           </div>
         </div>
@@ -121,7 +122,10 @@
             <p class="duration">
               <i class="far fa-clock" aria-hidden="true"></i>
               {{ 'PROJECT_MANAGEMENT_PAGE.PROJECT_MODULE.DURATION' | translate }}:
-              {{ 'PROJECT_MANAGEMENT_PAGE.PROJECT_MODULE.DURATION_DAYS' | translate : { count: durationDays } }}
+              {{
+                (durationDays === 1 ? 'PROJECT_MANAGEMENT_PAGE.PROJECT_MODULE.DURATION_DAY' : 'PROJECT_MANAGEMENT_PAGE.PROJECT_MODULE.DURATION_DAYS')
+                  | translate : { count: durationDays }
+              }}
             </p>
           </div>
         }
@@ -213,25 +217,12 @@
         </div>
       </div>
 
-      <!-- Visibility and Favorite -->
+      <!-- Is Favorite Switch -->
       <div class="row">
-        <div class="col-sm-6">
-          <div class="form-group">
-            <label class="label">{{ 'PROJECT_MANAGEMENT_PAGE.PROJECT_MODULE.VISIBILITY' | translate }}</label>
-            <div>
-              <nb-toggle formControlName="public" class="favorite-switch">
-                {{ (form.get('public').value ? 'BUTTONS.PUBLIC' : 'BUTTONS.PRIVATE') | translate }}
-              </nb-toggle>
-            </div>
-          </div>
-        </div>
-        <div class="col-sm-6">
-          <div class="form-group">
-            <label class="label">{{ 'PROJECT_MANAGEMENT_PAGE.PROJECT_MODULE.IS_FAVORITE' | translate }}</label>
-            <div>
-              <nb-toggle formControlName="isFavorite" class="favorite-switch"></nb-toggle>
-            </div>
-          </div>
+        <div class="col-sm-12">
+          <nb-toggle formControlName="isFavorite" class="favorite-switch">
+            {{ 'PROJECT_MANAGEMENT_PAGE.PROJECT_MODULE.IS_FAVORITE' | translate }}
+          </nb-toggle>
         </div>
       </div>
 

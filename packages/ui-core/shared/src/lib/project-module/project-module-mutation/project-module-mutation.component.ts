@@ -29,6 +29,7 @@ import {
 	ToastrService
 } from '@gauzy/ui-core/core';
 import { TranslationBaseComponent } from '@gauzy/ui-core/i18n';
+import { moduleDurationDaysOf } from './module-duration';
 
 @UntilDestroy({ checkProperties: true })
 @Component({
@@ -60,8 +61,6 @@ export class ProjectModuleMutationComponent extends TranslationBaseComponent imp
 		startDate: ['', Validators.required],
 		endDate: ['', Validators.required],
 		isFavorite: [false],
-		// Anyone in the organization may see a public module; otherwise its members alone. Private by default, as the server has it.
-		public: [false],
 		parentId: [],
 		projectId: [null, Validators.required],
 		managerIds: [],
@@ -106,9 +105,23 @@ export class ProjectModuleMutationComponent extends TranslationBaseComponent imp
 		super(translateService);
 	}
 
-	/** The project the module belongs to, named in the dialog's header. */
+	/** The project last picked in the project selector, to name it in the header. */
+	private pickedProject: IOrganizationProject | null = null;
+
+	/**
+	 * The project the module will be saved under — the one the form holds — named in the dialog's header. Picking
+	 * another project renames it; none named when the form's project is not one the dialog knows the name of.
+	 */
 	get projectName(): string {
-		return this.project?.name || this.projectModule?.project?.name || '';
+		const projectId = this.form.get('projectId').value;
+		if (!projectId) return '';
+		const known = [this.pickedProject, this.project, this.projectModule?.project];
+		return known.find((project) => project?.id === projectId)?.name || '';
+	}
+
+	/** The project selector's pick, to keep the header on it. */
+	onProjectPicked(project: IOrganizationProject | null): void {
+		this.pickedProject = project?.id ? project : null;
 	}
 
 	/** A status as the menu names it: `in-progress` reads "In Progress". */
@@ -121,18 +134,7 @@ export class ProjectModuleMutationComponent extends TranslationBaseComponent imp
 	 * comes before the start.
 	 */
 	get durationDays(): number | null {
-		const start = this.dayOf(this.form.get('startDate').value);
-		const end = this.dayOf(this.form.get('endDate').value);
-		if (start === null || end === null || end < start) return null;
-		return Math.round((end - start) / 86_400_000) + 1;
-	}
-
-	/** A date's calendar day, as a UTC timestamp, so a daylight-saving change does not shorten the count. */
-	private dayOf(value: unknown): number | null {
-		if (!value) return null;
-		const date = new Date(value as string | Date);
-		if (isNaN(date.getTime())) return null;
-		return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+		return moduleDurationDaysOf(this.form.get('startDate').value, this.form.get('endDate').value);
 	}
 
 	/**
@@ -174,7 +176,6 @@ export class ProjectModuleMutationComponent extends TranslationBaseComponent imp
 			startDate,
 			endDate,
 			isFavorite,
-			public: !!module.public,
 			projectId,
 			parentId,
 			members: members.map((m) => m.id),

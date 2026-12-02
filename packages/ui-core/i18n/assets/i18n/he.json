@@ -5540,14 +5540,17 @@
 			"END_DATE": "תאריך סיום",
 			"SELECT_END_DATE": "תאריך סיום",
 			"DESCRIPTION": "תיאור",
+			"MANAGER": "מנהל",
+			"ORGANIZATION_SPRINTS": "ספרינטים של הארגון",
+			"SELECT_SPRINTS": "ספרינטים",
 			"IS_FAVORITE": "מועדף",
 			"ADD_MODULE": "הוספת מודול",
 			"EDIT_MODULE": "עריכת מודול",
 			"MEMBERS": "חברים",
 			"TASKS": "משימות",
 			"DURATION": "משך",
-			"DURATION_DAYS": "{{ count }} ימים",
-			"VISIBILITY": "נראות"
+			"DURATION_DAY": "יום אחד",
+			"DURATION_DAYS": "{{ count }} ימים"
 		}
 	},
 	"SETTINGS_FEATURES": {

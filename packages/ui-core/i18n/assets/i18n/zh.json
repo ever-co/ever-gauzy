@@ -6094,8 +6094,8 @@
 			"MEMBERS": "成员",
 			"TASKS": "任务",
 			"DURATION": "时长",
-			"DURATION_DAYS": "{{ count }} 天",
-			"VISIBILITY": "可见性"
+			"DURATION_DAY": "1 天",
+			"DURATION_DAYS": "{{ count }} 天"
 		}
 	},
 	"SETTINGS_FEATURES": {

@@ -5285,14 +5285,17 @@
 			"END_DATE": "Dwe kede mogo",
 			"SELECT_END_DATE": "Yera dwe kede mogo",
 			"DESCRIPTION": "Kweyo",
+			"MANAGER": "Manager",
+			"ORGANIZATION_SPRINTS": "Organization Sprints",
+			"SELECT_SPRINTS": "Sprints",
 			"IS_FAVORITE": "Fɛrɛbɔ",
 			"ADD_MODULE": "Add Module",
 			"EDIT_MODULE": "Edit Module",
 			"MEMBERS": "Members",
 			"TASKS": "Tasks",
 			"DURATION": "Duration",
-			"DURATION_DAYS": "{{ count }} days",
-			"VISIBILITY": "Visibility"
+			"DURATION_DAY": "1 day",
+			"DURATION_DAYS": "{{ count }} days"
 		}
 	},
 	"SETTINGS_FEATURES": {

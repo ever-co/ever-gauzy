@@ -5521,14 +5521,17 @@
 			"END_DATE": "Data zakończenia",
 			"SELECT_END_DATE": "Data zakończenia",
 			"DESCRIPTION": "Opis",
+			"MANAGER": "Kierownik",
+			"ORGANIZATION_SPRINTS": "Sprinty organizacji",
+			"SELECT_SPRINTS": "Sprinty",
 			"IS_FAVORITE": "Ulubione",
 			"ADD_MODULE": "Dodaj moduł",
 			"EDIT_MODULE": "Edytuj moduł",
 			"MEMBERS": "Członkowie",
 			"TASKS": "Zadania",
 			"DURATION": "Czas trwania",
-			"DURATION_DAYS": "{{ count }} dni",
-			"VISIBILITY": "Widoczność"
+			"DURATION_DAY": "1 dzień",
+			"DURATION_DAYS": "{{ count }} dni"
 		}
 	},
 	"SETTINGS_FEATURES": {

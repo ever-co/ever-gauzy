@@ -6091,8 +6091,8 @@
 			"MEMBERS": "Members",
 			"TASKS": "Tasks",
 			"DURATION": "Duration",
-			"DURATION_DAYS": "{{ count }} days",
-			"VISIBILITY": "Visibility"
+			"DURATION_DAY": "1 day",
+			"DURATION_DAYS": "{{ count }} days"
 		}
 	},
 	"SETTINGS_FEATURES": {

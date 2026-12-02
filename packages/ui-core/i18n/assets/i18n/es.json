@@ -5524,14 +5524,17 @@
 			"END_DATE": "Fecha de finalización",
 			"SELECT_END_DATE": "Fecha de finalización",
 			"DESCRIPTION": "Descripción",
+			"MANAGER": "Responsable",
+			"ORGANIZATION_SPRINTS": "Sprints de la organización",
+			"SELECT_SPRINTS": "Sprints",
 			"IS_FAVORITE": "Favorito",
 			"ADD_MODULE": "Añadir módulo",
 			"EDIT_MODULE": "Editar módulo",
 			"MEMBERS": "Miembros",
 			"TASKS": "Tareas",
 			"DURATION": "Duración",
-			"DURATION_DAYS": "{{ count }} días",
-			"VISIBILITY": "Visibilidad"
+			"DURATION_DAY": "1 día",
+			"DURATION_DAYS": "{{ count }} días"
 		}
 	},
 	"SETTINGS_FEATURES": {

@@ -6091,8 +6091,8 @@
 			"MEMBERS": "Membros",
 			"TASKS": "Tarefas",
 			"DURATION": "Duração",
-			"DURATION_DAYS": "{{ count }} dias",
-			"VISIBILITY": "Visibilidade"
+			"DURATION_DAY": "1 dia",
+			"DURATION_DAYS": "{{ count }} dias"
 		}
 	},
 	"SETTINGS_FEATURES": {
