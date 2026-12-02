@@ -159,14 +159,17 @@ export class ExpenseMapService {
 	}
 
 	private mapExpensePercentage(expanse, sum = 0) {
-		expanse.duration_percentage =
-			(parseInt(expanse.duration, 10) * 100) / sum;
+		const percentage = (parseInt(expanse.duration, 10) * 100) / sum;
+		// A group whose durations add up to 0 divides 0 by 0, and a duration that is not a number gives NaN: report 0.
+		expanse.duration_percentage = Number.isFinite(percentage) ? percentage : 0;
 		return expanse;
 	}
 
 	private getDurationSum(expenses) {
 		return expenses.reduce((iteratee: any, log: any) => {
-			return iteratee + parseInt(log.duration, 10);
+			// A duration that is not a number (null, '') must not turn the whole group's sum into NaN: skip it.
+			const duration = parseInt(log.duration, 10);
+			return Number.isFinite(duration) ? iteratee + duration : iteratee;
 		}, 0);
 	}
 }
