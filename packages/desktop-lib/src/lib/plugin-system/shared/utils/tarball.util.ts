@@ -1,5 +1,5 @@
 import { logger } from '@gauzy/desktop-core';
-import { createReadStream, createWriteStream } from 'fs';
+import { createWriteStream } from 'fs';
 import * as fs from 'fs/promises';
 import * as https from 'https';
 import * as path from 'path';
@@ -57,40 +57,33 @@ export class TarballUtil {
 		});
 	}
 
-	// Extracts the tarball after downloading
+	// Extracts the tarball after downloading. tar 8 has no stream API: `extract()` reads the file itself and its
+	// promise settles once every entry is written; `onEntry` sees each entry before it is written.
 	public async extractTarball(pathToTarball: string, extractDir: string): Promise<string> {
-		const readStream = createReadStream(pathToTarball);
-		const extract = tar.extract({ cwd: extractDir });
-
 		let rootDir: string | null = null;
 
-		extract.on('entry', ({ path: pathname }) => {
-			if (!rootDir && pathname) {
-				rootDir = pathname.split(path.sep)[0]; // Get the top-level directory
-			}
-		});
-
-		extract.on('close', () => {
-			logger.info(`✔ Tarball extracted to ${extractDir}`);
-		});
-
-		extract.on('error', (err) => {
+		try {
+			await tar.extract({
+				file: pathToTarball,
+				cwd: extractDir,
+				onEntry: (entry) => {
+					if (!rootDir && entry.path) {
+						// Archive paths always use `/`, whatever the platform, so do not split on `path.sep`.
+						rootDir = entry.path.split(/[\\/]/)[0]; // Get the top-level directory
+					}
+				}
+			});
+		} catch (err) {
 			logger.error(`Error extracting tarball: ${err.message}`);
 			throw err;
-		});
+		}
 
-		return new Promise((resolve, reject) => {
-			readStream
-				.pipe(extract)
-				.on('finish', () => {
-					if (rootDir) {
-						resolve(path.join(extractDir, rootDir));
-					} else {
-						reject(new Error('No root directory found in tarball.'));
-					}
-				})
-				.on('error', reject);
-		});
+		if (!rootDir) {
+			throw new Error('No root directory found in tarball.');
+		}
+
+		logger.info(`✔ Tarball extracted to ${extractDir}`);
+		return path.join(extractDir, rootDir);
 	}
 
 	// Full download and extraction process
