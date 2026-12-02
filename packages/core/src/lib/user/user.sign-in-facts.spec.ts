@@ -82,12 +82,17 @@ describe('Sign-in facts on the user list routes (platform-administration T20)', 
 			expect(answer.items.map((user) => Object.keys(user).includes('signInFacts'))).toEqual([false, false]);
 		});
 
-		it('reads nothing more when the flag is stated as false', async () => {
-			const { controller, factsFor } = world();
+		it('reads the list as asked and nothing more when the flag is stated as false', async () => {
+			const { controller, userService, factsFor, page } = world();
+			const query = { take: 10, includeSignInFacts: 'false' };
 
-			await controller[route]({ includeSignInFacts: 'false' } as never, { includeSignInFacts: 'false' } as never);
+			const answer = await controller[route](query as never, query as never);
 
+			expect(userService[serviceReadOf(route)]).toHaveBeenCalledTimes(1);
+			expect(userService[serviceReadOf(route)].mock.calls[0][0]).toBe(query);
+			expect(answer).toBe(page);
 			expect(factsFor).not.toHaveBeenCalled();
+			expect(answer.items.map((user) => Object.keys(user).includes('signInFacts'))).toEqual([false, false]);
 		});
 
 		it('attaches the facts of each listed user when asked, reading the list without the flag', async () => {

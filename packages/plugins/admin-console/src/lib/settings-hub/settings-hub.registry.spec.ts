@@ -1,6 +1,7 @@
 jest.mock('@gauzy/config', () => ({ environment: {}, getConfig: () => ({ plugins: [] }) }));
 jest.mock('@gauzy/scheduler', () => ({ isSchedulerQueueRootEnabled: () => false }));
 jest.mock('@gauzy/core', () => ({
+	...jest.requireActual('../testing/core-switch-readings').coreSwitchReadings(),
 	...jest.requireActual('@gauzy/core/src/lib/bootstrap/body-parsers')
 }));
 
@@ -182,6 +183,17 @@ describe('settings hub registry', () => {
 
 			expect(keysOf(found)).toEqual(['settings-features']);
 		});
+
+		it.each(['GAUZY_TASK_TRASH_ENABLED', 'GAUZY_USER_API_TOKENS_ENABLED', 'API_CALL_LOG_ENABLED'])(
+			'finds the features page by %s, a switch of the core it lists too',
+			(variable) => {
+				const holder = viewer({ permissions: [PermissionsEnum.ALL_ORG_VIEW] });
+
+				const found = visiblePages(CORE_SETTINGS_PAGES, holder, variable);
+
+				expect(keysOf(found)).toEqual(['settings-features']);
+			}
+		);
 
 		it('finds the installation settings page by a variable it lists, for the operator only', () => {
 			const operator = viewer({

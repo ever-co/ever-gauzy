@@ -134,12 +134,18 @@ interface DeadLetterRow {
 	status: string;
 	attemptCount: number;
 	failedAt: string;
+	/** The payload, masked: read only to tell whether the letter carries one. */
+	payload?: unknown;
 }
 
-/** A selected letter as a preview shows it, never with its payload: what it is, or that the route finds none. */
-interface SelectedLetter extends Partial<DeadLetterRow> {
+/**
+ * A selected letter as a preview shows it, never with its payload: what it is and whether it carries a payload to put
+ * back on its queue, or that the route finds none.
+ */
+interface SelectedLetter extends Partial<Omit<DeadLetterRow, 'payload'>> {
 	id: string;
 	found: boolean;
+	hasPayload?: boolean;
 }
 
 interface SettingsHubArgs extends ToolArgs {
@@ -343,7 +349,8 @@ async function readSelectedLetter(id: string): Promise<SelectedLetter> {
 	try {
 		const letter = await apiClient.get<DeadLetterRow>(`${DEAD_LETTERS_PATH}/${id}`);
 		const { queueName, jobName, status, attemptCount, failedAt } = letter;
-		return { id, found: true, queueName, jobName, status, attemptCount, failedAt };
+		const hasPayload = letter.payload !== null && letter.payload !== undefined;
+		return { id, found: true, queueName, jobName, status, attemptCount, failedAt, hasPayload };
 	} catch (error) {
 		if (httpStatusOf(error) !== NOT_FOUND) {
 			throw error;
@@ -384,6 +391,22 @@ function letterWarningsOf(letter: SelectedLetter): string[] {
 	return [];
 }
 
+/** Whether a replay puts a letter back on its queue: a new letter that carries a payload. The route refuses any other. */
+function isReplayable(letter: SelectedLetter): boolean {
+	return isNewLetter(letter) && letter.hasPayload === true;
+}
+
+function replayWarningsOf(letter: SelectedLetter): string[] {
+	const lacksPayload = isNewLetter(letter) && letter.hasPayload !== true;
+	if (lacksPayload) {
+		return [
+			`Dead letter ${letter.id} carries no payload to put back on its queue: the route will refuse it. Discard it ` +
+				'with a reason instead.'
+		];
+	}
+	return [];
+}
+
 /**
  * What a replay or a discard would act on: every selected letter as it stands, the ones still new (the only ones the
  * route acts on), and a warning for each other one.
@@ -400,8 +423,9 @@ async function selectionPreviewOf(ids: string[]) {
 }
 
 async function previewReplay({ deadLetterIds }: DeadLetterSelectionArgs): Promise<WritePreview> {
-	const { letters, actedOn, warnings } = await selectionPreviewOf(deadLetterIds);
-	return { effects: { letters, replayed: actedOn }, warnings };
+	const { letters, warnings } = await selectionPreviewOf(deadLetterIds);
+	const replayed = letters.filter(isReplayable).map((letter) => letter.id);
+	return { effects: { letters, replayed }, warnings: [...warnings, ...letters.flatMap(replayWarningsOf)] };
 }
 
 async function previewDiscard({ deadLetterIds, reason }: DeadLetterDiscardArgs): Promise<WritePreview> {

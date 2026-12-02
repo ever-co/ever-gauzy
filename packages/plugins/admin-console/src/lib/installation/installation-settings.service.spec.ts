@@ -2,7 +2,8 @@ jest.mock('@gauzy/config', () => ({
 	environment: {},
 	getConfig: () => ({ plugins: [] }),
 	parseOnByDefaultSwitch: jest.requireActual('@gauzy/config/src/lib/environments/auth-switches.helper')
-		.parseOnByDefaultSwitch
+		.parseOnByDefaultSwitch,
+	parseNonNegativeInt: jest.requireActual('@gauzy/config/src/lib/environments/environment.helper').parseNonNegativeInt
 }));
 jest.mock('@gauzy/scheduler', () => ({ isSchedulerQueueRootEnabled: () => false }));
 jest.mock('@gauzy/core', () => ({
@@ -13,7 +14,7 @@ jest.mock('@gauzy/core', () => ({
 	TenantSettingService: class TenantSettingService {}
 }));
 
-import { ForbiddenException, HttpStatus } from '@nestjs/common';
+import { ForbiddenException, HttpStatus, Type } from '@nestjs/common';
 import { IEnvironment } from '@gauzy/config';
 import { DEFAULT_POSTHOG_HOST } from '@gauzy/common';
 import { ApiErrorCode, TenantSettingService } from '@gauzy/core';
@@ -43,10 +44,14 @@ const ENVIRONMENT = {
 	jitsu: { serverHost: undefined, serverWriteKey: undefined }
 } as unknown as IEnvironment;
 
+/** The PostHog plugin, as the API loads it while `POSTHOG_ENABLED` is true and `POSTHOG_KEY` is set. */
+class PosthogPlugin {}
+
 function serviceOver(
 	env: Record<string, string | undefined>,
 	globals: Record<string, string | null> = {},
-	environment: IEnvironment = ENVIRONMENT
+	environment: IEnvironment = ENVIRONMENT,
+	plugins: Array<Type<unknown>> = [PosthogPlugin]
 ) {
 	const stored: Record<string, string | null> = { ...globals };
 	const tenantSettings = {
@@ -54,7 +59,7 @@ function serviceOver(
 		assertMayWriteGlobalSettings: jest.fn(async () => undefined),
 		saveGlobalSettings: jest.fn(async (rows: Record<string, string>) => Object.assign(stored, rows))
 	};
-	const installation: IInstallationProcess = { env, environment, plugins: () => [] };
+	const installation: IInstallationProcess = { env, environment, plugins: () => plugins };
 	const service = new InstallationSettingsService(tenantSettings as unknown as TenantSettingService, installation);
 	return { service, tenantSettings };
 }
@@ -161,6 +166,95 @@ describe('InstallationSettingsService', () => {
 				source: 'DEFAULT',
 				environmentIgnored: true
 			});
+		});
+
+		it('answers the default, saying the variable was ignored, for a rate or sign-in limit its reader refuses', async () => {
+			const { service } = serviceOver({
+				THROTTLE_TTL: 'one minute',
+				THROTTLE_LIMIT: '0',
+				AUTH_MAX_FAILED_ATTEMPTS: '5x',
+				AUTH_LOCKOUT_SECONDS: '15m'
+			});
+
+			const views = await service.list();
+
+			for (const key of ['THROTTLE_TTL', 'THROTTLE_LIMIT', 'AUTH_MAX_FAILED_ATTEMPTS', 'AUTH_LOCKOUT_SECONDS']) {
+				expect(settingOf(views, key)).toMatchObject({ source: 'DEFAULT', environmentIgnored: true });
+			}
+		});
+
+		it('answers the default, saying the variable was ignored, for a PostHog flush interval its reader refuses', async () => {
+			// The environment reader is `Number.parseInt(value) || 10000`.
+			for (const ignored of ['0', 'ten seconds']) {
+				const { service } = serviceOver({ POSTHOG_FLUSH_INTERVAL: ignored });
+
+				expect(settingOf(await service.list(), 'posthogFlushInterval')).toMatchObject({
+					source: 'DEFAULT',
+					environmentIgnored: true
+				});
+			}
+			const { service } = serviceOver({ POSTHOG_FLUSH_INTERVAL: '5000' });
+
+			expect(settingOf(await service.list(), 'posthogFlushInterval')).toMatchObject({
+				source: 'ENVIRONMENT',
+				environmentIgnored: false
+			});
+		});
+
+		it('answers the environment for a rate or sign-in limit its reader takes, zero attempts included', async () => {
+			const { service } = serviceOver({ THROTTLE_TTL: '30000', AUTH_MAX_FAILED_ATTEMPTS: '0' });
+
+			const views = await service.list();
+
+			expect(settingOf(views, 'THROTTLE_TTL')).toMatchObject({
+				source: 'ENVIRONMENT',
+				environmentIgnored: false
+			});
+			expect(settingOf(views, 'AUTH_MAX_FAILED_ATTEMPTS')).toMatchObject({
+				source: 'ENVIRONMENT',
+				environmentIgnored: false
+			});
+		});
+
+		it('answers the flush interval PostHog reads from the stored text, not another reading of it', async () => {
+			const { service } = serviceOver({}, { posthogFlushInterval: '1e4' });
+			const { service: zero } = serviceOver({}, { posthogFlushInterval: '0' });
+
+			expect(settingOf(await service.list(), 'posthogFlushInterval')).toMatchObject({
+				source: 'GLOBAL',
+				value: 1
+			});
+			expect(settingOf(await zero.list(), 'posthogFlushInterval')).toMatchObject({
+				source: 'GLOBAL',
+				value: 10000
+			});
+		});
+
+		it('answers the PostHog values from the environment or their defaults, and none as writable, where the API did not load PostHog', async () => {
+			const environment = {
+				...ENVIRONMENT,
+				posthog: { posthogKey: undefined, posthogEnabled: true, posthogFlushInterval: 10000 }
+			} as unknown as IEnvironment;
+			const { service } = serviceOver(
+				{ POSTHOG_ENABLED: 'true' },
+				{ posthogEnabled: 'true', posthogFlushInterval: '5000' },
+				environment,
+				[]
+			);
+
+			const views = await service.list();
+
+			expect(settingOf(views, 'posthogEnabled')).toMatchObject({
+				source: 'ENVIRONMENT',
+				value: false,
+				writable: false
+			});
+			expect(settingOf(views, 'posthogFlushInterval')).toMatchObject({
+				source: 'DEFAULT',
+				value: 10000,
+				writable: false
+			});
+			expect(settingOf(views, 'jitsuHost')).toMatchObject({ writable: true });
 		});
 
 		it('answers the environment where the reader takes its value', async () => {
@@ -270,6 +364,8 @@ describe('InstallationSettingsService', () => {
 			['a switch that is not true or false', { posthogEnabled: 'yes' }],
 			['a number that is not a positive whole number', { posthogFlushInterval: '-5' }],
 			['a number that is neither a number nor a text', { posthogFlushInterval: { toString: null } }],
+			['a number too large to be written in plain digits', { posthogFlushInterval: 1e100 }],
+			['a number past the safe integers', { posthogFlushInterval: '9007199254740993' }],
 			['an address with credentials', { jitsuHost: 'https://marie:pass@events.acme.example.com' }],
 			['an address with a query', { posthogHost: 'https://events.acme.example.com/?key=abc' }],
 			['a value that is not a web address', { jitsuHost: 'ftp://events.acme.example.com' }]
@@ -277,6 +373,18 @@ describe('InstallationSettingsService', () => {
 			const { service, tenantSettings } = serviceOver({});
 
 			await expect(service.update({ sentryEnabled: true, ...values })).rejects.toMatchObject({
+				status: HttpStatus.BAD_REQUEST,
+				code: ApiErrorCode.VALIDATION_FAILED
+			});
+			expect(tenantSettings.saveGlobalSettings).not.toHaveBeenCalled();
+		});
+
+		it('refuses a PostHog value where the API did not load PostHog, and writes nothing', async () => {
+			const { service, tenantSettings } = serviceOver({}, {}, ENVIRONMENT, []);
+
+			await expect(
+				service.update({ jitsuHost: 'https://events.acme.example.com', posthogEnabled: true })
+			).rejects.toMatchObject({
 				status: HttpStatus.BAD_REQUEST,
 				code: ApiErrorCode.VALIDATION_FAILED
 			});

@@ -75,6 +75,9 @@ class StockKeepingPlugin {}
 
 class ChatPlugin {}
 
+/** PostHog as the API loads it, so the installation page reads and writes its global settings. */
+class PosthogPlugin {}
+
 const ADDRESS_WITH_CREDENTIALS = `https://${PLANTED.urlUser}:${PLANTED.urlPassword}@api.acme.example.com/?token=${PLANTED.urlToken}`;
 
 const ENV: Record<string, string> = {
@@ -123,7 +126,7 @@ function routes() {
 	const installation: IInstallationProcess = {
 		env: ENV,
 		environment: ENVIRONMENT,
-		plugins: () => [StockKeepingPlugin, ChatPlugin]
+		plugins: () => [StockKeepingPlugin, ChatPlugin, PosthogPlugin]
 	};
 	const tenantSettings = {
 		getGlobalSettings: jest.fn(async () => ({ ...GLOBAL_SETTINGS })),

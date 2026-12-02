@@ -1,15 +1,14 @@
 import { FindOperator } from 'typeorm';
 import { DeadLetterStatus } from '@gauzy/contracts';
-import { JOB_EXECUTION_EPOCH } from '../job-execution/job-execution.filter';
+import { processFindOperator } from '../core/utils';
 import { jobDeadLetterWhere } from './job-dead-letter.filter';
 
 const AFTER = new Date('2026-03-01T00:00:00.000Z');
 const BEFORE = new Date('2026-03-02T00:00:00.000Z');
 
-/** The operator and the values a window condition was built with. */
-function windowOf(condition: unknown): { type: string; value: unknown } {
-	const operator = condition as FindOperator<Date>;
-	return { type: operator.type, value: operator.value };
+/** The condition a window was built with, as MikroORM is handed it by the platform's conversion. */
+function onMikroOrm(condition: unknown): unknown {
+	return processFindOperator(condition as FindOperator<Date>);
 }
 
 describe('jobDeadLetterWhere', () => {
@@ -23,19 +22,14 @@ describe('jobDeadLetterWhere', () => {
 		expect(where).toEqual({ queueName: 'inbox-delivery', jobName: 'inbox.deliver', status: DeadLetterStatus.NEW });
 	});
 
-	it('reads a failure window with operators both ORMs translate', () => {
-		expect(windowOf(jobDeadLetterWhere({ failedAfter: AFTER, failedBefore: BEFORE }).failedAt)).toEqual({
-			type: 'between',
-			value: [AFTER, BEFORE]
+	it('reads a failure window from its start, included, to its end, left out, on both ORMs', () => {
+		expect(onMikroOrm(jobDeadLetterWhere({ failedAfter: AFTER, failedBefore: BEFORE }).failedAt)).toEqual({
+			$gte: AFTER,
+			$lt: BEFORE
 		});
-		expect(windowOf(jobDeadLetterWhere({ failedAfter: AFTER }).failedAt)).toEqual({
-			type: 'moreThanOrEqual',
-			value: AFTER
-		});
-		expect(windowOf(jobDeadLetterWhere({ failedBefore: BEFORE }).failedAt)).toEqual({
-			type: 'between',
-			value: [JOB_EXECUTION_EPOCH, BEFORE]
-		});
+		expect(onMikroOrm(jobDeadLetterWhere({ failedAfter: AFTER }).failedAt)).toEqual({ $gte: AFTER });
+		expect(onMikroOrm(jobDeadLetterWhere({ failedBefore: BEFORE }).failedAt)).toEqual({ $lt: BEFORE });
+		expect((jobDeadLetterWhere({ failedBefore: BEFORE }).failedAt as FindOperator<Date>).type).toBe('lessThan');
 	});
 
 	it('leaves out a filter nobody stated, and an instant that is not one', () => {

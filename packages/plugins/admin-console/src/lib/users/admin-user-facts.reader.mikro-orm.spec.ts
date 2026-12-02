@@ -17,12 +17,14 @@ jest.mock('@gauzy/core', () => ({
 
 import { EntityCaseNamingStrategy, EntitySchema, MikroORM } from '@mikro-orm/core';
 import { BetterSqliteDriver } from '@mikro-orm/better-sqlite';
+import { SOFT_DELETABLE_FILTER } from 'mikro-orm-soft-delete';
 import { EmployeeKindEnum } from '@gauzy/contracts';
 import { CrudService, MikroOrmBaseEntityRepository } from '@gauzy/core';
 import { AdminUserFactsReader } from './admin-user-facts.reader';
 
 const MARIE = 'user-marie';
 const ROBOT = 'user-robot';
+const RETIRED_ROBOT = 'user-retired-robot';
 
 class SpecUser {
 	id!: string;
@@ -35,6 +37,7 @@ class SpecEmployee {
 	kind!: string;
 	user?: unknown;
 	userId?: string;
+	deletedAt?: Date;
 }
 
 const SCHEMAS = [
@@ -50,11 +53,14 @@ const SCHEMAS = [
 	new EntitySchema<SpecEmployee>({
 		class: SpecEmployee,
 		tableName: 'employee',
+		// Soft-deleted rows are left out unless a read asks for them, as the platform maps a soft-deletable entity.
+		filters: { [SOFT_DELETABLE_FILTER]: { name: SOFT_DELETABLE_FILTER, cond: { deletedAt: null }, default: true } },
 		properties: {
 			id: { type: 'string', primary: true },
 			kind: { type: 'string' },
 			user: { kind: 'm:1', entity: () => SpecUser, joinColumn: 'userId', nullable: true } as never,
-			userId: { type: 'string', persist: false, nullable: true }
+			userId: { type: 'string', persist: false, nullable: true },
+			deletedAt: { type: 'Date', nullable: true }
 		}
 	})
 ];
@@ -77,11 +83,14 @@ describe('AdminUserFactsReader on MikroORM', () => {
 		await orm.schema.createSchema();
 		const connection = orm.em.getConnection();
 		await connection.execute(
-			`INSERT INTO "user" (id, firstName) VALUES ('${MARIE}', 'Marie'), ('${ROBOT}', 'Ledger')`
+			`INSERT INTO "user" (id, firstName) VALUES ('${MARIE}', 'Marie'), ('${ROBOT}', 'Ledger'), ('${RETIRED_ROBOT}', 'Archivist')`
 		);
 		await connection.execute(
 			`INSERT INTO employee (id, kind, userId) VALUES ('e-marie', '${EmployeeKindEnum.HUMAN}', '${MARIE}'), ` +
 				`('e-robot', '${EmployeeKindEnum.AGENT}', '${ROBOT}')`
+		);
+		await connection.execute(
+			`INSERT INTO employee (id, kind, userId, deletedAt) VALUES ('e-retired', '${EmployeeKindEnum.AGENT}', '${RETIRED_ROBOT}', '2026-11-01 00:00:00')`
 		);
 		const repository = new MikroOrmBaseEntityRepository(orm.em.fork() as never, SpecEmployee);
 		employees = new SpecEmployeeStore({} as never, repository as never);
@@ -103,5 +112,13 @@ describe('AdminUserFactsReader on MikroORM', () => {
 		const agents = await reader.agentUserIds([MARIE, ROBOT]);
 
 		expect(agents).toEqual([ROBOT]);
+	});
+
+	it('counts the user of a retired agent employee as an agent, as the user statistics do', async () => {
+		const reader = new AdminUserFactsReader({} as never, employees as never, {} as never);
+
+		const agents = await reader.agentUserIds([MARIE, ROBOT, RETIRED_ROBOT]);
+
+		expect(agents.sort()).toEqual([RETIRED_ROBOT, ROBOT].sort());
 	});
 });

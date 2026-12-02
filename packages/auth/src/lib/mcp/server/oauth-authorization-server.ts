@@ -1155,10 +1155,26 @@ export class OAuth2AuthorizationServer {
 						params.redirect_uri,
 						'invalid_request',
 						'PKCE (S256) is required for public clients',
+						undefined,
 						params.state,
 						params.client_id
 					);
 				}
+			}
+
+			// A request naming no scope the client is registered for is refused now, as its consent would be: the
+			// consent page would ask the user to allow nothing.
+			const requestedScopes = params.scope ? params.scope.split(' ') : ['mcp.read'];
+			if (!requestedScopes.some((scope) => client.scopes.includes(scope))) {
+				return this.errorHandler.handleOAuthRedirectError(
+					res,
+					params.redirect_uri,
+					'invalid_scope',
+					'No permitted scopes requested',
+					undefined,
+					params.state,
+					params.client_id
+				);
 			}
 
 			// Check if user is authenticated
@@ -1231,6 +1247,7 @@ export class OAuth2AuthorizationServer {
 					redirect_uri,
 					'access_denied',
 					'User not authenticated',
+					undefined,
 					state
 				);
 			}
@@ -1250,6 +1267,7 @@ export class OAuth2AuthorizationServer {
 					redirect_uri,
 					'access_denied',
 					'User denied authorization',
+					undefined,
 					state
 				);
 			}
@@ -1280,6 +1298,7 @@ export class OAuth2AuthorizationServer {
 					redirect_uri,
 					'invalid_scope',
 					'No permitted scopes requested',
+					undefined,
 					state,
 					client_id
 				);
@@ -2051,10 +2070,14 @@ export class OAuth2AuthorizationServer {
 	}
 
 	/**
-	 * Generate user consent form with CSRF token
+	 * Generate user consent form with CSRF token.
+	 *
+	 * The form lists only the requested scopes the client is registered for: those are what a consent grants, since
+	 * the consent submission keeps no other, so the page never asks the user to allow a scope the client will not get.
 	 */
 	private generateConsentForm(params: AuthorizeRequest, client: OAuth2Client, user?: AuthenticatedUser, csrfToken?: string): string {
-		const scopes = params.scope ? params.scope.split(' ') : ['mcp.read'];
+		const requested = params.scope ? params.scope.split(' ') : ['mcp.read'];
+		const scopes = requested.filter((scope) => client.scopes.includes(scope));
 		const scopeDescriptions = this.getScopeDescriptions();
 		return this.buildConsentFormHtml(params, client, user, scopes, scopeDescriptions, csrfToken);
 	}
@@ -2305,6 +2328,7 @@ export class OAuth2AuthorizationServer {
 							req.body.redirect_uri,
 							'invalid_request',
 							'CSRF protection failed',
+							undefined,
 							req.body.state,
 							req.body.client_id
 						);

@@ -2,7 +2,7 @@ import { DynamicModule, Injectable, Type } from '@nestjs/common';
 import { FeatureEnum, PermissionsEnum } from '@gauzy/contracts';
 import { getFeaturesFromPlugins, getSettingsFromPlugins } from '@gauzy/plugin';
 import { pluginClassName } from '../common/plugin-class-name';
-import { DEPLOYMENT_SWITCHES } from '../installation/deployment-switches';
+import { CORE_DEPLOYMENT_SWITCHES, DEPLOYMENT_SWITCHES } from '../installation/deployment-switches';
 import { INSTALLATION_SETTINGS } from '../installation/installation-settings.registry';
 import {
 	ISettingsHubAreaView,
@@ -61,6 +61,11 @@ const MONITORING_SETTINGS = [
 	'jitsuWriteKey'
 ];
 
+/** The variable of every switch the features page lists: the plugins' switches, then the core's own. */
+const DEPLOYMENT_SWITCH_VARIABLES = [...DEPLOYMENT_SWITCHES, ...CORE_DEPLOYMENT_SWITCHES].map(
+	(entry) => entry.environmentVariable
+);
+
 /**
  * The settings pages of the core, as the settings menu lists them and with its rules: the permissions any of which
  * opens a page, the feature that hides it while off, and the deployment condition it is shown under. The features
@@ -91,7 +96,7 @@ export const CORE_SETTINGS_PAGES: readonly ISettingsHubPage[] = [
 		area: SettingsHubArea.GENERAL,
 		route: '/pages/settings/features',
 		permissions: [PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ALL_ORG_VIEW],
-		settings: named(DEPLOYMENT_SWITCHES.map((entry) => entry.environmentVariable))
+		settings: named(DEPLOYMENT_SWITCH_VARIABLES)
 	},
 	{
 		key: 'settings-email-history',

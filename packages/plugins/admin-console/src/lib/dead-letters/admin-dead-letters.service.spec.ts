@@ -42,7 +42,14 @@ async function refusalOf(call: Promise<unknown>): Promise<IRefusal> {
 function world(options: { queue?: boolean } = {}) {
 	const table = new InMemoryTypeOrmRepository<JobDeadLetter>();
 	const store = new AdminDeadLetterStoreService(table as never, {} as never);
-	const queue = { enqueue: jest.fn(async () => undefined) };
+	// Holds each job id once, as BullMQ does not add a job whose id it already holds.
+	const held = new Set<string>();
+	const queue = {
+		held,
+		enqueue: jest.fn(async (job: { options: { jobId: string } }) => {
+			held.add(job.options.jobId);
+		})
+	};
 	let service = new AdminDeadLettersService(store, queue as never);
 	if (options.queue === false) {
 		service = new AdminDeadLettersService(store, undefined);
@@ -64,7 +71,7 @@ function world(options: { queue?: boolean } = {}) {
 		return row.id as string;
 	};
 	const rowOf = (id: string) => table.rows.find((row) => row.id === id);
-	return { service, queue, letter, rowOf };
+	return { service, store, queue, letter, rowOf };
 }
 
 describe('AdminDeadLettersService', () => {
@@ -111,8 +118,95 @@ describe('AdminDeadLettersService', () => {
 			expect(fulfilled).toHaveLength(1);
 			expect(rejected).toHaveLength(1);
 			expect((rejected[0].reason as HttpException).getStatus()).toBe(HttpStatus.CONFLICT);
-			expect(queue.enqueue).toHaveBeenCalledTimes(1);
+			expect(queue.held).toEqual(new Set([replayJobIdOf(id)]));
 			expect(rowOf(id).status).toBe(DeadLetterStatus.REPLAYED);
+		});
+
+		it('marks the letter only once its queue holds the job, so a replay stopped in between is finished by the next', async () => {
+			const { service, store, queue, letter, rowOf } = world();
+			const id = letter();
+			jest.spyOn(store, 'markReplayed').mockRejectedValueOnce(new Error('Connection terminated'));
+
+			const stopped = await refusalOf(service.replay([id], MARIE));
+
+			expect(stopped).toMatchObject({
+				status: HttpStatus.SERVICE_UNAVAILABLE,
+				code: ApiErrorCode.SERVICE_UNAVAILABLE
+			});
+			expect(queue.held).toEqual(new Set([replayJobIdOf(id)]));
+			expect(rowOf(id).status).toBe(DeadLetterStatus.NEW);
+
+			const result = await service.replay([id], MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 1, failedCount: 0 });
+			expect(queue.enqueue).toHaveBeenCalledTimes(2);
+			expect(queue.held).toEqual(new Set([replayJobIdOf(id)]));
+			expect(rowOf(id)).toMatchObject({
+				status: DeadLetterStatus.REPLAYED,
+				replayedByUserId: MARIE,
+				metadata: { stack: 'Error: provider down', replayedJobId: replayJobIdOf(id) }
+			});
+		});
+
+		it('refuses only the letter it cannot read again, and replays the rest of the selection', async () => {
+			const { service, store, queue, letter, rowOf } = world();
+			const first = letter();
+			const second = letter({ jobId: 'inbox-delivery-2' });
+			const third = letter({ jobId: 'inbox-delivery-3' });
+			const findByIds = store.findByIds.bind(store);
+			let reads = 0;
+			jest.spyOn(store, 'findByIds').mockImplementation(async (ids) => {
+				reads += 1;
+				// The selection's read, then one read per letter: the second letter's fails.
+				if (reads === 3) {
+					throw new Error('Connection terminated unexpectedly');
+				}
+				return findByIds(ids);
+			});
+
+			const result = await service.replay([first, second, third], MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 2, failedCount: 1, total: 3 });
+			expect(queue.held).toEqual(new Set([replayJobIdOf(first), replayJobIdOf(third)]));
+			expect(rowOf(second).status).toBe(DeadLetterStatus.NEW);
+		});
+
+		it('answers the replay done when the mark failed after the database wrote it', async () => {
+			const { service, store, queue, letter, rowOf } = world();
+			const id = letter();
+			const markReplayed = store.markReplayed.bind(store);
+			jest.spyOn(store, 'markReplayed').mockImplementationOnce(async (...args) => {
+				// The row is written, then the connection drops before the answer comes back.
+				await markReplayed(...args);
+				throw new Error('Connection terminated unexpectedly');
+			});
+
+			const result = await service.replay([id], MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 1, failedCount: 0, succeeded: [{ index: 0, id }] });
+			expect(queue.held).toEqual(new Set([replayJobIdOf(id)]));
+			expect(rowOf(id)).toMatchObject({ status: DeadLetterStatus.REPLAYED, replayedByUserId: MARIE });
+		});
+
+		it('does not queue a letter of the selection that another operator discarded while the replay ran', async () => {
+			const { service, queue, letter, rowOf } = world();
+			const first = letter();
+			const second = letter({ jobId: 'inbox-delivery-2' });
+			const enqueue = queue.enqueue.getMockImplementation();
+			queue.enqueue.mockImplementationOnce(async (job: { options: { jobId: string } }) => {
+				// While the first letter is queued, Zoé discards the second, which the replay read as new.
+				await service.discard([second], 'Would charge twice', ZOE);
+				return enqueue?.(job);
+			});
+
+			const result = await service.replay([first, second], MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 1, failedCount: 1, succeeded: [{ index: 0, id: first }] });
+			expect(queue.held).toEqual(new Set([replayJobIdOf(first)]));
+			expect(rowOf(second)).toMatchObject({
+				status: DeadLetterStatus.DISCARDED,
+				discardedReason: 'Would charge twice'
+			});
 		});
 
 		it('refuses a discarded letter with 409 and enqueues nothing', async () => {
@@ -128,7 +222,7 @@ describe('AdminDeadLettersService', () => {
 			expect(queue.enqueue).not.toHaveBeenCalled();
 		});
 
-		it('puts the letter back to new and answers 503 when the queue does not take the job', async () => {
+		it('writes nothing and answers 503 when the queue does not take the job', async () => {
 			const { service, queue, letter, rowOf } = world();
 			const id = letter();
 			queue.enqueue.mockRejectedValueOnce(new Error('Queue "inbox-delivery" is not registered.'));
@@ -141,10 +235,10 @@ describe('AdminDeadLettersService', () => {
 			});
 			expect(rowOf(id)).toMatchObject({
 				status: DeadLetterStatus.NEW,
-				replayedAt: null,
-				replayedByUserId: null,
 				metadata: { stack: 'Error: provider down' }
 			});
+			expect(rowOf(id).replayedAt ?? null).toBeNull();
+			expect(rowOf(id).replayedByUserId ?? null).toBeNull();
 
 			await service.replay([id], MARIE);
 			expect(rowOf(id).status).toBe(DeadLetterStatus.REPLAYED);
@@ -375,10 +469,22 @@ describe('AdminDeadLettersService', () => {
 
 			expect(detail.payload).toEqual({ tenantId: ACME, messageId: 'm-1', accessToken: REDACTED_VALUE });
 			expect(detail.metadata).toEqual({ stack: 'Error: provider down' });
+			expect(detail.lastError).toBe('Error: provider down');
 			expect(missing).toMatchObject({
 				status: HttpStatus.NOT_FOUND,
 				code: ApiErrorCode.JOB_DEAD_LETTER_NOT_FOUND
 			});
+		});
+
+		it('masks a failure message that holds an email address or a token, in the list and in the detail', async () => {
+			const { service, letter } = world();
+			const id = letter({ lastError: 'Error: no mailbox for marie@example.com' });
+
+			const page = await service.list({});
+			const detail = await service.findOne(id);
+
+			expect(page.items[0].lastError).toBe(REDACTED_VALUE);
+			expect(detail.lastError).toBe(REDACTED_VALUE);
 		});
 
 		it('shows a letter asked for by its id in upper case', async () => {

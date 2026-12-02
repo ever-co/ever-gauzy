@@ -219,14 +219,16 @@ function firstBillingOf(status: string, trialDays: number): string {
 }
 
 /**
- * The terms of the plan a new subscription bills on, all of them in the signed effects: a plan whose price terms or
- * delivered goods changed since the preview refuses its commit.
+ * The terms of the plan a new subscription bills on, all of them in the signed effects: a plan whose price terms,
+ * delivered goods or availability changed since the preview refuses its commit, so a preview that warned the route
+ * would refuse an inactive plan never commits once the plan was activated.
  */
 function planSummaryOf(plan: PlanRow) {
 	return {
 		id: plan.id,
 		code: plan.code ?? null,
 		name: plan.name ?? null,
+		isActive: plan.isActive ?? null,
 		billingPeriod: plan.billingPeriod ?? null,
 		billingInterval: plan.billingInterval ?? null,
 		currency: plan.currency ?? null,
@@ -277,6 +279,13 @@ function createWarningsOf(plan: PlanRow, args: CreateSubscriptionArgs): string[]
 	if (statesOtherCurrency(plan, args.currency)) {
 		warnings.push(
 			`Plan ${label} is priced in ${plan.currency} and the call states ${args.currency}: the route will refuse it.`
+		);
+	}
+	const namesNoLine = (args.items ?? []).length === 0 && !plan.productId && !plan.variantId;
+	if (namesNoLine) {
+		warnings.push(
+			`Plan ${label} names no product or variant and the call names no items: the route will refuse it ` +
+				'(SUBSCRIPTION_ITEMS_REQUIRED). Name the items to bill.'
 		);
 	}
 	const trialAskedWithout = args.startTrial === true && trialDaysOf(plan, args.startTrial) === 0;

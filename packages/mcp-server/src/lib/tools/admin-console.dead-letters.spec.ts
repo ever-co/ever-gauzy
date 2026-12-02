@@ -171,7 +171,8 @@ describe('the administration console tools that act on dead letters', () => {
 						jobName: 'deliver',
 						status: 'NEW',
 						attemptCount: 5,
-						failedAt: '2026-11-30T08:00:00.000Z'
+						failedAt: '2026-11-30T08:00:00.000Z',
+						hasPayload: true
 					}
 				],
 				replayed: [NEW_LETTER]
@@ -201,6 +202,26 @@ describe('the administration console tools that act on dead letters', () => {
 			'A letter is named more than once: the route acts on it once.'
 		]);
 		expect(get).toHaveBeenCalledTimes(3);
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('leaves out of a replay, with a warning, a new letter that carries no payload, which a discard still takes', async () => {
+		letters.set(NEW_LETTER, { ...letterOf(NEW_LETTER, 'NEW'), payload: null });
+
+		const replay = await call('admin_dead_letter_replay', { deadLetterIds: [NEW_LETTER] });
+		const discard = await call('admin_dead_letter_discard', {
+			deadLetterIds: [NEW_LETTER],
+			reason: 'The Acme endpoint was retired'
+		});
+
+		expect(parsed(replay).effects.replayed).toEqual([]);
+		expect(parsed(replay).effects.letters[0].hasPayload).toBe(false);
+		expect(parsed(replay).warnings).toEqual([
+			`Dead letter ${NEW_LETTER} carries no payload to put back on its queue: the route will refuse it. Discard ` +
+				'it with a reason instead.'
+		]);
+		expect(parsed(discard).effects.discarded).toEqual([NEW_LETTER]);
+		expect(parsed(discard).warnings).toEqual([]);
 		expect(post).not.toHaveBeenCalled();
 	});
 
