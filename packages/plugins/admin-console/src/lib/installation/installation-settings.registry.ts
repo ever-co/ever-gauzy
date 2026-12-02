@@ -255,13 +255,17 @@ export const INSTALLATION_SETTINGS: readonly IInstallationSettingDefinition[] = 
 		'POSTHOG_HOST',
 		({ environment }) => environment.posthog?.posthogHost || DEFAULT_POSTHOG_HOST
 	),
-	fromPosthogSetting(
-		Kind.NUMBER,
-		'posthogFlushInterval',
-		'POSTHOG_FLUSH_INTERVAL',
-		({ environment }) => environment.posthog?.posthogFlushInterval,
-		posthogFlushIntervalOf
-	),
+	{
+		...fromPosthogSetting(
+			Kind.NUMBER,
+			'posthogFlushInterval',
+			'POSTHOG_FLUSH_INTERVAL',
+			({ environment }) => environment.posthog?.posthogFlushInterval,
+			posthogFlushIntervalOf
+		),
+		// The environment reader is `Number.parseInt(value) || 10000`: zero or a value with no number in front is ignored.
+		takesEnvironment: takesNonZeroInteger('POSTHOG_FLUSH_INTERVAL')
+	},
 	fromPosthogSetting(Kind.SECRET, 'posthogKey', 'POSTHOG_KEY', ({ environment }) => environment.posthog?.posthogKey),
 	// Error tracking reports while a DSN is configured, unless the installation's setting turns it off.
 	fromGlobalSetting(Kind.SWITCH, 'sentryEnabled', undefined, ({ environment }) => Boolean(environment.sentry?.dsn)),

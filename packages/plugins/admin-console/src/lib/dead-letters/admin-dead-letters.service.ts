@@ -366,8 +366,18 @@ export class AdminDeadLettersService {
 		if (!hasPayload(deadLetter)) {
 			return withoutPayload(index, id);
 		}
+		// Read again just before queueing: the selection was read once for the whole loop, and a letter discarded
+		// since then must not be queued at all (a discard only winning the row would leave its job to run). What is
+		// left is a discard landing between this read and the mark below, the race the class comment documents.
+		const [current] = await this.store.findByIds([letterIdOf(deadLetter.id)]);
+		if (!current) {
+			return notFound(index, id);
+		}
+		if (!isWaiting(current)) {
+			return alreadyHandled(index, current);
+		}
 		const replayedJobId = replayJobIdOf(id);
-		const enqueued = await this.enqueue(deadLetter, replayedJobId);
+		const enqueued = await this.enqueue(current, replayedJobId);
 		if (!enqueued) {
 			return queueRefused(index, deadLetter);
 		}

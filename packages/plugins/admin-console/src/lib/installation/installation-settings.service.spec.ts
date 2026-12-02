@@ -183,6 +183,24 @@ describe('InstallationSettingsService', () => {
 			}
 		});
 
+		it('answers the default, saying the variable was ignored, for a PostHog flush interval its reader refuses', async () => {
+			// The environment reader is `Number.parseInt(value) || 10000`.
+			for (const ignored of ['0', 'ten seconds']) {
+				const { service } = serviceOver({ POSTHOG_FLUSH_INTERVAL: ignored });
+
+				expect(settingOf(await service.list(), 'posthogFlushInterval')).toMatchObject({
+					source: 'DEFAULT',
+					environmentIgnored: true
+				});
+			}
+			const { service } = serviceOver({ POSTHOG_FLUSH_INTERVAL: '5000' });
+
+			expect(settingOf(await service.list(), 'posthogFlushInterval')).toMatchObject({
+				source: 'ENVIRONMENT',
+				environmentIgnored: false
+			});
+		});
+
 		it('answers the environment for a rate or sign-in limit its reader takes, zero attempts included', async () => {
 			const { service } = serviceOver({ THROTTLE_TTL: '30000', AUTH_MAX_FAILED_ATTEMPTS: '0' });
 

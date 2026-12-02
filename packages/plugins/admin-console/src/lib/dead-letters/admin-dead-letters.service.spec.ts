@@ -148,6 +148,27 @@ describe('AdminDeadLettersService', () => {
 			});
 		});
 
+		it('does not queue a letter of the selection that another operator discarded while the replay ran', async () => {
+			const { service, queue, letter, rowOf } = world();
+			const first = letter();
+			const second = letter({ jobId: 'inbox-delivery-2' });
+			const enqueue = queue.enqueue.getMockImplementation();
+			queue.enqueue.mockImplementationOnce(async (job: { options: { jobId: string } }) => {
+				// While the first letter is queued, Zoé discards the second, which the replay read as new.
+				await service.discard([second], 'Would charge twice', ZOE);
+				return enqueue?.(job);
+			});
+
+			const result = await service.replay([first, second], MARIE);
+
+			expect(result).toMatchObject({ succeededCount: 1, failedCount: 1, succeeded: [{ index: 0, id: first }] });
+			expect(queue.held).toEqual(new Set([replayJobIdOf(first)]));
+			expect(rowOf(second)).toMatchObject({
+				status: DeadLetterStatus.DISCARDED,
+				discardedReason: 'Would charge twice'
+			});
+		});
+
 		it('refuses a discarded letter with 409 and enqueues nothing', async () => {
 			const { service, queue, letter } = world();
 			const id = letter({ status: DeadLetterStatus.DISCARDED, discardedReason: 'Duplicate' });

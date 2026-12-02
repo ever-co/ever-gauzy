@@ -1155,6 +1155,7 @@ export class OAuth2AuthorizationServer {
 						params.redirect_uri,
 						'invalid_request',
 						'PKCE (S256) is required for public clients',
+						undefined,
 						params.state,
 						params.client_id
 					);
@@ -1170,6 +1171,7 @@ export class OAuth2AuthorizationServer {
 					params.redirect_uri,
 					'invalid_scope',
 					'No permitted scopes requested',
+					undefined,
 					params.state,
 					params.client_id
 				);
@@ -1245,6 +1247,7 @@ export class OAuth2AuthorizationServer {
 					redirect_uri,
 					'access_denied',
 					'User not authenticated',
+					undefined,
 					state
 				);
 			}
@@ -1264,6 +1267,7 @@ export class OAuth2AuthorizationServer {
 					redirect_uri,
 					'access_denied',
 					'User denied authorization',
+					undefined,
 					state
 				);
 			}
@@ -1294,6 +1298,7 @@ export class OAuth2AuthorizationServer {
 					redirect_uri,
 					'invalid_scope',
 					'No permitted scopes requested',
+					undefined,
 					state,
 					client_id
 				);
@@ -2323,6 +2328,7 @@ export class OAuth2AuthorizationServer {
 							req.body.redirect_uri,
 							'invalid_request',
 							'CSRF protection failed',
+							undefined,
 							req.body.state,
 							req.body.client_id
 						);
