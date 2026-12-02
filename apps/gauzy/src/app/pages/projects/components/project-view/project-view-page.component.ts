@@ -69,9 +69,9 @@ export enum ProjectViewPeriod {
 }
 
 /** The page's tabs, in the manner of Jira's project pages; the open one is in the URL (`?tab=`). */
-export type ProjectViewTab = 'overview' | 'board' | 'activity' | 'comments' | 'documents';
+export type ProjectViewTab = 'overview' | 'board' | 'activity' | 'goals' | 'comments' | 'documents';
 
-const TABS: ProjectViewTab[] = ['overview', 'board', 'activity', 'comments', 'documents'];
+const TABS: ProjectViewTab[] = ['overview', 'board', 'activity', 'goals', 'comments', 'documents'];
 
 /** Tabs whose figures read over the period, and so show the period switcher. */
 const PERIOD_TABS = new Set<ProjectViewTab>(['overview']);
@@ -101,6 +101,7 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		{ id: 'overview', label: 'PROJECT_VIEW.TABS.OVERVIEW', icon: 'home-outline' },
 		{ id: 'board', label: 'PROJECT_VIEW.TABS.BOARD', icon: 'grid-outline' },
 		{ id: 'activity', label: 'PROJECT_VIEW.TABS.ACTIVITY', icon: 'list-outline' },
+		{ id: 'goals', label: 'PROJECT_VIEW.TABS.GOALS', icon: 'flag-outline' },
 		{ id: 'comments', label: 'PROJECT_VIEW.TABS.COMMENTS', icon: 'message-square-outline' },
 		{ id: 'documents', label: 'PROJECT_VIEW.TABS.DOCUMENTS', icon: 'file-text-outline' }
 	];
@@ -122,7 +123,7 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	/** The page covers the screen. */
 	isFullScreen = false;
 	/** The project on screen, as read. */
-	private project: IOrganizationProject | null = null;
+	project: IOrganizationProject | null = null;
 	/** The viewer manages the project, which lets them edit, archive and delete it. */
 	private isManager = false;
 	/** The organization's projects by name, to step through. */
@@ -156,6 +157,9 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 	 * when the user leaves it must still reach the Overview when it lands.
 	 */
 	boardOpened = false;
+
+	/** The Goals load when first opened, then stay mounted, so a dialog still open keeps its list. */
+	goalsOpened = false;
 
 	/** The Comments load when first opened, then stay mounted, so a draft survives a look at another tab. */
 	commentsOpened = false;
@@ -362,6 +366,7 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		this.tab = tab;
 		if (tab === 'overview') this.overviewOpened = true;
 		if (tab === 'board') this.boardOpened = true;
+		if (tab === 'goals') this.goalsOpened = true;
 		if (tab === 'comments') this.commentsOpened = true;
 		if (tab === 'documents') this.documentsOpened = true;
 	}
@@ -374,9 +379,16 @@ export class ProjectViewPageComponent extends TranslationBaseComponent implement
 		return this.store.hasPermission(PermissionsEnum.DOCS_READ) && this.store.hasFeatureEnabled(FeatureEnum.FEATURE_DOCUMENTS);
 	}
 
-	/** Whether a tab named in the URL may open; the others fall back to the Overview. */
-	private canOpenTab(tab: ProjectViewTab): boolean {
-		return tab !== 'documents' || this.canSeeDocuments;
+	/** Whether the Goals tab is offered: the organization's Goals feature, as the menu's Goals. */
+	get canSeeGoals(): boolean {
+		return this.store.hasFeatureEnabled(FeatureEnum.FEATURE_GOAL);
+	}
+
+	/** Whether a tab is offered; one named in the URL that is not falls back to the Overview. */
+	canOpenTab(tab: ProjectViewTab): boolean {
+		if (tab === 'documents') return this.canSeeDocuments;
+		if (tab === 'goals') return this.canSeeGoals;
+		return true;
 	}
 
 	/** Whether the open tab reads over the period, and so shows the period switcher. */
