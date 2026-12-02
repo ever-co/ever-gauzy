@@ -41,8 +41,11 @@ class ExpenseQueryBuilder extends RecordingQueryBuilder {
 	}
 }
 
-/** An expense on 2 October, at midday UTC so that no server time zone moves it to another day. */
-const expenseOn = (amount: string | number) => ({ amount, valueDate: new Date('2026-10-02T12:00:00.000Z') });
+/**
+ * An expense on 2 October at midday of the machine's own time zone: the chart reads a row's day in the server zone, so
+ * the day is 2 October wherever the spec runs. The requested range (1 to 3 October) covers 2 October in any zone.
+ */
+const expenseOn = (amount: string | number) => ({ amount, valueDate: new Date(2026, 9, 2, 12, 0, 0) });
 
 async function chartOf(amounts: Array<string | number>) {
 	jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(TENANT_ID);

@@ -33,7 +33,8 @@ async function chartOf(amounts: Array<string | number>) {
 
 	const builder = new RecordingQueryBuilder('payment');
 	builder.rows = amounts.map(paymentOf);
-	const typeOrmRepository = { createQueryBuilder: jest.fn(() => builder) };
+	// `tableName` is read from the repository's metadata and names the query builder's alias.
+	const typeOrmRepository = { metadata: { tableName: 'payment' }, createQueryBuilder: jest.fn(() => builder) };
 	const service = new PaymentService(typeOrmRepository as any, {} as any, {} as any);
 	Object.defineProperty(service, 'ormType', { value: MultiORMEnum.TypeORM });
 
