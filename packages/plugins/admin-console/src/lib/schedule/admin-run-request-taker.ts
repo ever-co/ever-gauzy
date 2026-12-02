@@ -124,16 +124,30 @@ export class AdminRunRequestTaker {
 	 * Takes the request, and starts its run outside the context the take ran in.
 	 *
 	 * A scheduled tick may start the job while the take is written. The run would then be skipped as an overlap and
-	 * the request refused, so the request is given back, pending, and runs after that tick. The second read and the
-	 * call that starts the run happen in the same turn, with nothing awaited between them.
+	 * the request refused, so the request is given back, pending, for a later pass to take once that tick is over (on
+	 * another worker node, a pass there may take it sooner, and the ledger refuses it while this run is live). The
+	 * second read and the call that starts the run happen in the same turn, with nothing awaited between them. A
+	 * request taken once the process began stopping is given back too: the shutdown no longer waits for a run started
+	 * now, so another node, or this one when it is back, runs it.
 	 */
 	private async takeAndStart(request: IAdminJobRunRequestView): Promise<void> {
 		const isOurs = await runInMikroOrmContext(this.orm, () => this.requests.take(request.id, this.nodeId));
 		if (!isOurs) {
 			return;
 		}
-		if (!this.isRunnableNow(request.jobId)) {
-			await runInMikroOrmContext(this.orm, () => this.requests.giveBack(request.id, this.nodeId));
+		if (this.stopped || !this.isRunnableNow(request.jobId)) {
+			try {
+				await runInMikroOrmContext(this.orm, () => this.requests.giveBack(request.id, this.nodeId));
+			} catch (error) {
+				// Not given back (the database failed, or refused a second pending request of the job written
+				// meanwhile): nothing would ever move a taken request with no run on, so it is refused instead.
+				this.logger.warn(
+					`Run request ${request.id} of "${request.jobId}" could not be given back, so it is refused: ${messageOf(error)}`
+				);
+				await runInMikroOrmContext(this.orm, () =>
+					this.settle(request, { started: false, firstAttempt: null })
+				);
+			}
 			return;
 		}
 		this.logger.log(`Running "${request.jobId}" now, as run request ${request.id} asks.`);

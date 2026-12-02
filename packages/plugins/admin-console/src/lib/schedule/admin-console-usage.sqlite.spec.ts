@@ -127,7 +127,8 @@ describe('AdminConsoleUsage on SQLite', () => {
 		await toggle(ACME, CONSOLE, true);
 		const reader = usage();
 		await reader.refresh();
-		jest.spyOn(dataSource, 'query')
+		const query = jest
+			.spyOn(dataSource, 'query')
 			.mockRejectedValueOnce(new Error('connection refused'))
 			.mockRejectedValueOnce(new Error('connection refused'));
 
@@ -139,6 +140,21 @@ describe('AdminConsoleUsage on SQLite', () => {
 
 		await dataSource.query(`UPDATE "feature_organization" SET "isEnabled" = 0`);
 		await expect(reader.refresh()).resolves.toBe(false);
+
+		// A read succeeded, so the next failure is said again.
+		query.mockRejectedValueOnce(new Error('connection refused'));
+		await expect(reader.refresh()).resolves.toBe(false);
+		expect(warn).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaves out an organization toggle whose organization belongs to another tenant', async () => {
+		// GLOBEX_WEST is Globex's: a toggle of Acme's that names it switches nothing on.
+		await toggle(ACME, CONSOLE, true, { organizationId: GLOBEX_WEST });
+
+		await expect(usage().refresh()).resolves.toBe(false);
+
+		await toggle(GLOBEX, CONSOLE, true, { organizationId: GLOBEX_WEST });
+		await expect(usage().refresh()).resolves.toBe(true);
 	});
 
 	it('answers off when the first read fails, before any read succeeded', async () => {

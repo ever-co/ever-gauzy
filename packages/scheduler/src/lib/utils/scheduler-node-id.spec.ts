@@ -42,6 +42,25 @@ describe('schedulerNodeId', () => {
 		const nodeId = schedulerNodeId();
 
 		expect(nodeId).toHaveLength(SCHEDULER_NODE_ID_MAX_LENGTH);
-		expect(nodeId.endsWith(`h:${process.pid}`)).toBe(true);
+		expect(nodeId).toMatch(new RegExp(`^h+~[0-9a-f]{12}:${process.pid}$`));
+		expect(schedulerNodeId()).toBe(nodeId);
+	});
+
+	it('keeps two long host names apart that differ only past the cut', () => {
+		process.env['HOSTNAME'] = `${'h'.repeat(126)}x`;
+		const first = schedulerNodeId();
+		process.env['HOSTNAME'] = `${'h'.repeat(126)}y`;
+		const second = schedulerNodeId();
+
+		expect(first).toHaveLength(SCHEDULER_NODE_ID_MAX_LENGTH);
+		expect(second).toHaveLength(SCHEDULER_NODE_ID_MAX_LENGTH);
+		expect(first).not.toBe(second);
+	});
+
+	it('leaves a name that fits exactly as it is', () => {
+		const pid = `:${process.pid}`;
+		process.env['HOSTNAME'] = 'h'.repeat(SCHEDULER_NODE_ID_MAX_LENGTH - pid.length);
+
+		expect(schedulerNodeId()).toBe(`${process.env['HOSTNAME']}${pid}`);
 	});
 });

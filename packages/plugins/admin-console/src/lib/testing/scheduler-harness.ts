@@ -8,6 +8,9 @@ import { ResolvedSchedulerModuleOptions } from '@gauzy/scheduler/src/lib/interfa
 import { SchedulerJobRunnerService } from '@gauzy/scheduler/src/lib/services/scheduler-job-runner.service';
 import { InMemoryTypeOrmRepository } from './in-memory-typeorm.repository';
 
+/** `JobExecutionService.MAX_ERROR_LENGTH`, which this harness stands in for (`@gauzy/core` is mocked where it runs). */
+const MAX_ERROR_LENGTH = 8_192;
+
 /** A job as the scheduler's discovery registers it, with a handler the case controls. */
 export function scheduledJob(
 	id: string,
@@ -82,14 +85,16 @@ export function ledgerRecorder(ledger: InMemoryTypeOrmRepository<IJobExecution>,
 			return { id: String(opened.id) };
 		},
 		finishRun: async (handle, outcome) => {
+			// As `JobExecutionService.finishRun`: only a run still RUNNING is closed (one the reclaim already ended
+			// keeps that outcome), and the failure text is cut to its `MAX_ERROR_LENGTH`.
 			await ledger.update(
-				{ id: handle.id },
+				{ id: handle.id, status: JobExecutionStatus.RUNNING },
 				{
 					status: outcome.status,
 					finishedAt: outcome.finishedAt,
 					durationMs: outcome.durationMs,
 					attemptCount: outcome.attemptCount,
-					...(outcome.lastError ? { lastError: outcome.lastError } : {}),
+					...(outcome.lastError ? { lastError: outcome.lastError.slice(0, MAX_ERROR_LENGTH) } : {}),
 					...(outcome.metadata ? { metadata: outcome.metadata } : {})
 				}
 			);

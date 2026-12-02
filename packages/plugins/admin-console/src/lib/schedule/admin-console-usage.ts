@@ -73,13 +73,15 @@ export class AdminConsoleUsage {
 			`SELECT ${toggle}.${q('id')} FROM ${q('feature_organization')} ${toggle}`,
 			`INNER JOIN ${feature} ${feature} ON ${feature}.${q('id')} = ${toggle}.${q('featureId')}`,
 			`INNER JOIN ${tenant} ${tenant} ON ${tenant}.${q('id')} = ${toggle}.${q('tenantId')}`,
+			// An organization of another tenant is no organization of the toggle's: the toggle then counts for none.
 			`LEFT JOIN ${organization} ${organization} ON ${organization}.${q('id')} = ${toggle}.${q('organizationId')}`,
+			`AND ${organization}.${q('tenantId')} = ${toggle}.${q('tenantId')}`,
 			`WHERE ${feature}.${q('code')} = ${code}`,
 			`AND ${toggle}.${q('isEnabled')} = TRUE`,
 			`AND ${toggle}.${q('deletedAt')} IS NULL`,
 			`AND ${feature}.${q('deletedAt')} IS NULL`,
 			`AND ${tenant}.${q('deletedAt')} IS NULL`,
-			`AND (${toggle}.${q('organizationId')} IS NULL OR ${organization}.${q('deletedAt')} IS NULL)`,
+			`AND (${toggle}.${q('organizationId')} IS NULL OR (${organization}.${q('id')} IS NOT NULL AND ${organization}.${q('deletedAt')} IS NULL))`,
 			'LIMIT 1'
 		].join(' ');
 	}
