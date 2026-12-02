@@ -1070,6 +1070,70 @@ describe('serializeEmbeddedTransactions — work a transaction leaves running, T
 		]);
 	});
 
+	it.each([
+		{
+			opened: 'by hand on the query runner',
+			refused: (event: TransactionCommitEvent): Promise<unknown> => event.queryRunner.startTransaction()
+		},
+		{
+			opened: 'through the manager, which rolls it back',
+			refused: (event: TransactionCommitEvent): Promise<unknown> =>
+				event.manager.transaction((savepoint) => savepoint.insert(QueueRow, { id: 'x1', tag: 'x' }))
+		}
+	])(
+		'keeps nesting the writes of a beforeTransactionCommit listener after a savepoint of its own failed to start, opened $opened',
+		async ({ refused }) => {
+			// TypeORM clears `isTransactionActive` when a `beforeTransactionStart` listener fails, even for a savepoint
+			// of a transaction that stays open. Read as the end of the COMMIT, it made the listener's next savepoint
+			// queue behind the commit that was waiting for it (#12327 review).
+			store = await openTypeOrm({ waitTimeoutMs: 300 });
+			const dataSource = store.dataSource;
+			let refuseNextStart = false;
+			let pending = true;
+			let refusal: { error?: Error } | undefined;
+			dataSource.subscribers.push({
+				beforeTransactionStart: () => {
+					if (refuseNextStart) {
+						refuseNextStart = false;
+						throw new Error('the savepoint was refused');
+					}
+				},
+				beforeTransactionCommit: async (event: TransactionCommitEvent) => {
+					if (!pending) {
+						return;
+					}
+					pending = false;
+					refuseNextStart = true;
+					refusal = await settle(refused(event));
+					await event.manager.transaction((savepoint) => savepoint.insert(QueueRow, { id: 'c1', tag: 'c' }));
+				}
+			});
+
+			const write = await settle(
+				dataSource.manager.transaction((manager) => manager.insert(QueueRow, { id: 'w1', tag: 'w' }))
+			);
+
+			expect(refusal?.error?.message).toBe('the savepoint was refused');
+			expect(write.error).toBeUndefined();
+			expect(
+				(await settle(dataSource.transaction((manager) => manager.insert(QueueRow, { id: 'n1', tag: 'n' }))))
+					.error
+			).toBeUndefined();
+			expect(store.file.committed()).toEqual(['c1', 'n1', 'w1']);
+			expect(store.log.statements).toEqual([
+				'BEGIN TRANSACTION',
+				'INSERT w1',
+				'SAVEPOINT typeorm_1',
+				'INSERT c1',
+				'RELEASE SAVEPOINT typeorm_1',
+				'COMMIT',
+				'BEGIN TRANSACTION',
+				'INSERT n1',
+				'COMMIT'
+			]);
+		}
+	);
+
 	it('makes a transaction an afterTransactionCommit listener leaves running one of its own, once the COMMIT is through', async () => {
 		// The commit's own context nests only until its COMMIT is through: what it runs after, here a transaction an
 		// after-commit listener starts and does not await, queues behind the commit as before.

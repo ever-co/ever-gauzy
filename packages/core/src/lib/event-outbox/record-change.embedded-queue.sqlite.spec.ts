@@ -5,7 +5,7 @@
 import '../core/entities/internal';
 
 import { Logger } from '@nestjs/common';
-import { DataSource, EntitySubscriberInterface, InsertEvent } from 'typeorm';
+import { DataSource, EntitySubscriberInterface, InsertEvent, TransactionCommitEvent } from 'typeorm';
 import { TYPEORM_INVALID_WHERE_VALUES_BEHAVIOR } from '@gauzy/config';
 import { coreEntities } from '../core/entities';
 import { Employee, Organization } from '../core/entities/internal';
@@ -67,6 +67,7 @@ class EmployeeCountListener implements EntitySubscriberInterface<Employee> {
 describe('RecordChangeSubscriber on SQLite with the transaction queue', () => {
 	let dataSource: DataSource;
 	let outbox: EventOutboxService;
+	let subscriber: RecordChangeSubscriber;
 	let warnings: string[];
 
 	beforeAll(async () => {
@@ -98,7 +99,7 @@ describe('RecordChangeSubscriber on SQLite with the transaction queue', () => {
 			events: ['employee.created', 'employee.updated', 'employee.deleted'],
 			handle: async () => undefined
 		});
-		new RecordChangeSubscriber(outbox, new RecordChangeEventsGate(registry), dataSource);
+		subscriber = new RecordChangeSubscriber(outbox, new RecordChangeEventsGate(registry), dataSource);
 		dataSource.subscribers.push(new EmployeeCountListener());
 	}, TIMEOUT);
 
@@ -190,6 +191,49 @@ describe('RecordChangeSubscriber on SQLite with the transaction queue', () => {
 
 			await expect(refused).rejects.toThrow('the employee was refused');
 			expect(warnings).toEqual([]);
+			expect(await eventNames()).toEqual([]);
+			expect(await dataSource.query(`SELECT "id" FROM "employee"`)).toEqual([]);
+		},
+		TIMEOUT
+	);
+
+	it(
+		'rolls back the event it appended with the write when the commit then fails',
+		async () => {
+			// The event is written at the commit, inside the write's transaction: another listener of the same commit
+			// that fails once the event is written takes both with it.
+			let appending: Promise<void> | undefined;
+			const appendQueued = subscriber.beforeTransactionCommit.bind(subscriber);
+			jest.spyOn(subscriber, 'beforeTransactionCommit').mockImplementation((event: TransactionCommitEvent) => {
+				const queued = appendQueued(event);
+				appending ??= queued ?? undefined;
+				return queued;
+			});
+			let refused = false;
+			let appendedBeforeRefusal: unknown[] = [];
+			const refusal: EntitySubscriberInterface = {
+				beforeTransactionCommit: async (event: TransactionCommitEvent) => {
+					if (refused || !appending) {
+						return;
+					}
+					refused = true;
+					await appending;
+					appendedBeforeRefusal = await event.manager.query(`SELECT "eventName" FROM "event_outbox"`);
+					throw new Error('the commit was refused');
+				}
+			};
+			dataSource.subscribers.push(refusal);
+
+			try {
+				await expect(dataSource.manager.save(Employee, employee(MARIE, MARIE_USER))).rejects.toThrow(
+					'the commit was refused'
+				);
+			} finally {
+				dataSource.subscribers.splice(dataSource.subscribers.indexOf(refusal), 1);
+			}
+
+			expect(warnings).toEqual([]);
+			expect(appendedBeforeRefusal).toEqual([{ eventName: 'employee.created' }]);
 			expect(await eventNames()).toEqual([]);
 			expect(await dataSource.query(`SELECT "id" FROM "employee"`)).toEqual([]);
 		},

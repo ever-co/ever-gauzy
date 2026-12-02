@@ -447,6 +447,12 @@ function guardRunner(runner: QueryRunner, state: IEmbeddedTransactionState): Que
 	/** The context the holder's outermost commit or rollback runs in, while it runs (see `ending` below). */
 	let closing: ConnectionClaim | undefined;
 
+	/** Whether the connection itself is inside a transaction, when the driver says (better-sqlite3 does). */
+	const connectionInTransaction = (): boolean | undefined => {
+		const inTransaction = target.driver?.databaseConnection?.inTransaction;
+		return typeof inTransaction === 'boolean' ? inTransaction : undefined;
+	};
+
 	// TypeORM writes the flag; everyone reads it through the owner rule. Only the context holding the
 	// connection — or anyone, while nothing holds it — sees the transaction that is open.
 	let active = target.isTransactionActive;
@@ -459,7 +465,9 @@ function guardRunner(runner: QueryRunner, state: IEmbeddedTransactionState): Que
 
 			// TypeORM clears it once the outermost `COMMIT` or `ROLLBACK` is through. What the commit or rollback
 			// runs from then on, its `after...` listeners, is no longer part of the transaction: it nests nothing.
-			if (!value && closing) {
+			// TypeORM also clears it when a savepoint's `beforeTransactionStart` listener fails, with the
+			// transaction still open: the commit's own writes then go on nesting, so the connection decides.
+			if (!value && closing && !connectionInTransaction()) {
 				closing.ending = true;
 			}
 		}
@@ -471,8 +479,7 @@ function guardRunner(runner: QueryRunner, state: IEmbeddedTransactionState): Que
 	 * its own, it still says a transaction is open, and would hand the next claim a savepoint of nothing.
 	 */
 	const releaseIfIdle = (): void => {
-		const connection = target.driver?.databaseConnection;
-		const inTransaction = typeof connection?.inTransaction === 'boolean' ? connection.inTransaction : active;
+		const inTransaction = connectionInTransaction() ?? active;
 
 		if (inTransaction) {
 			return;
@@ -513,8 +520,10 @@ function guardRunner(runner: QueryRunner, state: IEmbeddedTransactionState): Que
 
 	const ending = (finish: () => Promise<void>) => async (): Promise<void> => {
 		// Read before TypeORM moves the depth: only the holder's outermost commit or rollback ends the claim.
+		// One called from inside the outermost one is not: the rollback a savepoint that failed to start asks
+		// for, from a `beforeTransactionCommit` listener, reads the outer transaction's depth.
 		const claim = context.getStore();
-		const outermost = queue.holds(claim) && target.transactionDepth <= 1;
+		const outermost = !closing && queue.holds(claim) && target.transactionDepth <= 1;
 
 		if (!outermost || !claim) {
 			return finish();
