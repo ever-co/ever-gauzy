@@ -8357,6 +8357,27 @@
 			"CLEAR": "Сбросить фильтры",
 			"RESULTS": "{{ shown }} из {{ total }} задач"
 		},
+		"BOARD_VIEW": {
+			"LABEL": "Вид",
+			"BOARD": "Доска",
+			"LIST": "Список"
+		},
+		"BOARD_LIST": {
+			"TASK": "Задача",
+			"ASSIGNEES": "Исполнители",
+			"PRIORITY": "Приоритет",
+			"STATUS": "Статус",
+			"DUE": "Срок",
+			"TIME_WORKED": "Отработанное время",
+			"CREATED": "Создана",
+			"UPDATED": "Обновлена",
+			"ACTIONS": "Действия",
+			"SELECT_ALL": "Выбрать все",
+			"SELECT_TASK": "Выбрать {{ title }}",
+			"SELECTION": "Выбранные задачи",
+			"SELECTED": "выбрано",
+			"CLEAR_SELECTION": "Снять выделение"
+		},
 		"ACTIVITY": "Активность",
 		"ACTIVITY_CAPTION": "Последние изменения проекта и его задач",
 		"NO_ACTIVITY": "Пока нет активности",
