@@ -9665,6 +9665,8 @@
 		"GOALS_CAPTION": "Objetivos com um resultado-chave neste projeto",
 		"NO_GOALS": "Nenhum objetivo está vinculado a este projeto ainda",
 		"OPEN_GOALS": "Abrir metas",
+		"GOALS_LOAD_ERROR": "Não foi possível carregar as metas.",
+		"GOAL_ROLLBACK_FAILED": "Não foi possível salvar o resultado-chave nem remover o objetivo “{{ name }}”. Abra as metas para concluí-lo ou excluí-lo.",
 		"NO_ACTIVITY": "Ainda não há atividade",
 		"ACTIVITY_PARTIAL": "Não foi possível carregar parte da atividade, por isso esta lista pode estar incompleta.",
 		"ACTIVITY_CREATED": "{{ actor }} criou",

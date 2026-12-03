@@ -9665,6 +9665,8 @@
 		"GOALS_CAPTION": "Objectives with a key result on this project",
 		"NO_GOALS": "No objectives are linked to this project yet",
 		"OPEN_GOALS": "Open Goals",
+		"GOALS_LOAD_ERROR": "The goals could not be loaded.",
+		"GOAL_ROLLBACK_FAILED": "The key result could not be saved, and the objective “{{ name }}” could not be removed. Open Goals to finish or delete it.",
 		"NO_ACTIVITY": "No activity yet",
 		"ACTIVITY_PARTIAL": "Some activity could not be loaded, so this list may be incomplete.",
 		"ACTIVITY_CREATED": "{{ actor }} created",

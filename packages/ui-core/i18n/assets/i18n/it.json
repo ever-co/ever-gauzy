@@ -8337,6 +8337,8 @@
 		"GOALS_CAPTION": "Obiettivi con un risultato chiave su questo progetto",
 		"NO_GOALS": "Nessun obiettivo è ancora collegato a questo progetto",
 		"OPEN_GOALS": "Apri obiettivi",
+		"GOALS_LOAD_ERROR": "Non è stato possibile caricare gli obiettivi.",
+		"GOAL_ROLLBACK_FAILED": "Non è stato possibile salvare il risultato chiave né rimuovere l’obiettivo «{{ name }}». Apri gli obiettivi per completarlo o eliminarlo.",
 		"NO_ACTIVITY": "Ancora nessuna attività",
 		"ACTIVITY_PARTIAL": "Non è stato possibile caricare parte dell'attività: l'elenco potrebbe essere incompleto.",
 		"ACTIVITY_CREATED": "{{ actor }} ha creato",

@@ -8336,6 +8336,8 @@
 		"GOALS_CAPTION": "Cele z kluczowym rezultatem w tym projekcie",
 		"NO_GOALS": "Z tym projektem nie są jeszcze powiązane żadne cele",
 		"OPEN_GOALS": "Otwórz cele",
+		"GOALS_LOAD_ERROR": "Nie udało się wczytać celów.",
+		"GOAL_ROLLBACK_FAILED": "Nie udało się zapisać kluczowego rezultatu ani usunąć celu „{{ name }}”. Otwórz cele, aby go dokończyć lub usunąć.",
 		"NO_ACTIVITY": "Brak aktywności",
 		"ACTIVITY_PARTIAL": "Nie udało się wczytać części aktywności, więc lista może być niepełna.",
 		"ACTIVITY_CREATED": "{{ actor }} utworzył(a)",

@@ -9661,6 +9661,8 @@
 		"GOALS_CAPTION": "在此项目中有关键结果的目标",
 		"NO_GOALS": "尚无与此项目关联的目标",
 		"OPEN_GOALS": "打开目标",
+		"GOALS_LOAD_ERROR": "无法加载目标。",
+		"GOAL_ROLLBACK_FAILED": "无法保存关键结果，也无法移除目标“{{ name }}”。请打开目标以完成或删除它。",
 		"NO_ACTIVITY": "暂无动态",
 		"ACTIVITY_PARTIAL": "部分动态无法加载，此列表可能不完整。",
 		"ACTIVITY_CREATED": "{{ actor }} 创建了",

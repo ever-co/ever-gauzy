@@ -8337,6 +8337,8 @@
 		"GOALS_CAPTION": "Doelen met een kernresultaat in dit project",
 		"NO_GOALS": "Er zijn nog geen doelen aan dit project gekoppeld",
 		"OPEN_GOALS": "Doelen openen",
+		"GOALS_LOAD_ERROR": "De doelen konden niet worden geladen.",
+		"GOAL_ROLLBACK_FAILED": "Het kernresultaat kon niet worden opgeslagen en het doel ‘{{ name }}’ kon niet worden verwijderd. Open de doelen om het af te maken of te verwijderen.",
 		"NO_ACTIVITY": "Nog geen activiteit",
 		"ACTIVITY_PARTIAL": "Een deel van de activiteit kon niet worden geladen, dus deze lijst is mogelijk onvolledig.",
 		"ACTIVITY_CREATED": "{{ actor }} heeft aangemaakt",
