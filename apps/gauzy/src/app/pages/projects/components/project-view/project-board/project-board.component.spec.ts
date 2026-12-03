@@ -188,6 +188,55 @@ describe('ProjectBoardComponent', () => {
 		expect(component.visibleCards(done)).toEqual([]);
 	});
 
+	describe('the list view', () => {
+		it('lists the cards the filter leaves, in the board order', async () => {
+			const component = await board();
+
+			expect(component.listCards.map((card) => card.id)).toEqual([PARENT_ID, 'sub-1', 'sub-2']);
+
+			component.filter = { ...component.filter, search: 'sub' };
+
+			expect(component.listCards.map((card) => card.id)).toEqual(['sub-1', 'sub-2']);
+		});
+
+		it('ticks every row on show, acts only on ticked rows on show, and never deletes the parent', async () => {
+			const component = await board();
+
+			component.selectAll(true);
+
+			expect(component.selectedCards.map((card) => card.id)).toEqual([PARENT_ID, 'sub-1', 'sub-2']);
+			expect(component.deletableSelected.map((card) => card.id)).toEqual(['sub-1', 'sub-2']);
+
+			component.filter = { ...component.filter, search: 'sub-2' };
+
+			expect(component.selectedCards.map((card) => card.id)).toEqual(['sub-2']);
+
+			component.selectAll(false);
+
+			expect(component.selectedCards).toEqual([]);
+		});
+
+		it('moves the ticked rows to a status, saves each, and tells the host once', async () => {
+			const put = jest.fn(() => of({}));
+			Object.assign(http, { put });
+			const component = await board();
+			const [open, done] = component.board.value;
+			const moved = jest.fn();
+			component.taskMoved.subscribe(moved);
+			component.toggleSelected(open.cards.find((card) => card.id === 'sub-1'));
+			component.toggleSelected(open.cards.find((card) => card.id === PARENT_ID));
+			component.toggleSelected(done.cards[0]);
+
+			await component.moveSelectedTo(done);
+
+			// The card already done stays; the other two move.
+			expect(put).toHaveBeenCalledTimes(2);
+			expect(done.cards.map((card) => card.id).sort()).toEqual([PARENT_ID, 'sub-1', 'sub-2'].sort());
+			expect(open.cards).toEqual([]);
+			expect(moved).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	describe('dropping a card', () => {
 		let put: jest.Mock;
 

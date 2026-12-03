@@ -82,6 +82,9 @@ interface IBoardCard extends IBoardFilterCard {
 	saving?: boolean;
 	/** The task whose subtasks the board shows: on the board too, as Jira's boards keep a parent with its subtasks. */
 	isParent?: boolean;
+	/** When the task was created and last changed, as the list view shows them. */
+	createdAt?: Date | string;
+	updatedAt?: Date | string;
 }
 
 const BOARD_RELATIONS = ['taskStatus', 'taskPriority', 'members', 'members.user'];
@@ -114,6 +117,21 @@ const CARD_EDIT_RELATIONS = [...TASK_VIEW_RELATIONS, 'modules'];
 const estimateOf = ({ estimateDays, estimateHours, estimateMinutes }: any): number | null =>
 	(Number(estimateDays) || 0) * 24 * 60 * 60 + (Number(estimateHours) || 0) * 60 * 60 + (Number(estimateMinutes) || 0) * 60 ||
 	null;
+
+/** The board's two views: columns of cards, or one table of rows. */
+export type BoardView = 'board' | 'list';
+
+/** Where this browser remembers the view last chosen, on every board. */
+const VIEW_STORAGE_KEY = 'gauzy.projectBoard.view';
+
+/** The view last chosen in this browser; the board without one, or where storage cannot be read. */
+const storedView = (): BoardView => {
+	try {
+		return localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'board';
+	} catch {
+		return 'board';
+	}
+};
 
 /** The tasks read at a time; the API takes at most 100. */
 const BOARD_PAGE_SIZE = 50;
@@ -188,6 +206,12 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 
 	/** The card whose actions menu is open: the one menu template reads it. */
 	public menuCard: IBoardCard | null = null;
+	/** The row whose status menu is open, in the list view. */
+	public statusCard: IBoardCard | null = null;
+	/** Columns of cards, or a table of rows: the same cards, filtered alike. */
+	public view: BoardView = storedView();
+	/** The rows ticked in the list view, by task id. */
+	private readonly _selected = new Set<string>();
 	@ViewChildren(NbPopoverDirective) private readonly _popovers: QueryList<NbPopoverDirective>;
 
 	public board: Loadable<IBoardColumn[]> = loading([]);
@@ -317,6 +341,97 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 		const from = this.columnOf(card);
 		if (!this.canMove || !from || target === from || !target.statusId || card.saving || this.board.loading) return;
 		await this.moveCard(card, from, target, this.visibleCards(target)[0]);
+	}
+
+	/** Shows the board or the list, and remembers the choice in this browser. */
+	setView(view: BoardView): void {
+		if (view === this.view) return;
+		this.closeMenus();
+		this.view = view;
+		try {
+			localStorage.setItem(VIEW_STORAGE_KEY, view);
+		} catch {
+			// Storage blocked: the view holds until the page is left.
+		}
+	}
+
+	/** The list view's rows: the cards the filter leaves, column by column, in the board's order. */
+	get listCards(): IBoardCard[] {
+		return (this.board.value || []).flatMap((column) => this.visibleCards(column));
+	}
+
+	/** The ticked rows on show: a row the filter hides is not acted on. */
+	get selectedCards(): IBoardCard[] {
+		return this._selected.size ? this.listCards.filter((card) => this._selected.has(card.id)) : [];
+	}
+
+	/** The ticked rows Delete takes: not the parent's own row, whose board is its page's. */
+	get deletableSelected(): IBoardCard[] {
+		return this.selectedCards.filter((card) => !card.isParent && !card.saving);
+	}
+
+	isSelected(card: IBoardCard): boolean {
+		return this._selected.has(card.id);
+	}
+
+	toggleSelected(card: IBoardCard): void {
+		if (!this._selected.delete(card.id)) this._selected.add(card.id);
+	}
+
+	/** Ticks every row on show, or clears them all. */
+	selectAll(selected: boolean): void {
+		if (!selected) {
+			this._selected.clear();
+			return;
+		}
+		this.listCards.forEach((card) => this._selected.add(card.id));
+	}
+
+	/** A row's status menu opened or closed: the one menu template reads its row. */
+	onStatusMenuState(card: IBoardCard, isShown: boolean): void {
+		if (isShown) this.statusCard = card;
+		else if (this.statusCard === card) this.statusCard = null;
+		this._changeDetectorRef.markForCheck();
+	}
+
+	/** A status picked in a menu: for its card, or for the ticked rows from the selection's bar. */
+	pickStatus(card: IBoardCard | null, column: IBoardColumn): void {
+		void (card ? this.moveCardTo(card, column) : this.moveSelectedTo(column));
+	}
+
+	/** Moves the ticked rows to a column, each saved as a drop is; the host is told once. */
+	async moveSelectedTo(target: IBoardColumn): Promise<void> {
+		this.closeMenus();
+		if (!this.canMove || !target.statusId || this.board.loading) return;
+		const moving = this.selectedCards
+			.filter((card) => !card.saving)
+			.map((card) => ({ card, from: this.columnOf(card) }))
+			.filter((move): move is { card: IBoardCard; from: IBoardColumn } => !!move.from && move.from !== target);
+		const saved = await Promise.all(
+			moving.map(({ card, from }) => this.moveCard(card, from, target, this.visibleCards(target)[0], false))
+		);
+		const moved = moving.find((_, index) => saved[index]);
+		if (moved) this.taskMoved.emit(moved.card.id);
+	}
+
+	/** Deletes the ticked rows once confirmed, one after another; the board reads again after. */
+	async deleteSelected(): Promise<void> {
+		this.closeMenus();
+		const cards = this.deletableSelected;
+		if (!this.canDelete || !cards.length) return;
+		const confirmed = await firstValueFrom(this._dialogService.open(DeleteConfirmationComponent).onClose.pipe(first()));
+		if (!confirmed) return;
+		let deleted = 0;
+		for (const card of cards) {
+			try {
+				await firstValueFrom(this._tasksService.deleteTask(card.id));
+				this._selected.delete(card.id);
+				deleted++;
+			} catch {
+				// The service has shown the error; the rest are still deleted.
+			}
+		}
+		if (deleted) this.cardChanged(cards[0].id);
 	}
 
 	/**
@@ -453,11 +568,18 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 
 	/**
 	 * Moves a card to another column, before `next` (at the end without one), and saves its task with the column's
-	 * status. If the save fails, the card goes back to where it was and an error says so.
+	 * status. If the save fails, the card goes back to where it was and an error says so. Resolves to whether it saved.
+	 * `notify` false leaves telling the host to the caller: a move of many cards tells it once.
 	 */
-	private async moveCard(card: IBoardCard, from: IBoardColumn, target: IBoardColumn, next?: IBoardCard): Promise<void> {
+	private async moveCard(
+		card: IBoardCard,
+		from: IBoardColumn,
+		target: IBoardColumn,
+		next?: IBoardCard,
+		notify = true
+	): Promise<boolean> {
 		const index = from.cards.indexOf(card);
-		if (index < 0) return;
+		if (index < 0) return false;
 		transferArrayItem(from.cards, target.cards, index, next ? target.cards.indexOf(next) : target.cards.length);
 		const wasDone = card.done;
 		this.setDone(card, target.group === 'done');
@@ -479,17 +601,19 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 		this._saves.add(save);
 		try {
 			await save;
-			this.taskMoved.emit(card.id);
+			if (notify) this.taskMoved.emit(card.id);
+			return true;
 		} catch (error) {
 			// A reload since the drop replaced the board: there is no card left to put back. A reload of the same
 			// board still on its way keeps the card on screen: it goes back, and the failure is told (#12009).
-			if (!this.board.value.includes(target)) return;
+			if (!this.board.value.includes(target)) return false;
 			const current = target.cards.indexOf(card);
 			if (current > -1) {
 				transferArrayItem(target.cards, from.cards, current, Math.min(index, from.cards.length));
 			}
 			this.setDone(card, wasDone);
 			this._toastrService.danger(error);
+			return false;
 		} finally {
 			this._saves.delete(save);
 			card.saving = false;
@@ -504,6 +628,8 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 		) {
 			// The host's reload after a change it made (a status move): the same board, read again (#12009)
 			const isReload = !changes['projectId'] && !changes['parentId'] && !changes['organizationId'];
+			// Another project's or task's board: what was selected on the last one is not on it.
+			if (!isReload) this._selected.clear();
 			void this.load(isReload);
 		}
 	}
@@ -858,7 +984,9 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 			labels: (task.tags || []).map(({ id, name }) => ({ id, name })),
 			done: false,
 			estimate: Number(task.estimate) || 0,
-			isParent: !!this.parentId && task.id === this.parentId
+			isParent: !!this.parentId && task.id === this.parentId,
+			createdAt: task.createdAt,
+			updatedAt: task.updatedAt
 		};
 		this.setDone(card, isTaskFinished(task));
 		this.setProgress(card);
