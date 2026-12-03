@@ -21,6 +21,13 @@ import { CHAT_DOCK_EDGE, ChatDockService } from '../../services/chat-dock.servic
 /** The route parameter the task's own page carries the task id in (`/pages/tasks/view/:id`). */
 export const TASK_VIEW_ID_PARAM = 'id';
 
+/** Whether a key went to a place that edits text (an input, a text box, a select, an editable element). */
+function isEditable(target: EventTarget | null): boolean {
+	const element = target as HTMLElement | null;
+	if (!element?.tagName) return false;
+	return /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName) || element.isContentEditable;
+}
+
 /**
  * "Send to chat" on a task's page (the `task-view-actions` extension slot): opens the conversation picker and posts
  * the task's card there in my name; the page stays where it is. The picker opens where the docked chat window does —
@@ -31,6 +38,7 @@ export const TASK_VIEW_ID_PARAM = 'id';
 	selector: 'ngx-chat-send-task-button',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [NbButtonModule, NbIconModule, NbTooltipModule, TranslatePipe],
+	host: { '(document:keydown)': 'onDocumentKey($event)' },
 	template: `
 		@if (available() && taskId()) {
 			<button
@@ -40,7 +48,8 @@ export const TASK_VIEW_ID_PARAM = 'id';
 				status="basic"
 				type="button"
 				data-test="send-task-to-chat"
-				[nbTooltip]="'CHAT.TASKS.SEND_TITLE' | translate"
+				aria-keyshortcuts="S"
+				[nbTooltip]="'CHAT.TASKS.SEND_SHORTCUT' | translate"
 				nbTooltipPlacement="top"
 				[attr.aria-label]="'CHAT.TASKS.SEND_TITLE' | translate"
 				(click)="open()"
@@ -76,6 +85,19 @@ export class SendTaskButtonComponent {
 			untracked(() => this.ref?.close(null));
 		});
 		inject(DestroyRef).onDestroy(() => this.ref?.close(null));
+	}
+
+	/**
+	 * `S` on the task's page opens the picker, as a click does: not while typing (a text box, a select, an editable
+	 * element), with a modifier, over a dialog, or while the picker is open already.
+	 */
+	protected onDocumentKey(event: KeyboardEvent): void {
+		if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+		if (event.key !== 's' && event.key !== 'S') return;
+		if (isEditable(event.target) || this.ref || !this.available() || !this.taskId()) return;
+		if (document.querySelector('nb-dialog-container')) return;
+		event.preventDefault();
+		this.open();
 	}
 
 	protected open(): void {

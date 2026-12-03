@@ -188,6 +188,7 @@
 		"CREATE": "Create task",
 		"CREATED": "Task created: {{title}}",
 		"SEND_TITLE": "Send to chat",
+		"SEND_SHORTCUT": "Send to chat (S)",
 		"SEND_TO": "Conversation",
 		"SEARCH_CONVERSATIONS": "Find a channel or a person",
 		"NO_CONVERSATIONS": "No conversation matches.",
