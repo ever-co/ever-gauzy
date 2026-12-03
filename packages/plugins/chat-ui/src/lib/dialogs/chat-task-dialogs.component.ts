@@ -352,6 +352,20 @@ export interface SendTaskToChatResult {
 								(keydown)="onSearchKey($event)"
 								[placeholder]="'CHAT.TASKS.SEARCH_CONVERSATIONS' | translate"
 							/>
+							<!-- While the dropdown is open, its arrow closes it, as a select's does. -->
+							@if (listOpen()) {
+								<button
+									type="button"
+									class="search-close"
+									data-test="send-task-list-close"
+									[attr.aria-label]="'CHAT.VIEW.CLOSE' | translate"
+									[attr.title]="'CHAT.VIEW.CLOSE' | translate"
+									(mousedown)="$event.preventDefault()"
+									(click)="finish()"
+								>
+									<nb-icon icon="chevron-up-outline" aria-hidden="true"></nb-icon>
+								</button>
+							}
 						</span>
 					}
 					@if (listOpen()) {
@@ -407,7 +421,22 @@ export interface SendTaskToChatResult {
 									<p class="empty">{{ 'CHAT.TASKS.NO_CONVERSATIONS' | translate }}</p>
 								}
 							}
-						</div>
+							<!-- Along the dropdown's bottom, always in sight: how many are picked, and Done to close it. -->
+							<div class="dropdown-foot">
+								<span class="dropdown-count" aria-live="polite">
+									{{ targets().length ? ('CHAT.TASKS.PICKED' | translate: { count: targets().length }) : ('CHAT.TASKS.PICK_HINT' | translate) }}
+								</span>
+								<button
+									type="button"
+									class="done"
+									data-test="send-task-list-done"
+									[class.ready]="targets().length > 0"
+									(mousedown)="$event.preventDefault()"
+									(click)="finish()"
+								>
+									{{ 'BUTTONS.DONE' | translate }}
+								</button>
+							</div>
 						</div>
 					}
 				</div>
@@ -697,6 +726,75 @@ export interface SendTaskToChatResult {
 			}
 			.choice-group + .choice-group {
 				margin-top: 0.5rem;
+			}
+			/* The box's arrow while the dropdown is open: a quiet icon button that closes it. */
+			.search-close {
+				display: inline-flex;
+				flex: 0 0 auto;
+				align-items: center;
+				justify-content: center;
+				width: 1.5rem;
+				height: 1.5rem;
+				margin-right: -0.375rem;
+				padding: 0;
+				border: 0;
+				border-radius: calc(var(--border-radius) * 1.25);
+				background: transparent;
+				cursor: pointer;
+				transition: background-color 0.1s ease;
+			}
+			.search-close:hover,
+			.search-close:focus-visible {
+				background: var(--dock-hover);
+			}
+			/* The dropdown's last line, held at its bottom while the rows scroll: how many are picked, and Done. */
+			.dropdown-foot {
+				position: sticky;
+				bottom: -0.25rem;
+				z-index: 1;
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 0.5rem;
+				margin: 0.25rem -0.25rem -0.25rem;
+				padding: 0.375rem 0.5rem 0.375rem 0.75rem;
+				border-top: 1px solid var(--dock-line);
+				background: var(--gauzy-card-1);
+			}
+			.dropdown-count {
+				min-width: 0;
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+				color: var(--dock-muted);
+				font-size: 0.75rem;
+			}
+			/* Done: soft grey until something is picked, then the composer's send colour. */
+			.done {
+				flex: 0 0 auto;
+				height: 1.75rem;
+				padding: 0 0.75rem;
+				border: 0;
+				border-radius: 0.375rem;
+				background: var(--dock-hover);
+				color: var(--gauzy-text-color-1, inherit);
+				font: inherit;
+				font-size: 0.75rem;
+				font-weight: 600;
+				cursor: pointer;
+				transition: background-color 0.12s ease, color 0.12s ease, filter 0.12s ease;
+			}
+			.done.ready {
+				background: var(--color-primary-default);
+				color: var(--text-control-color, #fff);
+			}
+			.done:hover {
+				filter: brightness(1.08);
+			}
+			.done:focus-visible,
+			.search-close:focus-visible {
+				outline: 2px solid var(--dock-accent);
+				outline-offset: 1px;
 			}
 			/* Channels, Direct messages, People: a quiet heading over each kind. */
 			.choice-group-label {
@@ -1174,8 +1272,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 				// The dropdown closes first; the card stays open, the keyboard in the composer once something is picked.
 				if (this.listOpen()) {
 					event.preventDefault();
-					this.closeList();
-					if (this.targets().length) setTimeout(() => this.composer()?.focus());
+					this.finish();
 				}
 				return;
 			case 'Tab':
@@ -1198,6 +1295,12 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		const picker = this.picker()?.nativeElement;
 		// The path as the click went: the pick's button that opened the dropdown is gone from the page by now.
 		if (picker && !event.composedPath().includes(picker)) this.closeList();
+	}
+
+	/** Done (or the box's arrow): the dropdown closes, and the keyboard goes to the composer once something is picked. */
+	protected finish(): void {
+		this.closeList();
+		if (this.targets().length) setTimeout(() => this.composer()?.focus());
 	}
 
 	/**
