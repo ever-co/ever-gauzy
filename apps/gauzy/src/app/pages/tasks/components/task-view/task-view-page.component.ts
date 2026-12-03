@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, HostBinding, OnInit } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NbDialogService } from '@nebular/theme';
 import { TranslateService } from '@ngx-translate/core';
@@ -14,6 +14,7 @@ import {
 	IOrganization,
 	IPagination,
 	ITask,
+	ITaskBulkUpdateOutcome,
 	ITaskLinkedIssue,
 	ITaskStatus,
 	PermissionsEnum,
@@ -248,8 +249,11 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 	readonly savingSubtasks = new Set<string>();
 
 	readonly canEdit: boolean;
-	/** Whether the task may be deleted: the grants the task list's Delete asks for. */
-	readonly canDelete: boolean;
+	/**
+	 * Whether the task may be deleted: the grants the task list's Delete asks for. Follows the permissions, which may
+	 * load after the page is built.
+	 */
+	canDelete = false;
 	/** The task is being archived (or unarchived), or deleted: a second press does nothing. */
 	archiving = false;
 	deleting = false;
@@ -292,7 +296,6 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 	) {
 		super(translateService);
 		this.canEdit = this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_EDIT);
-		this.canDelete = this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_DELETE);
 	}
 
 	ngOnInit(): void {
@@ -328,6 +331,13 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 				untilDestroyed(this)
 			)
 			.subscribe((canCreateTasks) => (this.canCreateTasks = canCreateTasks));
+		this.store.userRolePermissions$
+			.pipe(
+				map(() => this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_DELETE)),
+				distinctUntilChanged(),
+				untilDestroyed(this)
+			)
+			.subscribe((canDelete) => (this.canDelete = canDelete));
 		// The open tab follows the URL, so a tab can be bookmarked, shared and reached with Back. A link that names a
 		// comment (`?comment=`, as an Inbox notification's does) opens the Comments tab on it, tab or no tab. It is
 		// checked again when the permissions and feature flags land: they arrive after the page, and gate the Documents tab.
@@ -675,9 +685,8 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 
 	/**
 	 * Archives the task, once confirmed, and goes back to where the back button leads, as the team page does; an
-	 * archived task opened by its link is unarchived in place. The update needs the title and the status: they are
-	 * read again first, so a rename or a status move made elsewhere meanwhile is not undone, and nothing else is sent.
-	 * The organization sent is the task's, as the page held it when the button was pressed: the update writes the
+	 * archived task opened by its link is unarchived in place. The task is read again first, to check its organization
+	 * and name it; only the flag is written where the platform can (see `saveArchived`). The organization sent is the task's, as the page held it when the button was pressed: the update writes the
 	 * organization it is given, so one switched to in the header meanwhile would move the task there. A switch, or
 	 * another task on the page, before the update goes stops it.
 	 */
@@ -702,15 +711,7 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 			const current = await this.tasksService.getById(taskId);
 			// Read meanwhile: the page moved on, or the task is not this organization's.
 			if (!unchanged() || (current.organizationId && current.organizationId !== scope.organizationId)) return;
-			await firstValueFrom(
-				this.http.put<ITask>(`${API_PREFIX}/tasks/${taskId}`, {
-					title: current.title,
-					status: current.status,
-					...(current.taskStatusId ? { taskStatusId: current.taskStatusId } : {}),
-					isArchived: archive,
-					...scope
-				})
-			);
+			await this.saveArchived(taskId, archive, scope, current);
 			this.toastrService.success(archive ? 'TOASTR.MESSAGE.GOAL_SETTING_ARCHIVED' : 'TOASTR.MESSAGE.GOAL_SETTING_RESTORED', {
 				name: current.title
 			});
@@ -726,6 +727,42 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 		} finally {
 			this.archiving = false;
 		}
+	}
+
+	/**
+	 * Writes the archived flag. The bulk update changes it alone, in the organization given: nothing read before is
+	 * sent back, so a rename or a status move saved meanwhile stays. Where it is not served (the task views off, a
+	 * 404), the full update, which needs the title and the status, sends them as just read.
+	 */
+	private async saveArchived(
+		taskId: string,
+		isArchived: boolean,
+		scope: { organizationId?: string; tenantId?: string },
+		current: ITask
+	): Promise<void> {
+		try {
+			const outcome = await firstValueFrom(
+				this.http.post<ITaskBulkUpdateOutcome>(`${API_PREFIX}/tasks/bulk-update`, {
+					taskIds: [taskId],
+					changes: { isArchived },
+					...scope
+				})
+			);
+			const result = outcome?.results?.find((item) => item.taskId === taskId);
+			if (!result?.ok) throw new Error(result?.error || this.getTranslation('TOASTR.MESSAGE.SOMETHING_BAD_HAPPENED'));
+			return;
+		} catch (error) {
+			if (!(error instanceof HttpErrorResponse && error.status === HttpStatusCode.NotFound)) throw error;
+		}
+		await firstValueFrom(
+			this.http.put<ITask>(`${API_PREFIX}/tasks/${taskId}`, {
+				title: current.title,
+				status: current.status,
+				...(current.taskStatusId ? { taskStatusId: current.taskStatusId } : {}),
+				isArchived,
+				...scope
+			})
+		);
 	}
 
 	/**
