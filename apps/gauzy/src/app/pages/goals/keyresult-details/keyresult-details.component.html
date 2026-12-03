@@ -180,9 +180,16 @@
 				</button>
 				}
 			</div>
+			<!-- Read-only, nothing was changed: Close answers nothing, so no change is reported. -->
+			@if (readOnly) {
+			<button nbButton status="basic" size="small" (click)="closeDialog(false)">
+				{{ 'BUTTONS.CLOSE' | translate }}
+			</button>
+			} @else {
 			<button nbButton status="success" size="small" (click)="closeDialog(true)">
 				{{ 'BUTTONS.SAVE' | translate }}
 			</button>
+			}
 		</div>
 	</nb-card-footer>
 </nb-card>
