@@ -189,11 +189,79 @@
 	</div>
 </section>
 
-<!-- One card's actions menu, for the card whose menu is open. -->
+<!-- One card's actions menu, for the card whose menu is open: which task it is and where it stands, the statuses it can
+     move to, then what can be done with it. -->
 <ng-template #cardActions>
 	@if (menuCard; as card) {
+	@let current = columnOf(card);
 	<div class="board-card-menu" role="menu" [attr.aria-label]="card.title">
+		<div class="board-card-menu-head">
+			@if (card.key) {
+			<span class="board-card-menu-key">{{ card.key }}</span>
+			}
+			<span class="board-card-menu-title">{{ card.title }}</span>
+			<span class="board-card-menu-facts">
+				@if (current) {
+				<span class="board-card-menu-fact">
+					<span class="board-column-dot" [class]="'board-column-dot group-' + current.group" [style.background-color]="current.color || null"></span>
+					{{ current.name }}
+				</span>
+				}
+				@if (card.priority) {
+				<span [class]="'board-card-menu-fact board-card-priority priority-' + (card.priorityLevel || 'none')">
+					<nb-icon
+						[icon]="card.priorityLevel === 'urgent' || card.priorityLevel === 'high' ? 'arrow-upward-outline' : card.priorityLevel === 'low' ? 'arrow-downward-outline' : 'minus-outline'"
+						aria-hidden="true"
+					></nb-icon>
+					{{ card.priority }}
+				</span>
+				}
+				@if (card.due) {
+				<span class="board-card-menu-fact board-card-due" [class.is-overdue]="card.overdue" [class.is-soon]="card.soon">
+					<nb-icon icon="calendar-outline" aria-hidden="true"></nb-icon>
+					{{ card.due.key | translate : { count: card.due.count } }}
+				</span>
+				}
+			</span>
+		</div>
+
+		@if (canMove && movableColumns.length) {
+		<div class="board-card-menu-section" role="group" [attr.aria-label]="'TASK_VIEW.CHANGE_STATUS' | translate">
+			<span class="board-card-menu-label" aria-hidden="true">{{ 'TASK_VIEW.CHANGE_STATUS' | translate }}</span>
+			<div class="board-card-menu-statuses">
+				@for (column of movableColumns; track column.id) {
+				<button
+					type="button"
+					role="menuitemradio"
+					class="board-card-menu-item"
+					[class.is-current]="column === current"
+					[attr.aria-checked]="column === current"
+					[disabled]="card.saving || board.loading"
+					(click)="moveCardTo(card, column)"
+				>
+					<span class="board-column-dot" [class]="'board-column-dot group-' + column.group" [style.background-color]="column.color || null"></span>
+					<span class="board-card-menu-text">{{ column.name }}</span>
+					@if (column === current) {
+					<nb-icon class="board-card-menu-check" icon="checkmark-outline" aria-hidden="true"></nb-icon>
+					}
+				</button>
+				}
+			</div>
+		</div>
+		}
+
 		<div class="board-card-menu-section">
+			<a
+				role="menuitem"
+				class="board-card-menu-item"
+				[routerLink]="openTaskPage ? ['/pages/tasks/view', card.id] : []"
+				[queryParams]="openTaskPage ? null : { task: card.id }"
+				[queryParamsHandling]="openTaskPage ? null : 'merge'"
+				(click)="closeMenus()"
+			>
+				<nb-icon icon="external-link-outline" aria-hidden="true"></nb-icon>
+				<span class="board-card-menu-text">{{ 'BUTTONS.OPEN' | translate }}</span>
+			</a>
 			@if (canEdit) {
 			<button type="button" role="menuitem" class="board-card-menu-item" [disabled]="card.saving" (click)="editCard(card)">
 				<nb-icon icon="edit-2-outline" aria-hidden="true"></nb-icon>

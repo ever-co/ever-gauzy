@@ -301,6 +301,24 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 		this._changeDetectorRef.markForCheck();
 	}
 
+	/** The column a card is in, as its menu names its status. */
+	columnOf(card: IBoardCard): IBoardColumn | undefined {
+		return (this.board.value || []).find((column) => column.cards.includes(card));
+	}
+
+	/** The columns a card's menu offers to move it to: those with a status of their own to save, as a drop takes. */
+	get movableColumns(): IBoardColumn[] {
+		return (this.board.value || []).filter((column) => !!column.statusId);
+	}
+
+	/** Moves a card from its menu to another column, at the top of it, as a card dropped on a column's header goes. */
+	async moveCardTo(card: IBoardCard, target: IBoardColumn): Promise<void> {
+		this.closeMenus();
+		const from = this.columnOf(card);
+		if (!this.canMove || !from || target === from || !target.statusId || card.saving || this.board.loading) return;
+		await this.moveCard(card, from, target, this.visibleCards(target)[0]);
+	}
+
 	/**
 	 * Opens the task dialog on a card's task, read as the task page's Edit reads it, then saves what it answers and
 	 * reads the board again. A failed read opens no dialog: one opened without the modules would unlink them all.
@@ -446,6 +464,8 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 		// Where the column's order puts it, as a reload will: the parent's card stays first.
 		this.sortCards(target);
 		card.saving = true;
+		// A move from a card's menu comes from the popover, outside the board's view.
+		this._changeDetectorRef.markForCheck();
 		// The status alone: a title or anything else read when the board loaded would undo a newer edit.
 		const save = firstValueFrom(
 			this._http.put<ITask>(`${API_PREFIX}/tasks/${card.id}/status`, {
