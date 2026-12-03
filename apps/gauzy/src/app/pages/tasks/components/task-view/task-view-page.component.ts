@@ -33,6 +33,7 @@ import { PAGE_EXTENSION_SLOTS } from '@gauzy/plugin-ui';
 import {
 	AddTaskDialogComponent,
 	ArchiveConfirmationComponent,
+	DeleteConfirmationComponent,
 	HashNumberPipe,
 	IRecordViewSection,
 	IRecordViewStatus,
@@ -247,8 +248,11 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 	readonly savingSubtasks = new Set<string>();
 
 	readonly canEdit: boolean;
-	/** The task is being archived (or unarchived): a second press does nothing. */
+	/** Whether the task may be deleted: the grants the task list's Delete asks for. */
+	readonly canDelete: boolean;
+	/** The task is being archived (or unarchived), or deleted: a second press does nothing. */
 	archiving = false;
+	deleting = false;
 	/**
 	 * Whether the project panel links to the project's own page, which has its own guard. Follows the
 	 * permissions, which may load after the page is built.
@@ -285,6 +289,7 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 	) {
 		super(translateService);
 		this.canEdit = this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_EDIT);
+		this.canDelete = this.store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_DELETE);
 	}
 
 	ngOnInit(): void {
@@ -708,6 +713,28 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 			this.toastrService.danger(error);
 		} finally {
 			this.archiving = false;
+		}
+	}
+
+	/**
+	 * Deletes the task, once confirmed as the task list does — to the trash where the platform keeps one — and goes
+	 * back to where the back button led. The service tells how it went.
+	 */
+	async deleteTask(): Promise<void> {
+		if (!this.task || !this.canDelete || this.deleting) return;
+		const taskId = this.task.id;
+		const confirmed = await firstValueFrom(this.dialogService.open(DeleteConfirmationComponent).onClose.pipe(first()));
+		// The answer was about a task that is no longer on the page.
+		if (!confirmed || this.task?.id !== taskId) return;
+		const backLink = this.backLink;
+		this.deleting = true;
+		try {
+			await firstValueFrom(this.tasksService.deleteTask(taskId));
+			if (this.task?.id === taskId) await this.router.navigateByUrl(backLink);
+		} catch {
+			// The service has shown the error.
+		} finally {
+			this.deleting = false;
 		}
 	}
 
