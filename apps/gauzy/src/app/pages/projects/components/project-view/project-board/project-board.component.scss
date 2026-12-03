@@ -1147,11 +1147,11 @@
   color: var(--gauzy-text-color-2);
 }
 
-// What can be done with the ticked rows: a bar fixed at the foot of the window, in the middle, as long as any are
-// ticked. Under the overlays, so its status menu opens over it.
+// What can be done with the ticked rows: a bar fixed near the foot of the window, in the middle, as long as any are
+// ticked; high enough to clear the page's footer. Under the overlays, so its status menu opens over it.
 .board-list-bulk {
   position: fixed;
-  bottom: 1.5rem;
+  bottom: 3.5rem;
   left: 50%;
   z-index: 999;
   transform: translateX(-50%);
@@ -1172,7 +1172,7 @@
 
 // Room under the list for the bar, so it never covers the last rows.
 .board-list-scroller:has(+ .board-list-bulk) {
-  margin-bottom: 4.5rem;
+  margin-bottom: 4rem;
 }
 
 .board-list-bulk-count {
