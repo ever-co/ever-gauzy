@@ -115,6 +115,40 @@ describe('ProjectGoalsComponent', () => {
 		expect(component.load).toHaveBeenCalledWith(true);
 	});
 
+	it('saves the new key result on the project the objective was added from, if another was opened meanwhile', async () => {
+		const component = create([{ name: 'Grow', deadline: 'Q1' }, { name: 'Ship' }]);
+		component.load = jest.fn();
+		component.goalService.createGoal.mockImplementation(() => {
+			component.project = { id: 'p-2', name: 'Mobile' };
+			return Promise.resolve({ id: 'g-new' });
+		});
+
+		await component.addObjective();
+
+		expect(component.keyResultService.createKeyResult).toHaveBeenCalledWith(
+			expect.objectContaining({ goalId: 'g-new', projectId: 'p-1' })
+		);
+	});
+
+	it('keeps an added or edited key result on the project its dialog was opened from', async () => {
+		const component = create([{ name: 'Ship' }, { name: 'Ship again' }]);
+		component.load = jest.fn();
+		component.goalService.getAllGoals.mockResolvedValue({ items: [] });
+		component.dialogService.open.mockImplementation(() => {
+			component.project = { id: 'p-2', name: 'Mobile' };
+			return { onClose: of({ name: 'Ship' }) };
+		});
+
+		await component.addKeyResult({ id: 'g-1', deadline: 'Q1', keyResults: [] });
+		component.project = project;
+		await component.editKeyResult({ id: 'g-1', deadline: 'Q1' }, { id: 'kr-1', projectId: 'p-1' });
+
+		expect(component.keyResultService.createKeyResult).toHaveBeenCalledWith(
+			expect.objectContaining({ goalId: 'g-1', projectId: 'p-1' })
+		);
+		expect(component.keyResultService.update).toHaveBeenCalledWith('kr-1', expect.objectContaining({ projectId: 'p-1' }));
+	});
+
 	it('opens the key result dialog with the project locked, on the objective deadline', async () => {
 		const component = create([{ name: 'Grow', deadline: 'Q1' }, null]);
 
