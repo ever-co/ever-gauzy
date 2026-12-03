@@ -25,6 +25,7 @@ describe('ProjectGoalsComponent', () => {
 			sequence: 0,
 			destroyed: false,
 			collapsedGoalIds: new Set<string>(),
+			progressPendingGoalIds: new Set<string>(),
 			detailGoalId: null,
 			detailGoal: null,
 			detailSequence: 0,
@@ -47,7 +48,7 @@ describe('ProjectGoalsComponent', () => {
 				// The key result as its details read it: with its updates and its objective.
 				findKeyResult: jest.fn((id: string) => Promise.resolve({ items: [{ id, updates: [], goal: { id: 'g-1' } }] }))
 			},
-			toastrService: { success: jest.fn(), info: jest.fn(), danger: jest.fn() },
+			toastrService: { success: jest.fn(), info: jest.fn(), warning: jest.fn(), danger: jest.fn() },
 			errorHandlingService: { handleError: jest.fn() },
 			store: { hasPermission: jest.fn((permission) => permission === PermissionsEnum.GOALS_EDIT) },
 			translateService: { getCurrentLang: () => 'en', instant: (key: string) => key },
@@ -282,6 +283,74 @@ describe('ProjectGoalsComponent', () => {
 		expect(component.errorHandlingService.handleError).toHaveBeenCalled();
 		expect(component.load).not.toHaveBeenCalled();
 		expect(component.busy).toBe(false);
+	});
+
+	it('says the key result saved but its objective progress did not, and keeps that progress pending', async () => {
+		const keyResult = { id: 'kr-1', projectId: 'p-1', progress: 50, weight: '1' };
+		const goal = { id: 'g-1', name: 'Grow', deadline: 'Q1', keyResults: [keyResult] };
+		const component = create([{ name: 'Ship' }]);
+		component.load = jest.fn();
+		component.goalService.getAllGoals.mockResolvedValue({ items: [{ id: 'g-1', name: 'Grow', keyResults: [keyResult] }] });
+		component.goalService.update.mockRejectedValue(new Error('nope'));
+
+		await component.editKeyResult(goal, keyResult);
+
+		expect(component.keyResultService.update).toHaveBeenCalled();
+		expect(component.toastrService.success).not.toHaveBeenCalled();
+		expect(component.toastrService.warning).toHaveBeenCalledWith('PROJECT_VIEW.GOAL_PROGRESS_NOT_SAVED', { name: 'Grow' });
+		expect(component.errorHandlingService.handleError).not.toHaveBeenCalled();
+		expect(component.isProgressPending(goal)).toBe(true);
+		expect(component.load).toHaveBeenCalledWith(true);
+		expect(component.busy).toBe(false);
+	});
+
+	it('writes a pending progress again from its row, without the key result being edited again', async () => {
+		const keyResult = { id: 'kr-1', progress: 40, weight: '1' };
+		const goal = { id: 'g-1', name: 'Grow', deadline: 'Q1' };
+		const component = create();
+		component.load = jest.fn();
+		component.progressPendingGoalIds.add('g-1');
+		component.goalService.getAllGoals.mockResolvedValue({ items: [{ id: 'g-1', name: 'Grow', keyResults: [keyResult] }] });
+		component.goalService.update.mockRejectedValueOnce(new Error('nope'));
+
+		await component.retryGoalProgress(goal);
+
+		expect(component.toastrService.warning).toHaveBeenCalledWith('PROJECT_VIEW.GOAL_PROGRESS_RETRY_FAILED', { name: 'Grow' });
+		expect(component.isProgressPending(goal)).toBe(true);
+		expect(component.load).not.toHaveBeenCalled();
+
+		await component.retryGoalProgress(goal);
+
+		expect(component.goalService.update).toHaveBeenLastCalledWith('g-1', expect.objectContaining({ name: 'Grow', progress: 40 }));
+		expect(component.keyResultService.update).not.toHaveBeenCalled();
+		expect(component.toastrService.success).toHaveBeenCalledWith('TOASTR.MESSAGE.OBJECTIVE_UPDATED');
+		expect(component.isProgressPending(goal)).toBe(false);
+		expect(component.load).toHaveBeenCalledWith(true);
+		expect(component.busy).toBe(false);
+	});
+
+	it('writes no pending progress on an archived project', async () => {
+		const component = create([], { archived: true });
+		component.progressPendingGoalIds.add('g-1');
+
+		await component.retryGoalProgress({ id: 'g-1', name: 'Grow' });
+
+		expect(component.goalService.update).not.toHaveBeenCalled();
+		expect(component.isProgressPending({ id: 'g-1' })).toBe(true);
+	});
+
+	it('drops a pending progress once its objective is no longer read', async () => {
+		const component = create();
+		component.progressPendingGoalIds.add('g-gone');
+		component.progressPendingGoalIds.add('g-1');
+		component.goalService.getAllGoals.mockResolvedValue({
+			items: [{ id: 'g-1', name: 'Grow', deadline: 'Q1', keyResults: [{ id: 'kr-1', projectId: 'p-1' }] }]
+		});
+
+		await component.load(true);
+
+		expect(component.isProgressPending({ id: 'g-gone' })).toBe(false);
+		expect(component.isProgressPending({ id: 'g-1' })).toBe(true);
 	});
 
 	it('changes nothing on an archived project', async () => {
