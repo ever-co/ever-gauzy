@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, Injector, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Injector, NgZone, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -38,7 +38,6 @@ function isEditable(target: EventTarget | null): boolean {
 	selector: 'ngx-chat-send-task-button',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [NbButtonModule, NbIconModule, NbTooltipModule, TranslatePipe],
-	host: { '(document:keydown)': 'onDocumentKey($event)' },
 	template: `
 		@if (available() && taskId()) {
 			<button
@@ -84,18 +83,31 @@ export class SendTaskButtonComponent {
 			this.taskId();
 			untracked(() => this.ref?.close(null));
 		});
-		inject(DestroyRef).onDestroy(() => this.ref?.close(null));
+		const destroyRef = inject(DestroyRef);
+		destroyRef.onDestroy(() => this.ref?.close(null));
+		// Every key pressed on the page is watched outside Angular: only the one that opens the picker comes back in,
+		// so typing elsewhere on the page checks nothing.
+		const zone = inject(NgZone);
+		const onKey = (event: KeyboardEvent) => {
+			if (this.opensPicker(event)) zone.run(() => this.onDocumentKey(event));
+		};
+		zone.runOutsideAngular(() => document.addEventListener('keydown', onKey));
+		destroyRef.onDestroy(() => document.removeEventListener('keydown', onKey));
+	}
+
+	/** Whether a key is the shortcut, pressed where it may open the picker. */
+	private opensPicker(event: KeyboardEvent): boolean {
+		if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return false;
+		if (event.key !== 's' && event.key !== 'S') return false;
+		if (isEditable(event.target) || this.ref || !this.available() || !this.taskId()) return false;
+		return !document.querySelector('nb-dialog-container');
 	}
 
 	/**
 	 * `S` on the task's page opens the picker, as a click does: not while typing (a text box, a select, an editable
 	 * element), with a modifier, over a dialog, or while the picker is open already.
 	 */
-	protected onDocumentKey(event: KeyboardEvent): void {
-		if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-		if (event.key !== 's' && event.key !== 'S') return;
-		if (isEditable(event.target) || this.ref || !this.available() || !this.taskId()) return;
-		if (document.querySelector('nb-dialog-container')) return;
+	private onDocumentKey(event: KeyboardEvent): void {
 		event.preventDefault();
 		this.open();
 	}
