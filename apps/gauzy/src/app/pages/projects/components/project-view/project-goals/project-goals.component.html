@@ -35,9 +35,13 @@
 	</header>
 	<div class="panel-body panel-body--flush">
 		@if (failed) {
+		<!-- Any failed read, a network or server error as much as a refusal: the goals could not be loaded. -->
 		<div class="state">
-			<nb-icon icon="lock-outline" aria-hidden="true"></nb-icon>
-			<p>{{ 'EMPLOYEES_PAGE.VIEW.UNAVAILABLE' | translate }}</p>
+			<nb-icon icon="alert-circle-outline" aria-hidden="true"></nb-icon>
+			<p>{{ 'PROJECT_VIEW.GOALS_LOAD_ERROR' | translate }}</p>
+			<button nbButton size="tiny" status="basic" type="button" [disabled]="loading" (click)="load()">
+				{{ 'ORGANIZATIONS_PAGE.EDIT.TEAMS_PAGE.VIEW.RETRY' | translate }}
+			</button>
 		</div>
 		} @else if (!loading && !goals.length) {
 		<div class="state">
@@ -212,6 +216,7 @@
 	<ga-goal-details
 		[goal]="goal"
 		[embedded]="true"
+		[readOnly]="!canEdit"
 		(closed)="closeGoalDetails()"
 		(changed)="onGoalDetailsChanged($event)"
 		(editGoal)="editGoal(goal)"
