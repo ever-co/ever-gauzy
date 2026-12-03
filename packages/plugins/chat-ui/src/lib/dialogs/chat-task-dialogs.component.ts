@@ -343,6 +343,7 @@ export interface SendTaskToChatResult {
 							aria-labelledby="send-task-to-label send-task-picked-name"
 							aria-haspopup="listbox"
 							[attr.aria-expanded]="false"
+							[disabled]="busy()"
 							(click)="openList()"
 						>
 							<span class="picked-faces">
@@ -371,6 +372,7 @@ export interface SendTaskToChatResult {
 								[attr.aria-expanded]="listOpen()"
 								[attr.aria-activedescendant]="listOpen() && rows()[highlighted()] ? 'send-task-choice-' + highlighted() : null"
 								[ngModel]="query()"
+								[disabled]="busy()"
 								(ngModelChange)="onQuery($event)"
 								(click)="openList()"
 								(keydown)="onSearchKey($event)"
@@ -1060,6 +1062,8 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	private readonly attempts = new Map<string, { key: string; nonce: string }>();
 	/** The conversation a channel joined or a person's direct conversation turned out to be: a retry goes there at once. */
 	private readonly resolved = new Map<string, string>();
+	/** The card was closed: a send that outlives it answers nothing on screen. */
+	private destroyed = false;
 
 	/**
 	 * Every choice, built, titled and sorted once per change of what was read — not on every keystroke: the channels —
@@ -1200,7 +1204,10 @@ export class SendTaskToChatDialogComponent implements OnInit {
 			if (this.listOpen()) zone.run(() => this.onDocumentClick(event));
 		};
 		zone.runOutsideAngular(() => document.addEventListener('click', onClick));
-		this.destroyRef.onDestroy(() => document.removeEventListener('click', onClick));
+		this.destroyRef.onDestroy(() => {
+			document.removeEventListener('click', onClick);
+			this.destroyed = true;
+		});
 	}
 
 	ngOnInit(): void {
@@ -1231,8 +1238,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	}
 
 	/** The conversations a task just went to come first next time. */
-	private rememberRecent(conversationIds: readonly string[]): void {
-		const key = this.recentKey();
+	private rememberRecent(conversationIds: readonly string[], key = this.recentKey()): void {
 		if (!key || !conversationIds.length) return;
 		const next = [...new Set([...conversationIds, ...this.recentIds()])].slice(0, SEND_TASK_RECENT_MAX);
 		this.recentIds.set(next);
@@ -1310,6 +1316,8 @@ export class SendTaskToChatDialogComponent implements OnInit {
 
 	/** Opens the dropdown on the first pick (or the first row), the keyboard in its search. */
 	protected openList(): void {
+		// While a send is under way, the picks are the ones it took.
+		if (this.busy()) return;
 		if (!this.listOpen()) {
 			const [first] = this.selectedIds();
 			this.highlighted.set(first ? Math.max(this.firstRowOf(first), 0) : 0);
@@ -1325,6 +1333,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 
 	/** Typing searches, in the open dropdown, from its first row. */
 	protected onQuery(value: string): void {
+		if (this.busy()) return;
 		this.query.set(value);
 		this.highlighted.set(0);
 		this.listOpen.set(true);
@@ -1394,6 +1403,8 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	 * choice shows again, the arrow keys still on that row.
 	 */
 	protected pick(id: string): void {
+		// While a send is under way, the picks are the ones it took: a pick added now would be dropped by its end.
+		if (this.busy()) return;
 		this.selectedIds.update((ids) => (ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]));
 		this.query.set('');
 		this.highlighted.set(Math.max(this.firstRowOf(id), 0));
@@ -1474,8 +1485,13 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		const { attachmentIds } = submission;
 		const failed: SendTaskChoice[] = [];
 		let lastError: unknown = null;
+		// The user and organization the send was made in, whatever the header shows when it ends.
+		const recentKey = this.recentKey();
 		this.busy.set(true);
 		this.error.set(null);
+		this.closeList();
+		// The send outlives the card: closed meanwhile (the page left, another task opened), it still goes to every pick
+		// it took, and the chat's lists and the recent conversations still learn where it went.
 		from(targets)
 			.pipe(
 				concatMap((target) =>
@@ -1488,15 +1504,19 @@ export class SendTaskToChatDialogComponent implements OnInit {
 						})
 					)
 				),
-				toArray(),
-				takeUntilDestroyed(this.destroyRef)
+				toArray()
 			)
 			.subscribe((sent) => {
 				// Sent, or a channel joined or a conversation started before a send failed: the chat's lists learn of it.
 				if (sent.length || failed.some((target) => target.kind !== 'conversation' && this.resolved.has(target.id))) {
 					this.api.notifyChanged();
 				}
-				this.rememberRecent(sent.map(({ conversationId }) => conversationId));
+				this.rememberRecent(
+					sent.map(({ conversationId }) => conversationId),
+					recentKey
+				);
+				// Closed meanwhile: nothing left on screen to answer.
+				if (this.destroyed) return;
 				const names = (rows: readonly SendTaskChoice[]) => rows.map((row) => row.title).join(', ');
 				if (!failed.length) {
 					this.ref.close({
