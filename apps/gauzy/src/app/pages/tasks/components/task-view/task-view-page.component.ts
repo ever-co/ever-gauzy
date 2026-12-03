@@ -272,6 +272,9 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 	 */
 	private refreshSequence: number | null = null;
 	private readonly hashNumberPipe = new HashNumberPipe();
+	/** The rows' task links and assignee names, kept so the template's checks find them ready (see `taskLink`). */
+	private readonly taskLinks = new Map<string, string[]>();
+	private readonly namesOf = new WeakMap<IPersonChip[], string>();
 
 	constructor(
 		public readonly translateService: TranslateService,
@@ -788,12 +791,27 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 		return this.statuses.find((status) => status.id === this.currentStatusId) || null;
 	}
 
+	/**
+	 * A task's link, the same array for the same task: the page checks its rows at every change detection, and a new
+	 * array each time would have each row's router link build and serialize its URL again.
+	 */
 	taskLink(id: string): string[] {
-		return ['/pages/tasks/view', id];
+		let link = this.taskLinks.get(id);
+		if (!link) {
+			link = ['/pages/tasks/view', id];
+			this.taskLinks.set(id, link);
+		}
+		return link;
 	}
 
+	/** A row's assignees by name, worked out once per list the row holds rather than at every check. */
 	peopleNames(people: IPersonChip[]): string {
-		return people.map((person) => person.name).join(', ');
+		let names = this.namesOf.get(people);
+		if (names === undefined) {
+			names = people.map((person) => person.name).join(', ');
+			this.namesOf.set(people, names);
+		}
+		return names;
 	}
 
 	/** A status's name in a row, read as words: a seeded status is named by its slug, `ready-for-review`. */
