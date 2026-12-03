@@ -455,6 +455,20 @@ describe('ProjectGoalsComponent', () => {
 		expect(component.busy).toBe(false);
 	});
 
+	it('opens no details for a key result read while another project was opened', async () => {
+		const component = create([null]);
+		let answer: (value: unknown) => void;
+		component.keyResultService.findKeyResult.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+
+		const opening = component.openKeyResultDetails({ id: 'kr-1' });
+		component.project = { id: 'p-2', name: 'Other' };
+		answer({ items: [{ id: 'kr-1', updates: [], goal: { id: 'g-1' } }] });
+		await opening;
+
+		expect(component.dialogService.open).not.toHaveBeenCalled();
+		expect(component.busy).toBe(false);
+	});
+
 	it('opens no details for a key result that cannot be read', async () => {
 		const component = create();
 		component.keyResultService.findKeyResult.mockRejectedValue('failed');
