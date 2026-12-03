@@ -133,6 +133,11 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	busy = false;
 	/** The objectives whose key results are hidden; the others show theirs, as they link the objective here. */
 	private readonly collapsedGoalIds = new Set<string>();
+	/**
+	 * The objectives whose progress could not be written after one of their key results was saved: their row says so
+	 * and offers to write it again, until that succeeds.
+	 */
+	private readonly progressPendingGoalIds = new Set<string>();
 	/** The objective whose details are open beside the list, if any. */
 	detailGoalId: string | null = null;
 	/** That objective, read in full for its details once opened; none until it is. */
@@ -397,6 +402,10 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 			const items = response?.items ?? [];
 			this.settings = settings;
 			this.objectiveCount = items.length;
+			// An objective that is gone, or of another organization, has no progress left to write here.
+			for (const goalId of this.progressPendingGoalIds) {
+				if (!items.some((goal) => goal.id === goalId)) this.progressPendingGoalIds.delete(goalId);
+			}
 			if (this.detailGoalId) {
 				if (items.some((goal) => goal.id === this.detailGoalId)) {
 					// The open objective's details follow the list.
@@ -523,7 +532,8 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	/**
 	 * Edits one of the objective's key results in the Goals page's dialog. Once the key result is saved, the
 	 * objective's progress is worked out again from its key results as stored, so it matches them; a key result that
-	 * could not be saved leaves the objective alone.
+	 * could not be saved leaves the objective alone. A progress that could not be written is said so, the key result
+	 * being saved, and stays pending on the objective's row, to be written again from there.
 	 */
 	async editKeyResult(goal: IGoal, keyResult: IKeyResult): Promise<void> {
 		if (!this.canEdit || this.busy) return;
@@ -539,13 +549,52 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 			delete keyResultData.updates;
 			await this.keyResultService.update(keyResult.id, keyResultData);
 			saved = true;
-			this.toastrService.success('TOASTR.MESSAGE.KEY_RESULT_UPDATED');
-			await this.saveGoalProgress(goal.id);
+			if (await this.writeGoalProgress(goal.id)) {
+				this.toastrService.success('TOASTR.MESSAGE.KEY_RESULT_UPDATED');
+			} else {
+				this.toastrService.warning('PROJECT_VIEW.GOAL_PROGRESS_NOT_SAVED', { name: goal.name });
+			}
 		} catch (error) {
 			this.errorHandlingService.handleError(error);
 		} finally {
 			this.busy = false;
 			if (saved && !this.destroyed) void this.load(true);
+		}
+	}
+
+	/** The objective's progress could not be written after a key result was saved. */
+	isProgressPending(goal: IGoal): boolean {
+		return this.progressPendingGoalIds.has(goal.id);
+	}
+
+	/** Writes again the progress of an objective whose progress could not be written, from its row. */
+	async retryGoalProgress(goal: IGoal): Promise<void> {
+		if (!this.canEdit || this.busy) return;
+		this.busy = true;
+		let written = false;
+		try {
+			written = await this.writeGoalProgress(goal.id);
+		} finally {
+			this.busy = false;
+		}
+		if (this.destroyed) return;
+		if (written) {
+			this.toastrService.success('TOASTR.MESSAGE.OBJECTIVE_UPDATED');
+			void this.load(true);
+		} else {
+			this.toastrService.warning('PROJECT_VIEW.GOAL_PROGRESS_RETRY_FAILED', { name: goal.name });
+		}
+	}
+
+	/** Writes the objective's progress, keeping it pending on its row if that fails; whether it was written. */
+	private async writeGoalProgress(goalId: string): Promise<boolean> {
+		try {
+			await this.saveGoalProgress(goalId);
+			this.progressPendingGoalIds.delete(goalId);
+			return true;
+		} catch {
+			this.progressPendingGoalIds.add(goalId);
+			return false;
 		}
 	}
 

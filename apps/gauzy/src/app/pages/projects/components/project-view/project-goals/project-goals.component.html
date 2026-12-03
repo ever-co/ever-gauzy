@@ -98,11 +98,27 @@
 				<span role="cell" class="col-session" [class.overdue]="goalRow?.overdue" [title]="deadlineTitle(goalRow)">{{
 					item.goal.deadline
 				}}</span>
-				<span role="cell" class="col-progress">
+				<span role="cell" class="col-progress" [class.progress-pending]="isProgressPending(item.goal)">
 					<ga-goal-progress
 						[value]="item.goal.progress ?? 0"
 						[hint]="'GOALS_PAGE.TOOLTIPS.PROGRESS' | translate"
 					></ga-goal-progress>
+					<!-- A key result was saved but this progress was not written: it stays pending until written again. -->
+					@if (isProgressPending(item.goal)) {
+					<button
+						type="button"
+						nbButton
+						ghost
+						size="tiny"
+						class="row-action progress-retry"
+						[disabled]="busy || !canEdit"
+						[nbTooltip]="'PROJECT_VIEW.GOAL_PROGRESS_PENDING' | translate"
+						[attr.aria-label]="'PROJECT_VIEW.GOAL_PROGRESS_PENDING' | translate"
+						(click)="$event.stopPropagation(); retryGoalProgress(item.goal)"
+					>
+						<nb-icon status="warning" icon="alert-triangle-outline"></nb-icon>
+					</button>
+					}
 				</span>
 				<span role="cell" class="col-actions">
 					@if (canEdit) {
