@@ -8,21 +8,33 @@ import {
 	OnChanges,
 	OnDestroy,
 	Output,
+	QueryList,
 	ViewChild,
+	ViewChildren,
 	type SimpleChanges
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { CdkDragDrop, CdkDragMove, DragDropModule, transferArrayItem } from '@angular/cdk/drag-drop';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { NbButtonModule, NbIconModule, NbSpinnerModule, NbTooltipModule } from '@nebular/theme';
+import { first } from 'rxjs/operators';
+import {
+	NbButtonModule,
+	NbDialogService,
+	NbIconModule,
+	NbPopoverDirective,
+	NbPopoverModule,
+	NbSpinnerModule,
+	NbTooltipModule
+} from '@nebular/theme';
 import { TranslatePipe } from '@ngx-translate/core';
 import * as moment from 'moment-timezone';
 import { IPagination, ITask, ITasksStatistics, ITaskStatus, PermissionsEnum } from '@gauzy/contracts';
 import { API_PREFIX, toParams } from '@gauzy/ui-core/common';
-import { Store, TimesheetStatisticsService, ToastrService } from '@gauzy/ui-core/core';
-import { isTaskFinished } from '../../../../tasks/components/task-view/task-view-sections';
+import { Store, TasksService, TimesheetStatisticsService, ToastrService } from '@gauzy/ui-core/core';
+import { AddTaskDialogComponent, DeleteConfirmationComponent } from '@gauzy/ui-core/shared';
+import { isTaskFinished, TASK_VIEW_RELATIONS } from '../../../../tasks/components/task-view/task-view-sections';
 import {
 	dueInWords,
 	humanize,
@@ -92,6 +104,17 @@ interface IBoardColumn {
 
 const PRIORITY_LEVELS = new Set<string>(['urgent', 'high', 'medium', 'low']);
 
+/**
+ * What a card's Edit reads, as the task page's Edit does: the dialog saves the modules it was given, so a task read
+ * without them would come back with none.
+ */
+const CARD_EDIT_RELATIONS = [...TASK_VIEW_RELATIONS, 'modules'];
+
+/** The seconds the task dialog's estimate fields add up to, or none when they are blank. */
+const estimateOf = ({ estimateDays, estimateHours, estimateMinutes }: any): number | null =>
+	(Number(estimateDays) || 0) * 24 * 60 * 60 + (Number(estimateHours) || 0) * 60 * 60 + (Number(estimateMinutes) || 0) * 60 ||
+	null;
+
 /** The tasks read at a time; the API takes at most 100. */
 const BOARD_PAGE_SIZE = 50;
 
@@ -131,6 +154,7 @@ const normalizeStatus = (value?: string): string => (value || '').trim().toLower
 		BoardMinimapComponent,
 		NbButtonModule,
 		NbIconModule,
+		NbPopoverModule,
 		NbSpinnerModule,
 		NbTooltipModule,
 		TranslatePipe
@@ -159,6 +183,12 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 	@Input() filterable = false;
 	/** A card's task saved with another status, so the host can bring what else shows the task up to date. */
 	@Output() readonly taskMoved = new EventEmitter<string>();
+	/** A card's task edited or deleted from its actions, so the host can bring what else shows the task up to date. */
+	@Output() readonly taskChanged = new EventEmitter<string>();
+
+	/** The card whose actions menu is open: the one menu template reads it. */
+	public menuCard: IBoardCard | null = null;
+	@ViewChildren(NbPopoverDirective) private readonly _popovers: QueryList<NbPopoverDirective>;
 
 	public board: Loadable<IBoardColumn[]> = loading([]);
 	public filter: IBoardFilter = NO_BOARD_FILTER;
@@ -204,7 +234,10 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 		private readonly _store: Store,
 		private readonly _toastrService: ToastrService,
 		private readonly _statisticsService: TimesheetStatisticsService,
-		private readonly _changeDetectorRef: ChangeDetectorRef
+		private readonly _changeDetectorRef: ChangeDetectorRef,
+		private readonly _tasksService: TasksService,
+		private readonly _dialogService: NbDialogService,
+		private readonly _router: Router
 	) {}
 
 	/** The end of the board, there while pages remain: the next page loads once it nears the view. */
@@ -250,6 +283,87 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 	/** Moving a card writes the task, so only a user who may edit tasks can drag. */
 	get canMove(): boolean {
 		return this._store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_EDIT);
+	}
+
+	/** Editing a card's task, from its menu: the same permission as a move. */
+	get canEdit(): boolean {
+		return this.canMove;
+	}
+
+	get canDelete(): boolean {
+		return this._store.hasAnyPermission(PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.ORG_TASK_DELETE);
+	}
+
+	/** A card's menu opened or closed: the one menu template reads its card, and the card keeps its buttons shown. */
+	onMenuState(card: IBoardCard, isShown: boolean): void {
+		if (isShown) this.menuCard = card;
+		else if (this.menuCard === card) this.menuCard = null;
+		this._changeDetectorRef.markForCheck();
+	}
+
+	/**
+	 * Opens the task dialog on a card's task, read as the task page's Edit reads it, then saves what it answers and
+	 * reads the board again. A failed read opens no dialog: one opened without the modules would unlink them all.
+	 */
+	async editCard(card: IBoardCard): Promise<void> {
+		this.closeMenus();
+		if (!this.canEdit || card.saving) return;
+		let selectedTask: ITask;
+		try {
+			selectedTask = await this._tasksService.getById(card.id, CARD_EDIT_RELATIONS);
+		} catch (error) {
+			this._toastrService.danger(error);
+			return;
+		}
+		if (!selectedTask?.id) return;
+		const dialog = this._dialogService.open(AddTaskDialogComponent, { context: { selectedTask } });
+		const data: any = await firstValueFrom(dialog.onClose.pipe(first()));
+		if (!data) return;
+		try {
+			await firstValueFrom(
+				this._tasksService.editTask({
+					...data,
+					estimate: estimateOf(data),
+					organizationId: this.organizationId,
+					tenantId: this.tenantId,
+					id: card.id
+				})
+			);
+		} catch {
+			// The service has shown the error.
+			return;
+		}
+		this.cardChanged(card.id);
+	}
+
+	/** Copies the address of a card's task page, to paste in a chat or a ticket. */
+	async copyCardLink(card: IBoardCard): Promise<void> {
+		this.closeMenus();
+		const path = this._router.serializeUrl(this._router.createUrlTree(['/pages/tasks/view', card.id]));
+		const { origin, pathname, hash } = window.location;
+		// The app routes by the hash (`/#/pages/…`); the link keeps to it.
+		const url = hash.startsWith('#/') ? `${origin}${pathname}#${path}` : `${origin}${path}`;
+		try {
+			await navigator.clipboard.writeText(url);
+			this._toastrService.success('TASK_VIEW.LINK_COPIED');
+		} catch (error) {
+			this._toastrService.danger(error);
+		}
+	}
+
+	/** Deletes a card's task once confirmed. The parent's card offers no delete: its board is its own page's. */
+	async deleteCard(card: IBoardCard): Promise<void> {
+		this.closeMenus();
+		if (!this.canDelete || card.isParent || card.saving) return;
+		const confirmed = await firstValueFrom(this._dialogService.open(DeleteConfirmationComponent).onClose.pipe(first()));
+		if (!confirmed) return;
+		try {
+			await firstValueFrom(this._tasksService.deleteTask(card.id));
+		} catch {
+			// The service has shown the error.
+			return;
+		}
+		this.cardChanged(card.id);
 	}
 
 	/** Only a column backed by a status row takes a card: its status is what the move saves. */
@@ -410,6 +524,16 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 				this.watchEnd();
 			}
 		}
+	}
+
+	/** A card's task changed from its actions: the board reads again, and the host is told. */
+	private cardChanged(taskId: string): void {
+		void this.load(true);
+		this.taskChanged.emit(taskId);
+	}
+
+	closeMenus(): void {
+		this._popovers?.forEach((popover) => popover.hide());
 	}
 
 	peopleNames(people: IPersonChip[]): string {

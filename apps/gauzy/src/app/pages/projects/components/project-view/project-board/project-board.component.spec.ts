@@ -1,8 +1,10 @@
 import { ChangeDetectorRef, SimpleChange } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { Router } from '@angular/router';
+import { NbDialogService } from '@nebular/theme';
 import { NEVER, Observable, of, throwError } from 'rxjs';
 import { ITask } from '@gauzy/contracts';
-import { Store, TimesheetStatisticsService, ToastrService } from '@gauzy/ui-core/core';
+import { Store, TasksService, TimesheetStatisticsService, ToastrService } from '@gauzy/ui-core/core';
 import { ProjectBoardComponent } from './project-board.component';
 
 const PARENT_ID = 'aaaaaaaa-1111-4111-8111-111111111111';
@@ -52,7 +54,10 @@ describe('ProjectBoardComponent', () => {
 			{ hasAnyPermission: () => true } as unknown as Store,
 			toastr as unknown as ToastrService,
 			statistics as unknown as TimesheetStatisticsService,
-			{ markForCheck: jest.fn() } as unknown as ChangeDetectorRef
+			{ markForCheck: jest.fn() } as unknown as ChangeDetectorRef,
+			{} as unknown as TasksService,
+			{} as unknown as NbDialogService,
+			{} as unknown as Router
 		);
 		Object.assign(component, { parentId: PARENT_ID, organizationId: ORGANIZATION, tenantId: TENANT, ...inputs });
 		component.ngOnChanges({ parentId: new SimpleChange(undefined, PARENT_ID, true) });

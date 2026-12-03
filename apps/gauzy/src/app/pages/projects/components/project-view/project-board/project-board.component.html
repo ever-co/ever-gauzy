@@ -149,6 +149,22 @@
 								</span>
 							</span>
 						</a>
+						<!-- Beside the card's link, not in it: a button inside a link would open the task too. Shown on hover. -->
+						<div class="board-card-actions" [class.is-open]="menuCard === card">
+							<button
+								type="button"
+								class="board-card-action"
+								[nbPopover]="cardActions"
+								nbPopoverPlacement="bottom"
+								nbPopoverTrigger="click"
+								aria-haspopup="menu"
+								[attr.aria-expanded]="menuCard === card"
+								[attr.aria-label]="'PLUGIN.ACTIONS.MORE' | translate"
+								(nbPopoverShowStateChange)="onMenuState(card, $event.isShown)"
+							>
+								<nb-icon icon="more-horizontal-outline" aria-hidden="true"></nb-icon>
+							</button>
+						</div>
 					</li>
 					} @empty {
 					@if (!hasMore) {
@@ -172,6 +188,41 @@
 		}
 	</div>
 </section>
+
+<!-- One card's actions menu, for the card whose menu is open. -->
+<ng-template #cardActions>
+	@if (menuCard; as card) {
+	<div class="board-card-menu" role="menu" [attr.aria-label]="card.title">
+		<div class="board-card-menu-section">
+			@if (canEdit) {
+			<button type="button" role="menuitem" class="board-card-menu-item" [disabled]="card.saving" (click)="editCard(card)">
+				<nb-icon icon="edit-2-outline" aria-hidden="true"></nb-icon>
+				<span class="board-card-menu-text">{{ 'BUTTONS.EDIT' | translate }}</span>
+			</button>
+			}
+			<button type="button" role="menuitem" class="board-card-menu-item" (click)="copyCardLink(card)">
+				<nb-icon icon="link-2-outline" aria-hidden="true"></nb-icon>
+				<span class="board-card-menu-text">{{ 'BUTTONS.COPY_LINK' | translate }}</span>
+			</button>
+		</div>
+
+		@if (canDelete && !card.isParent) {
+		<div class="board-card-menu-section">
+			<button
+				type="button"
+				role="menuitem"
+				class="board-card-menu-item is-danger"
+				[disabled]="card.saving"
+				(click)="deleteCard(card)"
+			>
+				<nb-icon icon="trash-2-outline" aria-hidden="true"></nb-icon>
+				<span class="board-card-menu-text">{{ 'BUTTONS.DELETE' | translate }}</span>
+			</button>
+		</div>
+		}
+	</div>
+	}
+</ng-template>
 
 <ng-template #empty let-key let-icon="icon">
 	<div class="state">
