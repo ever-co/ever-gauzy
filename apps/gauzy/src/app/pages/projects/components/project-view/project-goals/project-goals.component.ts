@@ -37,10 +37,21 @@ import { buildGoalRows, IGoalRow } from '../../../../goals/goal-rows';
 const KEY_RESULT_STATUS_KEYS = ['ON_TRACK', 'NEEDS_ATTENTION', 'OFF_TRACK', 'NONE'];
 
 /**
- * What is read of each objective: what the Goals page reads, so the list and the objective's details beside it
- * have the same owners, leads, key results, progress updates and alignments.
+ * What the list reads of each objective: its owner, and its key results with theirs. The API cannot read a project's
+ * objectives alone, so every objective is read, but without the progress updates and alignments only the details need.
  */
-const GOAL_RELATIONS = [
+const LIST_RELATIONS = [
+	'keyResults',
+	'keyResults.owner',
+	'keyResults.owner.user',
+	'ownerEmployee',
+	'ownerEmployee.user',
+	'ownerTeam',
+	'organization'
+];
+
+/** What the open objective's details read of it: what the Goals page reads of every objective. */
+const DETAIL_RELATIONS = [
 	'keyResults',
 	'keyResults.updates',
 	'keyResults.goal',
@@ -122,10 +133,11 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	busy = false;
 	/** The objectives whose key results are hidden; the others show theirs, as they link the objective here. */
 	private readonly collapsedGoalIds = new Set<string>();
-	/** Every objective read, for the details of the one open beside the list. */
-	private allGoals: IGoal[] = [];
 	/** The objective whose details are open beside the list, if any. */
 	detailGoalId: string | null = null;
+	/** That objective, read in full for its details once opened; none until it is. */
+	detailGoal: IGoal | null = null;
+	private detailSequence = 0;
 
 	/** The details column, when an objective is open. */
 	@ViewChild('detailPane') readonly detailPane?: ElementRef<HTMLElement>;
@@ -173,14 +185,6 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 		this.overlayQuery?.removeEventListener('change', this.onOverlayChange);
 	}
 
-	/**
-	 * The objective open beside the list, from the latest read: after every read the column is handed the fresh
-	 * object, so its key results, progress and updates follow the list.
-	 */
-	get detailGoal(): IGoal | null {
-		return this.detailGoalId ? (this.allGoals.find((goal) => goal.id === this.detailGoalId) ?? null) : null;
-	}
-
 	/** The details column is open and lies over the list. */
 	get detailCoversList(): boolean {
 		return this.detailOverlays && !!this.detailGoal;
@@ -190,12 +194,39 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	 * Opens the objective's details beside the list, as on the Goals page. Where the column lies over the list, focus
 	 * moves into it, since the list under it is inert.
 	 */
-	openGoalDetails(goal: IGoal): void {
+	async openGoalDetails(goal: IGoal): Promise<void> {
 		this.detailGoalId = goal.id;
-		if (this.detailOverlays) {
+		if ((await this.loadDetail()) && this.detailOverlays) {
 			// Once the column has rendered.
 			setTimeout(() => this.detailPane?.nativeElement.focus());
 		}
+	}
+
+	/**
+	 * Reads the open objective in full for its details: after every read of the list too, so its key results,
+	 * progress and updates follow the list. One that is gone, or cannot be read, closes the details.
+	 *
+	 * @returns Whether the details show it.
+	 */
+	private async loadDetail(): Promise<boolean> {
+		const goalId = this.detailGoalId;
+		const sequence = ++this.detailSequence;
+		// Another objective's details do not stay on screen while this one is read.
+		if (this.detailGoal?.id !== goalId) this.detailGoal = null;
+		if (!goalId) return false;
+		let goal: IGoal | null = null;
+		try {
+			const { organizationId, tenantId } = this;
+			const response = await this.goalService.getAllGoals(DETAIL_RELATIONS, { organizationId, tenantId, id: goalId });
+			goal = response?.items?.[0] ?? null;
+		} catch {
+			// The service has shown the error.
+		}
+		if (sequence !== this.detailSequence || this.detailGoalId !== goalId) return false;
+		if (!goal) this.detailGoalId = null;
+		this.detailGoal = goal;
+		this.cdr.markForCheck();
+		return !!goal;
 	}
 
 	/** Closes the details; focus inside them goes back to the objective's row, not to the page. */
@@ -204,6 +235,8 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 		const pane = this.detailPane?.nativeElement;
 		const focusWasInPane = !!pane && pane.contains(document.activeElement);
 		this.detailGoalId = null;
+		this.detailGoal = null;
+		this.detailSequence++;
 		if (goalId && (focusWasInPane || this.detailOverlays)) {
 			// Once the list is no longer inert.
 			setTimeout(() =>
@@ -231,7 +264,7 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	 */
 	onGoalDetailsChanged({ change, goalId }: IGoalDetailsChange): void {
 		if (change === 'deleted') {
-			if (this.detailGoalId === goalId) this.detailGoalId = null;
+			if (this.detailGoalId === goalId) this.closeGoalDetails();
 			this.collapsedGoalIds.delete(goalId);
 			this.objectiveCount = Math.max(0, this.objectiveCount - 1);
 			this.toastrService.success('TOASTR.MESSAGE.OBJECTIVE_DELETED');
@@ -275,7 +308,7 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 		const response = await firstValueFrom(
 			this.dialogService.open(KeyResultDetailsComponent, {
 				hasScroll: true,
-				context: { keyResult },
+				context: { keyResult, readOnly: !this.canEdit },
 				closeOnBackdropClick: false
 			}).onClose
 		);
@@ -306,7 +339,7 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 
 	/** Enter on the row itself opens its details; Enter on one of its buttons is the button's own. */
 	onGoalRowEnter(event: Event, goal: IGoal): void {
-		if (event.target === event.currentTarget) this.openGoalDetails(goal);
+		if (event.target === event.currentTarget) void this.openGoalDetails(goal);
 	}
 
 	/** As the Goals page's actions: the objectives' edit permission. */
@@ -326,10 +359,16 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 		const sequence = ++this.sequence;
 		this.loading = true;
 		this.failed = false;
-		if (!keep) this.goals = [];
+		if (!keep) {
+			// Nothing of another project's, or organization's, objectives stays on screen.
+			this.goals = [];
+			this.detailGoalId = null;
+			this.detailGoal = null;
+			this.detailSequence++;
+		}
 		try {
 			const [response, settings, timeFrames] = await Promise.all([
-				this.goalService.getAllGoals(GOAL_RELATIONS, { organizationId, tenantId }),
+				this.goalService.getAllGoals(LIST_RELATIONS, { organizationId, tenantId }),
 				this.goalSettingsService
 					.getAllGeneralSettings({ organization: { id: organizationId }, tenantId })
 					.then((res) => res?.items?.[res.items.length - 1] ?? null)
@@ -344,9 +383,17 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 			const items = response?.items ?? [];
 			this.settings = settings;
 			this.objectiveCount = items.length;
-			this.allGoals = items;
-			// The open objective was deleted elsewhere: its details close rather than show a stale copy.
-			if (this.detailGoalId && !items.some((goal) => goal.id === this.detailGoalId)) this.detailGoalId = null;
+			if (this.detailGoalId) {
+				if (items.some((goal) => goal.id === this.detailGoalId)) {
+					// The open objective's details follow the list.
+					void this.loadDetail();
+				} else {
+					// It was deleted elsewhere: its details close rather than show a stale copy.
+					this.detailGoalId = null;
+					this.detailGoal = null;
+					this.detailSequence++;
+				}
+			}
 			// The status and deadline of each objective and key result, worked out as the Goals page does.
 			this.rows = buildGoalRows(items, timeFrames);
 			this.goals = items
@@ -396,7 +443,8 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 				}).onClose
 			);
 			if (!objective || this.destroyed) return;
-			const keyResult = await this.openKeyResultDialog(null, objective.deadline);
+			// The objective does not exist yet: the key result dialog must not create one of its own.
+			const keyResult = await this.openKeyResultDialog(null, objective.deadline, true);
 			if (!keyResult || this.destroyed) return;
 			// The services show their own errors.
 			const goal = await this.goalService
@@ -407,7 +455,17 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 				await this.keyResultService.createKeyResult({ ...keyResult, goalId: goal.id, projectId: this.project.id });
 			} catch {
 				// Without its key result the objective would not be on this project: it is taken back.
-				await this.goalService.delete(goal.id).catch(() => undefined);
+				const removed = await this.goalService.delete(goal.id).then(
+					() => true,
+					() => false
+				);
+				if (!removed) {
+					// It stays, on the Goals page only: said so, to be finished or deleted there.
+					this.objectiveCount++;
+					this.toastrService.danger('PROJECT_VIEW.GOAL_ROLLBACK_FAILED', 'TOASTR.TITLE.ERROR', {
+						name: goal.name
+					});
+				}
 				return;
 			}
 			this.objectiveCount++;
@@ -446,31 +504,45 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	}
 
 	/**
-	 * Edits one of the objective's key results in the Goals page's dialog; the objective's progress is written again
-	 * with it, as the Goals page does.
+	 * Edits one of the objective's key results in the Goals page's dialog. Once the key result is saved, the
+	 * objective's progress is worked out again from its key results as stored, so it matches them; a key result that
+	 * could not be saved leaves the objective alone.
 	 */
 	async editKeyResult(goal: IGoal, keyResult: IKeyResult): Promise<void> {
 		if (!this.canEdit || this.busy) return;
 		this.busy = true;
+		let saved = false;
 		try {
 			const response = await this.openKeyResultDialog(keyResult, goal.deadline);
 			if (!response || this.destroyed) return;
-			// The objective is written without its key results, which `PUT /goals/:id` does not take.
-			const { keyResults, ...goalData } = goal;
-			goalData.progress = this.goalProgressOf(keyResults ?? []);
-			await this.goalService.update(goal.id, goalData as IGoal);
 			// Kept on this project whatever the dialog answers, so the key result stays on this tab.
 			const keyResultData = { ...response, projectId: this.project.id };
 			delete keyResultData.goal;
 			delete keyResultData.updates;
 			await this.keyResultService.update(keyResult.id, keyResultData);
+			saved = true;
 			this.toastrService.success('TOASTR.MESSAGE.KEY_RESULT_UPDATED');
-			void this.load(true);
+			await this.saveGoalProgress(goal.id);
 		} catch (error) {
 			this.errorHandlingService.handleError(error);
 		} finally {
 			this.busy = false;
+			if (saved && !this.destroyed) void this.load(true);
 		}
+	}
+
+	/**
+	 * Writes the objective's progress from its key results as stored now — read again, so a change filed by someone
+	 * else meanwhile counts too. The objective is written without its key results, which `PUT /goals/:id` does not
+	 * take.
+	 */
+	private async saveGoalProgress(goalId: string): Promise<void> {
+		const { organizationId, tenantId } = this;
+		const response = await this.goalService.getAllGoals(['keyResults'], { organizationId, tenantId, id: goalId });
+		const stored = response?.items?.[0];
+		if (!stored) return;
+		const { keyResults, ...goalData } = stored;
+		await this.goalService.update(goalId, { ...goalData, progress: this.goalProgressOf(keyResults ?? []) } as IGoal);
 	}
 
 	/**
@@ -484,7 +556,7 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 			if (!(await this.confirmDelete('GOALS_PAGE.DELETE_OBJECTIVE')) || this.destroyed) return;
 			await this.goalService.delete(goal.id);
 			this.collapsedGoalIds.delete(goal.id);
-			if (this.detailGoalId === goal.id) this.detailGoalId = null;
+			if (this.detailGoalId === goal.id) this.closeGoalDetails();
 			this.objectiveCount = Math.max(0, this.objectiveCount - 1);
 			this.toastrService.success('TOASTR.MESSAGE.OBJECTIVE_DELETED');
 			void this.load(true);
@@ -533,8 +605,9 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	 *
 	 * @param keyResult The key result to edit, or none for a new one.
 	 * @param goalDeadline The time frame of its objective.
+	 * @param staged Its objective is saved only after the dialog answers: "Assign as objective" is not offered.
 	 */
-	private openKeyResultDialog(keyResult: IKeyResult | null, goalDeadline: string): Promise<any> {
+	private openKeyResultDialog(keyResult: IKeyResult | null, goalDeadline: string, staged = false): Promise<any> {
 		return firstValueFrom(
 			this.dialogService.open(EditKeyResultsComponent, {
 				hasScroll: true,
@@ -544,7 +617,8 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 					orgName: this.organizationName,
 					goalDeadline,
 					settings: this.settings,
-					project: { id: this.project.id, name: this.project.name }
+					project: { id: this.project.id, name: this.project.name },
+					hideAssignAsObjective: staged
 				},
 				closeOnBackdropClick: false
 			}).onClose
