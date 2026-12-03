@@ -303,10 +303,12 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	/**
 	 * Opens a key result's details in the Goals page's dialog; a progress update, a task or a deletion filed there
 	 * is read back into the list. The list reads key results without the updates and objective the details show, so
-	 * the key result is read with them first; one that cannot be read opens nothing.
+	 * the key result is read with them first; one that cannot be read opens nothing, nor one read for a project that
+	 * is no longer the one shown — its read-only state would be the other project's.
 	 */
 	async openKeyResultDetails(keyResult: IKeyResult): Promise<void> {
 		if (this.busy) return;
+		const projectId = this.project?.id;
 		this.busy = true;
 		let detailed: IKeyResult | null = null;
 		try {
@@ -316,7 +318,7 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 		} finally {
 			this.busy = false;
 		}
-		if (!detailed || this.destroyed) return;
+		if (!detailed || this.destroyed || this.project?.id !== projectId) return;
 		const response = await firstValueFrom(
 			this.dialogService.open(KeyResultDetailsComponent, {
 				hasScroll: true,
