@@ -25,8 +25,9 @@ describe('ProjectGoalsComponent', () => {
 			sequence: 0,
 			destroyed: false,
 			collapsedGoalIds: new Set<string>(),
-			allGoals: [],
 			detailGoalId: null,
+			detailGoal: null,
+			detailSequence: 0,
 			detailOverlays: false,
 			dialogService: { open: jest.fn(() => ({ onClose: of(queue.shift() ?? null) })) },
 			goalService: {
@@ -44,7 +45,7 @@ describe('ProjectGoalsComponent', () => {
 				update: jest.fn().mockResolvedValue({}),
 				delete: jest.fn().mockResolvedValue({})
 			},
-			toastrService: { success: jest.fn(), info: jest.fn() },
+			toastrService: { success: jest.fn(), info: jest.fn(), danger: jest.fn() },
 			errorHandlingService: { handleError: jest.fn() },
 			store: { hasPermission: jest.fn((permission) => permission === PermissionsEnum.GOALS_EDIT) },
 			translateService: { getCurrentLang: () => 'en', instant: (key: string) => key },
@@ -119,8 +120,23 @@ describe('ProjectGoalsComponent', () => {
 
 		const [, options] = component.dialogService.open.mock.calls[1];
 		expect(options.context).toEqual(
-			expect.objectContaining({ data: null, goalDeadline: 'Q1', project: { id: 'p-1', name: 'Website' } })
+			expect.objectContaining({
+				data: null,
+				goalDeadline: 'Q1',
+				project: { id: 'p-1', name: 'Website' },
+				// The objective is not saved yet: the dialog must not create one of its own.
+				hideAssignAsObjective: true
+			})
 		);
+	});
+
+	it('offers "Assign as objective" when adding a key result to a saved objective', async () => {
+		const component = create([null]);
+
+		await component.addKeyResult({ id: 'g-1', deadline: 'Q1', keyResults: [] });
+
+		const [, options] = component.dialogService.open.mock.calls[0];
+		expect(options.context.hideAssignAsObjective).toBe(false);
 	});
 
 	it('takes the new objective back when its key result cannot be saved', async () => {
@@ -133,6 +149,22 @@ describe('ProjectGoalsComponent', () => {
 		expect(component.goalService.delete).toHaveBeenCalledWith('g-new');
 		expect(component.toastrService.success).not.toHaveBeenCalled();
 		expect(component.load).not.toHaveBeenCalled();
+		expect(component.busy).toBe(false);
+	});
+
+	it('says so when the new objective cannot be taken back either', async () => {
+		const component = create([{ name: 'Grow', deadline: 'Q1' }, { name: 'Ship' }]);
+		component.load = jest.fn();
+		component.goalService.createGoal.mockResolvedValue({ id: 'g-new', name: 'Grow' });
+		component.keyResultService.createKeyResult.mockRejectedValue('failed');
+		component.goalService.delete.mockRejectedValue(new Error('nope'));
+
+		await component.addObjective();
+
+		expect(component.toastrService.danger).toHaveBeenCalledWith('PROJECT_VIEW.GOAL_ROLLBACK_FAILED', 'TOASTR.TITLE.ERROR', {
+			name: 'Grow'
+		});
+		expect(component.objectiveCount).toBe(1);
 		expect(component.busy).toBe(false);
 	});
 
@@ -160,18 +192,54 @@ describe('ProjectGoalsComponent', () => {
 		expect(component.toastrService.success).toHaveBeenCalledWith('TOASTR.MESSAGE.KEY_RESULT_ADDED');
 	});
 
-	it('keeps an edited key result on the project, without its objective and updates', async () => {
+	it('keeps an edited key result on the project, then writes the progress of the key results as stored', async () => {
 		const keyResult = { id: 'kr-1', projectId: 'p-1', progress: 50, weight: '1' };
 		const component = create([{ name: 'Ship', projectId: undefined, goal: {}, updates: [] }]);
 		component.load = jest.fn();
+		// As stored once the key result is saved: its new progress, and another key result filed meanwhile.
+		component.goalService.getAllGoals.mockResolvedValue({
+			items: [
+				{
+					id: 'g-1',
+					name: 'Grow',
+					keyResults: [
+						{ id: 'kr-1', progress: 100, weight: '1' },
+						{ id: 'kr-2', progress: 0, weight: '1' }
+					]
+				}
+			]
+		});
 
 		await component.editKeyResult({ id: 'g-1', deadline: 'Q1', keyResults: [keyResult] }, keyResult);
 
-		expect(component.goalService.update).toHaveBeenCalledWith('g-1', { id: 'g-1', deadline: 'Q1', progress: 50 });
 		const [id, data] = component.keyResultService.update.mock.calls[0];
 		expect(id).toBe('kr-1');
 		expect(data).toEqual({ name: 'Ship', projectId: 'p-1' });
+		expect(component.goalService.getAllGoals).toHaveBeenCalledWith(['keyResults'], {
+			organizationId: 'org-1',
+			tenantId: 'tenant-1',
+			id: 'g-1'
+		});
+		expect(component.goalService.update).toHaveBeenCalledWith('g-1', { id: 'g-1', name: 'Grow', progress: 50 });
+		expect(component.keyResultService.update.mock.invocationCallOrder[0]).toBeLessThan(
+			component.goalService.update.mock.invocationCallOrder[0]
+		);
 		expect(component.toastrService.success).toHaveBeenCalledWith('TOASTR.MESSAGE.KEY_RESULT_UPDATED');
+		expect(component.load).toHaveBeenCalledWith(true);
+	});
+
+	it('leaves the objective alone when the edited key result cannot be saved', async () => {
+		const keyResult = { id: 'kr-1', projectId: 'p-1', progress: 50, weight: '1' };
+		const component = create([{ name: 'Ship' }]);
+		component.load = jest.fn();
+		component.keyResultService.update.mockRejectedValue(new Error('nope'));
+
+		await component.editKeyResult({ id: 'g-1', deadline: 'Q1', keyResults: [keyResult] }, keyResult);
+
+		expect(component.goalService.update).not.toHaveBeenCalled();
+		expect(component.errorHandlingService.handleError).toHaveBeenCalled();
+		expect(component.load).not.toHaveBeenCalled();
+		expect(component.busy).toBe(false);
 	});
 
 	it('changes nothing on an archived project', async () => {
@@ -238,18 +306,61 @@ describe('ProjectGoalsComponent', () => {
 		expect(component.busy).toBe(false);
 	});
 
-	it('opens an objective\'s details from the latest read, and closes them', async () => {
+	it('reads the list without the details-only relations, and an opened objective in full', async () => {
 		const component = create();
-		component.goalService.getAllGoals.mockResolvedValue({
-			items: [{ id: 'g-1', name: 'A', deadline: 'Q1', keyResults: [{ id: 'kr-1', projectId: 'p-1' }] }]
-		});
-		await component.load();
+		const full = { id: 'g-1', name: 'A', keyResults: [] };
+		component.goalService.getAllGoals.mockResolvedValue({ items: [full] });
 
-		component.openGoalDetails({ id: 'g-1' });
-		expect(component.detailGoal).toBe(component.allGoals[0]);
+		await component.load();
+		const [listRelations] = component.goalService.getAllGoals.mock.calls[0];
+		expect(listRelations).not.toContain('keyResults.updates');
+		expect(listRelations).not.toContain('alignedKeyResult');
+
+		await component.openGoalDetails({ id: 'g-1' });
+		const [detailRelations, findInput] = component.goalService.getAllGoals.mock.calls[1];
+		expect(detailRelations).toEqual(expect.arrayContaining(['keyResults.updates', 'alignedKeyResult']));
+		expect(findInput).toEqual({ organizationId: 'org-1', tenantId: 'tenant-1', id: 'g-1' });
+		expect(component.detailGoal).toBe(full);
 
 		component.closeGoalDetails();
+		expect(component.detailGoalId).toBeNull();
 		expect(component.detailGoal).toBeNull();
+	});
+
+	it('closes the details of an objective that cannot be read', async () => {
+		const component = create();
+		component.goalService.getAllGoals.mockResolvedValue({ items: [] });
+
+		await component.openGoalDetails({ id: 'g-1' });
+
+		expect(component.detailGoalId).toBeNull();
+		expect(component.detailGoal).toBeNull();
+	});
+
+	it('drops the open details when another project is read', async () => {
+		const component = create();
+		component.goalService.getAllGoals.mockResolvedValue({ items: [{ id: 'g-1', name: 'A', keyResults: [] }] });
+		component.detailGoalId = 'g-1';
+		component.detailGoal = { id: 'g-1' };
+
+		await component.load(false);
+
+		expect(component.detailGoalId).toBeNull();
+		expect(component.detailGoal).toBeNull();
+	});
+
+	it('keeps the open details, read again, on a refresh', async () => {
+		const component = create();
+		const fresh = { id: 'g-1', name: 'A', keyResults: [] };
+		component.goalService.getAllGoals.mockResolvedValue({ items: [fresh] });
+		component.detailGoalId = 'g-1';
+		component.detailGoal = { id: 'g-1' };
+
+		await component.load(true);
+		await new Promise((resolve) => setTimeout(resolve));
+
+		expect(component.detailGoalId).toBe('g-1');
+		expect(component.detailGoal).toBe(fresh);
 	});
 
 	it('closes the details of an objective that is gone on the next read', async () => {
@@ -311,6 +422,15 @@ describe('ProjectGoalsComponent', () => {
 		await component.openKeyResultDetails({ id: 'kr-1' });
 
 		expect(component.load).toHaveBeenCalledTimes(2);
+	});
+
+	it('opens key result details read-only on an archived project', async () => {
+		const component = create([null], { archived: true });
+
+		await component.openKeyResultDetails({ id: 'kr-1' });
+
+		const [, options] = component.dialogService.open.mock.calls[0];
+		expect(options.context).toEqual({ keyResult: { id: 'kr-1' }, readOnly: true });
 	});
 
 	it('closes the details of an objective deleted from its row', async () => {
