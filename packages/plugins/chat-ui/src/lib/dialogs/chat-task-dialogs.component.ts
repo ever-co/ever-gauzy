@@ -6,6 +6,7 @@ import {
 	ElementRef,
 	inject,
 	Injectable,
+	NgZone,
 	OnInit,
 	signal,
 	viewChild
@@ -305,7 +306,6 @@ export interface SendTaskToChatResult {
 		PersonAvatarComponent,
 		TaskCardComponent
 	],
-	host: { '(document:click)': 'onDocumentClick($event)' },
 	template: `
 		<section
 			class="panel"
@@ -1191,6 +1191,17 @@ export class SendTaskToChatDialogComponent implements OnInit {
 			.join(', ')
 	);
 
+	constructor() {
+		// Every click on the page is watched outside Angular: only one that closes the open dropdown comes back in, so
+		// the others check nothing.
+		const zone = inject(NgZone);
+		const onClick = (event: MouseEvent) => {
+			if (this.listOpen()) zone.run(() => this.onDocumentClick(event));
+		};
+		zone.runOutsideAngular(() => document.addEventListener('click', onClick));
+		this.destroyRef.onDestroy(() => document.removeEventListener('click', onClick));
+	}
+
 	ngOnInit(): void {
 		const user = this.store.user as (IUser & { employee?: { id?: string }; employeeId?: string }) | null;
 		this.meEmployeeId = user?.employee?.id ? String(user.employee.id) : user?.employeeId ? String(user.employeeId) : null;
@@ -1364,7 +1375,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	}
 
 	/** A click outside the box and its dropdown closes the dropdown. */
-	protected onDocumentClick(event: MouseEvent): void {
+	private onDocumentClick(event: MouseEvent): void {
 		if (!this.listOpen()) return;
 		const picker = this.picker()?.nativeElement;
 		// The path as the click went: the pick's button that opened the dropdown is gone from the page by now.
