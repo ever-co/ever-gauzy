@@ -19,6 +19,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EMPTY, forkJoin, from, Observable, of } from 'rxjs';
 import { catchError, concatMap, distinctUntilChanged, map, switchMap, tap, toArray } from 'rxjs/operators';
 import {
+	CHAT_MESSAGE_MAX_LENGTH,
 	ChatConversationKindEnum,
 	ChatVisibilityEnum,
 	IChatConversationWithState,
@@ -1458,6 +1459,17 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		// Files alone still say which task they go with.
 		const note = sendToChatBody(submission.body, this.summary());
 		const body = assigneeIds.length ? `${assigneeIds.map((id) => `<@${id}>`).join(' ')} ${note}` : note;
+		// The composer held the note to the limit without the mentions added here: the whole message is checked again,
+		// so a note at the limit is not refused by every pick. The note stays in the composer, to be shortened. The
+		// composer is held busy for a moment, as a refused send holds it: its files are drafts again, not sent ones.
+		if (body.length > CHAT_MESSAGE_MAX_LENGTH) {
+			this.busy.set(true);
+			setTimeout(() => {
+				this.busy.set(false);
+				this.error.set(this.translate.instant('CHAT.TASKS.TOO_LONG_WITH_MENTIONS', { max: CHAT_MESSAGE_MAX_LENGTH }));
+			});
+			return;
+		}
 		const mentionEmployeeIds = [...new Set([...submission.mentionEmployeeIds, ...assigneeIds])];
 		const { attachmentIds } = submission;
 		const failed: SendTaskChoice[] = [];

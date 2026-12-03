@@ -195,6 +195,7 @@
 		"MORE_MATCHES": "{{count}} more: keep typing to narrow down",
 		"MENTION_ASSIGNEES": "Mention assignees ({{count}})",
 		"MENTION_ASSIGNEES_HINT": "Notifies {{names}}",
+		"TOO_LONG_WITH_MENTIONS": "With the assignees' mentions, the message is longer than {{max}} characters. Shorten it, or send it without the mentions.",
 		"SENT_PARTLY": "Sent to {{done}}, but not to {{failed}}. Send again to try those.",
 		"SEND_TO": "Conversation",
 		"SEARCH_CONVERSATIONS": "Find a channel or a person",
