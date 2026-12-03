@@ -113,8 +113,15 @@ const PRIORITY_LEVELS = new Set<string>(['urgent', 'high', 'medium', 'low']);
  */
 const CARD_EDIT_RELATIONS = [...TASK_VIEW_RELATIONS, 'modules'];
 
+/** What the task dialog answers: the task's fields, with its estimate as the days, hours and minutes typed. */
+interface ITaskDialogResult extends Partial<ITask> {
+	estimateDays?: number | string | null;
+	estimateHours?: number | string | null;
+	estimateMinutes?: number | string | null;
+}
+
 /** The seconds the task dialog's estimate fields add up to, or none when they are blank. */
-const estimateOf = ({ estimateDays, estimateHours, estimateMinutes }: any): number | null =>
+const estimateOf = ({ estimateDays, estimateHours, estimateMinutes }: ITaskDialogResult): number | null =>
 	(Number(estimateDays) || 0) * 24 * 60 * 60 + (Number(estimateHours) || 0) * 60 * 60 + (Number(estimateMinutes) || 0) * 60 ||
 	null;
 
@@ -252,6 +259,8 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 	private _releaseDrag: (() => void) | null = null;
 	private _endObserver: IntersectionObserver | null = null;
 	private _end: HTMLElement | null = null;
+	/** Set once the board is gone: an answer that comes after must open nothing. */
+	private _destroyed = false;
 
 	constructor(
 		private readonly _http: HttpClient,
@@ -421,17 +430,17 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 		if (!this.canDelete || !cards.length) return;
 		const confirmed = await firstValueFrom(this._dialogService.open(DeleteConfirmationComponent).onClose.pipe(first()));
 		if (!confirmed) return;
-		let deleted = 0;
+		let deletedId: string | null = null;
 		for (const card of cards) {
 			try {
 				await firstValueFrom(this._tasksService.deleteTask(card.id));
 				this._selected.delete(card.id);
-				deleted++;
+				deletedId ??= card.id;
 			} catch {
 				// The service has shown the error; the rest are still deleted.
 			}
 		}
-		if (deleted) this.cardChanged(cards[0].id);
+		if (deletedId) this.cardChanged(deletedId);
 	}
 
 	/**
@@ -441,32 +450,35 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 	async editCard(card: IBoardCard): Promise<void> {
 		this.closeMenus();
 		if (!this.canEdit || card.saving) return;
+		// The board the edit began on: the user may have gone to another task or project while the task was read.
+		const boardKey = this.boardKey;
+		const { organizationId, tenantId } = this;
 		let selectedTask: ITask;
 		try {
 			selectedTask = await this._tasksService.getById(card.id, CARD_EDIT_RELATIONS);
 		} catch (error) {
-			this._toastrService.danger(error);
+			if (!this._destroyed && boardKey === this.boardKey) this._toastrService.danger(error);
 			return;
 		}
-		if (!selectedTask?.id) return;
+		if (!selectedTask?.id || this._destroyed || boardKey !== this.boardKey) return;
 		const dialog = this._dialogService.open(AddTaskDialogComponent, { context: { selectedTask } });
-		const data: any = await firstValueFrom(dialog.onClose.pipe(first()));
+		const data = await firstValueFrom<ITaskDialogResult | undefined>(dialog.onClose.pipe(first()));
 		if (!data) return;
 		try {
 			await firstValueFrom(
 				this._tasksService.editTask({
 					...data,
 					estimate: estimateOf(data),
-					organizationId: this.organizationId,
-					tenantId: this.tenantId,
+					organizationId,
+					tenantId,
 					id: card.id
-				})
+				} as ITask)
 			);
 		} catch {
 			// The service has shown the error.
 			return;
 		}
-		this.cardChanged(card.id);
+		if (!this._destroyed && boardKey === this.boardKey) this.cardChanged(card.id);
 	}
 
 	/** Copies the address of a card's task page, to paste in a chat or a ticket. */
@@ -612,6 +624,9 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 				transferArrayItem(target.cards, from.cards, current, Math.min(index, from.cards.length));
 			}
 			this.setDone(card, wasDone);
+			// Cards moved together put back one by one land by indexes their own moves shifted: the column's order
+			// (the parent first, then overdue cards) is set again.
+			this.sortCards(from);
 			this._toastrService.danger(error);
 			return false;
 		} finally {
@@ -635,7 +650,13 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 	}
 
 	ngOnDestroy(): void {
+		this._destroyed = true;
 		this._endObserver?.disconnect();
+	}
+
+	/** Which board this is: another project or task, or another organization's, is another board. */
+	private get boardKey(): string {
+		return [this.organizationId, this.projectId, this.parentId].join('|');
 	}
 
 	/** Reads the next page onto the board. */

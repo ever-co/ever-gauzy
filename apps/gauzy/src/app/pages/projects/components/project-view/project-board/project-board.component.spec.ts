@@ -235,6 +235,77 @@ describe('ProjectBoardComponent', () => {
 			expect(open.cards).toEqual([]);
 			expect(moved).toHaveBeenCalledTimes(1);
 		});
+
+		it('puts rows back in their column order when their moves together fail', async () => {
+			Object.assign(http, { put: jest.fn(() => throwError(() => new Error('refused'))) });
+			const component = await board();
+			const [open, done] = component.board.value;
+			open.cards.forEach((card) => component.toggleSelected(card));
+
+			await component.moveSelectedTo(done);
+
+			expect(open.cards.map((card) => card.id)).toEqual([PARENT_ID, 'sub-1']);
+			expect(toastr.danger).toHaveBeenCalledTimes(2);
+		});
+
+		it('reports a task that was deleted, not the first one ticked', async () => {
+			const component = await board();
+			const deleteTask = jest
+				.fn()
+				.mockReturnValueOnce(throwError(() => new Error('refused')))
+				.mockReturnValueOnce(of(undefined));
+			Object.assign(component as any, {
+				_tasksService: { deleteTask },
+				_dialogService: { open: () => ({ onClose: of(true) }) }
+			});
+			const changed = jest.fn();
+			component.taskChanged.subscribe(changed);
+			component.selectAll(true);
+
+			await component.deleteSelected();
+
+			// The parent's own row is never deleted: sub-1 failed, sub-2 went.
+			expect(deleteTask.mock.calls.map(([id]) => id)).toEqual(['sub-1', 'sub-2']);
+			expect(changed).toHaveBeenCalledWith('sub-2');
+		});
+	});
+
+	describe("a card's Edit", () => {
+		it('opens no editor when the board has gone to another task while the task was read', async () => {
+			const component = await board();
+			const [open] = component.board.value;
+			let answer: (task: ITask) => void;
+			const open$ = jest.fn();
+			Object.assign(component as any, {
+				_tasksService: { getById: () => new Promise<ITask>((resolve) => (answer = resolve)) },
+				_dialogService: { open: open$ }
+			});
+
+			const editing = component.editCard(open.cards[1]);
+			component.parentId = 'eeeeeeee-5555-4555-8555-555555555555';
+			answer(task('sub-1', 'open'));
+			await editing;
+
+			expect(open$).not.toHaveBeenCalled();
+		});
+
+		it('opens no editor once the board is gone', async () => {
+			const component = await board();
+			const [open] = component.board.value;
+			let answer: (task: ITask) => void;
+			const open$ = jest.fn();
+			Object.assign(component as any, {
+				_tasksService: { getById: () => new Promise<ITask>((resolve) => (answer = resolve)) },
+				_dialogService: { open: open$ }
+			});
+
+			const editing = component.editCard(open.cards[1]);
+			component.ngOnDestroy();
+			answer(task('sub-1', 'open'));
+			await editing;
+
+			expect(open$).not.toHaveBeenCalled();
+		});
 	});
 
 	describe('dropping a card', () => {
