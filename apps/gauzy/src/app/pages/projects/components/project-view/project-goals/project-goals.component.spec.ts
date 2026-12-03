@@ -43,7 +43,9 @@ describe('ProjectGoalsComponent', () => {
 			keyResultService: {
 				createKeyResult: jest.fn().mockResolvedValue({ id: 'kr-new' }),
 				update: jest.fn().mockResolvedValue({}),
-				delete: jest.fn().mockResolvedValue({})
+				delete: jest.fn().mockResolvedValue({}),
+				// The key result as its details read it: with its updates and its objective.
+				findKeyResult: jest.fn((id: string) => Promise.resolve({ items: [{ id, updates: [], goal: { id: 'g-1' } }] }))
 			},
 			toastrService: { success: jest.fn(), info: jest.fn(), danger: jest.fn() },
 			errorHandlingService: { handleError: jest.fn() },
@@ -220,7 +222,13 @@ describe('ProjectGoalsComponent', () => {
 			tenantId: 'tenant-1',
 			id: 'g-1'
 		});
-		expect(component.goalService.update).toHaveBeenCalledWith('g-1', { id: 'g-1', name: 'Grow', progress: 50 });
+		// Only the progress, with the name the update requires: the objective's other fields are left as stored.
+		expect(component.goalService.update).toHaveBeenCalledWith('g-1', {
+			name: 'Grow',
+			organizationId: 'org-1',
+			tenantId: 'tenant-1',
+			progress: 50
+		});
 		expect(component.keyResultService.update.mock.invocationCallOrder[0]).toBeLessThan(
 			component.goalService.update.mock.invocationCallOrder[0]
 		);
@@ -430,7 +438,31 @@ describe('ProjectGoalsComponent', () => {
 		await component.openKeyResultDetails({ id: 'kr-1' });
 
 		const [, options] = component.dialogService.open.mock.calls[0];
-		expect(options.context).toEqual({ keyResult: { id: 'kr-1' }, readOnly: true });
+		expect(options.context).toEqual({
+			keyResult: { id: 'kr-1', updates: [], goal: { id: 'g-1' } },
+			readOnly: true
+		});
+	});
+
+	it('reads a key result with its updates and objective before opening its details', async () => {
+		const component = create([null]);
+
+		await component.openKeyResultDetails({ id: 'kr-1', name: 'From the list' });
+
+		expect(component.keyResultService.findKeyResult).toHaveBeenCalledWith('kr-1');
+		const [, options] = component.dialogService.open.mock.calls[0];
+		expect(options.context.keyResult).toEqual({ id: 'kr-1', updates: [], goal: { id: 'g-1' } });
+		expect(component.busy).toBe(false);
+	});
+
+	it('opens no details for a key result that cannot be read', async () => {
+		const component = create();
+		component.keyResultService.findKeyResult.mockRejectedValue('failed');
+
+		await component.openKeyResultDetails({ id: 'kr-1' });
+
+		expect(component.dialogService.open).not.toHaveBeenCalled();
+		expect(component.busy).toBe(false);
 	});
 
 	it('closes the details of an objective deleted from its row', async () => {
