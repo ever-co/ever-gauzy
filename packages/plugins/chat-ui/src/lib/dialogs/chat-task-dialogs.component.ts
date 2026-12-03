@@ -16,7 +16,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NbButtonModule, NbCardModule, NbDialogRef, NbDialogService, NbIconModule, NbInputModule, NbSelectModule, NbSpinnerModule } from '@nebular/theme';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { EMPTY, forkJoin, from, Observable, of } from 'rxjs';
+import { defer, EMPTY, forkJoin, from, Observable, of } from 'rxjs';
 import { catchError, concatMap, distinctUntilChanged, map, switchMap, tap, toArray } from 'rxjs/operators';
 import {
 	CHAT_MESSAGE_MAX_LENGTH,
@@ -1237,11 +1237,22 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		}
 	}
 
-	/** The conversations a task just went to come first next time. */
+	/**
+	 * The conversations a task just went to come first next time. Merged with what is stored now, not with what this
+	 * card read when it opened: another card may have sent a task meanwhile (this one's send outlives it).
+	 */
 	private rememberRecent(conversationIds: readonly string[], key = this.recentKey()): void {
 		if (!key || !conversationIds.length) return;
-		const next = [...new Set([...conversationIds, ...this.recentIds()])].slice(0, SEND_TASK_RECENT_MAX);
-		this.recentIds.set(next);
+		let stored: string[] = this.recentIds();
+		try {
+			const read = JSON.parse(localStorage.getItem(key) ?? '[]');
+			if (Array.isArray(read)) stored = read.filter((id): id is string => typeof id === 'string');
+		} catch {
+			// No storage: the list this card holds stands in for it.
+		}
+		const next = [...new Set([...conversationIds, ...stored])].slice(0, SEND_TASK_RECENT_MAX);
+		// The card's own list only for its own user and organization.
+		if (key === this.recentKey()) this.recentIds.set(next);
 		try {
 			localStorage.setItem(key, JSON.stringify(next));
 		} catch {
@@ -1434,8 +1445,17 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		return found.pipe(tap((conversationId) => this.resolved.set(target.id, conversationId)));
 	}
 
-	/** The message to one pick, under its own idempotency key; answers the conversation it went to. */
-	private sendTo(target: SendTaskChoice, body: string, mentionEmployeeIds: string[], attachmentIds: string[]): Observable<string> {
+	/**
+	 * The message to one pick, under its own idempotency key; answers the conversation it went to. A step that would
+	 * leave out of the scope the send began in (`inScope`) is not taken: the pick ends without an answer.
+	 */
+	private sendTo(
+		target: SendTaskChoice,
+		body: string,
+		mentionEmployeeIds: string[],
+		attachmentIds: string[],
+		inScope: () => boolean
+	): Observable<string> {
 		const key = `${body}|${attachmentIds.join(',')}`;
 		let attempt = this.attempts.get(target.id);
 		if (attempt?.key !== key) {
@@ -1443,17 +1463,19 @@ export class SendTaskToChatDialogComponent implements OnInit {
 			this.attempts.set(target.id, attempt);
 		}
 		const { nonce } = attempt;
-		return this.conversationOf(target).pipe(
+		return defer(() => (inScope() ? this.conversationOf(target) : EMPTY)).pipe(
 			switchMap((conversationId) =>
-				this.api
-					.send(conversationId, {
-						body,
-						nonce,
-						taskId: this.taskId,
-						mentionEmployeeIds,
-						...(attachmentIds.length ? { attachmentIds } : {})
-					})
-					.pipe(map(() => conversationId))
+				!inScope()
+					? EMPTY
+					: this.api
+							.send(conversationId, {
+								body,
+								nonce,
+								taskId: this.taskId,
+								mentionEmployeeIds,
+								...(attachmentIds.length ? { attachmentIds } : {})
+							})
+							.pipe(map(() => conversationId))
 			)
 		);
 	}
@@ -1485,8 +1507,11 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		const { attachmentIds } = submission;
 		const failed: SendTaskChoice[] = [];
 		let lastError: unknown = null;
-		// The user and organization the send was made in, whatever the header shows when it ends.
+		// The user and organization the send was made in, whatever the header shows when it ends. Every request carries
+		// the organization selected when it leaves, so none leaves once another is selected: the send ends there, as the
+		// docked window's requests end with their scope, and the picks not reached yet are not sent.
 		const recentKey = this.recentKey();
+		const inScope = () => !!recentKey && this.recentKey() === recentKey;
 		this.busy.set(true);
 		this.error.set(null);
 		this.closeList();
@@ -1495,7 +1520,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		from(targets)
 			.pipe(
 				concatMap((target) =>
-					this.sendTo(target, body, mentionEmployeeIds, attachmentIds).pipe(
+					this.sendTo(target, body, mentionEmployeeIds, attachmentIds, inScope).pipe(
 						map((conversationId) => ({ target, conversationId })),
 						catchError((error) => {
 							failed.push(target);
@@ -1507,8 +1532,12 @@ export class SendTaskToChatDialogComponent implements OnInit {
 				toArray()
 			)
 			.subscribe((sent) => {
-				// Sent, or a channel joined or a conversation started before a send failed: the chat's lists learn of it.
-				if (sent.length || failed.some((target) => target.kind !== 'conversation' && this.resolved.has(target.id))) {
+				const sentIds = new Set(sent.map(({ target }) => target.id));
+				// The picks the send never reached: another user or organization was selected first.
+				const stopped = targets.filter((target) => !sentIds.has(target.id) && !failed.includes(target));
+				// Sent, or a channel joined or a conversation started before a send failed: the chat's lists learn of it —
+				// only in the scope they belong to, not the one selected since.
+				if (inScope() && (sent.length || failed.some((target) => target.kind !== 'conversation' && this.resolved.has(target.id)))) {
 					this.api.notifyChanged();
 				}
 				this.rememberRecent(
@@ -1518,18 +1547,19 @@ export class SendTaskToChatDialogComponent implements OnInit {
 				// Closed meanwhile: nothing left on screen to answer.
 				if (this.destroyed) return;
 				const names = (rows: readonly SendTaskChoice[]) => rows.map((row) => row.title).join(', ');
-				if (!failed.length) {
+				const unsent = [...failed, ...stopped];
+				if (!unsent.length) {
 					this.ref.close({
 						conversationId: sent[0].conversationId,
 						title: names(sent.map(({ target }) => target))
 					} satisfies SendTaskToChatResult);
 					return;
 				}
-				this.selectedIds.set(failed.map((target) => target.id));
+				this.selectedIds.set(unsent.map((target) => target.id));
 				this.busy.set(false);
 				this.error.set(
 					sent.length
-						? this.translate.instant('CHAT.TASKS.SENT_PARTLY', { done: names(sent.map(({ target }) => target)), failed: names(failed) })
+						? this.translate.instant('CHAT.TASKS.SENT_PARTLY', { done: names(sent.map(({ target }) => target)), failed: names(unsent) })
 						: (apiErrorMessage(lastError) ?? this.translate.instant('CHAT.DIALOG.FAILED'))
 				);
 			});

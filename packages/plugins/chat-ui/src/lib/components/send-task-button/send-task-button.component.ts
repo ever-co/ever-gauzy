@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Injector, NgZone, effect, inject, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import {
 	NbButtonModule,
@@ -12,7 +12,7 @@ import {
 	NbTooltipModule
 } from '@nebular/theme';
 import { TranslatePipe } from '@ngx-translate/core';
-import { distinctUntilChanged, map } from 'rxjs/operators';
+import { distinctUntilChanged, map, skip } from 'rxjs/operators';
 import { ToastrService } from '@gauzy/ui-core/core';
 import { SendTaskToChatDialogComponent, SendTaskToChatResult } from '../../dialogs/chat-task-dialogs.component';
 import { ChatAvailabilityService } from '../../services/chat-availability.service';
@@ -68,7 +68,8 @@ export class SendTaskButtonComponent {
 	/** The open picker, if any: one at a time. */
 	private ref: NbDialogRef<SendTaskToChatDialogComponent> | null = null;
 
-	protected readonly available = toSignal(inject(ChatAvailabilityService).available$, { initialValue: false });
+	private readonly availability = inject(ChatAvailabilityService);
+	protected readonly available = toSignal(this.availability.available$, { initialValue: false });
 	protected readonly taskId = toSignal(
 		inject(ActivatedRoute).paramMap.pipe(
 			map((params) => params.get(TASK_VIEW_ID_PARAM)),
@@ -85,6 +86,9 @@ export class SendTaskButtonComponent {
 		});
 		const destroyRef = inject(DestroyRef);
 		destroyRef.onDestroy(() => this.ref?.close(null));
+		// Another user or organization closes it too, as it closes the docked window: its conversations, people and
+		// sends belong to the scope it was opened in.
+		this.availability.scope$.pipe(skip(1), takeUntilDestroyed(destroyRef)).subscribe(() => this.ref?.close(null));
 		// Every key pressed on the page is watched outside Angular: only the one that opens the picker comes back in,
 		// so typing elsewhere on the page checks nothing.
 		const zone = inject(NgZone);
