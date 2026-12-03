@@ -677,29 +677,38 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 	 * Archives the task, once confirmed, and goes back to where the back button leads, as the team page does; an
 	 * archived task opened by its link is unarchived in place. The update needs the title and the status: they are
 	 * read again first, so a rename or a status move made elsewhere meanwhile is not undone, and nothing else is sent.
+	 * The organization sent is the task's, as the page held it when the button was pressed: the update writes the
+	 * organization it is given, so one switched to in the header meanwhile would move the task there. A switch, or
+	 * another task on the page, before the update goes stops it.
 	 */
 	async toggleArchived(): Promise<void> {
 		if (!this.task || !this.canEdit || this.archiving) return;
 		const { id: taskId, title } = this.task;
+		const scope = this.scope();
+		if (!scope.organizationId) return;
 		const archive = !this.task.isArchived;
+		// Still the task, and the organization, the button was pressed for.
+		const unchanged = () => this.task?.id === taskId && this.organization?.id === scope.organizationId;
 		if (archive) {
 			const confirmed = await firstValueFrom(
 				this.dialogService.open(ArchiveConfirmationComponent, { context: { recordType: title } }).onClose
 			);
 			// The answer was about a task that is no longer on the page.
-			if (!confirmed || this.task?.id !== taskId) return;
+			if (!confirmed || !unchanged()) return;
 		}
 		const backLink = this.backLink;
 		this.archiving = true;
 		try {
 			const current = await this.tasksService.getById(taskId);
+			// Read meanwhile: the page moved on, or the task is not this organization's.
+			if (!unchanged() || (current.organizationId && current.organizationId !== scope.organizationId)) return;
 			await firstValueFrom(
 				this.http.put<ITask>(`${API_PREFIX}/tasks/${taskId}`, {
 					title: current.title,
 					status: current.status,
 					...(current.taskStatusId ? { taskStatusId: current.taskStatusId } : {}),
 					isArchived: archive,
-					...this.scope()
+					...scope
 				})
 			);
 			this.toastrService.success(archive ? 'TOASTR.MESSAGE.GOAL_SETTING_ARCHIVED' : 'TOASTR.MESSAGE.GOAL_SETTING_RESTORED', {
