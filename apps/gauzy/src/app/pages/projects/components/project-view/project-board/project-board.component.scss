@@ -1124,9 +1124,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.board-list-actions {
-  width: 2.5rem;
-  text-align: right;
+// As wide as its header, which names the column; the menu button centred under it.
+.board-list .board-list-actions {
+  width: 1%;
+  text-align: center;
 
   .board-card-action {
     width: 1.375rem;
@@ -1144,16 +1145,6 @@
   padding: 1.5rem 0.75rem;
   text-align: center;
   color: var(--gauzy-text-color-2);
-}
-
-// Read by screen readers only.
-.board-list-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 // What can be done with the ticked rows: a bar fixed at the foot of the window, in the middle, as long as any are
