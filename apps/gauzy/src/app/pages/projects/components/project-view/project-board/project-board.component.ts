@@ -316,6 +316,16 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 			: event.dropPoint
 				? this.cardBelow(visible, event.dropPoint)
 				: visible[event.currentIndex];
+		await this.moveCard(card, from, target, next);
+	}
+
+	/**
+	 * Moves a card to another column, before `next` (at the end without one), and saves its task with the column's
+	 * status. If the save fails, the card goes back to where it was and an error says so.
+	 */
+	private async moveCard(card: IBoardCard, from: IBoardColumn, target: IBoardColumn, next?: IBoardCard): Promise<void> {
+		const index = from.cards.indexOf(card);
+		if (index < 0) return;
 		transferArrayItem(from.cards, target.cards, index, next ? target.cards.indexOf(next) : target.cards.length);
 		const wasDone = card.done;
 		this.setDone(card, target.group === 'done');
