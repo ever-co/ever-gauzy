@@ -4,8 +4,8 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NbButtonModule, NbCardModule, NbDialogRef, NbDialogService, NbIconModule, NbInputModule, NbSelectModule, NbSpinnerModule } from '@nebular/theme';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { forkJoin, Observable, of } from 'rxjs';
-import { catchError, distinctUntilChanged, map, switchMap, tap } from 'rxjs/operators';
+import { EMPTY, forkJoin, from, Observable, of } from 'rxjs';
+import { catchError, concatMap, distinctUntilChanged, map, switchMap, tap, toArray } from 'rxjs/operators';
 import {
 	ChatConversationKindEnum,
 	ChatVisibilityEnum,
@@ -22,6 +22,7 @@ import { ChatTaskSummary, conversationChoices, sendToChatBody, taskTitleFromBody
 import { apiErrorMessage, ChatMemberIds, ChatPerson, conversationTitle, memberEmployeeIds, newNonce } from '../chat-ui.helpers';
 import { ComposerSubmission, MessageComposerComponent } from '../components/message-composer/message-composer.component';
 import { PersonAvatarComponent } from '../components/person-avatar/person-avatar.component';
+import { TaskCardComponent } from '../components/task-card/task-card.component';
 import { ChatPeople, ChatPeopleService, EMPTY_PEOPLE } from '../services/chat-people.service';
 import { ChatProjectChoice, ChatTasksService } from '../services/chat-tasks.service';
 import { ChatUiService } from '../services/chat-ui.service';
@@ -251,7 +252,11 @@ export interface SendTaskChoiceGroup {
 	rows: SendTaskChoice[];
 }
 
-/** What the "Send to chat" dialog answers: where the task went. */
+/** Where this browser keeps the conversations tasks went to lately, and how many it keeps. */
+const SEND_TASK_RECENT_KEY = 'ngx-chat.send-task.recent';
+const SEND_TASK_RECENT_MAX = 5;
+
+/** What the "Send to chat" dialog answers: where the task went (the first conversation, and every pick's name). */
 export interface SendTaskToChatResult {
 	conversationId: string;
 	title: string;
@@ -266,7 +271,17 @@ export interface SendTaskToChatResult {
 @Component({
 	selector: 'ngx-chat-send-task-dialog',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [FormsModule, NgTemplateOutlet, NbButtonModule, NbIconModule, NbSpinnerModule, TranslatePipe, MessageComposerComponent, PersonAvatarComponent],
+	imports: [
+		FormsModule,
+		NgTemplateOutlet,
+		NbButtonModule,
+		NbIconModule,
+		NbSpinnerModule,
+		TranslatePipe,
+		MessageComposerComponent,
+		PersonAvatarComponent,
+		TaskCardComponent
+	],
 	host: { '(document:click)': 'onDocumentClick($event)' },
 	template: `
 		<section
@@ -276,18 +291,10 @@ export interface SendTaskToChatResult {
 			[attr.aria-label]="'CHAT.TASKS.SEND_TITLE' | translate"
 			(keydown.escape)="onEscape($event)"
 		>
-			<!-- As the docked window's header: what it is, the task under it as its muted line, and the close button. -->
+			<!-- As the docked window's header: what it is and the close button; the task shows as its card, under the box. -->
 			<header class="head">
 				<div class="identity">
 					<span class="name">{{ 'CHAT.TASKS.SEND_TITLE' | translate }}</span>
-					@if (summary(); as task) {
-						<span class="position" data-test="send-task-summary" [attr.title]="task.title">
-							@if (task.key) {
-								<span class="task-key">{{ task.key }}</span>
-							}
-							{{ task.title }}
-						</span>
-					}
 				</div>
 				<button type="button" class="icon-button" data-test="send-task-close" [attr.aria-label]="'CHAT.VIEW.CLOSE' | translate" (click)="ref.close(null)">
 					<nb-icon icon="close-outline" aria-hidden="true"></nb-icon>
@@ -295,34 +302,38 @@ export interface SendTaskToChatResult {
 			</header>
 
 			<!--
-				Where it goes: one box, as a select. Clicked or typed in, it searches the channels, my conversations and the
-				people, and lists what it finds under their headings in a dropdown over the card; the pick then shows in
-				the box, and a click on it searches again.
+				Where it goes: one box, as a select of several. Clicked or typed in, it searches the channels, my
+				conversations and the people, and lists what it finds under their headings in a dropdown over the card — the
+				ones I sent tasks to lately first; a click picks a row or drops it, and the dropdown stays open for more. The
+				picks then show in the box, and a click on it searches again.
 			-->
 			<div class="body">
 				<span class="label" id="send-task-to-label">{{ 'CHAT.TASKS.SEND_TO' | translate }}</span>
 				<div #picker class="picker">
-					@if (target(); as picked) {
-						@if (!listOpen()) {
-							<button
-								type="button"
-								class="search picked"
-								data-test="send-task-picked"
-								aria-labelledby="send-task-to-label send-task-picked-name"
-								aria-haspopup="listbox"
-								[attr.aria-expanded]="false"
-								(click)="openList()"
-							>
-								<ng-container *ngTemplateOutlet="choiceFace; context: { $implicit: picked }"></ng-container>
-								<span class="choice-name" id="send-task-picked-name">{{ picked.title }}</span>
-								@if (picked.kind === 'joinable') {
-									<span class="choice-hint">{{ 'CHAT.DIALOG.JOIN' | translate }}</span>
+					@if (targets().length && !listOpen()) {
+						@let picks = targets();
+						<button
+							type="button"
+							class="search picked"
+							data-test="send-task-picked"
+							aria-labelledby="send-task-to-label send-task-picked-name"
+							aria-haspopup="listbox"
+							[attr.aria-expanded]="false"
+							(click)="openList()"
+						>
+							<span class="picked-faces">
+								@for (picked of picks.slice(0, 3); track picked.id) {
+									<ng-container *ngTemplateOutlet="choiceFace; context: { $implicit: picked }"></ng-container>
 								}
-								<nb-icon class="chevron" icon="chevron-down-outline" aria-hidden="true"></nb-icon>
-							</button>
-						}
+							</span>
+							<span class="choice-name" id="send-task-picked-name" [attr.title]="pickedNames()">{{ pickedNames() }}</span>
+							@if (picks.length === 1 && picks[0].kind === 'joinable') {
+								<span class="choice-hint">{{ 'CHAT.DIALOG.JOIN' | translate }}</span>
+							}
+							<nb-icon class="chevron" icon="chevron-down-outline" aria-hidden="true"></nb-icon>
+						</button>
 					}
-					@if (!target() || listOpen()) {
+					@if (!targets().length || listOpen()) {
 						<span class="search">
 							<nb-icon icon="search-outline" aria-hidden="true"></nb-icon>
 							<input
@@ -344,7 +355,13 @@ export interface SendTaskToChatResult {
 						</span>
 					}
 					@if (listOpen()) {
-						<div class="dropdown" id="send-task-choices" role="listbox" [attr.aria-label]="'CHAT.TASKS.SEND_TO' | translate">
+						<div
+							class="dropdown"
+							id="send-task-choices"
+							role="listbox"
+							aria-multiselectable="true"
+							[attr.aria-label]="'CHAT.TASKS.SEND_TO' | translate"
+						>
 							@if (loading()) {
 								<div class="loading" [nbSpinner]="true" nbSpinnerSize="small" nbSpinnerStatus="basic"></div>
 							} @else if (loadFailed()) {
@@ -364,9 +381,9 @@ export interface SendTaskToChatResult {
 												role="option"
 												tabindex="-1"
 												[id]="'send-task-choice-' + index"
-												[class.selected]="selectedId() === row.id"
+												[class.selected]="isPicked(row.id)"
 												[class.highlighted]="highlighted() === index"
-												[attr.aria-selected]="selectedId() === row.id"
+												[attr.aria-selected]="isPicked(row.id)"
 												[attr.data-test]="'send-task-to-' + row.id"
 												(mousedown)="$event.preventDefault()"
 												(mouseenter)="highlighted.set(index)"
@@ -377,6 +394,12 @@ export interface SendTaskToChatResult {
 												@if (row.kind === 'joinable') {
 													<span class="choice-hint">{{ 'CHAT.DIALOG.JOIN' | translate }}</span>
 												}
+												<nb-icon
+													class="choice-check"
+													icon="checkmark-outline"
+													aria-hidden="true"
+													[class.on]="isPicked(row.id)"
+												></nb-icon>
 											</button>
 										}
 									</div>
@@ -384,6 +407,7 @@ export interface SendTaskToChatResult {
 									<p class="empty">{{ 'CHAT.TASKS.NO_CONVERSATIONS' | translate }}</p>
 								}
 							}
+						</div>
 						</div>
 					}
 				</div>
@@ -401,17 +425,40 @@ export interface SendTaskToChatResult {
 			</ng-template>
 
 			<!--
-				The note in the chat's own composer, as the docked window writes: formatting, mentions of the conversation's
-				members, emoji and files. It starts with the task's key and title, so the task can go without a note; it
-				can be written in once a conversation is picked.
+				What the message carries, as the conversation will show it: the task's card, read only here. Then the note
+				in the chat's own composer, as the docked window writes: formatting, mentions, emoji and files. It starts
+				with the task's key and title, so the task can go without a note; it can be written in once a conversation
+				is picked. Its assignees can be mentioned with it in one click.
 			-->
 			<div class="write">
-				<span class="label">{{ 'CHAT.TASKS.NOTE' | translate }}</span>
+				@if (summary(); as task) {
+					<div class="preview" data-test="send-task-summary">
+						<ngx-chat-task-card messageId="" [taskId]="taskId" [summary]="task" [people]="people()" [editable]="false"></ngx-chat-task-card>
+					</div>
+				}
+				<div class="write-head">
+					<span class="label">{{ 'CHAT.TASKS.NOTE' | translate }}</span>
+					@if (assignees().length) {
+						<button
+							type="button"
+							class="mention-toggle"
+							data-test="send-task-mention-assignees"
+							[class.on]="mentionAssignees()"
+							[attr.aria-pressed]="mentionAssignees()"
+							[attr.title]="'CHAT.TASKS.MENTION_ASSIGNEES_HINT' | translate: { names: assigneeNames() }"
+							[disabled]="busy()"
+							(click)="mentionAssignees.set(!mentionAssignees())"
+						>
+							<nb-icon [icon]="mentionAssignees() ? 'checkmark-square-2-outline' : 'square-outline'" aria-hidden="true"></nb-icon>
+							<span>{{ 'CHAT.TASKS.MENTION_ASSIGNEES' | translate: { count: assignees().length } }}</span>
+						</button>
+					}
+				</div>
 				<ngx-chat-message-composer
 					data-test="send-task-note"
 					[people]="people()"
 					[placeholder]="'CHAT.TASKS.NOTE' | translate"
-					[disabled]="!target() || busy() || !taskId"
+					[disabled]="!targets().length || busy() || !taskId"
 					[memberIds]="memberIds()"
 					[meEmployeeId]="meEmployeeId"
 					[initialBody]="initialNote()"
@@ -616,6 +663,19 @@ export interface SendTaskToChatResult {
 			.picked .chevron {
 				font-size: 1rem;
 			}
+			/* The first picks' pictures, overlapping as the docked window's faces, each ringed in the card's colour. */
+			.picked-faces {
+				display: inline-flex;
+				flex: 0 0 auto;
+				align-items: center;
+			}
+			.picked-faces > * {
+				border-radius: 50%;
+				box-shadow: 0 0 0 2px var(--gauzy-card-1);
+			}
+			.picked-faces > * + * {
+				margin-left: -0.375rem;
+			}
 			/*
 			 * The conversations, as the window's member dropdown lists a team's members — under the box, over the card,
 			 * with its border, radius and shadow; it scrolls past a few rows.
@@ -627,7 +687,7 @@ export interface SendTaskToChatResult {
 				right: 0;
 				z-index: 10;
 				/* Held over the composer band under it: the card sits near the bottom of the screen. */
-				max-height: min(11rem, 40vh);
+				max-height: min(14rem, 40vh);
 				padding: 0.25rem;
 				overflow-y: auto;
 				border: 1px solid var(--dock-line);
@@ -706,6 +766,16 @@ export interface SendTaskToChatResult {
 				font-size: 0.75rem;
 				font-weight: 400;
 			}
+			/* A picked row's check, at its end; the room is kept on every row so the names line up. */
+			.choice-check {
+				flex: 0 0 auto;
+				font-size: 1rem;
+				color: var(--dock-accent);
+				visibility: hidden;
+			}
+			.choice-check.on {
+				visibility: visible;
+			}
 			.empty {
 				margin: 0;
 				padding: 0.5rem;
@@ -736,6 +806,67 @@ export interface SendTaskToChatResult {
 			.write .error {
 				margin: 0 0 0.5rem;
 			}
+			/* The task's card as the conversation shows it, read only here: a click on it would only reopen this page. */
+			.preview {
+				margin-bottom: 0.375rem;
+				pointer-events: none;
+			}
+			.preview ngx-chat-task-card {
+				display: block;
+			}
+			/* The note's label, and the assignees' mention at the other end of the line. */
+			.write-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 0.5rem;
+				min-width: 0;
+			}
+			.mention-toggle {
+				display: inline-flex;
+				flex: 0 1 auto;
+				align-items: center;
+				gap: 0.25rem;
+				min-width: 0;
+				padding: 0.125rem 0.375rem;
+				border: 0;
+				border-radius: calc(var(--border-radius) * 1.25);
+				background: transparent;
+				color: var(--dock-muted);
+				font: inherit;
+				font-size: 0.75rem;
+				line-height: 1rem;
+				cursor: pointer;
+				transition: background-color 0.1s ease, color 0.1s ease;
+			}
+			.mention-toggle span {
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+			.mention-toggle nb-icon {
+				flex: 0 0 auto;
+				font-size: 1rem;
+			}
+			.mention-toggle:hover:not(:disabled),
+			.mention-toggle:focus-visible {
+				background: var(--dock-hover);
+				color: var(--gauzy-text-color-1, inherit);
+			}
+			.mention-toggle.on {
+				color: var(--gauzy-text-color-1, inherit);
+			}
+			.mention-toggle.on nb-icon {
+				color: var(--dock-accent);
+			}
+			.mention-toggle:focus-visible {
+				outline: 2px solid var(--dock-accent);
+				outline-offset: -2px;
+			}
+			.mention-toggle:disabled {
+				cursor: default;
+				opacity: 0.6;
+			}
 		`
 	]
 })
@@ -757,7 +888,12 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	protected readonly people = signal<ChatPeople>(EMPTY_PEOPLE);
 	protected readonly summary = signal<ChatTaskSummary | null>(null);
 	protected readonly query = signal('');
-	protected readonly selectedId = signal<string | null>(null);
+	/** The picks, in the order they were picked. */
+	protected readonly selectedIds = signal<string[]>([]);
+	/** The conversations I sent tasks to lately, newest first (this browser's memory, per user and organization). */
+	private readonly recentIds = signal<string[]>([]);
+	/** Whether the task's assignees are mentioned with the note. */
+	protected readonly mentionAssignees = signal(false);
 	protected readonly loading = signal(true);
 	protected readonly loadFailed = signal(false);
 	protected readonly busy = signal(false);
@@ -780,10 +916,11 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	/** The search box, which gets the keyboard when the card opens, as the docked window's composer does. */
 	private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
 	/**
-	 * The idempotency key of the last send, with what it sent: a retry of the same message to the same conversation
-	 * (the answer lost, the message maybe stored) reuses it, so the platform answers the stored message, not a copy.
+	 * The idempotency key of the last send to each pick, with what it sent: a retry of the same message to the same
+	 * conversation (the answer lost, the message maybe stored) reuses it, so the platform answers the stored message,
+	 * not a copy.
 	 */
-	private attempt: { key: string; nonce: string } | null = null;
+	private readonly attempts = new Map<string, { key: string; nonce: string }>();
 	/** The conversation a channel joined or a person's direct conversation turned out to be: a retry goes there at once. */
 	private readonly resolved = new Map<string, string>();
 
@@ -838,32 +975,99 @@ export class SendTaskToChatDialogComponent implements OnInit {
 			.sort((a, b) => a.name.localeCompare(b.name))
 			.map((person) => ({ kind: 'person', id: `person:${person.employeeId}`, title: person.name, person }));
 
+		const channelRows = scope === 'people' ? [] : [...channels, ...joinable];
+		const directRows = scope === 'channels' ? [] : direct;
+		// The conversations I sent tasks to lately, at the top under Recent, and not again under their own heading.
+		const recent = this.recentIds()
+			.map((id) => [...channelRows, ...directRows].find((row) => row.id === id))
+			.filter((row): row is SendTaskChoice => !!row);
+		const recentIds = new Set(recent.map((row) => row.id));
+		const notRecent = (row: SendTaskChoice) => !recentIds.has(row.id);
+
 		return [
-			{ label: 'CHAT.LIST.CHANNELS', rows: scope === 'people' ? [] : [...channels, ...joinable] },
-			{ label: 'CHAT.LIST.DIRECT', rows: scope === 'channels' ? [] : direct },
+			{ label: 'CHAT.TASKS.RECENT', rows: recent },
+			{ label: 'CHAT.LIST.CHANNELS', rows: channelRows.filter(notRecent) },
+			{ label: 'CHAT.LIST.DIRECT', rows: directRows.filter(notRecent) },
 			{ label: 'CHAT.DIALOG.PEOPLE', rows: scope === 'channels' ? [] : people }
 		].filter((group) => group.rows.length > 0);
 	}
-	/** The pick: where the task goes. */
-	protected readonly target = computed(() => {
-		const id = this.selectedId();
-		return id ? (this.allRows().find((row) => row.id === id) ?? null) : null;
+	/** The picks: where the task goes, in the order they were picked. */
+	protected readonly targets = computed(() => {
+		const rows = new Map(this.allRows().map((row) => [row.id, row]));
+		return this.selectedIds()
+			.map((id) => rows.get(id))
+			.filter((row): row is SendTaskChoice => !!row);
 	});
-	/** The members of where it goes, for the composer's `@` suggestions: a person's are the two of us. */
+	protected readonly pickedNames = computed(() =>
+		this.targets()
+			.map((row) => row.title)
+			.join(', ')
+	);
+	/**
+	 * The members of where it goes, for the composer's `@` suggestions: a person's are the two of us. With several
+	 * picks, anyone may be suggested.
+	 */
 	protected readonly memberIds = computed<ChatMemberIds | null>(() => {
-		const target = this.target();
-		if (!target) return null;
+		const targets = this.targets();
+		if (targets.length !== 1) return null;
+		const [target] = targets;
 		if (target.kind === 'person') {
 			return { ids: new Set([target.person.employeeId, ...(this.meEmployeeId ? [this.meEmployeeId] : [])]), complete: true };
 		}
 		return memberEmployeeIds(target.conversation);
 	});
+	/** The task's assignees but me, as the chat knows them, to mention with the note. */
+	protected readonly assignees = computed(() => {
+		const byEmployee = this.people().byEmployee;
+		return (this.summary()?.assigneeIds ?? [])
+			.filter((id) => String(id) !== this.meEmployeeId)
+			.map((id) => byEmployee.get(String(id)))
+			.filter((person): person is ChatPerson => !!person);
+	});
+	protected readonly assigneeNames = computed(() =>
+		this.assignees()
+			.map((person) => person.name)
+			.join(', ')
+	);
 
 	ngOnInit(): void {
 		const user = this.store.user as (IUser & { employee?: { id?: string }; employeeId?: string }) | null;
 		this.meEmployeeId = user?.employee?.id ? String(user.employee.id) : user?.employeeId ? String(user.employeeId) : null;
+		this.recentIds.set(this.readRecent());
 		this.load();
 		setTimeout(() => this.search()?.nativeElement.focus());
+	}
+
+	/** Where this browser keeps the recent conversations: per user and organization. */
+	private recentKey(): string | null {
+		const user = this.store.user as IUser | null;
+		const organization = this.store.selectedOrganization as IOrganization | null;
+		return user?.id && organization?.id ? `${SEND_TASK_RECENT_KEY}:${user.id}:${organization.id}` : null;
+	}
+
+	private readRecent(): string[] {
+		const key = this.recentKey();
+		if (!key) return [];
+		try {
+			const stored = JSON.parse(localStorage.getItem(key) ?? '[]');
+			return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string').slice(0, SEND_TASK_RECENT_MAX) : [];
+		} catch {
+			// No storage (a private window, blocked site data): nothing is recent.
+			return [];
+		}
+	}
+
+	/** The conversations a task just went to come first next time. */
+	private rememberRecent(conversationIds: readonly string[]): void {
+		const key = this.recentKey();
+		if (!key || !conversationIds.length) return;
+		const next = [...new Set([...conversationIds, ...this.recentIds()])].slice(0, SEND_TASK_RECENT_MAX);
+		this.recentIds.set(next);
+		try {
+			localStorage.setItem(key, JSON.stringify(next));
+		} catch {
+			// No storage: the list is only this card's.
+		}
 	}
 
 	/**
@@ -916,11 +1120,15 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		return this.rowIndex().get(row.id) ?? -1;
 	}
 
-	/** Opens the dropdown on the pick (or the first row), the keyboard in its search. */
+	protected isPicked(id: string): boolean {
+		return this.selectedIds().includes(id);
+	}
+
+	/** Opens the dropdown on the first pick (or the first row), the keyboard in its search. */
 	protected openList(): void {
 		if (!this.listOpen()) {
-			const id = this.selectedId();
-			this.highlighted.set(id ? (this.rowIndex().get(id) ?? 0) : 0);
+			const [first] = this.selectedIds();
+			this.highlighted.set(first ? (this.rowIndex().get(first) ?? 0) : 0);
 			this.listOpen.set(true);
 		}
 		setTimeout(() => this.search()?.nativeElement.focus());
@@ -938,7 +1146,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		this.listOpen.set(true);
 	}
 
-	/** ↑ ↓ move through the rows, Enter picks, Escape and Tab close the dropdown. */
+	/** ↑ ↓ move through the rows, Enter picks or drops one, Escape and Tab close the dropdown. */
 	protected onSearchKey(event: KeyboardEvent): void {
 		const count = this.rows().length;
 		switch (event.key) {
@@ -963,10 +1171,11 @@ export class SendTaskToChatDialogComponent implements OnInit {
 				return;
 			}
 			case 'Escape':
-				// The dropdown closes first; the card stays open.
+				// The dropdown closes first; the card stays open, the keyboard in the composer once something is picked.
 				if (this.listOpen()) {
 					event.preventDefault();
 					this.closeList();
+					if (this.targets().length) setTimeout(() => this.composer()?.focus());
 				}
 				return;
 			case 'Tab':
@@ -991,11 +1200,15 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		if (picker && !event.composedPath().includes(picker)) this.closeList();
 	}
 
-	/** A conversation picked: the dropdown closes, the box shows it, and the composer, now enabled, gets the keyboard. */
+	/**
+	 * A row picked, or dropped when it was picked: the dropdown stays open for more, the search cleared so every
+	 * choice shows again, the arrow keys still on that row.
+	 */
 	protected pick(id: string): void {
-		this.selectedId.set(id);
-		this.closeList();
-		setTimeout(() => this.composer()?.focus());
+		this.selectedIds.update((ids) => (ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]));
+		this.query.set('');
+		this.highlighted.set(this.rowIndex().get(id) ?? 0);
+		setTimeout(() => this.search()?.nativeElement.focus());
 	}
 
 	/** Escape closes the card, unless the composer used it to close one of its own lists (emoji, mentions). */
@@ -1021,44 +1234,84 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		return found.pipe(tap((conversationId) => this.resolved.set(target.id, conversationId)));
 	}
 
-	/** What the composer submitted — its text, mentions and files — goes with the task's card. */
+	/** The message to one pick, under its own idempotency key; answers the conversation it went to. */
+	private sendTo(target: SendTaskChoice, body: string, mentionEmployeeIds: string[], attachmentIds: string[]): Observable<string> {
+		const key = `${body}|${attachmentIds.join(',')}`;
+		let attempt = this.attempts.get(target.id);
+		if (attempt?.key !== key) {
+			attempt = { key, nonce: newNonce() };
+			this.attempts.set(target.id, attempt);
+		}
+		const { nonce } = attempt;
+		return this.conversationOf(target).pipe(
+			switchMap((conversationId) =>
+				this.api
+					.send(conversationId, {
+						body,
+						nonce,
+						taskId: this.taskId,
+						mentionEmployeeIds,
+						...(attachmentIds.length ? { attachmentIds } : {})
+					})
+					.pipe(map(() => conversationId))
+			)
+		);
+	}
+
+	/**
+	 * What the composer submitted — its text, mentions and files — goes with the task's card to every pick, one after
+	 * the other, the assignees mentioned first when asked. When all went, the card closes. When some did not, those
+	 * that went leave the picks and the note stays, so sending again tries only the others.
+	 */
 	protected send(submission: ComposerSubmission): void {
-		const target = this.target();
-		if (!target || this.busy() || !this.taskId) return;
+		const targets = this.targets();
+		if (!targets.length || this.busy() || !this.taskId) return;
+		const assigneeIds = this.mentionAssignees() ? this.assignees().map((person) => person.employeeId) : [];
 		// Files alone still say which task they go with.
-		const body = sendToChatBody(submission.body, this.summary());
-		const { attachmentIds, mentionEmployeeIds } = submission;
-		const key = `${target.id}|${body}|${attachmentIds.join(',')}`;
-		if (this.attempt?.key !== key) this.attempt = { key, nonce: newNonce() };
-		const nonce = this.attempt.nonce;
+		const note = sendToChatBody(submission.body, this.summary());
+		const body = assigneeIds.length ? `${assigneeIds.map((id) => `<@${id}>`).join(' ')} ${note}` : note;
+		const mentionEmployeeIds = [...new Set([...submission.mentionEmployeeIds, ...assigneeIds])];
+		const { attachmentIds } = submission;
+		const failed: SendTaskChoice[] = [];
+		let lastError: unknown = null;
 		this.busy.set(true);
 		this.error.set(null);
-		this.conversationOf(target)
+		from(targets)
 			.pipe(
-				switchMap((conversationId) =>
-					this.api
-						.send(conversationId, {
-							body,
-							nonce,
-							taskId: this.taskId,
-							mentionEmployeeIds,
-							...(attachmentIds.length ? { attachmentIds } : {})
+				concatMap((target) =>
+					this.sendTo(target, body, mentionEmployeeIds, attachmentIds).pipe(
+						map((conversationId) => ({ target, conversationId })),
+						catchError((error) => {
+							failed.push(target);
+							lastError = error;
+							return EMPTY;
 						})
-						.pipe(map(() => conversationId))
+					)
 				),
+				toArray(),
 				takeUntilDestroyed(this.destroyRef)
 			)
-			.subscribe({
-				next: (conversationId) => {
+			.subscribe((sent) => {
+				// Sent, or a channel joined or a conversation started before a send failed: the chat's lists learn of it.
+				if (sent.length || failed.some((target) => target.kind !== 'conversation' && this.resolved.has(target.id))) {
 					this.api.notifyChanged();
-					this.ref.close({ conversationId, title: target.title } satisfies SendTaskToChatResult);
-				},
-				error: (error) => {
-					// A channel joined or a conversation started before the send failed: the chat's lists learn of it.
-					if (this.resolved.has(target.id) && target.kind !== 'conversation') this.api.notifyChanged();
-					this.busy.set(false);
-					this.error.set(apiErrorMessage(error) ?? this.translate.instant('CHAT.DIALOG.FAILED'));
 				}
+				this.rememberRecent(sent.map(({ conversationId }) => conversationId));
+				const names = (rows: readonly SendTaskChoice[]) => rows.map((row) => row.title).join(', ');
+				if (!failed.length) {
+					this.ref.close({
+						conversationId: sent[0].conversationId,
+						title: names(sent.map(({ target }) => target))
+					} satisfies SendTaskToChatResult);
+					return;
+				}
+				this.selectedIds.set(failed.map((target) => target.id));
+				this.busy.set(false);
+				this.error.set(
+					sent.length
+						? this.translate.instant('CHAT.TASKS.SENT_PARTLY', { done: names(sent.map(({ target }) => target)), failed: names(failed) })
+						: (apiErrorMessage(lastError) ?? this.translate.instant('CHAT.DIALOG.FAILED'))
+				);
 			});
 	}
 }
