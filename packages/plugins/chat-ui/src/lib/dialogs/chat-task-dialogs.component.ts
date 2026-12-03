@@ -243,7 +243,15 @@ export class ChatCreateTaskFlow {
  * I have no direct conversation with (started on sending).
  */
 export type SendTaskChoice =
-	| { kind: 'conversation' | 'joinable'; id: string; title: string; icon: string; conversation: IChatConversationWithState }
+	| {
+			kind: 'conversation' | 'joinable';
+			id: string;
+			title: string;
+			icon: string;
+			conversation: IChatConversationWithState;
+			/** For a direct conversation, the other person: their picture stands for it, as in People. */
+			person?: ChatPerson;
+	  }
 	| { kind: 'person'; id: string; title: string; person: ChatPerson };
 
 /** The choices of one kind, under their heading. */
@@ -442,9 +450,12 @@ export interface SendTaskToChatResult {
 				</div>
 			</div>
 
-			<!-- A choice's picture: a person's avatar, or the conversation's icon in a disc of the avatar's size. -->
+			<!--
+				A choice's picture: a person's avatar — a direct conversation's other person's too — or the conversation's
+				icon in a disc of the avatar's size.
+			-->
 			<ng-template #choiceFace let-row>
-				@if (row.kind === 'person') {
+				@if (row.person) {
 					<ngx-chat-person-avatar [person]="row.person" size="small" [round]="true"></ngx-chat-person-avatar>
 				} @else {
 					<span class="choice-icon" aria-hidden="true">
@@ -757,7 +768,7 @@ export interface SendTaskToChatResult {
 				justify-content: space-between;
 				gap: 0.5rem;
 				margin: 0.25rem -0.25rem -0.25rem;
-				padding: 0.375rem 0.5rem 0.375rem 0.75rem;
+				padding: 0.25rem 0.375rem 0.25rem 0.75rem;
 				border-top: 1px solid var(--dock-line);
 				background: var(--gauzy-card-1);
 			}
@@ -772,15 +783,16 @@ export interface SendTaskToChatResult {
 			/* Done: soft grey until something is picked, then the composer's send colour. */
 			.done {
 				flex: 0 0 auto;
-				height: 1.75rem;
-				padding: 0 0.75rem;
+				height: 1.375rem;
+				padding: 0 0.5rem;
 				border: 0;
-				border-radius: 0.375rem;
+				border-radius: 0.25rem;
 				background: var(--dock-hover);
 				color: var(--gauzy-text-color-1, inherit);
 				font: inherit;
-				font-size: 0.75rem;
+				font-size: 0.6875rem;
 				font-weight: 600;
+				line-height: 1;
 				cursor: pointer;
 				transition: background-color 0.12s ease, color 0.12s ease, filter 0.12s ease;
 			}
@@ -1026,7 +1038,8 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	protected readonly groups = computed(() => this.groupsFor(this.query()));
 	/** The dropdown's rows in order, for the arrow keys, and each one's place among them. */
 	protected readonly rows = computed(() => this.groups().flatMap((group) => group.rows));
-	private readonly rowIndex = computed(() => new Map(this.rows().map((row, index) => [row.id, index])));
+	/** By the row itself: a recent conversation is listed twice, under Recent and under its own heading. */
+	private readonly rowIndex = computed(() => new Map(this.rows().map((row, index) => [row, index])));
 	/** Every choice, whatever the search: the pick stays while the dropdown is searched again. */
 	private readonly allRows = computed(() => this.groupsFor('').flatMap((group) => group.rows));
 	/** Whether the dropdown is open, and the row the arrow keys are on. */
@@ -1075,17 +1088,17 @@ export class SendTaskToChatDialogComponent implements OnInit {
 
 		const channelRows = scope === 'people' ? [] : [...channels, ...joinable];
 		const directRows = scope === 'channels' ? [] : direct;
-		// The conversations I sent tasks to lately, at the top under Recent, and not again under their own heading.
+		// The conversations I sent tasks to lately, at the top under Recent, and still under their own heading too. Each
+		// is a row of its own (a copy), so the arrow keys tell the two apart.
 		const recent = this.recentIds()
 			.map((id) => [...channelRows, ...directRows].find((row) => row.id === id))
-			.filter((row): row is SendTaskChoice => !!row);
-		const recentIds = new Set(recent.map((row) => row.id));
-		const notRecent = (row: SendTaskChoice) => !recentIds.has(row.id);
+			.filter((row): row is SendTaskChoice => !!row)
+			.map((row) => ({ ...row }));
 
 		return [
 			{ label: 'CHAT.TASKS.RECENT', rows: recent },
-			{ label: 'CHAT.LIST.CHANNELS', rows: channelRows.filter(notRecent) },
-			{ label: 'CHAT.LIST.DIRECT', rows: directRows.filter(notRecent) },
+			{ label: 'CHAT.LIST.CHANNELS', rows: channelRows },
+			{ label: 'CHAT.LIST.DIRECT', rows: directRows },
 			{ label: 'CHAT.DIALOG.PEOPLE', rows: scope === 'channels' ? [] : people }
 		].filter((group) => group.rows.length > 0);
 	}
@@ -1211,11 +1224,22 @@ export class SendTaskToChatDialogComponent implements OnInit {
 				: conversation.kind === ChatConversationKindEnum.GROUP
 					? 'people-outline'
 					: 'person-outline';
-		return { kind, id: String(conversation.id), title: this.titleOf(conversation), icon, conversation };
+		// A direct conversation is the other person's: shown with their picture.
+		const other =
+			conversation.kind === ChatConversationKindEnum.DIRECT
+				? (conversation.members ?? []).find((member) => String(member.employeeId) !== this.meEmployeeId)
+				: undefined;
+		const person = other ? this.people().byEmployee.get(String(other.employeeId)) : undefined;
+		return { kind, id: String(conversation.id), title: this.titleOf(conversation), icon, conversation, ...(person ? { person } : {}) };
 	}
 
 	protected indexOf(row: SendTaskChoice): number {
-		return this.rowIndex().get(row.id) ?? -1;
+		return this.rowIndex().get(row) ?? -1;
+	}
+
+	/** The first row of a choice, under Recent when it is listed there, or -1. */
+	private firstRowOf(id: string): number {
+		return this.rows().findIndex((row) => row.id === id);
 	}
 
 	protected isPicked(id: string): boolean {
@@ -1226,7 +1250,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	protected openList(): void {
 		if (!this.listOpen()) {
 			const [first] = this.selectedIds();
-			this.highlighted.set(first ? (this.rowIndex().get(first) ?? 0) : 0);
+			this.highlighted.set(first ? Math.max(this.firstRowOf(first), 0) : 0);
 			this.listOpen.set(true);
 		}
 		setTimeout(() => this.search()?.nativeElement.focus());
@@ -1310,7 +1334,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	protected pick(id: string): void {
 		this.selectedIds.update((ids) => (ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]));
 		this.query.set('');
-		this.highlighted.set(this.rowIndex().get(id) ?? 0);
+		this.highlighted.set(Math.max(this.firstRowOf(id), 0));
 		setTimeout(() => this.search()?.nativeElement.focus());
 	}
 
