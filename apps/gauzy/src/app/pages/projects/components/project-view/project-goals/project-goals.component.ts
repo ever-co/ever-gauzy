@@ -302,13 +302,25 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 
 	/**
 	 * Opens a key result's details in the Goals page's dialog; a progress update, a task or a deletion filed there
-	 * is read back into the list.
+	 * is read back into the list. The list reads key results without the updates and objective the details show, so
+	 * the key result is read with them first; one that cannot be read opens nothing.
 	 */
 	async openKeyResultDetails(keyResult: IKeyResult): Promise<void> {
+		if (this.busy) return;
+		this.busy = true;
+		let detailed: IKeyResult | null = null;
+		try {
+			detailed = (await this.keyResultService.findKeyResult(keyResult.id))?.items?.[0] ?? null;
+		} catch {
+			// The service has shown the error.
+		} finally {
+			this.busy = false;
+		}
+		if (!detailed || this.destroyed) return;
 		const response = await firstValueFrom(
 			this.dialogService.open(KeyResultDetailsComponent, {
 				hasScroll: true,
-				context: { keyResult, readOnly: !this.canEdit },
+				context: { keyResult: detailed, readOnly: !this.canEdit },
 				closeOnBackdropClick: false
 			}).onClose
 		);
@@ -533,16 +545,20 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 
 	/**
 	 * Writes the objective's progress from its key results as stored now — read again, so a change filed by someone
-	 * else meanwhile counts too. The objective is written without its key results, which `PUT /goals/:id` does not
-	 * take.
+	 * else meanwhile counts too. Only the progress is sent, with the name `PUT /goals/:id` requires: the objective's
+	 * other fields, which someone may be editing meanwhile, are left as stored.
 	 */
 	private async saveGoalProgress(goalId: string): Promise<void> {
 		const { organizationId, tenantId } = this;
 		const response = await this.goalService.getAllGoals(['keyResults'], { organizationId, tenantId, id: goalId });
 		const stored = response?.items?.[0];
 		if (!stored) return;
-		const { keyResults, ...goalData } = stored;
-		await this.goalService.update(goalId, { ...goalData, progress: this.goalProgressOf(keyResults ?? []) } as IGoal);
+		await this.goalService.update(goalId, {
+			name: stored.name,
+			organizationId,
+			tenantId,
+			progress: this.goalProgressOf(stored.keyResults ?? [])
+		});
 	}
 
 	/**
