@@ -248,6 +248,24 @@ describe('ProjectBoardComponent', () => {
 			expect(toastr.danger).toHaveBeenCalledTimes(2);
 		});
 
+		it('puts peer rows back in the order they had when their moves together fail', async () => {
+			http.get.mockImplementation((url: string) => {
+				if (url.endsWith('/task-statuses')) return of({ items: STATUSES });
+				if (url.endsWith(`/tasks/${PARENT_ID}`)) return parent$();
+				return of({ items: [task('sub-1', 'open'), task('sub-2', 'open'), task('sub-3', 'open')], total: 3 });
+			});
+			Object.assign(http, { put: jest.fn(() => throwError(() => new Error('refused'))) });
+			const component = await board();
+			const [open, done] = component.board.value;
+			component.toggleSelected(open.cards.find((card) => card.id === 'sub-1'));
+			component.toggleSelected(open.cards.find((card) => card.id === 'sub-2'));
+
+			await component.moveSelectedTo(done);
+
+			expect(open.cards.map((card) => card.id)).toEqual([PARENT_ID, 'sub-1', 'sub-2', 'sub-3']);
+			expect(done.cards).toEqual([]);
+		});
+
 		it('reports a task that was deleted, not the first one ticked', async () => {
 			const component = await board();
 			const deleteTask = jest

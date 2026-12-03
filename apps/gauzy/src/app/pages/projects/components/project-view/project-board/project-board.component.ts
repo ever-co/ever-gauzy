@@ -416,11 +416,29 @@ export class ProjectBoardComponent implements OnChanges, OnDestroy {
 			.filter((card) => !card.saving)
 			.map((card) => ({ card, from: this.columnOf(card) }))
 			.filter((move): move is { card: IBoardCard; from: IBoardColumn } => !!move.from && move.from !== target);
+		// Each source column's order before the batch: cards put back one by one land by indexes the batch's own moves
+		// shifted, so peers that fail together would come back reversed.
+		const before = new Map(moving.map(({ from }) => [from, [...from.cards]]));
 		const saved = await Promise.all(
 			moving.map(({ card, from }) => this.moveCard(card, from, target, this.visibleCards(target)[0], false))
 		);
+		moving.forEach(({ from }, index) => {
+			if (!saved[index] && this.board.value.includes(from)) this.restoreOrder(from, before.get(from));
+		});
 		const moved = moving.find((_, index) => saved[index]);
 		if (moved) this.taskMoved.emit(moved.card.id);
+	}
+
+	/**
+	 * Puts a column's cards back in the order they had, a card it has gained since after them, then sets the column's
+	 * own order (the parent first, then overdue cards) on top.
+	 */
+	private restoreOrder(column: IBoardColumn, order: IBoardCard[] = []): void {
+		const rank = new Map(order.map((card, index) => [card, index]));
+		const place = (card: IBoardCard) => rank.get(card) ?? order.length;
+		column.cards.sort((a, b) => place(a) - place(b));
+		this.sortCards(column);
+		this._changeDetectorRef.markForCheck();
 	}
 
 	/** Deletes the ticked rows once confirmed, one after another; the board reads again after. */
