@@ -801,12 +801,17 @@ export class SendTaskToChatDialogComponent implements OnInit {
 
 	/**
 	 * What a search finds, in groups: the channels — mine, then the public ones I may join — my direct and group
-	 * conversations, and the people I have no direct conversation with yet. Empty groups are left out.
+	 * conversations, and the people I have no direct conversation with yet. Empty groups are left out. As in the
+	 * composer, a search that starts with `#` finds only channels, and one that starts with `@` only people (my direct
+	 * and group conversations, and the others); the rest of it is the name.
 	 */
 	private groupsFor(query: string): SendTaskChoiceGroup[] {
-		const needle = (query ?? '').trim().toLowerCase();
-		const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
-		const mine = conversationChoices(this.conversations(), query, (conversation) => this.titleOf(conversation));
+		const typed = (query ?? '').trim();
+		const scope = typed.startsWith('#') ? 'channels' : typed.startsWith('@') ? 'people' : 'all';
+		const needle = (scope === 'all' ? typed : typed.slice(1)).trim().toLowerCase();
+		// A channel's title starts with its `#`: "#gen" and "gen" both find #general.
+		const matches = (text: string) => !needle || text.toLowerCase().replace(/^#/, '').includes(needle);
+		const mine = conversationChoices(this.conversations(), needle, (conversation) => this.titleOf(conversation));
 		const mineIds = new Set(this.conversations().map((conversation) => String(conversation.id)));
 
 		const channels: SendTaskChoice[] = mine
@@ -834,9 +839,9 @@ export class SendTaskToChatDialogComponent implements OnInit {
 			.map((person) => ({ kind: 'person', id: `person:${person.employeeId}`, title: person.name, person }));
 
 		return [
-			{ label: 'CHAT.LIST.CHANNELS', rows: [...channels, ...joinable] },
-			{ label: 'CHAT.LIST.DIRECT', rows: direct },
-			{ label: 'CHAT.DIALOG.PEOPLE', rows: people }
+			{ label: 'CHAT.LIST.CHANNELS', rows: scope === 'people' ? [] : [...channels, ...joinable] },
+			{ label: 'CHAT.LIST.DIRECT', rows: scope === 'channels' ? [] : direct },
+			{ label: 'CHAT.DIALOG.PEOPLE', rows: scope === 'channels' ? [] : people }
 		].filter((group) => group.rows.length > 0);
 	}
 	/** The pick: where the task goes. */
