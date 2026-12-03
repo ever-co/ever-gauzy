@@ -8356,7 +8356,8 @@
 			"SELECT_ALL": "Tout sélectionner",
 			"SELECT_TASK": "Sélectionner {{ title }}",
 			"SELECTION": "Tâches sélectionnées",
-			"SELECTED": "sélectionnée(s)",
+			"SELECTED": "sélectionnées",
+			"SELECTED_ONE": "sélectionnée",
 			"CLEAR_SELECTION": "Effacer la sélection"
 		},
 		"ACTIVITY": "Activité",

@@ -8360,6 +8360,7 @@
 			"SELECT_TASK": "Seleziona {{ title }}",
 			"SELECTION": "Attività selezionate",
 			"SELECTED": "selezionate",
+			"SELECTED_ONE": "selezionata",
 			"CLEAR_SELECTION": "Cancella selezione"
 		},
 		"ACTIVITY": "Attività",

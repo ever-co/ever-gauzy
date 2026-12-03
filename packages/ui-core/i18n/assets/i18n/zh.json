@@ -9681,6 +9681,7 @@
 			"SELECT_TASK": "选择 {{ title }}",
 			"SELECTION": "已选任务",
 			"SELECTED": "已选",
+			"SELECTED_ONE": "已选",
 			"CLEAR_SELECTION": "清除选择"
 		},
 		"ACTIVITY": "动态",

@@ -8376,6 +8376,7 @@
 			"SELECT_TASK": "Выбрать {{ title }}",
 			"SELECTION": "Выбранные задачи",
 			"SELECTED": "выбрано",
+			"SELECTED_ONE": "выбрана",
 			"CLEAR_SELECTION": "Снять выделение"
 		},
 		"ACTIVITY": "Активность",

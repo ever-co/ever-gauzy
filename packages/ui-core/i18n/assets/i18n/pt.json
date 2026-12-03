@@ -9685,6 +9685,7 @@
 			"SELECT_TASK": "Selecionar {{ title }}",
 			"SELECTION": "Tarefas selecionadas",
 			"SELECTED": "selecionadas",
+			"SELECTED_ONE": "selecionada",
 			"CLEAR_SELECTION": "Limpar seleção"
 		},
 		"ACTIVITY": "Atividade",

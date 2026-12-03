@@ -8359,6 +8359,7 @@
 			"SELECT_TASK": "Zaznacz {{ title }}",
 			"SELECTION": "Zaznaczone zadania",
 			"SELECTED": "zaznaczono",
+			"SELECTED_ONE": "zaznaczono",
 			"CLEAR_SELECTION": "Wyczyść zaznaczenie"
 		},
 		"ACTIVITY": "Aktywność",

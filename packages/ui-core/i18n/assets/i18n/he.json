@@ -8368,6 +8368,7 @@
 			"SELECT_TASK": "בחירת {{ title }}",
 			"SELECTION": "משימות שנבחרו",
 			"SELECTED": "נבחרו",
+			"SELECTED_ONE": "נבחרה",
 			"CLEAR_SELECTION": "ניקוי הבחירה"
 		},
 		"ACTIVITY": "פעילות",

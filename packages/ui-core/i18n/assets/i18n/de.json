@@ -8356,6 +8356,7 @@
 			"SELECT_TASK": "{{ title }} auswählen",
 			"SELECTION": "Ausgewählte Aufgaben",
 			"SELECTED": "ausgewählt",
+			"SELECTED_ONE": "ausgewählt",
 			"CLEAR_SELECTION": "Auswahl aufheben"
 		},
 		"ACTIVITY": "Aktivität",

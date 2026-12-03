@@ -8360,6 +8360,7 @@
 			"SELECT_TASK": "{{ title }} selecteren",
 			"SELECTION": "Geselecteerde taken",
 			"SELECTED": "geselecteerd",
+			"SELECTED_ONE": "geselecteerd",
 			"CLEAR_SELECTION": "Selectie wissen"
 		},
 		"ACTIVITY": "Activiteit",

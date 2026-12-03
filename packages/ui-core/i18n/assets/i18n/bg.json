@@ -8403,6 +8403,7 @@
 			"SELECT_TASK": "Избери {{ title }}",
 			"SELECTION": "Избрани задачи",
 			"SELECTED": "избрани",
+			"SELECTED_ONE": "избрана",
 			"CLEAR_SELECTION": "Изчисти избора"
 		},
 		"ACTIVITY": "Активност",

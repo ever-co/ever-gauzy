@@ -529,7 +529,7 @@
 	<div class="board-list-bulk" role="toolbar" [attr.aria-label]="'PROJECT_VIEW.BOARD_LIST.SELECTION' | translate">
 		<span class="board-list-bulk-count">
 			<span class="board-list-bulk-number">{{ picked.length }}</span>
-			{{ 'PROJECT_VIEW.BOARD_LIST.SELECTED' | translate }}
+			{{ (picked.length === 1 ? 'PROJECT_VIEW.BOARD_LIST.SELECTED_ONE' : 'PROJECT_VIEW.BOARD_LIST.SELECTED') | translate }}
 		</span>
 		@if (picked.length < rows.length) {
 		<button type="button" class="board-list-bulk-action" (click)="selectAll(true)">
