@@ -434,7 +434,8 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 
 	/**
 	 * Adds an objective with its first key result on this project, which is what links the objective here. The
-	 * objective is saved only once its key result is given: cancelling either dialog saves nothing.
+	 * objective is saved only once its key result is given: cancelling either dialog saves nothing. The project is
+	 * the one shown when the action starts, should another be opened while the dialogs or saves are pending.
 	 */
 	async addObjective(): Promise<void> {
 		if (!this.canEdit || this.busy) return;
@@ -442,6 +443,7 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 			this.limitReached('TOASTR.MESSAGE.MAX_OBJECTIVE_LIMIT');
 			return;
 		}
+		const project = this.project;
 		this.busy = true;
 		try {
 			const objective = await firstValueFrom(
@@ -458,7 +460,7 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 			);
 			if (!objective || this.destroyed) return;
 			// The objective does not exist yet: the key result dialog must not create one of its own.
-			const keyResult = await this.openKeyResultDialog(null, objective.deadline, true);
+			const keyResult = await this.openKeyResultDialog(project, null, objective.deadline, true);
 			if (!keyResult || this.destroyed) return;
 			// The services show their own errors.
 			const goal = await this.goalService
@@ -466,7 +468,7 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 				.catch((): IGoal | null => null);
 			if (!goal?.id) return;
 			try {
-				await this.keyResultService.createKeyResult({ ...keyResult, goalId: goal.id, projectId: this.project.id });
+				await this.keyResultService.createKeyResult({ ...keyResult, goalId: goal.id, projectId: project.id });
 			} catch {
 				// Without its key result the objective would not be on this project: it is taken back.
 				const removed = await this.goalService.delete(goal.id).then(
@@ -492,20 +494,21 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 		}
 	}
 
-	/** Adds a key result on this project to the objective. */
+	/** Adds a key result to the objective, on the project shown when the action starts. */
 	async addKeyResult(goal: IGoal): Promise<void> {
 		if (!this.canEdit || this.busy) return;
 		if (this.settings && this.settings.maxKeyResults <= (goal.keyResults?.length ?? 0)) {
 			this.limitReached('TOASTR.MESSAGE.MAX_KEY_RESULT_LIMIT');
 			return;
 		}
+		const project = this.project;
 		this.busy = true;
 		try {
-			const response = await this.openKeyResultDialog(null, goal.deadline);
+			const response = await this.openKeyResultDialog(project, null, goal.deadline);
 			if (!response || this.destroyed) return;
 			// The service shows its own error.
 			const keyResult = await this.keyResultService
-				.createKeyResult({ ...response, goalId: goal.id, projectId: this.project.id })
+				.createKeyResult({ ...response, goalId: goal.id, projectId: project.id })
 				.catch((): IKeyResult | null => null);
 			if (!keyResult) return;
 			this.toastrService.success('TOASTR.MESSAGE.KEY_RESULT_ADDED');
@@ -524,13 +527,14 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	 */
 	async editKeyResult(goal: IGoal, keyResult: IKeyResult): Promise<void> {
 		if (!this.canEdit || this.busy) return;
+		const project = this.project;
 		this.busy = true;
 		let saved = false;
 		try {
-			const response = await this.openKeyResultDialog(keyResult, goal.deadline);
+			const response = await this.openKeyResultDialog(project, keyResult, goal.deadline);
 			if (!response || this.destroyed) return;
-			// Kept on this project whatever the dialog answers, so the key result stays on this tab.
-			const keyResultData = { ...response, projectId: this.project.id };
+			// Kept on the project it was edited from whatever the dialog answers, so it stays on that project's tab.
+			const keyResultData = { ...response, projectId: project.id };
 			delete keyResultData.goal;
 			delete keyResultData.updates;
 			await this.keyResultService.update(keyResult.id, keyResultData);
@@ -618,14 +622,20 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 	}
 
 	/**
-	 * Opens the Goals page's key result dialog with this project shown and locked in it; resolves to what the dialog
+	 * Opens the Goals page's key result dialog with the project shown and locked in it; resolves to what the dialog
 	 * answers on Save, or to nothing.
 	 *
+	 * @param project The project the action started on, which the key result is saved on.
 	 * @param keyResult The key result to edit, or none for a new one.
 	 * @param goalDeadline The time frame of its objective.
 	 * @param staged Its objective is saved only after the dialog answers: "Assign as objective" is not offered.
 	 */
-	private openKeyResultDialog(keyResult: IKeyResult | null, goalDeadline: string, staged = false): Promise<any> {
+	private openKeyResultDialog(
+		project: IOrganizationProject,
+		keyResult: IKeyResult | null,
+		goalDeadline: string,
+		staged = false
+	): Promise<any> {
 		return firstValueFrom(
 			this.dialogService.open(EditKeyResultsComponent, {
 				hasScroll: true,
@@ -635,7 +645,7 @@ export class ProjectGoalsComponent implements OnChanges, OnDestroy {
 					orgName: this.organizationName,
 					goalDeadline,
 					settings: this.settings,
-					project: { id: this.project.id, name: this.project.name },
+					project: { id: project.id, name: project.name },
 					hideAssignAsObjective: staged
 				},
 				closeOnBackdropClick: false
