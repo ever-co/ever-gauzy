@@ -20,7 +20,7 @@ export class GoalService {
 		);
 	}
 
-	update(id: string, goal: IGoal): Promise<IGoal> {
+	update(id: string, goal: Partial<IGoal>): Promise<IGoal> {
 		return firstValueFrom(this._http.put<IGoal>(`${this.API_URL}/${id}`, goal));
 	}
 
