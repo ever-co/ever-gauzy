@@ -1,20 +1,31 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, DestroyRef, Injector, effect, inject, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { NbButtonModule, NbDialogService, NbIconModule, NbTooltipModule } from '@nebular/theme';
+import {
+	NbButtonModule,
+	NbComponentPortal,
+	NbDialogRef,
+	NbIconModule,
+	NbOverlayRef,
+	NbOverlayService,
+	NbPositionBuilderService,
+	NbTooltipModule
+} from '@nebular/theme';
 import { TranslatePipe } from '@ngx-translate/core';
 import { distinctUntilChanged, map } from 'rxjs/operators';
 import { ToastrService } from '@gauzy/ui-core/core';
 import { SendTaskToChatDialogComponent, SendTaskToChatResult } from '../../dialogs/chat-task-dialogs.component';
 import { ChatAvailabilityService } from '../../services/chat-availability.service';
+import { CHAT_DOCK_EDGE, ChatDockService } from '../../services/chat-dock.service';
 
 /** The route parameter the task's own page carries the task id in (`/pages/tasks/view/:id`). */
 export const TASK_VIEW_ID_PARAM = 'id';
 
 /**
  * "Send to chat" on a task's page (the `task-view-actions` extension slot): opens the conversation picker and posts
- * the task's card there in my name; the page stays where it is. Shown only where the API serves the chat to the
- * signed-in user; the task is the one of the page's route.
+ * the task's card there in my name; the page stays where it is. The picker opens where the docked chat window does —
+ * a card at the bottom right of the screen, over the page and without a backdrop — and closes with the page. Shown
+ * only where the API serves the chat to the signed-in user; the task is the one of the page's route.
  */
 @Component({
 	selector: 'ngx-chat-send-task-button',
@@ -40,9 +51,14 @@ export const TASK_VIEW_ID_PARAM = 'id';
 	`
 })
 export class SendTaskButtonComponent {
-	private readonly dialog = inject(NbDialogService);
+	private readonly overlay = inject(NbOverlayService);
+	private readonly positions = inject(NbPositionBuilderService);
+	private readonly injector = inject(Injector);
+	private readonly dock = inject(ChatDockService);
 	private readonly toastr = inject(ToastrService);
-	private readonly destroyRef = inject(DestroyRef);
+
+	/** The open picker, if any: one at a time. */
+	private ref: NbDialogRef<SendTaskToChatDialogComponent> | null = null;
 
 	protected readonly available = toSignal(inject(ChatAvailabilityService).available$, { initialValue: false });
 	protected readonly taskId = toSignal(
@@ -53,15 +69,41 @@ export class SendTaskButtonComponent {
 		{ initialValue: null }
 	);
 
+	constructor() {
+		// Leaving the task's page, or turning to another task, closes its picker, as it closes the docked window.
+		effect(() => {
+			this.taskId();
+			untracked(() => this.ref?.close(null));
+		});
+		inject(DestroyRef).onDestroy(() => this.ref?.close(null));
+	}
+
 	protected open(): void {
 		const taskId = this.taskId();
 		if (!taskId) return;
-		this.dialog
-			.open(SendTaskToChatDialogComponent, { context: { taskId } })
-			.onClose.pipe(takeUntilDestroyed(this.destroyRef))
-			.subscribe((result: SendTaskToChatResult | null | undefined) => {
-				if (!result?.conversationId) return;
-				this.toastr.success('CHAT.TASKS.SENT', { name: result.title });
-			});
+		// Another task's picker, or the docked window, gives the corner up to this one.
+		this.ref?.close(null);
+		this.dock.close();
+
+		const overlayRef: NbOverlayRef = this.overlay.create({
+			positionStrategy: this.positions.global().bottom(CHAT_DOCK_EDGE).right(CHAT_DOCK_EDGE),
+			scrollStrategy: this.overlay.scrollStrategies.noop(),
+			hasBackdrop: false
+		});
+		const ref = new NbDialogRef<SendTaskToChatDialogComponent>(overlayRef);
+		const portal = new NbComponentPortal(
+			SendTaskToChatDialogComponent,
+			null,
+			Injector.create({ providers: [{ provide: NbDialogRef, useValue: ref }], parent: this.injector })
+		);
+		ref.componentRef = overlayRef.attach(portal);
+		ref.componentRef.instance.taskId = taskId;
+		this.ref = ref;
+
+		ref.onClose.subscribe((result: SendTaskToChatResult | null | undefined) => {
+			if (this.ref === ref) this.ref = null;
+			if (!result?.conversationId) return;
+			this.toastr.success('CHAT.TASKS.SENT', { name: result.title });
+		});
 	}
 }
