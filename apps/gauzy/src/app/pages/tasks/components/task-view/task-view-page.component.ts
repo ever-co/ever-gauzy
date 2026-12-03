@@ -32,6 +32,7 @@ import { TranslationBaseComponent } from '@gauzy/ui-core/i18n';
 import { PAGE_EXTENSION_SLOTS } from '@gauzy/plugin-ui';
 import {
 	AddTaskDialogComponent,
+	ArchiveConfirmationComponent,
 	HashNumberPipe,
 	IRecordViewSection,
 	IRecordViewStatus,
@@ -246,6 +247,8 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 	readonly savingSubtasks = new Set<string>();
 
 	readonly canEdit: boolean;
+	/** The task is being archived (or unarchived): a second press does nothing. */
+	archiving = false;
 	/**
 	 * Whether the project panel links to the project's own page, which has its own guard. Follows the
 	 * permissions, which may load after the page is built.
@@ -660,6 +663,52 @@ export class TaskViewPageComponent extends TranslationBaseComponent implements O
 		const estimate =
 			(Number(estimateDays) || 0) * 24 * 60 * 60 + (Number(estimateHours) || 0) * 60 * 60 + (Number(estimateMinutes) || 0) * 60;
 		return estimate || null;
+	}
+
+	/**
+	 * Archives the task, once confirmed, and goes back to where the back button leads, as the team page does; an
+	 * archived task opened by its link is unarchived in place. The update needs the title and the status: they are
+	 * read again first, so a rename or a status move made elsewhere meanwhile is not undone, and nothing else is sent.
+	 */
+	async toggleArchived(): Promise<void> {
+		if (!this.task || !this.canEdit || this.archiving) return;
+		const { id: taskId, title } = this.task;
+		const archive = !this.task.isArchived;
+		if (archive) {
+			const confirmed = await firstValueFrom(
+				this.dialogService.open(ArchiveConfirmationComponent, { context: { recordType: title } }).onClose
+			);
+			// The answer was about a task that is no longer on the page.
+			if (!confirmed || this.task?.id !== taskId) return;
+		}
+		const backLink = this.backLink;
+		this.archiving = true;
+		try {
+			const current = await this.tasksService.getById(taskId);
+			await firstValueFrom(
+				this.http.put<ITask>(`${API_PREFIX}/tasks/${taskId}`, {
+					title: current.title,
+					status: current.status,
+					...(current.taskStatusId ? { taskStatusId: current.taskStatusId } : {}),
+					isArchived: archive,
+					...this.scope()
+				})
+			);
+			this.toastrService.success(archive ? 'TOASTR.MESSAGE.GOAL_SETTING_ARCHIVED' : 'TOASTR.MESSAGE.GOAL_SETTING_RESTORED', {
+				name: current.title
+			});
+			if (this.task?.id !== taskId) return;
+			if (archive) {
+				await this.router.navigateByUrl(backLink);
+			} else {
+				await this.refresh(taskId);
+				this.reloadPanes();
+			}
+		} catch (error) {
+			this.toastrService.danger(error);
+		} finally {
+			this.archiving = false;
+		}
 	}
 
 	/** Copies the page's address, with the open tab, to paste in a chat or a ticket. */
