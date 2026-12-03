@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injectable, OnInit, signal, viewChild } from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	Component,
+	computed,
+	DestroyRef,
+	ElementRef,
+	inject,
+	Injectable,
+	OnInit,
+	signal,
+	viewChild
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -254,11 +265,15 @@ export type SendTaskChoice =
 	  }
 	| { kind: 'person'; id: string; title: string; person: ChatPerson };
 
-/** The choices of one kind, under their heading. */
+/** The choices of one kind, under their heading: the first ones shown, and how many more the search matches. */
 export interface SendTaskChoiceGroup {
 	label: string;
 	rows: SendTaskChoice[];
+	more: number;
 }
+
+/** How many rows a group of the dropdown shows: a large organization's people are found by typing. */
+const SEND_TASK_GROUP_ROWS = 50;
 
 /** Where this browser keeps the conversations tasks went to lately, and how many it keeps. */
 const SEND_TASK_RECENT_KEY = 'ngx-chat.send-task.recent';
@@ -423,6 +438,9 @@ export interface SendTaskToChatResult {
 													[class.on]="isPicked(row.id)"
 												></nb-icon>
 											</button>
+										}
+										@if (group.more) {
+											<span class="choice-more">{{ 'CHAT.TASKS.MORE_MATCHES' | translate: { count: group.more } }}</span>
 										}
 									</div>
 								} @empty {
@@ -876,6 +894,14 @@ export interface SendTaskToChatResult {
 				font-size: 0.75rem;
 				font-weight: 400;
 			}
+			/* Under a group cut short: how many more it holds, found by typing. */
+			.choice-more {
+				display: block;
+				padding: 0.25rem 0.5rem;
+				color: var(--dock-muted);
+				font-size: 0.75rem;
+				font-style: italic;
+			}
 			/* A picked row's check, at its end; the room is kept on every row so the names line up. */
 			.choice-check {
 				flex: 0 0 auto;
@@ -1034,81 +1060,105 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	/** The conversation a channel joined or a person's direct conversation turned out to be: a retry goes there at once. */
 	private readonly resolved = new Map<string, string>();
 
+	/**
+	 * Every choice, built, titled and sorted once per change of what was read — not on every keystroke: the channels —
+	 * mine (favourites, then the most recent), then the public ones I may join — my direct and group conversations, and
+	 * the people I have no direct conversation with yet. Each carries the text a search matches: its title in lower
+	 * case, a channel's without its `#`, so "#gen" and "gen" both find #general.
+	 */
+	private readonly choices = computed(() => {
+		const conversations = this.conversations();
+		const mine = conversationChoices(conversations, '', (conversation) => this.titleOf(conversation));
+		const mineIds = new Set(conversations.map((conversation) => String(conversation.id)));
+		const channels = mine
+			.filter((conversation) => conversation.kind === ChatConversationKindEnum.CHANNEL)
+			.map((conversation) => this.conversationChoice(conversation, 'conversation'));
+		const joinable = this.openChannels()
+			.filter(
+				(conversation) =>
+					conversation.kind === ChatConversationKindEnum.CHANNEL && !mineIds.has(String(conversation.id)) && !conversation.archivedAt
+			)
+			.map((conversation) => this.conversationChoice(conversation, 'joinable'))
+			.sort((a, b) => a.title.localeCompare(b.title));
+		const direct = mine
+			.filter((conversation) => conversation.kind !== ChatConversationKindEnum.CHANNEL)
+			.map((conversation) => this.conversationChoice(conversation, 'conversation'));
+		// Someone I already talk to one-on-one is found under the direct messages.
+		const talkedTo = new Set(
+			conversations
+				.filter((conversation) => conversation.kind === ChatConversationKindEnum.DIRECT)
+				.flatMap((conversation) => (conversation.members ?? []).map((member) => String(member.employeeId)))
+		);
+		const people: SendTaskChoice[] = this.people()
+			.list.filter((person) => person.employeeId !== this.meEmployeeId && !talkedTo.has(person.employeeId))
+			.map((person): SendTaskChoice => ({ kind: 'person', id: `person:${person.employeeId}`, title: person.name, person }))
+			.sort((a, b) => a.title.localeCompare(b.title));
+		const all = [...channels, ...joinable, ...direct, ...people];
+		return {
+			channels: [...channels, ...joinable],
+			direct,
+			people,
+			byId: new Map(all.map((row) => [row.id, row])),
+			searchText: new Map(all.map((row) => [row, row.title.toLowerCase().replace(/^#/, '')]))
+		};
+	});
+
 	/** What the search finds, in the dropdown. */
 	protected readonly groups = computed(() => this.groupsFor(this.query()));
 	/** The dropdown's rows in order, for the arrow keys, and each one's place among them. */
 	protected readonly rows = computed(() => this.groups().flatMap((group) => group.rows));
 	/** By the row itself: a recent conversation is listed twice, under Recent and under its own heading. */
 	private readonly rowIndex = computed(() => new Map(this.rows().map((row, index) => [row, index])));
-	/** Every choice, whatever the search: the pick stays while the dropdown is searched again. */
-	private readonly allRows = computed(() => this.groupsFor('').flatMap((group) => group.rows));
 	/** Whether the dropdown is open, and the row the arrow keys are on. */
 	protected readonly listOpen = signal(false);
 	protected readonly highlighted = signal(0);
 	private readonly picker = viewChild<ElementRef<HTMLElement>>('picker');
 
 	/**
-	 * What a search finds, in groups: the channels — mine, then the public ones I may join — my direct and group
-	 * conversations, and the people I have no direct conversation with yet. Empty groups are left out. As in the
-	 * composer, a search that starts with `#` finds only channels, and one that starts with `@` only people (my direct
-	 * and group conversations, and the others); the rest of it is the name.
+	 * What a search finds, in groups: the conversations I sent tasks to lately under Recent (and under their own
+	 * heading too), then the channels, the direct and group conversations and the people. Empty groups are left out,
+	 * and a group shows its first rows only — typing narrows the rest down. As in the composer, a search that starts
+	 * with `#` finds only channels, and one that starts with `@` only people (my direct and group conversations, and
+	 * the others); the rest of it is the name.
 	 */
 	private groupsFor(query: string): SendTaskChoiceGroup[] {
 		const typed = (query ?? '').trim();
 		const scope = typed.startsWith('#') ? 'channels' : typed.startsWith('@') ? 'people' : 'all';
 		const needle = (scope === 'all' ? typed : typed.slice(1)).trim().toLowerCase();
-		// A channel's title starts with its `#`: "#gen" and "gen" both find #general.
-		const matches = (text: string) => !needle || text.toLowerCase().replace(/^#/, '').includes(needle);
-		const mine = conversationChoices(this.conversations(), needle, (conversation) => this.titleOf(conversation));
-		const mineIds = new Set(this.conversations().map((conversation) => String(conversation.id)));
+		const { channels, direct, people, byId, searchText } = this.choices();
+		const matching = (rows: SendTaskChoice[]) => (needle ? rows.filter((row) => searchText.get(row)?.includes(needle)) : rows);
 
-		const channels: SendTaskChoice[] = mine
-			.filter((conversation) => conversation.kind === ChatConversationKindEnum.CHANNEL)
-			.map((conversation) => this.conversationChoice(conversation, 'conversation'));
-		const joinable: SendTaskChoice[] = this.openChannels()
-			.filter((conversation) => !mineIds.has(String(conversation.id)) && !conversation.archivedAt)
-			.filter((conversation) => conversation.kind === ChatConversationKindEnum.CHANNEL && matches(this.titleOf(conversation)))
-			.sort((a, b) => this.titleOf(a).localeCompare(this.titleOf(b)))
-			.map((conversation) => this.conversationChoice(conversation, 'joinable'));
-		const direct: SendTaskChoice[] = mine
-			.filter((conversation) => conversation.kind !== ChatConversationKindEnum.CHANNEL)
-			.map((conversation) => this.conversationChoice(conversation, 'conversation'));
-
-		// Someone I already talk to one-on-one is found under the direct messages.
-		const talkedTo = new Set(
-			this.conversations()
-				.filter((conversation) => conversation.kind === ChatConversationKindEnum.DIRECT)
-				.flatMap((conversation) => (conversation.members ?? []).map((member) => String(member.employeeId)))
-		);
-		const people: SendTaskChoice[] = this.people()
-			.list.filter((person) => person.employeeId !== this.meEmployeeId && !talkedTo.has(person.employeeId) && matches(person.name))
-			.slice()
-			.sort((a, b) => a.name.localeCompare(b.name))
-			.map((person) => ({ kind: 'person', id: `person:${person.employeeId}`, title: person.name, person }));
-
-		const channelRows = scope === 'people' ? [] : [...channels, ...joinable];
-		const directRows = scope === 'channels' ? [] : direct;
-		// The conversations I sent tasks to lately, at the top under Recent, and still under their own heading too. Each
-		// is a row of its own (a copy), so the arrow keys tell the two apart.
+		const channelRows = scope === 'people' ? [] : matching(channels);
+		const directRows = scope === 'channels' ? [] : matching(direct);
+		const peopleRows = scope === 'channels' ? [] : matching(people);
+		// Each recent row is a copy, so the arrow keys tell it from the same conversation under its own heading.
+		const shown = new Set([...channelRows, ...directRows]);
 		const recent = this.recentIds()
-			.map((id) => [...channelRows, ...directRows].find((row) => row.id === id))
-			.filter((row): row is SendTaskChoice => !!row)
+			.map((id) => byId.get(id))
+			.filter((row): row is SendTaskChoice => !!row && shown.has(row))
 			.map((row) => ({ ...row }));
 
 		return [
 			{ label: 'CHAT.TASKS.RECENT', rows: recent },
 			{ label: 'CHAT.LIST.CHANNELS', rows: channelRows },
 			{ label: 'CHAT.LIST.DIRECT', rows: directRows },
-			{ label: 'CHAT.DIALOG.PEOPLE', rows: scope === 'channels' ? [] : people }
-		].filter((group) => group.rows.length > 0);
+			{ label: 'CHAT.DIALOG.PEOPLE', rows: peopleRows }
+		]
+			.filter((group) => group.rows.length > 0)
+			.map(({ label, rows }) => ({
+				label,
+				rows: rows.slice(0, SEND_TASK_GROUP_ROWS),
+				more: Math.max(rows.length - SEND_TASK_GROUP_ROWS, 0)
+			}));
 	}
 	/** The picks: where the task goes, in the order they were picked. */
 	protected readonly targets = computed(() => {
-		const rows = new Map(this.allRows().map((row) => [row.id, row]));
+		const { byId } = this.choices();
 		return this.selectedIds()
-			.map((id) => rows.get(id))
+			.map((id) => byId.get(id))
 			.filter((row): row is SendTaskChoice => !!row);
 	});
+	private readonly pickedIds = computed(() => new Set(this.selectedIds()));
 	protected readonly pickedNames = computed(() =>
 		this.targets()
 			.map((row) => row.title)
@@ -1243,7 +1293,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	}
 
 	protected isPicked(id: string): boolean {
-		return this.selectedIds().includes(id);
+		return this.pickedIds().has(id);
 	}
 
 	/** Opens the dropdown on the first pick (or the first row), the keyboard in its search. */

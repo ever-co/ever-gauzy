@@ -192,6 +192,7 @@
 		"RECENT": "Recent",
 		"PICKED": "{{count}} selected",
 		"PICK_HINT": "Pick one or more",
+		"MORE_MATCHES": "{{count}} more: keep typing to narrow down",
 		"MENTION_ASSIGNEES": "Mention assignees ({{count}})",
 		"MENTION_ASSIGNEES_HINT": "Notifies {{names}}",
 		"SENT_PARTLY": "Sent to {{done}}, but not to {{failed}}. Send again to try those.",
