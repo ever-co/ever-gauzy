@@ -335,6 +335,13 @@
 	}
 </ng-template>
 
+<!-- The selection bar's status menu: the ticked rows move together. -->
+<ng-template #bulkStatus>
+	<div class="board-card-menu is-compact" role="menu" [attr.aria-label]="'TASK_VIEW.CHANGE_STATUS' | translate">
+		<ng-container *ngTemplateOutlet="statusOptions; context: { card: null, current: null }"></ng-container>
+	</div>
+</ng-template>
+
 <!-- The same cards as a table, one row each, in the board's order; ticked rows can be moved or deleted together. -->
 <ng-template #listView>
 	@let rows = listCards;
@@ -518,6 +525,56 @@
 			</tbody>
 		</table>
 	</div>
+
+	<!-- What can be done with the ticked rows, at the foot of the window while any are ticked. -->
+	@if (picked.length) {
+	<div class="board-list-bulk" role="toolbar" [attr.aria-label]="'PROJECT_VIEW.BOARD_LIST.SELECTION' | translate">
+		<span class="board-list-bulk-count">
+			<span class="board-list-bulk-number">{{ picked.length }}</span>
+			{{ 'PROJECT_VIEW.BOARD_LIST.SELECTED' | translate }}
+		</span>
+		@if (picked.length < rows.length) {
+		<button type="button" class="board-list-bulk-action" (click)="selectAll(true)">
+			<nb-icon icon="checkmark-square-2-outline" aria-hidden="true"></nb-icon>
+			{{ 'PROJECT_VIEW.BOARD_LIST.SELECT_ALL' | translate }}
+		</button>
+		}
+		@if ((canMove && movableColumns.length) || (canDelete && deletableSelected.length)) {
+		<span class="board-list-bulk-rule" aria-hidden="true"></span>
+		}
+		@if (canMove && movableColumns.length) {
+		<button
+			type="button"
+			class="board-list-bulk-action"
+			[disabled]="board.loading"
+			[nbPopover]="bulkStatus"
+			nbPopoverPlacement="top"
+			nbPopoverTrigger="click"
+			aria-haspopup="menu"
+		>
+			<nb-icon icon="swap-outline" aria-hidden="true"></nb-icon>
+			{{ 'TASK_VIEW.CHANGE_STATUS' | translate }}
+		</button>
+		}
+		@if (canDelete && deletableSelected.length) {
+		<button type="button" class="board-list-bulk-action is-danger" (click)="deleteSelected()">
+			<nb-icon icon="trash-2-outline" aria-hidden="true"></nb-icon>
+			{{ 'BUTTONS.DELETE' | translate }}
+		</button>
+		}
+		<span class="board-list-bulk-rule" aria-hidden="true"></span>
+		<button
+			type="button"
+			class="board-list-bulk-close"
+			[attr.aria-label]="'PROJECT_VIEW.BOARD_LIST.CLEAR_SELECTION' | translate"
+			[nbTooltip]="'PROJECT_VIEW.BOARD_LIST.CLEAR_SELECTION' | translate"
+			nbTooltipPlacement="top"
+			(click)="selectAll(false)"
+		>
+			<nb-icon icon="close-outline" aria-hidden="true"></nb-icon>
+		</button>
+	</div>
+	}
 </ng-template>
 
 <ng-template #empty let-key let-icon="icon">
