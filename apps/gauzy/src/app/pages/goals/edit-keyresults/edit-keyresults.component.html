@@ -171,7 +171,9 @@
 				</div>
 				}
 
-				<!-- Turning this on adds the objective fields below, so it reads as the switch it is. -->
+				<!-- Turning this on adds the objective fields below, so it reads as the switch it is. Hidden while the
+				     objective this key result belongs to is not saved yet: Save would create an objective of its own. -->
+				@if (!hideAssignAsObjective) {
 				<div class="field span-6 toggle-field">
 					<!-- The label is projected into nb-toggle, so it sits inside the control's own
 					     <label> and names the switch for a screen reader. -->
@@ -179,6 +181,7 @@
 						{{ 'KEY_RESULT_PAGE.FORM.LABELS.ASSIGN_AS_OBJECTIVE' | translate }}
 					</nb-toggle>
 				</div>
+				}
 
 				<ga-goal-level-select
 					[parentFormGroup]="keyResultsForm"

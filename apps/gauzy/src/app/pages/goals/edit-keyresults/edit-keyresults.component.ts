@@ -47,6 +47,11 @@ export class EditKeyResultsComponent implements OnInit, OnDestroy {
 	orgName: string;
 	/** Set when opened from a project's page: the key result is saved on that project, shown and locked. */
 	project?: Pick<IOrganizationProject, 'id' | 'name'>;
+	/**
+	 * Set when the objective is saved only after this dialog answers: "Assign as objective" is not offered, since its
+	 * Save creates an objective at once, before the one this key result belongs to exists.
+	 */
+	hideAssignAsObjective = false;
 	numberUnitsEnum: string[] = Object.values(KeyResultNumberUnitsEnum);
 	helperText = '';
 	/**
