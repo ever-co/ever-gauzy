@@ -21,38 +21,64 @@ export function unreadOf(states: IChatStates | null | undefined): number {
 	return conversations + threads;
 }
 
-/**
- * Every unread message, mention and thread reply, added up. Unlike {@link unreadOf} it grows with each new message,
- * even in a conversation already unread, so a rise means something new came in.
- */
-export function unreadTotalOf(states: IChatStates | null | undefined): number {
-	const conversations = (states?.states ?? []).reduce((sum, state) => sum + (state.unreadCount ?? 0) + (state.mentionCount ?? 0), 0);
-	const threads = (states?.threads ?? []).reduce((sum, thread) => sum + (thread.unreadReplies ?? 0), 0);
-	return conversations + threads;
+/** What came in between two reads of my states. */
+export interface ChatArrivals {
+	/** A new message, mention or followed-thread reply, wherever it is (it lights the sidebar's Chat row). */
+	any: boolean;
+	/** One of them that I asked to hear about, by its conversation's notify level (it plays the sound). */
+	audible: boolean;
 }
 
+const NO_ARRIVALS: ChatArrivals = { any: false, audible: false };
+
 /**
- * The unread messages that may make a sound, added up, by each conversation's notify level: everything where I hear
- * all, only mentions where I asked for mentions, nothing where I muted it. A followed thread's replies follow its
- * conversation (nothing from a muted one). A rise means a sound is due.
+ * What came in between two reads of my states, conversation by conversation and thread by thread, never from the
+ * totals: reading one conversation while another gets a message lowers the total yet is an arrival.
+ *
+ * A conversation has something new when its own unread or mention count rose while nothing of mine moved it: its
+ * read position (`lastReadMessageId`) and its notify level are the same in both reads. Reading it, "Mark unread"
+ * (which moves the read position back) and changing its level (an unmute shows what was already waiting) are mine,
+ * not arrivals. A conversation that was not there before arrives with whatever it holds unread.
+ *
+ * A followed thread has something new when its unread replies rose (it is listed only while it holds some).
+ *
+ * Which arrivals sound follows the conversation's level: all of them where I hear everything; only a mention where I
+ * hear mentions, so a thread reply there stays silent (the states do not say whether a reply mentions me, and a reply
+ * kept in its thread is not counted as a mention); nothing where I muted it.
  */
-export function audibleTotalOf(states: IChatStates | null | undefined): number {
-	const muted = new Set<string>();
-	let total = 0;
-	for (const state of states?.states ?? []) {
-		const level = state.notifyLevel ?? ChatNotifyLevelEnum.ALL;
-		if (level === ChatNotifyLevelEnum.MUTED) {
-			muted.add(String(state.conversationId));
-		} else if (level === ChatNotifyLevelEnum.MENTIONS) {
-			total += state.mentionCount ?? 0;
-		} else {
-			total += (state.unreadCount ?? 0) + (state.mentionCount ?? 0);
+export function arrivalsBetween(before: IChatStates | null | undefined, after: IChatStates | null | undefined): ChatArrivals {
+	if (!before || !after) return NO_ARRIVALS;
+	let any = false;
+	let audible = false;
+	const levelOf = (state: { notifyLevel?: ChatNotifyLevelEnum | null } | undefined) => state?.notifyLevel ?? ChatNotifyLevelEnum.ALL;
+
+	const earlier = new Map((before.states ?? []).map((state) => [String(state.conversationId), state]));
+	const levels = new Map<string, ChatNotifyLevelEnum>();
+	for (const state of after.states ?? []) {
+		const id = String(state.conversationId);
+		const level = levelOf(state);
+		levels.set(id, level);
+		const previous = earlier.get(id);
+		let message = false;
+		let mention = false;
+		if (!previous) {
+			message = (state.unreadCount ?? 0) > 0;
+			mention = (state.mentionCount ?? 0) > 0;
+		} else if (levelOf(previous) === level && String(previous.lastReadMessageId ?? '') === String(state.lastReadMessageId ?? '')) {
+			message = (state.unreadCount ?? 0) > (previous.unreadCount ?? 0);
+			mention = (state.mentionCount ?? 0) > (previous.mentionCount ?? 0);
 		}
+		if (message || mention) any = true;
+		if ((level === ChatNotifyLevelEnum.ALL && (message || mention)) || (level === ChatNotifyLevelEnum.MENTIONS && mention)) audible = true;
 	}
-	for (const thread of states?.threads ?? []) {
-		if (!muted.has(String(thread.conversationId))) total += thread.unreadReplies ?? 0;
+
+	const earlierReplies = new Map((before.threads ?? []).map((thread) => [String(thread.rootMessageId), thread.unreadReplies ?? 0]));
+	for (const thread of after.threads ?? []) {
+		if ((thread.unreadReplies ?? 0) <= (earlierReplies.get(String(thread.rootMessageId)) ?? 0)) continue;
+		any = true;
+		if ((levels.get(String(thread.conversationId)) ?? ChatNotifyLevelEnum.ALL) === ChatNotifyLevelEnum.ALL) audible = true;
 	}
-	return total;
+	return { any, audible };
 }
 
 /** The chat events that can move the count: my state, a message created or deleted, a thread, a membership. */
@@ -91,8 +117,9 @@ export class ChatUnreadService {
 	/** The count as a badge shows it: empty for none (or while the counts are turned off), `99+` above 99. */
 	readonly text = computed(() => (this.preferences.counts() ? badgeText(this.count()) : ''));
 	/**
-	 * How many times something new came in since the app opened: one more each time a read finds more unread messages
-	 * than the read before it in the same scope. The first read of a scope (what was already waiting) does not count.
+	 * How many times something new came in since the app opened: one more each time a read finds an arrival since the
+	 * read before it in the same scope ({@link arrivalsBetween}). The first read of a scope (what was already waiting)
+	 * does not count.
 	 */
 	readonly arrivals = signal(0);
 
@@ -120,9 +147,8 @@ export class ChatUnreadService {
 				switchMap((scope) => {
 					this.count.set(0);
 					if (!scope) return EMPTY;
-					// The unread messages (all, and those that may sound) the last read of this scope found; null before its first read.
-					let lastTotal: number | null = null;
-					let lastAudible: number | null = null;
+					// What the last read of this scope found; null before its first (what was already waiting is no arrival).
+					let last: IChatStates | null = null;
 					const events$ = this.live.hints$.pipe(
 						filter((hint) => movesBadge(hint)),
 						auditTime(CHAT_LIVE_LIST_AUDIT_MS)
@@ -134,14 +160,11 @@ export class ChatUnreadService {
 						coalesceReads(() => this.readStates()),
 						takeUntil(this.refused$),
 						tap((states) => {
-							const total = unreadTotalOf(states);
+							const found = arrivalsBetween(last, states);
+							last = states;
 							// Only while the flash is on: turning it back on then never lights the row for what came in meanwhile.
-							if (lastTotal !== null && total > lastTotal && this.preferences.flash()) this.arrivals.update((n) => n + 1);
-							lastTotal = total;
-							// A new message I want to hear about: the chime (what was already waiting stays silent).
-							const audible = audibleTotalOf(states);
-							if (lastAudible !== null && audible > lastAudible) this.sound.received();
-							lastAudible = audible;
+							if (found.any && this.preferences.flash()) this.arrivals.update((n) => n + 1);
+							if (found.audible) this.sound.received();
 						})
 					);
 				}),
