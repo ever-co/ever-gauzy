@@ -10,7 +10,7 @@ import { ChatLiveService } from './chat-live.service';
 import { CHAT_PREFERENCES_STORAGE_KEY, ChatPreferencesService } from './chat-preferences.service';
 import { ChatSoundService } from './chat-sound.service';
 import { ChatUiService } from './chat-ui.service';
-import { ChatUnreadService } from './chat-unread.service';
+import { arrivalsBetween, ChatUnreadService } from './chat-unread.service';
 
 describe('ChatUnreadService', () => {
 	const unread = (count: number): IChatStates =>
@@ -164,5 +164,51 @@ describe('ChatUnreadService', () => {
 		api.states.mockReturnValue(of(unread(3)));
 		changed$.next();
 		expect(service.arrivals()).toBe(0);
+	});
+
+	describe('what came in between two reads', () => {
+		const conversation = (id: string, unreadCount: number, extra: object = {}) => ({
+			conversationId: id,
+			notifyLevel: 'all',
+			unreadCount,
+			mentionCount: 0,
+			lastReadMessageId: 'm1',
+			...extra
+		});
+		const states = (list: object[], threads: object[] = []) => ({ states: list, threads }) as never;
+
+		it('finds nothing on the first read: what was already waiting is no arrival', () => {
+			expect(arrivalsBetween(null, states([conversation('a', 5)]))).toEqual({ any: false, audible: false });
+		});
+
+		it('takes "Mark unread" (the read position moved back) for mine, not for a new message', () => {
+			const before = states([conversation('a', 0, { lastReadMessageId: 'm9' })]);
+			const after = states([conversation('a', 4, { lastReadMessageId: 'm5' })]);
+			expect(arrivalsBetween(before, after)).toEqual({ any: false, audible: false });
+		});
+
+		it('finds a new message in one conversation while I read five in another (the total fell)', () => {
+			const before = states([conversation('a', 5, { lastReadMessageId: 'm1' }), conversation('b', 0)]);
+			const after = states([conversation('a', 0, { lastReadMessageId: 'm6' }), conversation('b', 1)]);
+			expect(arrivalsBetween(before, after)).toEqual({ any: true, audible: true });
+		});
+
+		it('takes an unmute for mine, and still sounds for the next message', () => {
+			const muted = states([conversation('a', 5, { notifyLevel: 'muted' })]);
+			const unmuted = states([conversation('a', 5)]);
+			expect(arrivalsBetween(muted, unmuted)).toEqual({ any: false, audible: false });
+			expect(arrivalsBetween(unmuted, states([conversation('a', 6)]))).toEqual({ any: true, audible: true });
+		});
+
+		it('sounds for a followed thread reply only where I hear every message of its conversation', () => {
+			const reply = (conversationId: string, unreadReplies: number) => ({ rootMessageId: `r-${conversationId}`, conversationId, unreadReplies });
+			const levels = [conversation('all', 0), conversation('mentions', 0, { notifyLevel: 'mentions' }), conversation('muted', 0, { notifyLevel: 'muted' })];
+			const before = states(levels, []);
+			expect(arrivalsBetween(before, states(levels, [reply('all', 1)]))).toEqual({ any: true, audible: true });
+			expect(arrivalsBetween(before, states(levels, [reply('mentions', 1)]))).toEqual({ any: true, audible: false });
+			expect(arrivalsBetween(before, states(levels, [reply('muted', 1)]))).toEqual({ any: true, audible: false });
+			// Fewer unread replies (I read some): nothing new.
+			expect(arrivalsBetween(states(levels, [reply('all', 3)]), states(levels, [reply('all', 1)]))).toEqual({ any: false, audible: false });
+		});
 	});
 });
