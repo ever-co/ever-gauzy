@@ -25,6 +25,8 @@ import { PersonAvatarComponent } from '../person-avatar/person-avatar.component'
  */
 /** How many assignees' faces a card shows before it counts the rest. */
 const TASK_CARD_FACES = 4;
+/** The longest delay a browser timer takes: a due date further off is waited for in steps. */
+const MAX_TIMER_MS = 2_147_483_647;
 
 @Component({
 	selector: 'ngx-chat-task-card',
@@ -499,7 +501,12 @@ export class TaskCardComponent {
 	});
 	/** The estimate as hours and minutes, and whether the task is past its due date. */
 	protected readonly estimate = computed(() => taskEstimateLabel(this.summary()?.estimate));
-	protected readonly overdue = computed(() => isTaskOverdue(this.summary()));
+	/** Bumped when the task's due moment passes, so whether it is overdue is read again then (see the constructor). */
+	private readonly clock = signal(0);
+	protected readonly overdue = computed(() => {
+		this.clock();
+		return isTaskOverdue(this.summary());
+	});
 	/** The assignees' faces (the first few, the rest counted), and all their names for the hover. */
 	protected readonly faces = computed(() => {
 		const people = this.people();
@@ -532,6 +539,17 @@ export class TaskCardComponent {
 				.pipe(takeUntilDestroyed(this.destroyRef))
 				.subscribe((choices) => this.statuses.set(choices));
 			onCleanup(() => read.unsubscribe());
+		});
+		// A task not yet due turns overdue at its due moment, with no new summary: the card wakes then (in steps for a date
+		// past the longest timer). The timer goes with the task it was set for, and with the card.
+		effect((onCleanup) => {
+			const task = this.summary();
+			this.clock();
+			if (!task?.dueDate || task.resolvedAt || task.finished) return;
+			const wait = new Date(task.dueDate).getTime() - Date.now();
+			if (!Number.isFinite(wait) || wait < 0) return;
+			const timer = setTimeout(() => this.clock.update((tick) => tick + 1), Math.min(wait + 1, MAX_TIMER_MS));
+			onCleanup(() => clearTimeout(timer));
 		});
 	}
 

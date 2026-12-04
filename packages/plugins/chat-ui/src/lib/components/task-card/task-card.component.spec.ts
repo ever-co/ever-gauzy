@@ -177,6 +177,21 @@ describe('TaskCardComponent', () => {
 		expect(updateTask).toHaveBeenLastCalledWith('m1', 't1', { assigneeEmployeeIds: ['e1', 'e2', 'gone'] });
 	});
 
+	it('turns overdue when its due moment passes while the card is open', () => {
+		jest.useFakeTimers({ now: new Date('2026-12-04T10:00:00.000Z') });
+		try {
+			fixture.componentRef.setInput('summary', { ...TASK, dueDate: '2026-12-04T11:00:00.000Z' });
+			fixture.detectChanges();
+			const due = () => element().querySelector('[data-test="task-due"]')?.classList;
+			expect(due()).not.toContain('overdue');
+			jest.advanceTimersByTime(60 * 60 * 1000 + 10);
+			fixture.detectChanges();
+			expect(due()).toContain('overdue');
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
 	it('shows no finished task as overdue, though nothing set its resolved date', () => {
 		fixture.componentRef.setInput('summary', { ...TASK, dueDate: '2020-01-15T00:00:00.000Z', finished: true });
 		fixture.detectChanges();
