@@ -7,6 +7,8 @@ import { BehaviorSubject, NEVER, of, Subject, throwError } from 'rxjs';
 import { IChatStates } from '@gauzy/contracts';
 import { ChatAvailabilityService, ChatScope } from './chat-availability.service';
 import { ChatLiveService } from './chat-live.service';
+import { CHAT_PREFERENCES_STORAGE_KEY, ChatPreferencesService } from './chat-preferences.service';
+import { ChatSoundService } from './chat-sound.service';
 import { ChatUiService } from './chat-ui.service';
 import { ChatUnreadService } from './chat-unread.service';
 
@@ -15,7 +17,10 @@ describe('ChatUnreadService', () => {
 		({ states: Array.from({ length: count }, (_, i) => ({ conversationId: `c${i}`, unreadCount: 1, mentionCount: 0 })), threads: [] }) as never;
 
 	beforeEach(() => jest.useFakeTimers());
-	afterEach(() => jest.useRealTimers());
+	afterEach(() => {
+		jest.useRealTimers();
+		localStorage.removeItem(CHAT_PREFERENCES_STORAGE_KEY);
+	});
 
 	/** The first read of a scope waits for `timer(0)`. */
 	const tick = () => jest.advanceTimersByTime(0);
@@ -24,15 +29,17 @@ describe('ChatUnreadService', () => {
 		const scope$ = new BehaviorSubject<ChatScope | null>({ userId: 'u1', organizationId: 'o1' });
 		const changed$ = new Subject<void>();
 		const api = { states: jest.fn(() => of(unread(2))), changed$ };
+		const sound = { received: jest.fn() };
 		TestBed.configureTestingModule({
 			providers: [
 				{ provide: ChatUiService, useValue: api },
 				{ provide: ChatAvailabilityService, useValue: { scope$ } },
 				{ provide: ChatLiveService, useValue: { hints$: NEVER, catchUp$: NEVER, ticks: () => NEVER } },
+				{ provide: ChatSoundService, useValue: sound },
 				{ provide: TranslateService, useValue: { instant: (_key: string, params: { count: number }) => `Chat: ${params.count} unread` } }
 			]
 		});
-		return { service: TestBed.inject(ChatUnreadService), api, scope$, changed$ };
+		return { service: TestBed.inject(ChatUnreadService), api, scope$, changed$, sound };
 	}
 
 	it('reads the count once started, again after a write, and starts only once', () => {
@@ -92,5 +99,70 @@ describe('ChatUnreadService', () => {
 		tick();
 		expect(api.states).toHaveBeenCalledTimes(2);
 		expect(service.count()).toBe(0);
+	});
+
+	it('chimes for a new message I want to hear, never for one in a muted conversation or a mentions-only one without a mention', () => {
+		const { service, api, changed$, sound } = setUp();
+		const states = (...list: object[]) => of({ states: list, threads: [] } as never);
+		api.states.mockReturnValue(
+			states(
+				{ conversationId: 'all', notifyLevel: 'all', unreadCount: 0, mentionCount: 0 },
+				{ conversationId: 'mentions', notifyLevel: 'mentions', unreadCount: 0, mentionCount: 0 },
+				{ conversationId: 'muted', notifyLevel: 'muted', unreadCount: 0, mentionCount: 0 }
+			)
+		);
+		service.start();
+		tick();
+		expect(sound.received).not.toHaveBeenCalled();
+
+		// In a muted conversation, and a plain message where I hear only mentions: silent (the row still flashes).
+		api.states.mockReturnValue(
+			states(
+				{ conversationId: 'all', notifyLevel: 'all', unreadCount: 0, mentionCount: 0 },
+				{ conversationId: 'mentions', notifyLevel: 'mentions', unreadCount: 1, mentionCount: 0 },
+				{ conversationId: 'muted', notifyLevel: 'muted', unreadCount: 5, mentionCount: 1 }
+			)
+		);
+		changed$.next();
+		expect(sound.received).not.toHaveBeenCalled();
+		expect(service.arrivals()).toBe(1);
+
+		// A mention where I hear mentions, then a message where I hear all: one chime each.
+		api.states.mockReturnValue(
+			states(
+				{ conversationId: 'all', notifyLevel: 'all', unreadCount: 0, mentionCount: 0 },
+				{ conversationId: 'mentions', notifyLevel: 'mentions', unreadCount: 2, mentionCount: 1 },
+				{ conversationId: 'muted', notifyLevel: 'muted', unreadCount: 5, mentionCount: 1 }
+			)
+		);
+		changed$.next();
+		expect(sound.received).toHaveBeenCalledTimes(1);
+		api.states.mockReturnValue(
+			states(
+				{ conversationId: 'all', notifyLevel: 'all', unreadCount: 1, mentionCount: 0 },
+				{ conversationId: 'mentions', notifyLevel: 'mentions', unreadCount: 2, mentionCount: 1 },
+				{ conversationId: 'muted', notifyLevel: 'muted', unreadCount: 5, mentionCount: 1 }
+			)
+		);
+		changed$.next();
+		expect(sound.received).toHaveBeenCalledTimes(2);
+	});
+
+	it('hides the counts while they are turned off, and does not flash while the flash is off', () => {
+		const { service, api, changed$ } = setUp();
+		const preferences = TestBed.inject(ChatPreferencesService);
+		service.start();
+		tick();
+		expect(service.text()).toBe('2');
+
+		preferences.set('counts', false);
+		expect(service.text()).toBe('');
+		expect(service.navBadge().text).toBe('');
+		expect(service.count()).toBe(2);
+
+		preferences.set('flash', false);
+		api.states.mockReturnValue(of(unread(3)));
+		changed$.next();
+		expect(service.arrivals()).toBe(0);
 	});
 });
