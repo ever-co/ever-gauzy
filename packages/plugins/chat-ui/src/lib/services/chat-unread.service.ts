@@ -3,7 +3,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
 import { EMPTY, merge, Subject, timer } from 'rxjs';
-import { auditTime, catchError, filter, switchMap, takeUntil } from 'rxjs/operators';
+import { auditTime, catchError, filter, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { CHAT_EVENT_NAMES, IChatStates } from '@gauzy/contracts';
 import { CHAT_BADGE_POLL_MS, CHAT_LIVE_LIST_AUDIT_MS } from '../chat-ui.constants';
 import { badgeText } from '../chat-ui.helpers';
@@ -16,6 +16,16 @@ import { ChatUiService } from './chat-ui.service';
 export function unreadOf(states: IChatStates | null | undefined): number {
 	const conversations = (states?.states ?? []).filter((state) => (state.unreadCount ?? 0) > 0 || (state.mentionCount ?? 0) > 0).length;
 	const threads = (states?.threads ?? []).filter((thread) => (thread.unreadReplies ?? 0) > 0).length;
+	return conversations + threads;
+}
+
+/**
+ * Every unread message, mention and thread reply, added up. Unlike {@link unreadOf} it grows with each new message,
+ * even in a conversation already unread, so a rise means something new came in.
+ */
+export function unreadTotalOf(states: IChatStates | null | undefined): number {
+	const conversations = (states?.states ?? []).reduce((sum, state) => sum + (state.unreadCount ?? 0) + (state.mentionCount ?? 0), 0);
+	const threads = (states?.threads ?? []).reduce((sum, thread) => sum + (thread.unreadReplies ?? 0), 0);
 	return conversations + threads;
 }
 
@@ -52,11 +62,20 @@ export class ChatUnreadService {
 	readonly count = signal(0);
 	/** The count as a badge shows it: empty for none, `99+` above 99. */
 	readonly text = computed(() => badgeText(this.count()));
+	/**
+	 * How many times something new came in since the app opened: one more each time a read finds more unread messages
+	 * than the read before it in the same scope. The first read of a scope (what was already waiting) does not count.
+	 */
+	readonly arrivals = signal(0);
 
-	/** The sidebar's mark for the Chat entry, or null while nothing is unread. */
-	navBadge(): { text: string; label: string } | null {
+	/**
+	 * The sidebar's mark for the Chat entry: the count (empty while nothing is unread, so nothing shows) and `flash`,
+	 * which moves on each arrival so the row lights up for a moment.
+	 */
+	navBadge(): { text: string; label: string; flash: number } {
 		const text = this.text();
-		return text ? { text, label: this.translate.instant('CHAT.BADGE_LABEL', { count: this.count() }) } : null;
+		const label = text ? this.translate.instant('CHAT.BADGE_LABEL', { count: this.count() }) : '';
+		return { text, label, flash: this.arrivals() };
 	}
 
 	/**
@@ -72,6 +91,8 @@ export class ChatUnreadService {
 				switchMap((scope) => {
 					this.count.set(0);
 					if (!scope) return EMPTY;
+					// The unread messages the last read of this scope found; null before its first read.
+					let lastTotal: number | null = null;
 					const events$ = this.live.hints$.pipe(
 						filter((hint) => movesBadge(hint) && isTabVisible()),
 						auditTime(CHAT_LIVE_LIST_AUDIT_MS)
@@ -79,7 +100,12 @@ export class ChatUnreadService {
 					return merge(timer(0), this.live.ticks(CHAT_BADGE_POLL_MS), this.api.changed$, events$, this.live.catchUp$).pipe(
 						// A read under way finishes; triggers meanwhile ask for one more after it.
 						coalesceReads(() => this.readStates()),
-						takeUntil(this.refused$)
+						takeUntil(this.refused$),
+						tap((states) => {
+							const total = unreadTotalOf(states);
+							if (lastTotal !== null && total > lastTotal) this.arrivals.update((n) => n + 1);
+							lastTotal = total;
+						})
 					);
 				}),
 				takeUntilDestroyed(this.destroyRef)
