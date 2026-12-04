@@ -17,7 +17,7 @@ import { FormsModule } from '@angular/forms';
 import { NbButtonModule, NbCardModule, NbDialogRef, NbDialogService, NbIconModule, NbInputModule, NbSelectModule, NbSpinnerModule } from '@nebular/theme';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { defer, EMPTY, forkJoin, from, Observable, of } from 'rxjs';
-import { catchError, concatMap, distinctUntilChanged, map, switchMap, tap, toArray } from 'rxjs/operators';
+import { catchError, concatMap, distinctUntilChanged, map, skip, switchMap, tap, toArray } from 'rxjs/operators';
 import {
 	CHAT_MESSAGE_MAX_LENGTH,
 	ChatConversationKindEnum,
@@ -36,6 +36,7 @@ import { apiErrorMessage, ChatMemberIds, ChatPerson, conversationTitle, memberEm
 import { ComposerSubmission, MessageComposerComponent } from '../components/message-composer/message-composer.component';
 import { PersonAvatarComponent } from '../components/person-avatar/person-avatar.component';
 import { TaskCardComponent } from '../components/task-card/task-card.component';
+import { ChatAvailabilityService } from '../services/chat-availability.service';
 import { ChatPeople, ChatPeopleService, EMPTY_PEOPLE } from '../services/chat-people.service';
 import { ChatProjectChoice, ChatTasksService } from '../services/chat-tasks.service';
 import { ChatUiService } from '../services/chat-ui.service';
@@ -1014,6 +1015,7 @@ export class SendTaskToChatDialogComponent implements OnInit {
 	private readonly api = inject(ChatUiService);
 	private readonly tasks = inject(ChatTasksService);
 	private readonly peopleService = inject(ChatPeopleService);
+	private readonly availability = inject(ChatAvailabilityService);
 	private readonly store = inject(Store);
 	private readonly translate = inject(TranslateService);
 	private readonly destroyRef = inject(DestroyRef);
@@ -1245,7 +1247,10 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		if (!key || !conversationIds.length) return;
 		let stored: string[] = this.recentIds();
 		try {
-			const read = JSON.parse(localStorage.getItem(key) ?? '[]');
+			// Only a list actually stored replaces the card's own: nothing stored (or storage refusing to keep it) leaves
+			// the card's list, so a retry after a partial send keeps where the first part went.
+			const raw = localStorage.getItem(key);
+			const read = raw === null ? null : JSON.parse(raw);
 			if (Array.isArray(read)) stored = read.filter((id): id is string => typeof id === 'string');
 		} catch {
 			// No storage: the list this card holds stands in for it.
@@ -1511,7 +1516,14 @@ export class SendTaskToChatDialogComponent implements OnInit {
 		// the organization selected when it leaves, so none leaves once another is selected: the send ends there, as the
 		// docked window's requests end with their scope, and the picks not reached yet are not sent.
 		const recentKey = this.recentKey();
-		const inScope = () => !!recentKey && this.recentKey() === recentKey;
+		// Once another user or organization is selected the send stays stopped, even when the first is selected again:
+		// every change is watched while it runs, so one that comes and goes during a request is not missed.
+		let left = !recentKey;
+		const scopeWatch = this.availability.scope$.pipe(skip(1)).subscribe(() => (left = true));
+		const inScope = () => {
+			if (!left && this.recentKey() !== recentKey) left = true;
+			return !left;
+		};
 		this.busy.set(true);
 		this.error.set(null);
 		this.closeList();
@@ -1532,12 +1544,14 @@ export class SendTaskToChatDialogComponent implements OnInit {
 				toArray()
 			)
 			.subscribe((sent) => {
+				const inScopeAtEnd = inScope();
+				scopeWatch.unsubscribe();
 				const sentIds = new Set(sent.map(({ target }) => target.id));
 				// The picks the send never reached: another user or organization was selected first.
 				const stopped = targets.filter((target) => !sentIds.has(target.id) && !failed.includes(target));
 				// Sent, or a channel joined or a conversation started before a send failed: the chat's lists learn of it —
 				// only in the scope they belong to, not the one selected since.
-				if (inScope() && (sent.length || failed.some((target) => target.kind !== 'conversation' && this.resolved.has(target.id)))) {
+				if (inScopeAtEnd && (sent.length || failed.some((target) => target.kind !== 'conversation' && this.resolved.has(target.id)))) {
 					this.api.notifyChanged();
 				}
 				this.rememberRecent(
