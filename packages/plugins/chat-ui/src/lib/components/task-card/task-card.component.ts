@@ -557,11 +557,18 @@ export class TaskCardComponent {
 		this.save({ priority: value || null });
 	}
 
+	/**
+	 * Saves the assignees as picked, keeping those the list does not offer: the people list leaves out inactive
+	 * employees and those without a user (and stops at its limit), and the select answers only the ids it has options
+	 * for — so they would be taken off the task without anyone picking them.
+	 */
 	protected pickAssignees(ids: string[] | null): void {
 		const task = this.summary();
 		if (!task || this.held()) return;
-		const next = [...new Set((ids ?? []).map(String))];
 		const current = (task.assigneeIds ?? []).map(String);
+		const offered = new Set(this.people().list.map((person) => String(person.employeeId)));
+		const unlisted = current.filter((id) => !offered.has(id));
+		const next = [...new Set([...(ids ?? []).map(String), ...unlisted])];
 		if (next.length === current.length && next.every((id) => current.includes(id))) return;
 		this.save({ assigneeEmployeeIds: next });
 	}

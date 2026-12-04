@@ -169,6 +169,20 @@ describe('TaskCardComponent', () => {
 		expect(updateTask).toHaveBeenLastCalledWith('m1', 't1', { assigneeEmployeeIds: [] });
 	});
 
+	it('keeps the assignees the list does not offer (an inactive employee, one past its limit)', () => {
+		fixture.componentRef.setInput('summary', { ...TASK, assigneeIds: ['e1', 'gone'] });
+		fixture.detectChanges();
+		// The select answers only the ids it has options for.
+		pick('task-assignee', ['e1', 'e2']);
+		expect(updateTask).toHaveBeenLastCalledWith('m1', 't1', { assigneeEmployeeIds: ['e1', 'e2', 'gone'] });
+	});
+
+	it('shows no finished task as overdue, though nothing set its resolved date', () => {
+		fixture.componentRef.setInput('summary', { ...TASK, dueDate: '2020-01-15T00:00:00.000Z', finished: true });
+		fixture.detectChanges();
+		expect(element().querySelector('[data-test="task-due"]')?.classList).not.toContain('overdue');
+	});
+
 	it('sends nothing when the pick changes nothing, or while a change is on its way', () => {
 		pick('task-status', 'Open');
 		pick('task-priority', 'high');
