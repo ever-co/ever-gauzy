@@ -1252,7 +1252,7 @@ export class ChatDockComponent {
 			case 'delete':
 				// The dialog deletes it (and says why when it cannot): only a deletion that went through comes back here.
 				this.confirm
-					.ask(deleteMessageConfirm(message, this.people(), new Map(), () => this.api.remove(message.id)))
+					.ask(deleteMessageConfirm(message, this.dockPeople(), new Map(), () => this.api.remove(message.id)))
 					.pipe(
 						filter((confirmed) => confirmed),
 						takeUntilDestroyed(this.destroyRef)
