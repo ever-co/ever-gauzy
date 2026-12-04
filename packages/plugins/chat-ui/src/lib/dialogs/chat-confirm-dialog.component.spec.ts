@@ -53,13 +53,15 @@ describe('deleteMessageConfirm', () => {
 describe('ChatConfirmDialogComponent', () => {
 	let fixture: ComponentFixture<ChatConfirmDialogComponent>;
 	let close: jest.Mock;
+	let backdrop$: Subject<MouseEvent>;
 
 	beforeEach(async () => {
 		close = jest.fn();
+		backdrop$ = new Subject();
 		await TestBed.configureTestingModule({
 			imports: [ChatConfirmDialogComponent, NbThemeModule.forRoot()],
 			providers: [
-				{ provide: NbDialogRef, useValue: { close } },
+				{ provide: NbDialogRef, useValue: { close, onBackdropClick: backdrop$ } },
 				{ provide: ChatPresenceService, useValue: { presenceOf: () => 'offline', watch: () => NEVER } }
 			]
 		}).compileComponents();
@@ -95,6 +97,27 @@ describe('ChatConfirmDialogComponent', () => {
 		expect(ok().disabled).toBe(false);
 		ok().click();
 		expect(close).toHaveBeenCalledWith(true);
+	});
+
+	it('stays open on Escape or a click beside it while the action runs, so its answer is not lost', () => {
+		const removed = new Subject<unknown>();
+		open(deleteMessageConfirm(message(), PEOPLE, new Map(), () => removed));
+		ok().click();
+		fixture.detectChanges();
+		document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }));
+		backdrop$.next(new MouseEvent('click'));
+		expect(close).not.toHaveBeenCalled();
+		removed.next({});
+		expect(close).toHaveBeenCalledWith(true);
+	});
+
+	it('closes unconfirmed on Escape or a click beside it when nothing runs', () => {
+		open(deleteMessageConfirm(message(), PEOPLE, new Map(), () => of({})));
+		document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }));
+		expect(close).toHaveBeenLastCalledWith(false);
+		close.mockClear();
+		backdrop$.next(new MouseEvent('click'));
+		expect(close).toHaveBeenLastCalledWith(false);
 	});
 
 	it('closes unconfirmed on cancel', () => {

@@ -47,6 +47,8 @@ export interface ChatConfirmContext {
 @Component({
 	selector: 'ngx-chat-confirm-dialog',
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	// Escape closes it as Nebular's would (on keyup), but not while the action runs: see `ChatConfirm.ask`.
+	host: { '(document:keyup.escape)': 'dismiss()' },
 	imports: [DatePipe, NbButtonModule, NbCardModule, NbIconModule, NbSpinnerModule, PersonAvatarComponent, TranslatePipe],
 	template: `
 		<nb-card class="dialog" data-test="chat-confirm-dialog">
@@ -205,9 +207,22 @@ export class ChatConfirmDialogComponent implements AfterViewInit {
 	protected readonly busy = signal(false);
 	protected readonly error = signal<string | null>(null);
 
+	constructor() {
+		// A click beside the dialog closes it as Nebular's would, but not while the action runs.
+		this.ref.onBackdropClick?.pipe(takeUntilDestroyed()).subscribe(() => this.dismiss());
+	}
+
 	/** The confirming button takes the focus: Enter confirms, Escape cancels. */
 	ngAfterViewInit(): void {
 		this.confirmButton()?.nativeElement.focus();
+	}
+
+	/**
+	 * Closes the dialog unconfirmed, unless its action is running: closing then would drop the request's answer, and a
+	 * deletion the server made would not show until the next refresh.
+	 */
+	protected dismiss(): void {
+		if (!this.busy()) this.ref.close(false);
 	}
 
 	protected confirm(): void {
@@ -238,7 +253,8 @@ export class ChatConfirm {
 
 	ask(context: ChatConfirmContext): Observable<boolean> {
 		return this.dialog
-			.open(ChatConfirmDialogComponent, { context: { context }, autoFocus: false })
+			// Escape and a click beside it are the dialog's own to handle: it ignores them while its action runs.
+			.open(ChatConfirmDialogComponent, { context: { context }, autoFocus: false, closeOnEsc: false, closeOnBackdropClick: false })
 			.onClose.pipe(map((confirmed) => confirmed === true));
 	}
 }
