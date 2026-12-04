@@ -42,6 +42,7 @@ export interface NavMenuItemData {
 export interface NavMenuBadge {
 	text: string; // e.g. "3" or "99+"; nothing is shown while it is empty
 	label?: string; // e.g. "Chat: 3 unread"
+	flash?: number; // Rises each time something new arrives; the row then lights up for a few seconds (its first value never does)
 }
 
 /**
