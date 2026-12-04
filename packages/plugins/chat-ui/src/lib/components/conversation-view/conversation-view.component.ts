@@ -1570,7 +1570,8 @@ export class ConversationViewComponent {
 						takeUntilDestroyed(this.destroyRef)
 					)
 					.subscribe(() => {
-						if (this.isCurrent(id)) this.replace({ ...message, body: '', deletedAt: new Date() });
+						// Only the fields the deletion changed: what a refresh brought while the dialog was open stays.
+						if (this.isCurrent(id)) this.replace({ id: message.id, body: '', deletedAt: new Date() });
 					});
 				return;
 			case 'replaced':
