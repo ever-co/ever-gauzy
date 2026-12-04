@@ -214,6 +214,18 @@ export class MenuItemComponent implements OnInit {
 	}
 
 	/**
+	 * The live mark the entry asks for (`data.badge`), e.g. how many conversations hold unread messages; null while
+	 * there is nothing to show. Read at every render rather than cached, so a count that moves (a signal the entry's
+	 * callback reads) shows without the menu being built again.
+	 *
+	 * @return {{ text: string; label?: string } | null} The mark, or null when there is none.
+	 */
+	public get badge(): { text: string; label?: string } | null {
+		const mark = this.item?.data?.badge?.();
+		return mark?.text ? mark : null;
+	}
+
+	/**
 	 * Whether this entry owns a sub-menu worth opening.
 	 *
 	 * @return {boolean} True when the item has at least one child entry that renders.
