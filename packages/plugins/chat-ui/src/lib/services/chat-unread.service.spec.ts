@@ -37,19 +37,45 @@ describe('ChatUnreadService', () => {
 
 	it('reads the count once started, again after a write, and starts only once', () => {
 		const { service, api, changed$ } = setUp();
-		expect(service.navBadge()).toBeNull();
+		expect(service.navBadge().text).toBe('');
 
 		service.start();
 		service.start();
 		tick();
 		expect(api.states).toHaveBeenCalledTimes(1);
 		expect(service.count()).toBe(2);
-		expect(service.navBadge()).toEqual({ text: '2', label: 'Chat: 2 unread' });
+		expect(service.navBadge()).toEqual({ text: '2', label: 'Chat: 2 unread', flash: 0 });
 
 		api.states.mockReturnValue(of(unread(0)));
 		changed$.next();
 		expect(api.states).toHaveBeenCalledTimes(2);
-		expect(service.navBadge()).toBeNull();
+		expect(service.navBadge().text).toBe('');
+	});
+
+	it('counts an arrival each time a read finds more unread messages, not what was already waiting', () => {
+		const { service, api, changed$, scope$ } = setUp();
+		service.start();
+		tick();
+		// The first read (two unread waiting) is not an arrival.
+		expect(service.arrivals()).toBe(0);
+
+		// A second message in a conversation already unread: the count stays, the arrival counts.
+		api.states.mockReturnValue(of({ states: [{ conversationId: 'c0', unreadCount: 2, mentionCount: 0 }, { conversationId: 'c1', unreadCount: 1, mentionCount: 0 }], threads: [] } as never));
+		changed$.next();
+		expect(service.count()).toBe(2);
+		expect(service.arrivals()).toBe(1);
+		expect(service.navBadge().flash).toBe(1);
+
+		// Reading them lowers the total: no arrival.
+		api.states.mockReturnValue(of(unread(0)));
+		changed$.next();
+		expect(service.arrivals()).toBe(1);
+
+		// Another organization: its first read is what was waiting there.
+		api.states.mockReturnValue(of(unread(4)));
+		scope$.next({ userId: 'u1', organizationId: 'o2' });
+		tick();
+		expect(service.arrivals()).toBe(1);
 	});
 
 	it('clears the count when the user signs out, and when the chat is refused for good', () => {
