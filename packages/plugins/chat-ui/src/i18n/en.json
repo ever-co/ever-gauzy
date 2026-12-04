@@ -200,6 +200,11 @@
 		"NO_PRIORITY": "No priority",
 		"ASSIGN": "Assignees",
 		"ASSIGNED": "{{count}} assigned",
+		"TYPE": "Type",
+		"SIZE": "Size",
+		"DUE_DATE": "Due date",
+		"OVERDUE": "Overdue",
+		"ESTIMATE": "Estimate",
 		"CHANGE_FAILED": "The task could not be changed.",
 		"READ_FAILED": "The task could not be read again."
 	},
