@@ -160,6 +160,21 @@ type MenuState = 'loading' | 'ready' | 'error';
 				font: inherit;
 				cursor: pointer;
 			}
+			/* The count: a small pill on the icon's top trailing corner (the default badge is as tall as the icon). */
+			.chat-badge nb-badge.position-top.position-right {
+				top: -0.25rem;
+				right: -0.25rem;
+				box-sizing: border-box;
+				min-width: 1rem;
+				height: 1rem;
+				padding: 0 0.25rem;
+				border-radius: 0.5rem;
+				font-size: 0.625rem;
+				font-weight: 600;
+				font-variant-numeric: tabular-nums;
+				line-height: 1rem;
+				text-align: center;
+			}
 			.menu {
 				display: flex;
 				flex-direction: column;
