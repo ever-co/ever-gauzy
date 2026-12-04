@@ -150,15 +150,17 @@ function writeCollapsed(keys: ReadonlySet<string>): void {
 						>
 							@for (tone of tones; track tone) {
 								@let picked = tone === preferences.tone();
-								<!-- One stop for Tab (the picked sound); the arrows move between the sounds. -->
+								<!-- One stop for Tab, on the sound that has the focus (the picked one until the arrows move it);
+								     moving only focuses, picking (and playing) waits for Enter, Space or a click. -->
 								<button
 									type="button"
 									class="tone-option"
 									role="option"
 									[class.picked]="picked"
 									[attr.aria-selected]="picked"
-									[attr.tabindex]="picked ? 0 : -1"
+									[attr.tabindex]="tone === (focusedTone() ?? preferences.tone()) ? 0 : -1"
 									[attr.data-test]="'tone-' + tone"
+									(focus)="focusedTone.set(tone)"
 									(click)="pickTone(tone, toneTrigger)"
 								>
 									<span>{{ toneKey(tone) | translate }}</span>
@@ -910,6 +912,11 @@ export class ConversationListComponent {
 
 	/** Whether the list of sounds is open in the settings panel. */
 	protected readonly toneListOpen = signal(false);
+	/**
+	 * The sound that has the keyboard focus in the open list, apart from the picked one: the list's one Tab stop moves
+	 * with it (roving tabindex), so Shift+Tab leaves the list from wherever the arrows went. Null while the list is shut.
+	 */
+	protected readonly focusedTone = signal<ChatTone | null>(null);
 
 	protected toneKey(tone: ChatTone): string {
 		return `CHAT.LIST.PREFERENCES.TONES.${tone.toUpperCase()}`;
@@ -920,6 +927,7 @@ export class ConversationListComponent {
 		const open = !this.toneListOpen();
 		this.toneListOpen.set(open);
 		if (open) this.focusPickedTone(trigger);
+		else this.focusedTone.set(null);
 	}
 
 	/** On the field: the arrows open the list (focus on the picked sound) as well as a click does. */
@@ -957,6 +965,7 @@ export class ConversationListComponent {
 				event.preventDefault();
 				event.stopPropagation();
 				this.toneListOpen.set(false);
+				this.focusedTone.set(null);
 				trigger.focus();
 				return;
 			default:
@@ -972,6 +981,7 @@ export class ConversationListComponent {
 		this.preferences.setTone(tone);
 		this.sound.preview(tone);
 		this.toneListOpen.set(false);
+		this.focusedTone.set(null);
 		trigger?.focus();
 	}
 
@@ -986,7 +996,10 @@ export class ConversationListComponent {
 	/** The settings panel opened or closed; it always opens with the list of sounds folded. */
 	protected onPreferencesShown(isShown: boolean): void {
 		this.preferencesOpen.set(isShown);
-		if (!isShown) this.toneListOpen.set(false);
+		if (!isShown) {
+			this.toneListOpen.set(false);
+			this.focusedTone.set(null);
+		}
 	}
 
 	readonly conversations = input.required<readonly IChatConversationWithState[]>();
