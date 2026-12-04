@@ -160,6 +160,38 @@ $menu-guide-x: 1.125rem;
       text-overflow: ellipsis;
     }
 
+    // Live mark (`data.badge`, e.g. unread messages): a small solid pill at the
+    // trailing edge. It never shrinks or truncates; the label gives way instead.
+    > span.nav-badge {
+      flex: 0 0 auto;
+      min-width: 1rem;
+      padding: 0 0.3125rem;
+      overflow: visible;
+      border-radius: 0.5rem;
+      background-color: var(--color-danger-default);
+      color: var(--text-control-color);
+      font-size: 0.625rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1rem;
+      text-align: center;
+    }
+
+    // The same mark in the icon rail, where there is no room for the figure: a
+    // dot on the glyph's top trailing corner. Absolute, so it takes no part in
+    // centring the glyph.
+    > span.nav-badge-dot {
+      position: absolute;
+      top: 0.375rem;
+      inset-inline-start: calc(50% + 0.25rem);
+      width: 0.4375rem;
+      height: 0.4375rem;
+      overflow: visible;
+      border-radius: 50%;
+      background-color: var(--color-danger-default);
+      pointer-events: none;
+    }
+
     // Collapsed and expanded headers look identical — the radius must not be
     // squared off on expand, or the row turns back into the top half of a card.
     &.accordion-item-header-collapsed,
@@ -307,6 +339,8 @@ $menu-guide-x: 1.125rem;
   // with the tint centred under the glyph instead of a full-bleed band.
   nb-accordion.closed {
     nb-accordion-item-header {
+      // The anchor of the badge dot.
+      position: relative;
       justify-content: center;
       // The glyph is the only thing in the row, so the inline padding is the
       // chevron gutter's as well — it all goes back to centring the icon.
