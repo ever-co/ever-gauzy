@@ -1,4 +1,4 @@
-import { ChatTaskReferenceKindEnum, CHAT_MESSAGE_MAX_LENGTH, IChatConversationWithState, IChatMessageWithRelations, IChatTaskReference, ITask } from '@gauzy/contracts';
+import { ChatTaskReferenceKindEnum, CHAT_MESSAGE_MAX_LENGTH, IChatConversationWithState, IChatMessageWithRelations, IChatTaskReference, ITask, TaskStatusEnum } from '@gauzy/contracts';
 import { ChatPerson, plainBody } from './chat-ui.helpers';
 
 /** What a task card shows of a task the reader may see. */
@@ -28,6 +28,11 @@ export interface ChatTaskSummary {
 	/** When the task is due (ISO), and when it was resolved (a resolved task is not overdue). */
 	dueDate?: string | null;
 	resolvedAt?: string | null;
+	/**
+	 * Whether the task is finished: its status record is a done one, or its status is done, completed or cancelled (as
+	 * the due reminders read it). A status change writes no `resolvedAt`, so that date alone does not say it.
+	 */
+	finished?: boolean;
 	/** The estimate, in seconds. */
 	estimate?: number | null;
 	/** The description as plain text (the editor writes HTML), shortened. */
@@ -60,9 +65,12 @@ export function taskEstimateLabel(seconds: number | null | undefined): string | 
 	return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }
 
-/** Whether the task is past its due date and not resolved. */
-export function isTaskOverdue(task: Pick<ChatTaskSummary, 'dueDate' | 'resolvedAt'> | null | undefined, now = Date.now()): boolean {
-	if (!task?.dueDate || task.resolvedAt) return false;
+/** The statuses of a task that is no longer worked on (the due reminders' list). */
+export const CHAT_TASK_FINISHED_STATUSES: readonly string[] = [TaskStatusEnum.DONE, TaskStatusEnum.COMPLETED, TaskStatusEnum.CANCELLED];
+
+/** Whether the task is past its due date and not finished or resolved. */
+export function isTaskOverdue(task: Pick<ChatTaskSummary, 'dueDate' | 'resolvedAt' | 'finished'> | null | undefined, now = Date.now()): boolean {
+	if (!task?.dueDate || task.resolvedAt || task.finished) return false;
 	const due = new Date(task.dueDate).getTime();
 	return Number.isFinite(due) && due < now;
 }
@@ -151,6 +159,7 @@ export function taskSummaryOf(
 		size: task.size ? String(task.size) : null,
 		dueDate: isoOf(task.dueDate),
 		resolvedAt: isoOf(task.resolvedAt),
+		finished: task.taskStatus?.isDone === true || (!!task.status && CHAT_TASK_FINISHED_STATUSES.includes(String(task.status).toLowerCase())),
 		estimate: typeof task.estimate === 'number' && Number.isFinite(task.estimate) && task.estimate > 0 ? task.estimate : null,
 		description: plainTaskDescription(task.description)
 	};

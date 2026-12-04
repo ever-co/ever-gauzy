@@ -50,6 +50,7 @@ describe('chat tasks', () => {
 			size: null,
 			dueDate: null,
 			resolvedAt: null,
+			finished: false,
 			estimate: null,
 			description: null
 		});
@@ -125,6 +126,15 @@ describe('chat tasks', () => {
 		expect(isTaskOverdue({ dueDate: '2026-01-15T00:00:00.000Z', resolvedAt: '2026-01-10T00:00:00.000Z' }, now)).toBe(false);
 		expect(isTaskOverdue({ dueDate: '2026-03-01T00:00:00.000Z', resolvedAt: null }, now)).toBe(false);
 		expect(isTaskOverdue({ dueDate: null }, now)).toBe(false);
+		// Finished by its status, though a status change writes no resolved date.
+		expect(isTaskOverdue({ dueDate: '2026-01-15T00:00:00.000Z', resolvedAt: null, finished: true }, now)).toBe(false);
+	});
+
+	it('reads a task as finished by its done status record, or its done, completed or cancelled status', () => {
+		expect(taskSummaryOf({ id: 't1', title: 'x', status: 'in-progress' as never, taskStatus: { name: 'Shipped', isDone: true } as never }).finished).toBe(true);
+		expect(taskSummaryOf({ id: 't2', title: 'x', status: TaskStatusEnum.COMPLETED, taskStatus: null as never }).finished).toBe(true);
+		expect(taskSummaryOf({ id: 't3', title: 'x', status: TaskStatusEnum.CANCELLED, taskStatus: null as never }).finished).toBe(true);
+		expect(taskSummaryOf({ id: 't4', title: 'x', status: TaskStatusEnum.OPEN, taskStatus: { name: 'Open', isDone: false } as never }).finished).toBe(false);
 	});
 
 	it("offers the project's statuses in their order, each name once, and never hides the task's own", () => {
