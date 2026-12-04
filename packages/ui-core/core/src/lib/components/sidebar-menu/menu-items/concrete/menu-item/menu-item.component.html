@@ -29,6 +29,7 @@
 			[nbPopoverOffset]="16"
 			nbPopoverClass="gz-rail-flyout"
 			[class.collapsed]="onCollapse"
+			[class.nav-flash]="flashing()"
 			(click)="redirectTo()"
 			(focus)="showRailFlyout()"
 			(blur)="closeRailFlyout()"
@@ -47,6 +48,7 @@
 			[gaTooltip]="$safeNavigationMigration(item?.title)"
 			[icon]="$safeNavigationMigration(item?.icon)"
 			[class.collapsed]="onCollapse"
+			[class.nav-flash]="flashing()"
 			(click)="redirectTo()"
 		>
 			<i [class]="item?.icon"></i>
@@ -60,6 +62,7 @@
 			[nbTooltip]="$safeNavigationMigration(item?.title)"
 			nbTooltipPlacement="right"
 			[class.collapsed]="onCollapse"
+			[class.nav-flash]="flashing()"
 			(click)="redirectTo()"
 		>
 			<i [class]="item?.icon"></i>
