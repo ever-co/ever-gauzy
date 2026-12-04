@@ -124,6 +124,7 @@ function writeCollapsed(keys: ReadonlySet<string>): void {
 					<div class="preference-tone" [class.off]="!preferences.sound()">
 						<span class="preference-tone-label" id="chat-tone-label">{{ 'CHAT.LIST.PREFERENCES.TONE' | translate }}</span>
 						<button
+							#toneTrigger
 							type="button"
 							class="tone-trigger"
 							data-test="preference-tone"
@@ -131,17 +132,35 @@ function writeCollapsed(keys: ReadonlySet<string>): void {
 							aria-labelledby="chat-tone-label chat-tone-current"
 							aria-controls="chat-tone-list"
 							[attr.aria-expanded]="toneListOpen()"
-							(click)="toneListOpen.set(!toneListOpen())"
+							(click)="toggleToneList(toneTrigger)"
+							(keydown)="onToneTriggerKey($event, toneTrigger)"
 						>
 							<span id="chat-tone-current">{{ toneKey(preferences.tone()) | translate }}</span>
 							<nb-icon class="tone-caret" [class.open]="toneListOpen()" icon="arrow-ios-downward-outline"></nb-icon>
 						</button>
 					</div>
 					@if (toneListOpen()) {
-						<div class="tone-list" id="chat-tone-list" role="listbox" aria-labelledby="chat-tone-label" data-test="preference-tone-list">
+						<div
+							class="tone-list"
+							id="chat-tone-list"
+							role="listbox"
+							aria-labelledby="chat-tone-label"
+							data-test="preference-tone-list"
+							(keydown)="onToneListKey($event, toneTrigger)"
+						>
 							@for (tone of tones; track tone) {
 								@let picked = tone === preferences.tone();
-								<button type="button" class="tone-option" role="option" [class.picked]="picked" [attr.aria-selected]="picked" [attr.data-test]="'tone-' + tone" (click)="pickTone(tone)">
+								<!-- One stop for Tab (the picked sound); the arrows move between the sounds. -->
+								<button
+									type="button"
+									class="tone-option"
+									role="option"
+									[class.picked]="picked"
+									[attr.aria-selected]="picked"
+									[attr.tabindex]="picked ? 0 : -1"
+									[attr.data-test]="'tone-' + tone"
+									(click)="pickTone(tone, toneTrigger)"
+								>
 									<span>{{ toneKey(tone) | translate }}</span>
 									@if (picked) {
 										<nb-icon icon="checkmark-outline"></nb-icon>
@@ -896,12 +915,72 @@ export class ConversationListComponent {
 		return `CHAT.LIST.PREFERENCES.TONES.${tone.toUpperCase()}`;
 	}
 
-	/** Keeps the sound just picked, plays it once so the person hears what they chose, and folds the list. */
-	protected pickTone(tone: ChatTone): void {
+	/** Opens or folds the list of sounds; opened, the focus goes to the picked sound, as a list box asks. */
+	protected toggleToneList(trigger: HTMLElement): void {
+		const open = !this.toneListOpen();
+		this.toneListOpen.set(open);
+		if (open) this.focusPickedTone(trigger);
+	}
+
+	/** On the field: the arrows open the list (focus on the picked sound) as well as a click does. */
+	protected onToneTriggerKey(event: KeyboardEvent, trigger: HTMLElement): void {
+		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+		event.preventDefault();
+		if (!this.toneListOpen()) this.toneListOpen.set(true);
+		this.focusPickedTone(trigger);
+	}
+
+	/**
+	 * In the list: the arrows move between the sounds (round at the ends), Home and End go to the first and last, Escape
+	 * folds the list and gives the focus back to the field without closing the settings. Enter and Space pick, as on
+	 * any button.
+	 */
+	protected onToneListKey(event: KeyboardEvent, trigger: HTMLElement): void {
+		const options = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.tone-option'));
+		if (!options.length) return;
+		const index = options.indexOf(document.activeElement as HTMLElement);
+		let next: HTMLElement | undefined;
+		switch (event.key) {
+			case 'ArrowDown':
+				next = options[(index + 1) % options.length];
+				break;
+			case 'ArrowUp':
+				next = options[(index - 1 + options.length) % options.length];
+				break;
+			case 'Home':
+				next = options[0];
+				break;
+			case 'End':
+				next = options[options.length - 1];
+				break;
+			case 'Escape':
+				event.preventDefault();
+				event.stopPropagation();
+				this.toneListOpen.set(false);
+				trigger.focus();
+				return;
+			default:
+				return;
+		}
+		event.preventDefault();
+		next?.focus();
+	}
+
+	/** Keeps the sound just picked, plays it once so the person hears what they chose, folds the list, and gives the focus back to the field. */
+	protected pickTone(tone: ChatTone, trigger?: HTMLElement): void {
 		if (!isChatTone(tone)) return;
 		this.preferences.setTone(tone);
 		this.sound.preview(tone);
 		this.toneListOpen.set(false);
+		trigger?.focus();
+	}
+
+	/** Focuses the picked sound once the list is drawn (it is not there yet in the same turn as opening it). */
+	private focusPickedTone(trigger: HTMLElement): void {
+		setTimeout(() => {
+			const list = trigger.closest('.preferences')?.querySelector('.tone-list');
+			(list?.querySelector<HTMLElement>('.tone-option.picked') ?? list?.querySelector<HTMLElement>('.tone-option'))?.focus();
+		});
 	}
 
 	/** The settings panel opened or closed; it always opens with the list of sounds folded. */
