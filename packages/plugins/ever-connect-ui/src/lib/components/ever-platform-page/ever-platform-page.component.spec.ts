@@ -1,6 +1,7 @@
 // cspell:ignore abcdefghijk
 import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
+import { GAUZY_ENV } from '@gauzy/ui-config';
 import { Store } from '@gauzy/ui-core/core';
 import { EverConnectStatus, EverConnectUiService } from '../../services/ever-connect.service';
 import { EverPlatformPageComponent } from './ever-platform-page.component';
@@ -61,15 +62,30 @@ describe('EverPlatformPageComponent', () => {
 		connect: jest.fn(),
 		checkApproval: jest.fn(),
 		setPublicUrl: jest.fn(),
-		clearPublicUrl: jest.fn()
+		clearPublicUrl: jest.fn(),
+		licenceSummary: jest.fn()
 	};
 
-	function render(canEdit = true) {
+	/** `user`: the signed-in person as the Licence section sees them (none: the section renders nothing). */
+	function render(canEdit = true, user: unknown = null) {
 		TestBed.configureTestingModule({
 			imports: [EverPlatformPageComponent],
 			providers: [
 				{ provide: EverConnectUiService, useValue: api },
-				{ provide: Store, useValue: { selectedOrganization$: of(ORGANIZATION), hasPermission: () => canEdit } }
+				{
+					provide: Store,
+					useValue: {
+						selectedOrganization$: of(ORGANIZATION),
+						hasPermission: () => canEdit,
+						user$: of(user),
+						billingEnabled: false
+					}
+				},
+				// A self-hosted installation's addresses (the Licence section asks nothing on Ever's own domains).
+				{
+					provide: GAUZY_ENV,
+					useValue: { API_BASE_URL: 'http://localhost:3000', CLIENT_BASE_URL: 'http://localhost:4200' }
+				}
 			]
 		});
 		const fixture = TestBed.createComponent(EverPlatformPageComponent);
@@ -99,6 +115,45 @@ describe('EverPlatformPageComponent', () => {
 		expect(find('unavailable')).not.toBeNull();
 		expect(api.integrations).not.toHaveBeenCalled();
 		expect(api.policy).not.toHaveBeenCalled();
+		// Nobody the Licence section is for: it is not there, and the summary is not asked for.
+		expect(find('licence-section')).toBeNull();
+		expect(api.licenceSummary).not.toHaveBeenCalled();
+	});
+
+	it('the Licence section: above the rest, for an owner of a self-hosted installation, also where the module is not loaded', () => {
+		api.status.mockReturnValue(throwError(() => ({ status: 404 })));
+		api.licenceSummary.mockReturnValue(
+			of({
+				selfHosted: true,
+				connectAvailable: false,
+				connected: false,
+				licence: null,
+				members: { used: 31, employees: 29, agents: 2, covered: null },
+				state: 'not_connected',
+				notice: { kind: 'no_licence', members: 31, covered: 25, extra: 6 },
+				pricing: { includedMembers: 25, additionalMemberMonthlyUsd: 5 },
+				links: {
+					connect: 'https://app.ever.co/connect/new?product=gauzy',
+					addMembers: 'https://app.ever.co/billing',
+					pricing: 'https://gauzy.co/pricing'
+				}
+			})
+		);
+		const { find, el } = render(true, { id: 'u1', tenantId: 't1', role: { name: 'SUPER_ADMIN' } });
+		const section = find('licence-section');
+		const unavailable = find('unavailable');
+		expect(section).not.toBeNull();
+		expect(unavailable).not.toBeNull();
+		expect(section!.compareDocumentPosition(unavailable!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(find('licence-members')?.textContent).toContain('EVER_CONNECT.LICENCE.MEMBERS');
+		expect(el.querySelector('[data-test="licence-action-connect"]')).not.toBeNull();
+	});
+
+	it('the Licence section is not for a regular member: nothing rendered, nothing asked', () => {
+		api.status.mockReturnValue(of({ ...STATUS, operator: false, connection: null }));
+		const { find } = render(false, { id: 'u3', tenantId: 't1', role: { name: 'EMPLOYEE' } });
+		expect(find('licence-section')).toBeNull();
+		expect(api.licenceSummary).not.toHaveBeenCalled();
 	});
 
 	it('the operator sees the Connection tab and the policy', () => {

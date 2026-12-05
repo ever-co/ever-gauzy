@@ -16,6 +16,7 @@ import { distinctUntilChanged, forkJoin, Observable, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { PermissionsEnum } from '@gauzy/contracts';
 import { Store } from '@gauzy/ui-core/core';
+import { LicenceSectionComponent } from '../../licence/licence-section.component';
 import { LookupOptionsComponent } from '../lookup-options/lookup-options.component';
 import { ApprovalDecision, PendingApprovalsComponent } from '../pending-approvals/pending-approvals.component';
 import {
@@ -46,6 +47,9 @@ export type EverPlatformView = 'loading' | 'ready' | 'unavailable' | 'error';
  *   (the result of a consent given in app.ever.co shows at once).
  * - Entitlements and Audit.
  *
+ * Above the tabs, the Licence section (`LicenceSectionComponent`): for the owners and administrators of
+ * a self-hosted installation, also where the connection is switched off.
+ *
  * When the API answers 404 the module is not loaded on this installation: the page says so and
  * makes no other request.
  */
@@ -64,12 +68,15 @@ export type EverPlatformView = 'loading' | 'ready' | 'unavailable' | 'error';
 		NbToggleModule,
 		TranslatePipe,
 		PendingApprovalsComponent,
-		LookupOptionsComponent
+		LookupOptionsComponent,
+		LicenceSectionComponent
 	],
 	template: `
 		<nb-card>
 			<nb-card-header>{{ 'EVER_CONNECT.TITLE' | translate }}</nb-card-header>
 			<nb-card-body>
+				<!-- Owners and administrators of a self-hosted installation only; it renders nothing otherwise. -->
+				<ngx-ever-connect-licence />
 				@switch (view) {
 					@case ('unavailable') {
 						<p data-test="unavailable">{{ 'EVER_CONNECT.UNAVAILABLE' | translate }}</p>
