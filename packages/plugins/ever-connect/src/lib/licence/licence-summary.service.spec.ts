@@ -8,7 +8,13 @@ const OPERATOR = { id: 'u-op', tenantId: 't-1', role: { name: 'SUPER_ADMIN' } };
 const LICENSED: LicenceConnection = {
 	connected: true,
 	handle: 'acme',
-	document: { ladder: 'valid', tier: 'paid', planCode: 'lifetime', licenceIds: ['EVER-GAUZY-LT-1A2B3C4D'], membersLimit: 25 }
+	document: {
+		ladder: 'valid',
+		tier: 'paid',
+		planCode: 'lifetime',
+		licenceIds: ['EVER-GAUZY-LT-1A2B3C4D'],
+		membersLimit: 25
+	}
 };
 
 function setup(
@@ -127,6 +133,26 @@ describe('EverConnectLicenceSummaryService', () => {
 			expect(answer.members.used).toBe(80);
 			expect(answer.notice).toBeNull();
 		});
+
+		it('a stored document that cannot be read (its secret changed): not "no licence", and nothing is suggested', async () => {
+			const source = sourceOf({ connected: true, handle: 'acme', document: null, unreadable: true });
+			const { service } = setup({ source, members: { employees: 80, agents: 0 } });
+			const answer = await service.summary(USER);
+			// A licence may be in the document that could not be read: never the "no licence" suggestion.
+			expect(answer.state).toBe('not_connected');
+			expect(answer.connected).toBe(false);
+			expect(answer.licence).toBeNull();
+			expect(answer.members).toEqual({ used: 80, employees: 80, agents: 0, covered: null });
+			expect(answer.notice).toBeNull();
+		});
+
+		it('connected with no document stored yet: that is "no licence", and above 25 members it is suggested', async () => {
+			const source = sourceOf({ connected: true, handle: 'acme', document: null });
+			const { service } = setup({ source, members: { employees: 80, agents: 0 } });
+			const answer = await service.summary(USER);
+			expect(answer.state).toBe('no_licence');
+			expect(answer.notice).toEqual({ kind: 'no_licence', members: 80, covered: 25, extra: 55 });
+		});
 	});
 
 	describe('who gets it', () => {
@@ -180,7 +206,11 @@ describe('EverConnectLicenceSummaryService', () => {
 			{ count: async () => ({ employees: 1, agents: 0 }) } as never,
 			{ countTenants: async () => 1, isOperator: async () => false } as never
 		);
-		const before = { source: process.env['EVER_INSTALL_SOURCE'], api: process.env['API_BASE_URL'], client: process.env['CLIENT_BASE_URL'] };
+		const before = {
+			source: process.env['EVER_INSTALL_SOURCE'],
+			api: process.env['API_BASE_URL'],
+			client: process.env['CLIENT_BASE_URL']
+		};
 		try {
 			process.env['EVER_INSTALL_SOURCE'] = 'cloud';
 			expect((await service.summary(USER)).state).toBe('cloud');

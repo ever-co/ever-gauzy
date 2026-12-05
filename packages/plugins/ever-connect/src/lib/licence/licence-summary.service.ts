@@ -66,7 +66,13 @@ export class EverConnectLicenceSummaryService {
 	): Promise<LicenceSummary> {
 		const product = this.product();
 		if (isEverOperated(this.env, hosts)) {
-			return buildLicenceSummary({ cloud: true, connectAvailable: false, product, members: null, connection: null });
+			return buildLicenceSummary({
+				cloud: true,
+				connectAvailable: false,
+				product,
+				members: null,
+				connection: null
+			});
 		}
 		if (!user?.id || !user.tenantId) {
 			throw new ForbiddenException();
@@ -89,19 +95,26 @@ export class EverConnectLicenceSummaryService {
 
 	/**
 	 * The connection, or `null` where the connection module is not loaded or is switched off. A stored
-	 * connection that cannot be read (its tables are missing, its secrets changed) reads as "not
-	 * connected" and is marked `unreadable`: the summary still answers, it never claims a licence it
-	 * could not read, and it suggests nothing.
+	 * connection that cannot be read (its tables are missing), or whose stored document cannot be read
+	 * (the secret that protects it changed: the source marks it `unreadable`), reads as "not connected"
+	 * and is marked `unreadable`: the summary still answers, it claims neither a licence it could not
+	 * read nor that there is none, and it suggests nothing.
 	 */
 	private async connection(): Promise<{ connection: LicenceConnection | null; unreadable: boolean }> {
 		if (!this.source) {
 			return { connection: null, unreadable: false };
 		}
+		const unread = { connection: { connected: false, handle: null, document: null }, unreadable: true };
 		try {
-			return { connection: await this.source.read(), unreadable: false };
+			const connection = await this.source.read();
+			if (connection?.unreadable) {
+				this.logger.debug('The stored entitlement document could not be read for the licence summary.');
+				return unread;
+			}
+			return { connection, unreadable: false };
 		} catch {
 			this.logger.debug('The Ever Platform connection could not be read for the licence summary.');
-			return { connection: { connected: false, handle: null, document: null }, unreadable: true };
+			return unread;
 		}
 	}
 }

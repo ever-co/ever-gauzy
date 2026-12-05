@@ -30,11 +30,17 @@ const REFUSALS: Array<[string, RegExp]> = [
 	['a guard', /\bCanActivate\b|\bcanActivate\s*\(/],
 	['an interceptor', /\bNestInterceptor\b|\bintercept\s*\(/],
 	['a middleware', /\bNestMiddleware\b/],
-	['an entity subscriber', /\bEventSubscriber\b|\bEntitySubscriberInterface\b|\bbeforeInsert\b|\bbeforeEntityCreate\b/],
+	[
+		'an entity subscriber',
+		/\bEventSubscriber\b|\bEntitySubscriberInterface\b|\bbeforeInsert\b|\bbeforeEntityCreate\b/
+	],
 	['a command or event handler', /\bCommandHandler\b|\bEventsHandler\b|\bICommandHandler\b/],
 	['a route that writes', /@(Post|Put|Patch|Delete)\s*\(/],
 	['a payment or limit refusal', /\bPaymentRequiredException\b|\bHttpStatus\.PAYMENT_REQUIRED\b|\b402\b/],
-	['a write to the database', /\b(INSERT INTO|UPDATE |DELETE FROM)\b|\.(save|insert|update|delete|remove|softDelete)\s*\(/]
+	[
+		'a write to the database',
+		/\b(INSERT INTO|UPDATE |DELETE FROM)\b|\.(save|insert|update|delete|remove|softDelete)\s*\(/
+	]
 ];
 
 function sources(root: string): Array<{ path: string; text: string }> {
@@ -85,21 +91,31 @@ describe('the licence summary never blocks anything', () => {
 	it('nothing else in the plugin reads the summary: only the module wiring and the document read know it', () => {
 		const others = sources(PLUGIN_LIB).filter(({ path }) => !path.startsWith(LICENCE + sep));
 		const readers = uses(others, LICENCE_NAMES).map((line) => line.slice(PLUGIN_LIB.length + 1));
-		expect(readers.sort()).toEqual([
-			// Provides the stored connection to the summary (and exports the token).
-			'ever-connect.module.ts: EVER_CONNECT_LICENCE_SOURCE',
-			'ever-connect.module.ts: EverConnectLicenceSource',
-			'ever-connect.module.ts: licence-summary',
-			// `instanceLicence()` itself: the read of the stored document, with the type of its answer.
-			'ever-connect-entitlement.service.ts: instanceLicence',
-			'ever-connect-entitlement.service.ts: licence-summary'
-		].sort());
+		expect(readers.sort()).toEqual(
+			[
+				// Provides the stored connection to the summary (and exports the token).
+				'ever-connect.module.ts: EVER_CONNECT_LICENCE_SOURCE',
+				'ever-connect.module.ts: EverConnectLicenceSource',
+				'ever-connect.module.ts: licence-summary',
+				// `instanceLicence()` itself: the read of the stored document, with the type of its answer.
+				'ever-connect-entitlement.service.ts: instanceLicence',
+				'ever-connect-entitlement.service.ts: licence-summary'
+			].sort()
+		);
 	});
 
 	it('nothing that adds an employee, an agent, a user or an invitation knows of a licence', () => {
 		// Gauzy's core cannot import this plugin at all (the import boundary of the repository); these are
 		// the folders every way of adding a member goes through, read for any word of it.
-		const folders = ['employee', 'invite', 'user', 'user-organization', 'organization-team-employee', 'auth', 'tenant'];
+		const folders = [
+			'employee',
+			'invite',
+			'user',
+			'user-organization',
+			'organization-team-employee',
+			'auth',
+			'tenant'
+		];
 		const present = folders.map((folder) => join(CORE_LIB, folder)).filter((folder) => existsSync(folder));
 		expect(present.length).toBe(folders.length);
 		const files = present.flatMap((folder) => sources(folder));
@@ -127,7 +143,12 @@ describe('the licence summary never blocks anything', () => {
 		).toEqual(['planted.guard.ts: a guard', 'planted.guard.ts: a payment or limit refusal']);
 		expect(
 			uses(
-				[{ path: 'employee.create.handler.ts', text: 'if (count > LICENCE_INCLUDED_MEMBERS) throw new Error();' }],
+				[
+					{
+						path: 'employee.create.handler.ts',
+						text: 'if (count > LICENCE_INCLUDED_MEMBERS) throw new Error();'
+					}
+				],
 				LICENCE_NAMES
 			)
 		).toHaveLength(1);
@@ -135,21 +156,43 @@ describe('the licence summary never blocks anything', () => {
 
 	// However many members there are, with or without a licence, the summary has an answer and it is a
 	// suggestion at most: there is no state that means "refused".
-	it.each([[26], [100], [2_500], [1_000_000]])('%i members without a licence: a suggestion, never a refusal', (employees) => {
-		for (const connection of [null, { connected: false, handle: null, document: null }, { connected: true, handle: 'acme', document: null }]) {
-			const summary = buildLicenceSummary({
-				cloud: false,
-				connectAvailable: connection !== null,
-				product: 'gauzy',
-				members: { employees, agents: 0 },
-				connection
-			});
-			expect(['not_connected', 'no_licence']).toContain(summary.state);
-			expect(summary.members.used).toBe(employees);
-			expect(summary.notice).toEqual({ kind: 'no_licence', members: employees, covered: 25, extra: employees - 25 });
-			expect(Object.keys(summary).sort()).toEqual(
-				['connectAvailable', 'connected', 'licence', 'links', 'members', 'notice', 'pricing', 'selfHosted', 'state'].sort()
-			);
+	it.each([[26], [100], [2_500], [1_000_000]])(
+		'%i members without a licence: a suggestion, never a refusal',
+		(employees) => {
+			for (const connection of [
+				null,
+				{ connected: false, handle: null, document: null },
+				{ connected: true, handle: 'acme', document: null }
+			]) {
+				const summary = buildLicenceSummary({
+					cloud: false,
+					connectAvailable: connection !== null,
+					product: 'gauzy',
+					members: { employees, agents: 0 },
+					connection
+				});
+				expect(['not_connected', 'no_licence']).toContain(summary.state);
+				expect(summary.members.used).toBe(employees);
+				expect(summary.notice).toEqual({
+					kind: 'no_licence',
+					members: employees,
+					covered: 25,
+					extra: employees - 25
+				});
+				expect(Object.keys(summary).sort()).toEqual(
+					[
+						'connectAvailable',
+						'connected',
+						'licence',
+						'links',
+						'members',
+						'notice',
+						'pricing',
+						'selfHosted',
+						'state'
+					].sort()
+				);
+			}
 		}
-	});
+	);
 });

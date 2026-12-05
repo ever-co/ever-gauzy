@@ -95,6 +95,24 @@ describe('what the licence summary reads of the connection', () => {
 		expect(await source.read()).toEqual({ connected: true, handle: 'acme', document: null });
 	});
 
+	it('a stored document whose secret changed: marked unreadable, which is not "no document"', async () => {
+		const stored = connectionOf({ instanceEntitlementJwsEncrypted: seal(LIFETIME) });
+		// The same row, read by an installation whose encryption key is no longer the one that sealed it.
+		const { source } = setup(stored, { ...ENV, ENCRYPTION_KEY: 'b'.repeat(64) });
+		const read = await source.read();
+		expect(read).toEqual({ connected: true, handle: 'acme', document: null, unreadable: true });
+		// With the key it was sealed with, the same row reads in full and is not marked.
+		expect((await setup(stored).source.read())?.unreadable).toBeUndefined();
+		// No document stored at all is not marked either.
+		expect((await setup(connectionOf()).source.read())?.unreadable).toBeUndefined();
+	});
+
+	it('a stored document that is damaged: marked unreadable too', async () => {
+		const damaged = new EverConnectSecretStore(ENV).seal('not-a-document');
+		const { source } = setup(connectionOf({ instanceEntitlementJwsEncrypted: damaged }));
+		expect(await source.read()).toEqual({ connected: true, handle: 'acme', document: null, unreadable: true });
+	});
+
 	it('a lifetime licence: its certificate id, plan, tier and what it covers', async () => {
 		const { source, store, platform } = setup(connectionOf({ instanceEntitlementJwsEncrypted: seal(LIFETIME) }));
 		expect(await source.read()).toEqual({

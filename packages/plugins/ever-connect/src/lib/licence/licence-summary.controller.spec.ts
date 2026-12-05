@@ -26,13 +26,17 @@ describe('GET /api/ever-connect/licence-summary', () => {
 		const routes = Object.getOwnPropertyNames(EverConnectLicenceController.prototype).filter(
 			(name) =>
 				name !== 'constructor' &&
-				Reflect.getMetadata(PATH_METADATA, EverConnectLicenceController.prototype[name as 'summary']) !== undefined
+				Reflect.getMetadata(PATH_METADATA, EverConnectLicenceController.prototype[name as 'summary']) !==
+					undefined
 		);
 		expect(routes).toEqual(['summary']);
 	});
 
 	it('is for owners and administrators of a tenant, by their role now', () => {
-		expect(Reflect.getMetadata(GUARDS_METADATA, EverConnectLicenceController)).toEqual([TenantPermissionGuard, RoleGuard]);
+		expect(Reflect.getMetadata(GUARDS_METADATA, EverConnectLicenceController)).toEqual([
+			TenantPermissionGuard,
+			RoleGuard
+		]);
 		expect(Reflect.getMetadata(ROLES_METADATA, EverConnectLicenceController)).toEqual(['SUPER_ADMIN', 'ADMIN']);
 	});
 
@@ -75,7 +79,9 @@ describe('GET /api/ever-connect/licence-summary', () => {
 
 describe('the licence summary module', () => {
 	it('has the one controller and needs only the installation identity and the role permissions', () => {
-		expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, EverConnectLicenceModule)).toEqual([EverConnectLicenceController]);
+		expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, EverConnectLicenceModule)).toEqual([
+			EverConnectLicenceController
+		]);
 		const imports = Reflect.getMetadata(MODULE_METADATA.IMPORTS, EverConnectLicenceModule) as unknown[];
 		expect(imports).toHaveLength(2);
 		expect(imports).toContain(EverInstanceModule);
@@ -92,7 +98,10 @@ describe('the licence summary module', () => {
 		expect(module.global).toBe(true);
 		expect(module.exports).toContain(EVER_CONNECT_LICENCE_SOURCE);
 		expect(module.providers).toContain(EverConnectLicenceSource);
-		expect(module.providers).toContainEqual({ provide: EVER_CONNECT_LICENCE_SOURCE, useExisting: EverConnectLicenceSource });
+		expect(module.providers).toContainEqual({
+			provide: EVER_CONNECT_LICENCE_SOURCE,
+			useExisting: EverConnectLicenceSource
+		});
 		// The route of the summary is the always-loaded module's, never the connection module's.
 		expect(module.controllers).not.toContain(EverConnectLicenceController);
 	});

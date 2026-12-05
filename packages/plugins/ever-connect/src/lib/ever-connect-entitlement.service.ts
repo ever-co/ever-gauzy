@@ -616,9 +616,10 @@ export class EverConnectEntitlementService {
 		if (!connection) {
 			return { connected: false, handle: null, document: null };
 		}
+		const stored = connection.instanceEntitlementJwsEncrypted;
 		const summary = this.summarize(
 			'instance',
-			this.secrets.open(connection.instanceEntitlementJwsEncrypted),
+			this.secrets.open(stored),
 			connection.instanceEntitlementFetchedAt,
 			connection.status === 'revoked'
 		);
@@ -634,7 +635,10 @@ export class EverConnectEntitlementService {
 						licenceIds: summary.licence_ids,
 						membersLimit: typeof members === 'number' ? members : null
 					}
-				: null
+				: null,
+			// A document is stored and nothing could be read of it: `open()` answers `null` (it does not
+			// throw) when the secret that protects it changed. That is not "no document".
+			...(stored && !summary ? { unreadable: true } : {})
 		};
 	}
 

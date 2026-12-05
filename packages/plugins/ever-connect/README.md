@@ -270,11 +270,11 @@ Always part of the API, also with `EVER_CONNECT_ENABLED` unset: it is a small mo
 - **`connectAvailable`**: `true` where the connection module is loaded (`EVER_CONNECT_ENABLED=true`), so a connect code can be used on **Integrations > Ever Platform**.
 - **`state`**:
     - `cloud`: Ever operates the installation (see below). Nothing is counted, nothing is read, nothing is shown.
-    - `not_connected`: no connection to Ever Platform, or the connection is switched off.
+    - `not_connected`: no connection to Ever Platform, or the connection is switched off, or what is stored of it cannot be read (see `notice`).
     - `no_licence`: connected, and the document names no licence (the free tier, or no document yet).
     - `covered`: a licence, and the members are within what it covers, or what it covers is not known.
     - `over`: a licence that covers fewer members than there are.
-- **`notice`**: the one suggestion the web app may show. `over_licence` when `state` is `over`; `no_licence` when there is no licence and there are more than 25 members (`LICENCE_INCLUDED_MEMBERS`, what a licence includes); otherwise `null`. `extra` is `members - covered`. When the stored connection cannot be read (the secret that protects it changed), `notice` is `null`: nothing is suggested on a guess.
+- **`notice`**: the one suggestion the web app may show. `over_licence` when `state` is `over`; `no_licence` when there is no licence and there are more than 25 members (`LICENCE_INCLUDED_MEMBERS`, what a licence includes); otherwise `null`. `extra` is `members - covered`. When the stored connection cannot be read (its tables are missing), or a document is stored and cannot be read (the secret that protects it changed, or it is damaged), the answer is `not_connected` with `notice: null`: a licence may be in what could not be read, so the installation is never told it has none, and nothing is suggested on a guess.
 - **`links`**: where the buttons lead. `pricing` is the product's own page (`https://ever.team/pricing` when `EVER_STATS_SERVES` is exactly `teams`); `addMembers` carries the handle of the Ever organization the installation is connected to, which Ever Platform already has, and nothing else.
 
 Another web app of the same installation (Ever Teams) shows the same suggestions by reading this route with the person's own token: `state`, `notice`, `members`, `pricing` and `links` are all it needs, and any answer other than 200 means "show nothing".

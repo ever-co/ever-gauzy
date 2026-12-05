@@ -31,7 +31,12 @@ export const PRICING_URLS: Readonly<Record<'gauzy' | 'teams', string>> = Object.
  * The domains Ever runs its own installations on (app.gauzy.co, app.ever.team, app.ever.works and
  * their stage, demo and API hosts). Nobody else can answer on them.
  */
-export const EVER_OPERATED_DOMAINS: ReadonlyArray<string> = Object.freeze(['gauzy.co', 'ever.team', 'ever.works', 'ever.co']);
+export const EVER_OPERATED_DOMAINS: ReadonlyArray<string> = Object.freeze([
+	'gauzy.co',
+	'ever.team',
+	'ever.works',
+	'ever.co'
+]);
 
 /** An Ever Platform handle, as it may be put in a link. */
 const HANDLE = /^[a-z0-9][a-z0-9-]{0,62}$/i;
@@ -90,6 +95,12 @@ export interface LicenceConnection {
 	/** The handle of the connecting Ever organization (for the "Add members" link only). */
 	handle: string | null;
 	document: LicenceDocument | null;
+	/**
+	 * A document is stored and could not be read (the secret that protects it changed, or it is damaged).
+	 * What it says about a licence is then not known, which is not "no licence": the summary answers as
+	 * for a connection that cannot be read, and suggests nothing.
+	 */
+	unreadable?: boolean;
 }
 
 /** The connection module's side of the summary: provided only where that module is loaded. */
@@ -205,7 +216,8 @@ export function buildLicenceSummary(input: {
 	const used = employees + agents;
 	const connected = input.connection?.connected === true;
 	const document = connected ? (input.connection?.document ?? null) : null;
-	const licensed = !!document && typeof document.tier === 'string' && document.tier !== '' && document.tier !== FREE_TIER;
+	const licensed =
+		!!document && typeof document.tier === 'string' && document.tier !== '' && document.tier !== FREE_TIER;
 	const limit = document?.membersLimit;
 	// What the licence covers is known only from a document that still applies, and only when it is a number.
 	const covered =

@@ -193,7 +193,13 @@ describe('the licence summary', () => {
 			connection: null
 		});
 		expect(answer.members).toEqual({ used: 0, employees: 0, agents: 0, covered: null });
-		expect(buildLicenceSummary({ ...{ cloud: false, connectAvailable: false, product: 'gauzy' }, members: null, connection: null }).members.used).toBe(0);
+		expect(
+			buildLicenceSummary({
+				...{ cloud: false, connectAvailable: false, product: 'gauzy' },
+				members: null,
+				connection: null
+			}).members.used
+		).toBe(0);
 	});
 
 	it('does not hand out the stored list of certificate ids itself', () => {
@@ -218,12 +224,18 @@ describe('the links of the summary', () => {
 		});
 	});
 
-	it.each([['../../admin'], ['acme/evil'], ['a b'], [''], ['-acme'], ['x'.repeat(64)], ['acme?x=1'], ['https://evil.test']])(
-		'a handle that is not a handle (%s) is not put in a link',
-		(handle) => {
-			expect(licenceLinks('gauzy', handle).addMembers).toBe('https://app.ever.co/billing');
-		}
-	);
+	it.each([
+		['../../admin'],
+		['acme/evil'],
+		['a b'],
+		[''],
+		['-acme'],
+		['x'.repeat(64)],
+		['acme?x=1'],
+		['https://evil.test']
+	])('a handle that is not a handle (%s) is not put in a link', (handle) => {
+		expect(licenceLinks('gauzy', handle).addMembers).toBe('https://app.ever.co/billing');
+	});
 
 	it('the handle of the connection is used only while it is connected', () => {
 		expect(summary(1, 0, connected({}, 'acme-co')).links.addMembers).toBe('https://app.ever.co/o/acme-co/billing');
@@ -297,9 +309,9 @@ describe('where Ever operates the installation', () => {
 	it('the addresses the installation is set up with', () => {
 		expect(isEverOperated({ API_BASE_URL: 'https://api.gauzy.co' })).toBe(true);
 		expect(isEverOperated({ CLIENT_BASE_URL: 'https://app.ever.team' })).toBe(true);
-		expect(isEverOperated({ API_BASE_URL: 'http://localhost:3000', CLIENT_BASE_URL: 'http://localhost:4200' })).toBe(
-			false
-		);
+		expect(
+			isEverOperated({ API_BASE_URL: 'http://localhost:3000', CLIENT_BASE_URL: 'http://localhost:4200' })
+		).toBe(false);
 		expect(isEverOperated({ API_BASE_URL: 'https://gauzy.acme.com', CLIENT_BASE_URL: 'https://hr.acme.com' })).toBe(
 			false
 		);
