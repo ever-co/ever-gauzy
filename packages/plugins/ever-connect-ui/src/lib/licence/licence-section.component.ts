@@ -130,7 +130,7 @@ export class LicenceSectionComponent {
 	private readonly current = toSignal(this.licence.summary$, { initialValue: null });
 
 	/** What the section shows, or `null` (nothing rendered). */
-	readonly view = computed(() => {
+	protected readonly view = computed(() => {
 		const summary = this.current()?.summary;
 		if (!summary) {
 			return null;

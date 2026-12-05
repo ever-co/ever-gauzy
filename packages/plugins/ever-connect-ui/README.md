@@ -69,6 +69,6 @@ The desktop setup wizard shows the same card in its last step, only where it ins
 
 ### Pieces
 
-`src/lib/licence/`: `licence.logic.ts` (the rules, plain functions), `licence.service.ts` (the one request), `licence-section.component.ts`, `members-notice.component.ts`, `connect-card.component.ts`. The notice and the card are contributed through extension slots of `@gauzy/plugin-ui`, so the layout and the onboarding page do not depend on this plugin.
+`src/lib/licence/`: `licence.logic.ts` (the rules, plain functions), `licence.service.ts` (the one request, made again after an action on the Ever Platform page changed the connection), `licence-section.component.ts`, `members-notice.component.ts`, `connect-card.component.ts`. The notice and the card are contributed through extension slots of `@gauzy/plugin-ui`, so the layout and the onboarding page do not depend on this plugin.
 
 Translations are the plugin's own (`src/i18n/en.json`, namespace `EVER_CONNECT`); it ships English, and every other language falls back to it.

@@ -156,6 +156,52 @@ describe('EverPlatformPageComponent', () => {
 		expect(api.licenceSummary).not.toHaveBeenCalled();
 	});
 
+	it('the Licence section follows the page: after an action that worked, the summary is read again', () => {
+		const summary = {
+			selfHosted: true,
+			connectAvailable: true,
+			connected: false,
+			licence: null,
+			members: { used: 12, employees: 12, agents: 0, covered: null },
+			state: 'not_connected',
+			notice: null,
+			pricing: { includedMembers: 25, additionalMemberMonthlyUsd: 5 },
+			links: {
+				connect: 'https://app.ever.co/connect/new?product=gauzy',
+				addMembers: 'https://app.ever.co/billing',
+				pricing: 'https://gauzy.co/pricing'
+			}
+		};
+		api.status.mockReturnValue(of(STATUS));
+		api.licenceSummary
+			.mockReturnValueOnce(of(summary))
+			.mockReturnValue(of({ ...summary, connected: true, state: 'no_licence' }));
+		const { component, fixture, find } = render(true, { id: 'u1', tenantId: 't1', role: { name: 'SUPER_ADMIN' } });
+		expect(find('licence-connection')?.textContent).toContain('EVER_CONNECT.LICENCE.NOT_CONNECTED');
+		expect(api.licenceSummary).toHaveBeenCalledTimes(1);
+
+		// An action that fails changes nothing: the summary is not asked for again.
+		api.setPublicUrl.mockReturnValue(throwError(() => ({ status: 400, error: { code: 'url_invalid' } })));
+		component.publicUrl = 'https://10.0.0.1';
+		component.reportAddress();
+		expect(api.licenceSummary).toHaveBeenCalledTimes(1);
+
+		// The operator's connection is approved: the section says so without a reload of the page.
+		api.checkApproval.mockReturnValue(of({ status: 'connected' }));
+		component.checkApproval();
+		fixture.detectChanges();
+		expect(api.licenceSummary).toHaveBeenCalledTimes(2);
+		expect(find('licence-connection')?.textContent).toContain('EVER_CONNECT.LICENCE.CONNECTED');
+	});
+
+	it('an action on the page by someone the Licence section is not for: the summary is still not asked for', () => {
+		api.status.mockReturnValue(of(STATUS));
+		api.checkApproval.mockReturnValue(of({ status: 'connected' }));
+		const { component } = render(true, { id: 'u3', tenantId: 't1', role: { name: 'EMPLOYEE' } });
+		component.checkApproval();
+		expect(api.licenceSummary).not.toHaveBeenCalled();
+	});
+
 	it('the operator sees the Connection tab and the policy', () => {
 		api.status.mockReturnValue(of(STATUS));
 		const { component, find } = render();

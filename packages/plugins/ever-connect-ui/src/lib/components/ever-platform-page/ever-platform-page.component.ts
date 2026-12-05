@@ -17,6 +17,7 @@ import { catchError } from 'rxjs/operators';
 import { PermissionsEnum } from '@gauzy/contracts';
 import { Store } from '@gauzy/ui-core/core';
 import { LicenceSectionComponent } from '../../licence/licence-section.component';
+import { EverConnectLicenceService } from '../../licence/licence.service';
 import { LookupOptionsComponent } from '../lookup-options/lookup-options.component';
 import { ApprovalDecision, PendingApprovalsComponent } from '../pending-approvals/pending-approvals.component';
 import {
@@ -701,6 +702,7 @@ export type EverPlatformView = 'loading' | 'ready' | 'unavailable' | 'error';
 })
 export class EverPlatformPageComponent implements OnInit {
 	private readonly api = inject(EverConnectUiService);
+	private readonly licence = inject(EverConnectLicenceService);
 	private readonly store = inject(Store);
 	private readonly cdr = inject(ChangeDetectorRef);
 	private readonly destroyRef = inject(DestroyRef);
@@ -951,6 +953,8 @@ export class EverPlatformPageComponent implements OnInit {
 				this.busy = false;
 				done(value);
 				this.load();
+				// The Licence section above (and the notice) read the same connection: they follow it.
+				this.licence.refresh();
 			},
 			error: (error: HttpErrorResponse) => this.failed(error)
 		});

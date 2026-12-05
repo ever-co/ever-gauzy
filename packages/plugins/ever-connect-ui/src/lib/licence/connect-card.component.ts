@@ -151,11 +151,11 @@ export class ConnectCardComponent {
 	/** "Connect" was pressed on this page: the place of the card says where the code goes. */
 	private readonly opened = signal(false);
 
-	readonly benefits = CONNECT_BENEFITS;
-	readonly connectUrl = DEFAULT_LICENCE_LINKS.connect;
+	protected readonly benefits = CONNECT_BENEFITS;
+	protected readonly connectUrl = DEFAULT_LICENCE_LINKS.connect;
 
 	/** `offer`: the card; `opened`: one line after "Connect"; `none`: nothing. */
-	readonly view = computed<'offer' | 'opened' | 'none'>(() => {
+	protected readonly view = computed<'offer' | 'opened' | 'none'>(() => {
 		if (this.opened()) {
 			return 'opened';
 		}
@@ -177,7 +177,7 @@ export class ConnectCardComponent {
 		return !user.tenantId || isLicenceAudience(roleNameOf(user));
 	}
 
-	answer(choice: ConnectCardChoice): void {
+	protected answer(choice: ConnectCardChoice): void {
 		answerConnectCard(browserStorage(), choice, Date.now());
 		this.answered.set(choice);
 		this.opened.set(choice === 'connect');

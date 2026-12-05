@@ -100,7 +100,7 @@ export class MembersNoticeComponent {
 	private readonly dismissedBy = signal<string | null>(null);
 
 	/** The notice to show now, or `null`. */
-	readonly view = computed(() => {
+	protected readonly view = computed(() => {
 		const current = this.current();
 		const notice = current?.summary.notice;
 		if (!current || !notice || this.dismissedBy() === current.userId) {
@@ -113,7 +113,7 @@ export class MembersNoticeComponent {
 		return { text: noticeText(notice, current.summary.pricing), action };
 	});
 
-	dismiss(): void {
+	protected dismiss(): void {
 		const current = this.current();
 		const notice = current?.summary.notice;
 		if (!current || !notice) {

@@ -146,4 +146,48 @@ describe('EverConnectLicenceService', () => {
 		user$.next({ ...ADMIN });
 		expect(api.licenceSummary).toHaveBeenCalledTimes(1);
 	});
+
+	it('refresh(): asked again, and the answer on screen stays until the new one is there', () => {
+		const pending = new Subject<LicenceSummary>();
+		api.licenceSummary.mockReturnValueOnce(of(SUMMARY)).mockReturnValueOnce(pending);
+		const target = service(ADMIN);
+		const seen = values(target);
+		target.refresh();
+		expect(api.licenceSummary).toHaveBeenCalledTimes(2);
+		// No gap: the section and the notice do not blink while the new answer is on its way.
+		expect(seen).toEqual([null, { userId: ADMIN.id, summary: SUMMARY }]);
+		const connected: LicenceSummary = { ...SUMMARY, connected: true, state: 'no_licence' };
+		pending.next(connected);
+		expect(seen).toEqual([null, { userId: ADMIN.id, summary: SUMMARY }, { userId: ADMIN.id, summary: connected }]);
+	});
+
+	it('refresh(): an answer that fails shows nothing, and the next refresh asks again', () => {
+		api.licenceSummary
+			.mockReturnValueOnce(of(SUMMARY))
+			.mockReturnValueOnce(throwError(() => ({ status: 500 })))
+			.mockReturnValueOnce(of(SUMMARY));
+		const target = service(ADMIN);
+		const seen = values(target);
+		target.refresh();
+		expect(seen[2]).toBeNull();
+		target.refresh();
+		expect(seen[3]).toEqual({ userId: ADMIN.id, summary: SUMMARY });
+		expect(api.licenceSummary).toHaveBeenCalledTimes(3);
+	});
+
+	it.each<[string, TestUser, { billingEnabled?: boolean }]>([
+		['a regular member', MEMBER, {}],
+		['an owner on an Ever-operated installation', OWNER, { billingEnabled: true }]
+	])('refresh() for %s: nothing is asked', (_, user, options) => {
+		const target = service(user, options);
+		values(target);
+		target.refresh();
+		expect(api.licenceSummary).not.toHaveBeenCalled();
+	});
+
+	it('refresh() while nothing is on screen: nothing is asked', () => {
+		api.licenceSummary.mockReturnValue(of(SUMMARY));
+		service(ADMIN).refresh();
+		expect(api.licenceSummary).not.toHaveBeenCalled();
+	});
 });
