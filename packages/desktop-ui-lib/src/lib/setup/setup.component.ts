@@ -30,6 +30,15 @@ import { ElectronService, LoggerService } from '../electron/services';
 import { LanguageElectronService } from '../language/language-electron.service';
 import { LanguageSelectorComponent } from '../language/language-selector.component';
 import { ErrorHandlerService, Store, ToastrNotificationService } from '../services';
+import {
+	answerSetupConnectCard,
+	offersSetupConnectCard,
+	SETUP_CONNECT_BENEFITS,
+	SETUP_CONNECT_URL,
+	setupConnectCardAnswered,
+	SetupConnectChoice,
+	setupStorage
+} from './connect-card';
 import { SetupService } from './setup.service';
 import { FormsModule } from '@angular/forms';
 import { SpinnerButtonDirective } from '../directives/spinner-button.directive';
@@ -231,6 +240,16 @@ export class SetupComponent implements OnInit, OnDestroy {
 	}
 
 	showPassword = false;
+
+	/**
+	 * The optional "Connect to Ever Platform" card of the last step (see `connect-card.ts`): offered once
+	 * to the person who installs a server of their own. Nothing in the wizard reads these to allow or hold
+	 * anything: Check and Save work the same with the card on screen, answered or not.
+	 */
+	readonly connectBenefits = SETUP_CONNECT_BENEFITS;
+	connectCardAnswered = setupConnectCardAnswered(setupStorage());
+	/** "Connect" was pressed in this run: one line says where the connect code goes. */
+	connectCardOpened = false;
 
 	progressSetup = 0;
 	progressMessage = 'Waiting ...';
@@ -516,6 +535,29 @@ export class SetupComponent implements OnInit, OnDestroy {
 		this.electronService.ipcRenderer.send('open_browser', {
 			url: link
 		});
+	}
+
+	/** Whether the last step offers the optional connect card now. */
+	public get showConnectCard(): boolean {
+		return offersSetupConnectCard({
+			integrated: !!this.connectivity.integrated,
+			timerApp: !!this.isDesktopTimer,
+			agentApp: !!this.isAgent,
+			answered: this.connectCardAnswered
+		});
+	}
+
+	/**
+	 * "Connect" opens Ever Platform in the system browser; "Not now" only removes the card. Either way the
+	 * card is not offered again, and the wizard goes on as it was.
+	 */
+	answerConnectCard(choice: SetupConnectChoice) {
+		answerSetupConnectCard(setupStorage(), choice, Date.now());
+		this.connectCardAnswered = true;
+		this.connectCardOpened = choice === 'connect';
+		if (choice === 'connect') {
+			this.openLink(SETUP_CONNECT_URL);
+		}
 	}
 
 	getInputType() {
